@@ -281,16 +281,16 @@
       "type": "object"
     },
     "IrrSolver": {
-      "description": "The solver that produced the IRR of the acquisition (SPEC-0001 R48). Values may be added\nlater, never renamed (ADR 0014 G8): a client accepts a value it does not know.",
+      "description": "The solver that produced the rate, with the same values in `tvm.irr`, `tvm.xirr`, `dcf.fcff`\nand `dcf.fcfe` (SPEC-0002 R14, SPEC-0001 R48). Values may be added later, never renamed\n(ADR 0014 G8): a client accepts a value it does not know.",
       "oneOf": [
         {
           "const": "newton",
-          "description": "Newton's method from the fixed starting point.",
+          "description": "Newton's method from the starting point stated in `explain.conventions`.",
           "type": "string"
         },
         {
           "const": "bisection",
-          "description": "Bisection on a bracket where the value of the flows changes sign.",
+          "description": "Bisection on a grid interval where the value of the flows changes sign.",
           "type": "string"
         },
         {

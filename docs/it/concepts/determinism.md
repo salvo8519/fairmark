@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 15d42d2fdba1
+source_hash: 8fb5fbec7169
 ---
 # Il contratto di determinismo
 
@@ -12,8 +12,9 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
 
 1. **Aritmetica decimale, un solo arrotondamento.** Ogni valore che entra in un calcolo o ne
    esce è un decimale di `rust_decimal` (mantissa a 96 bit, 28–29 cifre significative, al
-   massimo 28 cifre decimali). All'interno dei due blocchi di calcolo condivisi (building
-   block), la funzione del valore attuale e le potenze dei tassi, il motore calcola con interi
+   massimo 28 cifre decimali). All'interno dei tre blocchi di calcolo condivisi (building
+   block), la funzione del valore attuale, le potenze dei tassi e la frazione esatta (ADR
+   0019), il motore calcola con interi
    esatti più ampi di un decimale e arrotonda il risultato una sola volta (vedi la
    [precisione](#precisione-dei-valori-calcolati)). Nessun `f32`/`f64` compare in un percorso
    di calcolo.

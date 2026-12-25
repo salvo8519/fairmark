@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: dccb00cb3849
+source_hash: fd344de709ef
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -11,7 +11,10 @@ irregolari. L'algoritmo è deterministico, rifiuta gli input per i quali più di
 risolve l'equazione e dichiara se l'unicità del tasso restituito è dimostrata. Con i valori di
 default il risultato coincide con quello della funzione `XIRR` dei fogli di calcolo.
 
-Versione del metodo: 4. La versione 4 accetta ogni iterata all'interno del dominio del tasso
+Versione del metodo: 5. La versione 5 riporta `solver` come elenco chiuso di valori, `newton`,
+`bisection` o `grid_exact_root`, i nomi di [`tvm.irr`](tvm-irr.md) e dei metodi DCF; la versione 4
+scriveva il testo "grid (exact root)" per una radice esatta sulla griglia. Nessun numero cambia
+([migrazione](../reference/migration.md#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)). La versione 4 accetta ogni iterata all'interno del dominio del tasso
 cercato, $r > -m$ con $m$ periodi di capitalizzazione all'anno e nessun limite con
 capitalizzazione continua, mentre la versione 3 rifiutava qualsiasi iterata pari o inferiore a
 −1: con $m > 1$ viene ora trovato un tasso tra $-m$ e −1 (per esempio −1,1158 con
@@ -115,7 +118,7 @@ $s = 1$ l'unicità del tasso è dimostrata.
 | `xirr` | Tasso annuo al quale l'XNPV è nullo, frazione decimale, con la capitalizzazione scelta |
 | `uniqueness_verified` | `true` quando nessun altro tasso può risolvere l'equazione; `false` quando non si possono escludere ulteriori tassi a coppie |
 | `xnpv_at_xirr` | XNPV al tasso restituito (circa zero) |
-| `solver` | `newton`, `bisection` oppure `grid (exact root)` |
+| `solver` | L'algoritmo che ha prodotto il tasso: `newton`, `bisection` oppure `grid_exact_root`, gli stessi valori di `tvm.irr`; un valore può essere aggiunto in seguito, mai rinominato |
 | `iterations` | Iterazioni dell'algoritmo che ha prodotto il risultato |
 | `tolerance` | Criterio di arresto sul passo del tasso, $10^{-18}$ |
 

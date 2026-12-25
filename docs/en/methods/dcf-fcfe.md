@@ -338,7 +338,7 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | `terms` | Terms of the flows and of the rates, the conversion, terminal rate given and used, perpetual growth in both terms |
 | `terminal` | Technique (an enumeration, as in `dcf.fcff`) and its method version, terminal rate, value at N, discounting time, factor, present value, the technique's own output with its discriminant `technique`; a field that does not apply is `null` and listed in `diagnostics.not_computed`; the terminal rate is used only when the terminal value uses it, as in `dcf.fcff` |
 | `bridge` | `pv_explicit_and_terminal`, every non-operating asset, debt-like item and non-controlling interest with its label and basis, the total of each list, and `equity_value` |
-| `acquisition` | With `entry_price`: the price, its basis, the value compared, the NPV and the IRR of the acquisition and the solver fields (`uniqueness_verified`, `npv_at_irr`, `solver`, one of `newton`, `bisection` or `grid_exact_root`, `iterations`, `tolerance`); `null` without a price; a field not computed is `null` and listed in `diagnostics.not_computed` |
+| `acquisition` | With `entry_price`: the price, its basis, the value compared, the NPV and the IRR of the acquisition and the solver fields (`uniqueness_verified`, `npv_at_irr`, `solver`, one of `newton`, `bisection` or `grid_exact_root`, the values of `solver` in `tvm.irr` and `tvm.xirr`, `iterations`, `tolerance`); `null` without a price; a field not computed is `null` and listed in `diagnostics.not_computed` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 

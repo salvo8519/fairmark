@@ -4088,6 +4088,9 @@ mod tests {
             // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
             ("dcf.fcff", "6"),
             ("dcf.fcfe", "4"),
+            // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.
+            ("tvm.irr", "6"),
+            ("tvm.xirr", "5"),
             // SPEC-0015, amendment of 2026-12-25 (issue #556): the growth from the sums before
             // their rounding.
             ("tvm.mirr", "4"),

@@ -9,3 +9,7 @@
       findings fixed: published Damodaran examples, error cases for every R6 input, grid
       property test, explain with substituted values, WACC equity-weight guard,
       order-independent peer mean, renamed fields
+
+## Amendment of 2026-12-24 (issue #553)
+- [x] T7 Tests first: AC5 and AC6 (unit tests, seeded comparison), failing on version 2
+- [x] T8 `coc.wacc` version 3: R8, R9; schemas, migration and release notes

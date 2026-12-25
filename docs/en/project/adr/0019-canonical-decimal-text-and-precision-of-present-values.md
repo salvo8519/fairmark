@@ -172,7 +172,8 @@ the analyst and the agent correct themselves. The design must be stable: no bina
 point, bit-for-bit determinism on every platform, no duplicated arithmetic, the dependency
 policy respected.
 
-**P1. What "kept" means.** A *building block* is one of the two shared calculations through
+**P1. What "kept" means.** (Amended on 2026-12-25 by decision 8: the exact fraction is a
+third building block.) A *building block* is one of the two shared calculations through
 which every method discounts or compounds: the present value function (SPEC-0015 R5) and the
 powers of rates (`rates::pow`: an integer power, a fractional power, `exp` and `ln`). This is
 the definition that principle I of the constitution and the first hard rule of `AGENTS.md`
@@ -421,7 +422,25 @@ All of 2026-12-13.
 7. **"Building block" is defined by reference** (amendment approved by the maintainer on
    2026-12-13, after the review of #475). Principle I and the first hard rule of `AGENTS.md`
    name the term as "building block (ADR 0019: the present value function and the powers of
-   rates)"; the definition is in this ADR, part 2, P1.
+   rates)"; the definition is in this ADR, part 2, P1. Amended on 2026-12-25 (decision 8).
+8. **The exact fraction is a building block** (amendment approved by the maintainer on
+   2026-12-25, issues #552 and #553). P1 is amended: a *building block* is a shared calculation
+   of the core whose result is a `Decimal` rounded once from an exact or wider intermediate.
+   There are three: the present value function (SPEC-0015 R5), the powers of rates
+   (`rates::pow`), and the exact fraction (`wide::Exact` with its one rounding, `Exact::round`
+   and `Exact::round_to`): sums, differences, products and quotients of decimals held exactly
+   and rounded once. A method that computes a quantity as one rational expression of its
+   decimal inputs uses the exact fraction and no other wide arithmetic; the series functions
+   (`exp`, `ln`, a fractional power) remain inside the powers of rates. Exact integers wider
+   than a `Decimal` live inside these three and nowhere else; every value that enters or
+   leaves one is a `Decimal`. A result computed with the exact fraction states its rounding in
+   `explain.conventions` (`wide::ROUNDING_CONVENTION`). The engine already used the exact
+   fraction in dates, covenants, rounding, loans and the capital budgeting indicators before
+   this amendment; it now also computes the ratios of SPEC-0007 and the WACC of SPEC-0003. No
+   number changes by this amendment, which aligns the written rule with the engine. Principle
+   I of the constitution, the first hard rule of `AGENTS.md` and ADR 0002 name the term as
+   "building block (ADR 0019: the present value function, the powers of rates and the exact
+   fraction)".
 
 ## Delivery of part 1 (#475)
 What was verified on the code, and where the design above was made more precise.

@@ -21,7 +21,7 @@ pub mod fcff;
 pub mod free_cash_flows;
 pub mod terminal;
 
-pub use acquisition::{Acquisition, EntryPriceBasis, IrrSolver};
+pub use acquisition::{Acquisition, EntryPriceBasis};
 pub use bridge::{BridgeClaim, MeasurementBasis};
 pub use engine::{
     DiscountedValue, PeriodRow, Projection, RateConversion, Stage, TerminalDiscountTime, Terms,

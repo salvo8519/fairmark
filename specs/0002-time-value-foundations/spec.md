@@ -123,3 +123,43 @@ solutions.
       `/guess` and the rule, before any iteration. Earlier versions ignored such a guess. A
       contract change, so new method versions: `tvm.irr` version 3, `tvm.xirr` version 2.
       Results for a guess inside the domain are unchanged.
+
+## Amendment of 2026-12-24 — One name for the solver of the IRR (issue #553)
+
+Approved by the maintainer on 2026-12-24 (issue #553): an output correction of available
+methods, with new method versions.
+
+### Problem
+`tvm.irr` and `tvm.xirr` report `solver` as free text, `newton`, `bisection` or
+"grid (exact root)". `dcf.fcff` and `dcf.fcfe` report the same solver, the one function
+`tvm::solve_rate`, as the enumeration `IrrSolver` with the value `grid_exact_root` (SPEC-0001
+R48). One solver has two names (constitution IX), and a client of `tvm.irr` cannot read the
+values from the schema.
+
+### Requirements (EARS)
+- **R14** (R8, R9; ADR 0014 G8) — THE ENGINE SHALL report the solver of `tvm.irr` and `tvm.xirr`
+  as the enumeration `IrrSolver`, with the values `newton`, `bisection` and `grid_exact_root`
+  (the last renaming the text "grid (exact root)"), each value documented. It is one type,
+  defined once beside the rate solver (`tvm.rs`), used by `tvm.irr`, `tvm.xirr`, `dcf.fcff` and
+  `dcf.fcfe`; the explain step of the rate writes the same value. Values may be added later,
+  never renamed (G8).
+
+### Acceptance criteria (continued)
+- **AC12** (R14) — The output schemas of `tvm.irr`, `tvm.xirr`, `dcf.fcff` and `dcf.fcfe` resolve
+  `solver` to the same enumeration `newton`, `bisection`, `grid_exact_root`; flows -1, 2 give
+  `solver` `grid_exact_root` with `tvm.irr`, and the step "Internal rate of return" reads
+  "grid_exact_root, 0 iterations".
+
+### Golden cases on `main`
+No golden file changes: no golden case expects the text "grid (exact root)";
+`tvm.xirr/monthly-rate-below-minus-one.yaml` expects `newton`, unchanged.
+
+### Interfaces (changes)
+- `tvm.irr` 5 → 6 and `tvm.xirr` 4 → 5: the output field `solver` is retyped from a string to
+  an enumeration and one value is renamed (a breaking output change, G8). No computed number
+  changes. The earlier snapshots are not edited.
+- `dcf.fcff` version 6 and `dcf.fcfe` version 4, unreleased, keep their versions: the type is
+  the same; only its description and the text of the explain step of the IRR of the
+  acquisition, "grid_exact_root" instead of "grid (exact root)", change.
+- The analyses that evaluate `tvm.irr` or `tvm.xirr` report the new versions in their
+  conventions; their own versions do not change.

@@ -1,5 +1,5 @@
 {
-  "current": "4",
+  "current": "5",
   "format": 1,
   "versions": {
     "1": {
@@ -27,6 +27,13 @@
       "output_file": "tvm.xirr/v4.output.json",
       "output_sha256": "125a5f8f1061fbad0cd80618e8c34c45db7eaa893884ef7dd2235fb22e358236",
       "sha256": "5b18cb324b5c9a810394da2905ee8b7a2b1156313cc6d4ef888f8b1a2f8b9b22"
+    },
+    "5": {
+      "file": "tvm.xirr/v5.json",
+      "introduced_in": "unreleased",
+      "output_file": "tvm.xirr/v5.output.json",
+      "output_sha256": "6aaa5861fbbf250380544e694ba3e42bf5752cf2066453324784fb600c8ac4c8",
+      "sha256": "9b6975126d6b4c7fd252482d2b183021d7c0e6a21e24e419080aa4f9a5b13218"
     }
   }
 }

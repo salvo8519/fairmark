@@ -890,6 +890,34 @@ fn terminal_technique_and_solver_are_enumerations() {
     }
 }
 
+/// SPEC-0002 R14, AC12: the solver of `tvm.irr`, `tvm.xirr`, `dcf.fcff` and `dcf.fcfe` is one
+/// documented enumeration, the same definition in the four output schemas; an exact grid root
+/// is `grid_exact_root` in the output and in the explain step of the rate.
+#[test]
+fn irr_solver_is_one_enumeration_in_four_methods() {
+    let solver_of = |id: &str| {
+        let schema = output_schema(id).unwrap();
+        let property = if id.starts_with("dcf.") {
+            def(&schema, "Acquisition")["properties"]["solver"].clone()
+        } else {
+            schema["properties"]["solver"].clone()
+        };
+        resolve(&schema, &property).clone()
+    };
+    let shared = solver_of("dcf.fcff");
+    assert_eq!(
+        enum_values(&shared),
+        ["newton", "bisection", "grid_exact_root"]
+    );
+    for id in ["dcf.fcfe", "tvm.irr", "tvm.xirr"] {
+        assert_eq!(solver_of(id), shared, "{id}");
+    }
+    let out = ok("tvm.irr", &json!({"cash_flows": ["-1", "2"]}));
+    assert_eq!(out["value"]["solver"], "grid_exact_root");
+    let rate = step(&out, "Internal rate of return").unwrap();
+    assert_eq!(rate["formula"], "grid_exact_root, 0 iterations");
+}
+
 /// Every `description` of a schema, with its path.
 fn descriptions(v: &Value, path: &str, out: &mut Vec<(String, String)>) {
     match v {
