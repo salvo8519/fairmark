@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-mirr.md
-source_hash: 71c4b64e80fd
+source_hash: 857d74b51cd2
 ---
 # Tasso interno di rendimento modificato (`tvm.mirr`)
 
@@ -11,7 +11,12 @@ differenza del TIR, dichiara in modo esplicito i tassi ai quali il denaro viene 
 prestito e reinvestito, e ha sempre un unico valore. La definizione è quella della funzione
 `MIRR` dei fogli di calcolo.
 
-Versione del metodo: 3. La versione 3 calcola ogni flusso attualizzato e ogni flusso capitalizzato
+Versione del metodo: 4. La versione 4 prende la radice $n$-esima del quoziente delle due somme
+prima del loro arrotondamento, non delle somme mostrate: un valore attuale che dopo
+l'arrotondamento conserva poche cifre significative (un tasso di finanziamento molto alto, un
+orizzonte lungo) non toglie più cifre al tasso, e una somma sotto la precisione dei decimali,
+mostrata come 0, dà comunque il tasso invece di un errore. Un tasso sotto la precisione è 0 e lo
+dichiara; solo un tasso che nessun decimale contiene è un errore. La versione 3 calcola ogni flusso attualizzato e ogni flusso capitalizzato
 dal suo fattore di capitalizzazione esatto, arrotondato una sola volta, e la radice $n$-esima dal
 quoziente esatto delle due somme, arrotondata una sola volta; i risultati possono variare nelle
 ultime cifre, verso il valore esatto. Un valore oltre l'intervallo dei decimali indica il flusso
@@ -88,6 +93,7 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 | Flussi negativi | attualizzati in $t = 0$ al tasso di finanziamento | fisso |
 | Flussi positivi | capitalizzati in $t = n$ al tasso di reinvestimento | fisso |
 | Tassi di finanziamento e di reinvestimento | input obbligatori | nessuno |
+| Crescita | $FV^{+} / -PV^{-}$ dalle somme prima del loro arrotondamento, mai dalle somme mostrate; il tasso arrotondato una sola volta | fissa (versione 4) |
 
 ## Errori
 
@@ -96,15 +102,16 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 | `FM-E001` | Meno di due flussi di cassa, oppure un campo è mancante o sconosciuto |
 | `FM-E003` | `finance_rate` o `reinvest_rate` è pari o inferiore a −100%; entrambi sono verificati prima di qualsiasi calcolo, e il messaggio indica il campo |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo |
-| `FM-E008` | Un tasso così grande che $1 + r$ supera l'intervallo dei decimali (sul tasso), un flusso attualizzato o capitalizzato oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (su `/cash_flows/k`, con il suo tasso in `pointers`), una somma oltre l'intervallo (su `/cash_flows`) oppure un tasso oltre l'intervallo (su `/cash_flows`, con entrambi i tassi in `pointers`) |
+| `FM-E008` | Un tasso così grande che $1 + r$ supera l'intervallo dei decimali (sul tasso), un flusso attualizzato o capitalizzato oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (su `/cash_flows/k`, con il suo tasso in `pointers`), una somma oltre l'intervallo (su `/cash_flows`) oppure il tasso oltre l'intervallo (su `/cash_flows`, con entrambi i tassi in `pointers` e il messaggio che nomina il tasso interno di rendimento modificato). Un valore sotto la precisione dei decimali non è mai questo errore: è 0, segnalato in `explain` |
 
 ## Precisione
 
 Ogni flusso attualizzato e ogni flusso capitalizzato è il valore correttamente arrotondato di
-$CF_t / (1 + r_{\text{fin}})^t$ o di $CF_t (1 + r_{\text{re}})^{n - t}$, e le due somme sono le
-somme dei valori mostrati. Il tasso è $(FV^{+} / -PV^{-})^{1/n} - 1$ dal quoziente esatto di
-quelle due somme, una radice calcolata a 256 bit con un numero fisso di termini e arrotondata una
-sola volta: entro un'unità della sua ultima cifra
+$CF_t / (1 + r_{\text{fin}})^t$ o di $CF_t (1 + r_{\text{re}})^{n - t}$, e le due somme mostrate sono
+le somme decimali dei valori mostrati. Il tasso è $(FV^{+} / -PV^{-})^{1/n} - 1$ dal quoziente
+delle due somme prima del loro arrotondamento: ogni valore tenuto a 256 bit con un limite d'errore
+dimostrato, sommato per segno, il quoziente entro $2^{-196}$ di quello esatto; la radice è
+calcolata a 256 bit con un numero fisso di termini e arrotondata una sola volta: entro un'unità della sua ultima cifra
 ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
 I casi di riferimento sono verificati entro $10^{-19}$.
 

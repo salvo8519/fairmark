@@ -147,10 +147,12 @@ def payback(inp: Mapping[str, Any]) -> dict[str, D]:
         out["/cumulative_negative_again_period"] = D(again)
     if "rate" in inp:
         pvs = present_values(_d(inp["rate"]), flows)
-        for i, (pv, c) in enumerate(zip(pvs, cumulative(pvs), strict=True)):
-            out[f"/present_values/{i}"] = pv
-            out[f"/cumulative_present_values/{i}"] = c
         exact = exact_present_values(_d(inp["rate"]), flows)
+        # Each cumulative value is the exact sum of the exact present values (amendment A, R25),
+        # written at 50 digits: an exact break-even is exactly 0.
+        for i, (pv, c) in enumerate(zip(pvs, accumulate(exact), strict=True)):
+            out[f"/present_values/{i}"] = pv
+            out[f"/cumulative_present_values/{i}"] = D(c.numerator) / D(c.denominator)
         period, again = recovery_exact(exact, inp["interpolation"])
         if period is not None:
             out["/discounted_payback_period"] = period
@@ -248,29 +250,35 @@ def xmirr(inp: Mapping[str, Any]) -> dict[str, D]:
     basis = inp.get("day_count", "act_365_fixed")
     comp = inp.get("compounding", "annual")
     finance, reinvest = _d(inp["finance_rate"]), _d(inp["reinvest_rate"])
-    netted: dict[date, D] = {}
-    for f in inp["cash_flows"]:
-        day = date.fromisoformat(f["date"])
-        netted[day] = netted.get(day, D(0)) + _d(f["amount"])
-    days = sorted(netted)
-    first, last = days[0], days[-1]
+    given = [(date.fromisoformat(f["date"]), _d(f["amount"])) for f in inp["cash_flows"]]
+    first = min(day for day, _ in given)
+    last = max(day for day, _ in given)
+    # Amendment A, R23: the flows of one instant (equal year fractions from the first date under
+    # the day count) are netted; the instant takes its earliest date.
+    netted: dict[D, tuple[date, D]] = {}
+    for day, amount in sorted(given, key=lambda f: f[0]):
+        at = ref_time.yf(first, day, basis)
+        earliest, total = netted.get(at, (day, D(0)))
+        netted[at] = (earliest, total + amount)
     pv_negative, fv_positive = D(0), D(0)
     out: dict[str, D] = {}
-    for j, day in enumerate(days):
-        amount = netted[day]
+    for j, at in enumerate(sorted(netted)):
+        day, amount = netted[at]
         out[f"/flows/{j}/amount"] = amount
-        out[f"/flows/{j}/year_fraction"] = ref_time.yf(first, day, basis)
+        out[f"/flows/{j}/year_fraction"] = at
         to_horizon = ref_time.yf(day, last, basis)
         out[f"/flows/{j}/years_to_horizon"] = to_horizon
         if amount < 0:
-            value = amount / ref_time.growth(finance, comp, ref_time.yf(first, day, basis))
+            value = amount / ref_time.growth(finance, comp, at)
             pv_negative += value
+            out[f"/flows/{j}/present_value_at_origin"] = value
         elif amount > 0:
             value = amount * ref_time.growth(reinvest, comp, to_horizon)
             fv_positive += value
+            out[f"/flows/{j}/value_at_horizon"] = value
         else:
-            value = D(0)
-        out[f"/flows/{j}/value"] = value
+            out[f"/flows/{j}/present_value_at_origin"] = D(0)
+            out[f"/flows/{j}/value_at_horizon"] = D(0)
     horizon = ref_time.yf(first, last, basis)
     out.update(
         {
@@ -412,6 +420,62 @@ def main() -> None:
             direct = npv(rate, flows) / annuity_factor(rate, len(flows) - 1)
             chain = chain_equivalent_annual_annuity(rate, flows, 15)
             print(f"AC14 {name}: EAA {direct}, chain over 15 periods {chain}")
+        reproducers()
+
+
+@at_50_digits
+def mirr(flows: list[D], finance: D, reinvest: D) -> D:
+    """ECMA-376 MIRR at 50 digits, from the unrounded sums: (FV+ / -PV-)^(1/n) - 1."""
+    n = len(flows) - 1
+    pv = sum((cf / (1 + finance) ** t for t, cf in enumerate(flows) if cf < 0), D(0))
+    fv = sum((cf * (1 + reinvest) ** (n - t) for t, cf in enumerate(flows) if cf > 0), D(0))
+    return rate_of_growth(fv / -pv, D(n), "annual")
+
+
+def reproducers() -> None:
+    """The expected values of the tests of amendment A of SPEC-0016 and of the amendment of
+    2026-12-25 of SPEC-0015 (issue #556), in `crates/fairmark-core/tests/
+    capital_budgeting_promotion.rs`."""
+
+    def dated(*flows: tuple[str, str]) -> list[dict[str, str]]:
+        return [{"date": day, "amount": amount} for day, amount in flows]
+
+    print("SPEC-0015 AC22 mirr [0, 0, -100, 50, 60] finance 1e14 reinvest 0.1:")
+    print(f"  /mirr: {mirr([D(0), D(0), D(-100), D(50), D(60)], D('1e14'), D('0.1'))}")
+    cases = {
+        "AC25 thirty_360, -100 2020-01-30, +50 2020-01-31, +100 2021-01-30": {
+            "cash_flows": dated(
+                ("2020-01-30", "-100"), ("2020-01-31", "50"), ("2021-01-30", "100")
+            ),
+            "finance_rate": "0.1",
+            "reinvest_rate": "0.1",
+            "day_count": "thirty_360",
+        },
+        "AC26 +1 1900-01-01, -1 2199-12-31, finance 0.2": {
+            "cash_flows": dated(("1900-01-01", "1"), ("2199-12-31", "-1")),
+            "finance_rate": "0.2",
+            "reinvest_rate": "0.1",
+        },
+        "AC26 +1 1900-01-01, -1 2199-12-31, finance 0.3": {
+            "cash_flows": dated(("1900-01-01", "1"), ("2199-12-31", "-1")),
+            "finance_rate": "0.3",
+            "reinvest_rate": "0.1",
+        },
+        "AC27 -100 2020-01-01, +1e-20 2020-01-02, 0 2030-01-01, reinvest -0.99": {
+            "cash_flows": dated(
+                ("2020-01-01", "-100"),
+                ("2020-01-02", "0.00000000000000000001"),
+                ("2030-01-01", "0"),
+            ),
+            "finance_rate": "0.1",
+            "reinvest_rate": "-0.99",
+        },
+    }
+    for name, inp in cases.items():
+        result = xmirr(inp)
+        print(f"{name}:")
+        for pointer in ("/xmirr", "/pv_negative_flows", "/fv_positive_flows"):
+            print(f"  {pointer}: {result[pointer]}")
 
 
 if __name__ == "__main__":

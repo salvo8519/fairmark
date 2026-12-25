@@ -1001,6 +1001,11 @@ impl Series {
         })
     }
 
+    /// Whether the value held is below zero.
+    pub(crate) fn is_negative(&self) -> bool {
+        self.negative && !self.mantissa.is_zero()
+    }
+
     /// `−self`, exact.
     pub(crate) fn neg(&self) -> Self {
         Self {

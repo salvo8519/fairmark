@@ -714,6 +714,88 @@ fn combine(amount: Decimal, factor: &CompoundingFactor, divide: bool) -> Outcome
     Outcome { rounded, route }
 }
 
+/// The relative error, as a power of two, below which a value of class 1 or 2 held at the fixed
+/// width is used before its rounding ([`held`]); a value whose bound is larger is computed from
+/// its exact form.
+const HELD_BITS: u64 = 200;
+
+/// `amount / factor` when `divide`, `amount × factor` otherwise, before its one rounding: the
+/// value at the working width of `wide.rs`, for a quantity computed from several values of the
+/// shared function before they are rounded (the growth of `tvm.mirr` and `tvm.xmirr`,
+/// SPEC-0015 R20). `None` for an amount of zero, whose value is 0.
+///
+/// Guarantee: within `2^-200` of the exact value in relative terms. Classes 1 and 2: the value
+/// held by the fixed width when its proven bound is `2^-200` or tighter ([`Bounded::error_bits`]),
+/// otherwise the exact value truncated once to the working width (class 1), or the exact
+/// rational times the square root at the working width, within `3 u` (class 2). Class 3: the
+/// factor is within `2^-208` of its value ([`present_value`]) and the product or the quotient
+/// adds `u = 2^-254`.
+pub(crate) fn held(amount: Decimal, factor: &CompoundingFactor, divide: bool) -> Option<Series> {
+    if amount.is_zero() {
+        return None;
+    }
+    let (negative, mantissa, scale) = parts(amount);
+    let fast_of = |fast: &Bounded| {
+        let numerator = Bounded::whole(negative, &mantissa);
+        let ten = Bounded::power_of_ten(scale);
+        if divide {
+            numerator.div(&fast.mul(&ten))
+        } else {
+            numerator.mul(fast).div(&ten)
+        }
+    };
+    let decided = |fast: &Bounded| {
+        fast_of(fast).filter(|v| v.error_bits().is_some_and(|bits| bits >= HELD_BITS))
+    };
+    let rational = |terms: &Option<Rc<Term>>| {
+        let product = exact_product(terms);
+        let amount = Exact::of(amount);
+        if divide {
+            // A product of bases above zero is above zero.
+            amount.div(&product).unwrap_or(amount)
+        } else {
+            amount.mul(&product)
+        }
+    };
+    Some(match &factor.0 {
+        Kind::Rational { terms, fast } => match decided(fast) {
+            Some(v) => v.held().clone(),
+            None => Series::of(&rational(terms)),
+        },
+        Kind::Rooted {
+            start,
+            base,
+            earlier,
+            fast,
+        } => match decided(fast) {
+            Some(v) => v.held().clone(),
+            None => {
+                // As in `combine`: the root of the base, or of its reciprocal.
+                let root_of = if divide != *earlier {
+                    Exact::one()
+                        .div(&base.exact)
+                        .unwrap_or_else(|| base.exact.clone())
+                } else {
+                    base.exact.clone()
+                };
+                let root = Series::of(&root_of)
+                    .sqrt()
+                    .unwrap_or_else(|| Series::of(&root_of));
+                Series::of(&rational(start)).mul(&root)
+            }
+        },
+        Kind::Series { value, .. } => {
+            let amount = Series::of(&Exact::of(amount));
+            if divide {
+                // An exponential is above zero.
+                amount.div(value).unwrap_or(amount)
+            } else {
+                amount.mul(value)
+            }
+        }
+    })
+}
+
 /// The present value of `amount`: the amount divided by its compounding factor, rounded
 /// once (rule 7). The one place of the core where an amount and a factor become a present
 /// value (SPEC-0015 R5).

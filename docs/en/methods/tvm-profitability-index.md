@@ -20,8 +20,8 @@ PI = \frac{PV_{1..n}}{I_0}
 $$
 
 and $NPV = \sum_{t=0}^{n} CF_t / (1 + r)^t$. Later flows of either sign enter $PV_{1..n}$ with
-their sign. `explain` shows each present value as a division, the sum, the investment and the
-quotient with their numbers.
+their sign. `explain` shows each present value as a division, each sum (the NPV and $PV_{1..n}$)
+with its terms, the investment and the quotient with their numbers.
 
 ## Example
 
@@ -60,7 +60,7 @@ assert r.npv == fm.tvm.npv("0.10", [-1000, 300, 400, 500, 200]).npv
 | --- | --- | --- |
 | Time origin | `cash_flows[0]` at $t = 0$, not discounted | fixed |
 | Index | present value of the flows after $t = 0$ over the initial investment; later outflows in the numerator with their sign | fixed |
-| NPV | the sum of every present value in the order of the flows, as `tvm.npv` adds them; $PV_{1..n}$ is summed apart, so the NPV may differ from $PV_{1..n} - I_0$ by at most one unit in the last digit of $PV_{1..n}$ | fixed |
+| NPV | the decimal sum of every present value in the order of the flows, as `tvm.npv` adds them; $PV_{1..n}$ is the decimal sum of the present values after $t = 0$. Each decimal addition is exact unless its sum needs more than 28 significant digits, and is then rounded by at most one unit in the last digit of that sum, so $\lvert NPV - (PV_{1..n} - I_0) \rvert$ is at most the sum of one unit in the last digit of each partial sum of the two additions: below $2n$ units in the last digit of the largest partial sum. With an investment much larger than the present values that follow it, that is many units in the last digit of $PV_{1..n}$ | fixed |
 
 ## Errors
 
@@ -69,21 +69,25 @@ assert r.npv == fm.tvm.npv("0.10", [-1000, 300, 400, 500, 200]).npv
 | `FM-E001` | `cash_flows[0]` is zero or positive (`reason` `sign`, at `/cash_flows/0`); fewer than two flows (`reason` `length`); a field missing or unknown |
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | `rate` is −100% or lower |
-| `FM-E008` | A present value or a sum beyond the decimal range, about $7.9 \times 10^{28}$, at the flows, with `/rate` in `pointers` |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `/rate` in `pointers`; the message names it: a present value of a flow (at `/cash_flows/k`), the net present value, the present value of the future flows or the profitability index (at `/cash_flows`) |
 
 ## Accuracy
 
 Each present value is the correctly rounded value of $CF_t / (1 + r)^t$, the one of
-`tvm.npv`; the sums are the sums of the values shown and the index one division rounded once
+`tvm.npv`; the sums are the decimal sums of the values shown, within the bound of the NPV
+convention above, and the index one division rounded once
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 golden cases are checked to $10^{-20}$.
 
 ## Verified against
 
-- An independent 50-digit reference, `scripts/reference_capital_budgeting.py`.
+- The 50-digit reference `scripts/reference_capital_budgeting.py` (Python `decimal`, written
+  from SPEC-0016 and committed with the engine).
+- The independent reference of the numerical audit of 2026-12-24, which confirms every golden
+  case of the method.
 - `numpy_financial.npv(0.1, [0, 300, 400, 500, 200]) / 1000` within $10^{-9}$.
 - The NPV and every present value chained with `tvm.npv`, digit for digit.
 
 ## Sources
 
-The formulas of SPEC-0016 and an independent 50-digit reference. The full list, with editions, sections and status, is in [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); the source of each golden case is in [`tests/golden/tvm.profitability_index/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.profitability_index).
+The formulas of SPEC-0016, the 50-digit reference of the spec and the independent reference of the numerical audit. The full list, with editions, sections and status, is in [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); the source of each golden case is in [`tests/golden/tvm.profitability_index/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.profitability_index).

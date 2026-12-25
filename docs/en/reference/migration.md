@@ -48,7 +48,8 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | changed | unchanged |
 | `tv.limited_horizon` | 1 | 3 | changed | unchanged |
 | `tvm.annuity` | 1 | 3 | changed | changed (`future_value` nullable) |
-| `tvm.future_value`, `tvm.mirr` | 1 | 3 | changed | unchanged |
+| `tvm.future_value` | 1 | 3 | changed | unchanged |
+| `tvm.mirr` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#tvmmirr-version-4)) | changed | unchanged |
 | `tvm.perpetuity` | 1 | 2 | changed | unchanged |
 | `tvm.present_value` | 1 | 3 | changed | changed (items of `discount_factors` nullable) |
 | `tvm.xnpv` | 1 | 3 | changed | changed (`discount_factor` of a flow nullable) |
@@ -554,6 +555,31 @@ What to change: nothing, unless a client reads the items taken as zero in
 `meta.defaults_applied`, counts the entries of `diagnostics.not_computed` of a call with a
 statement not given, reads only the first entry of an error report, gives a blank or repeated
 year label, or compares `explain` line by line.
+
+## `tvm.mirr` version 4
+
+Version 4 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unreleased` in the
+schema history). It carries the fix of the precision defect found by the promotion audit of the
+capital budgeting indicators (SPEC-0015, amendment of 2026-12-25, issue #556). No input or output
+field is added, removed, renamed or retyped; `v3.json` and `v3.output.json` are not edited.
+
+- **Values.** The rate is the $n$-th root of the quotient of the two sums before their
+  rounding, no longer of the sums shown. The values shown are unchanged: each discounted and
+  compounded flow rounded once, and `pv_negative_flows` and `fv_positive_flows` the decimal sums
+  of the values shown. The rate moves only where a sum shown kept few significant digits: for
+  flows 0, 0, −100, 50, 60 at a finance rate of $10^{14}$ and a reinvestment rate of 0.1, the
+  present value of the outflow is shown as −0.00000000000000000000000001, and version 4 returns
+  10355579.763416272802888176849, within one unit of its last digit, where version 3 was wrong
+  from the fourth significant digit. The three ECMA-376 golden cases are unchanged.
+- **Errors.** A sum below the decimal precision, shown as 0, no longer gives `FM-E008`: the rate
+  is computed. A rate below the precision is 0, its explain step marked and one convention line
+  added. `FM-E008` remains for a rate that no decimal holds, and its message names the modified
+  internal rate of return.
+- **What else a client sees.** `meta.method_version` is `"4"`; one more line in
+  `explain.conventions` says that the growth comes from the sums before their rounding.
+
+What to change: nothing, unless a client compares the last digits of `mirr` with a result of
+version 3, or relies on `FM-E008` for a sum below the precision.
 
 ## Analyses: where the errors of the evaluated method point
 

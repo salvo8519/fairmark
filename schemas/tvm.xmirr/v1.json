@@ -107,7 +107,7 @@
   "description": "Input of `tvm.xmirr`.",
   "properties": {
     "cash_flows": {
-      "description": "Dated cash flows, in any order; the flows of one date are netted first. After netting,\nat least one positive and one negative amount.",
+      "description": "Dated cash flows `{date, amount}`, amounts in currency units (negative paid, positive\nreceived), in any order; the flows of one instant under the day count are netted first.\nAfter netting, at least one positive and one negative amount.",
       "items": {
         "$ref": "#/$defs/DatedCashFlow"
       },

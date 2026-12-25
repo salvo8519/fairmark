@@ -6,8 +6,8 @@
       "file": "tvm.xmirr/v1.json",
       "introduced_in": "unreleased",
       "output_file": "tvm.xmirr/v1.output.json",
-      "output_sha256": "3f627fccfc33affd3a6078ac1b2a1d1c62ca42406d4342b50941ca0ef53f0cbd",
-      "sha256": "edbde01f47c5924a4de495951104653643de677dc3c0d23c85f105281fcb0b7a"
+      "output_sha256": "d4a4bd84108a1c1f5e999442c33a1dd79ca45f7c2605d1359b35889beb4d5407",
+      "sha256": "de3c99658f2a7b8a7ab7a9c14cf273e9faacc9ea7de7b3f3a21bb156e6be9562"
     }
   }
 }

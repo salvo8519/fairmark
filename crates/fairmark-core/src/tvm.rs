@@ -19,7 +19,10 @@ use crate::explain::{Explain, Step};
 use crate::input_checks::{check_compounded_rate, check_growth, check_periods, check_rate};
 use crate::method::Method;
 use crate::num;
-use crate::present_value::{self as shared, Basis, CompoundingFactor, FlowTime, Time, YearRatio};
+use crate::present_value::{
+    self as shared, Basis, CompoundingFactor, FlowTime, HeldSum, Time, YearRatio,
+    BELOW_PRECISION_STEP,
+};
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::{Exact, Rounded};
 
@@ -217,6 +220,36 @@ pub(crate) fn discount_series(
     rate: Decimal,
     cash_flows: &[Decimal],
 ) -> Result<DiscountedSeries> {
+    discount_series_named(ex, rate, cash_flows, false)
+}
+
+/// [`discount_series`] whose `FM-E008` names the value beyond the range when `named` (a present
+/// value of a flow, or the net present value; SPEC-0016 R28); `tvm.npv` keeps its report.
+pub(crate) fn discount_series_named(
+    ex: &mut Explain,
+    rate: Decimal,
+    cash_flows: &[Decimal],
+    named: bool,
+) -> Result<DiscountedSeries> {
+    let beyond = |pointer: &str, sum: bool| {
+        if !named {
+            error::beyond_range(pointer, &["/rate"])
+        } else if sum {
+            error::named_beyond_range(
+                error::exceeds!("the net present value"),
+                "the net present value",
+                pointer,
+                &["/rate"],
+            )
+        } else {
+            error::named_beyond_range(
+                error::exceeds!("the present value of a flow"),
+                "the present value of the flow",
+                pointer,
+                &["/rate"],
+            )
+        }
+    };
     let mut present_values = Vec::with_capacity(cash_flows.len());
     let mut sum = PresentValueSum::default();
     let mut blocks = BuildingBlocks::default();
@@ -229,13 +262,15 @@ pub(crate) fn discount_series(
             factor,
             dated_divisor(rate, Compounding::Annual, &Time::Decimal(time)),
         )
-        .map_err(error::locate_overflow(
-            &format!("/cash_flows/{t}"),
-            &["/rate"],
-        ))?;
+        .map_err(|e| match e {
+            FairmarkError::Overflow(_) => beyond(&format!("/cash_flows/{t}"), false),
+            other => other,
+        })?;
         shared::step(ex, format!("Present value, t = {t}"), &pv);
-        sum.add(pv.value, time, false, "npv")
-            .map_err(error::locate_overflow("/cash_flows", &["/rate"]))?;
+        sum.add(pv.value, time, false, "npv").map_err(|e| match e {
+            FairmarkError::Overflow(_) => beyond("/cash_flows", true),
+            other => other,
+        })?;
         present_values.push(pv.value);
         Ok(())
     })
@@ -253,6 +288,39 @@ pub(crate) fn at_least_two_flows(name: &str) -> FairmarkError {
     FairmarkError::InvalidInput(format!("{name} needs at least two cash flows"))
         .at("/cash_flows", Reason::Length)
         .expected(["at least two cash flows"])
+}
+
+/// A sum written with its terms, the numbers substituted: a negative term after the first is a
+/// subtraction, `-100 − 40 + 25`, never `-100 + -40` (SPEC-0016 R31, review N11 of #496).
+pub(crate) fn sum_formula(terms: &[Decimal]) -> String {
+    let mut formula = String::new();
+    for (i, t) in terms.iter().enumerate() {
+        match i {
+            0 => formula.push_str(&text(t).to_string()),
+            _ if t.is_sign_negative() && !t.is_zero() => {
+                formula.push_str(&format!(" − {}", text(-*t)));
+            }
+            _ => formula.push_str(&format!(" + {}", text(t))),
+        }
+    }
+    formula
+}
+
+/// The explain step of a sum shown, its terms written out ([`sum_formula`]): the sums of
+/// `tvm.profitability_index`, `tvm.equivalent_annual_annuity` and `tvm.xmirr` (SPEC-0016 R31).
+/// An empty sum is written `0`.
+pub(crate) fn sum_step(
+    ex: &mut Explain,
+    label: impl Into<String>,
+    terms: &[Decimal],
+    sum: Decimal,
+) {
+    let formula = if terms.is_empty() {
+        "0".to_owned()
+    } else {
+        sum_formula(terms)
+    };
+    ex.step(label, formula, sum);
 }
 
 // ---------------------------------------------------------------- IRR
@@ -1130,24 +1198,46 @@ fn dated_npv_and_slope(
     Ok((sum.total, sum.slope(base)?))
 }
 
-/// Amounts in time order, netting flows that fall at the same time `t`. Under 30/360 two
-/// different dates can share a year fraction, so netting is on `t`, not on the date (the
-/// sign-change count must describe the function that is solved).
-fn net_by_time(flows: &[DatedCashFlow], ts: &[Decimal]) -> Result<Vec<Decimal>> {
-    let mut pairs: Vec<(Decimal, Decimal)> = ts
+/// The flows of one instant: the flows whose year fractions from the valuation date are equal,
+/// exactly, under the day count (SPEC-0016 R23).
+pub(crate) struct Instant {
+    /// The indices in `/cash_flows` of the flows of the instant, in input order.
+    pub members: Vec<usize>,
+    /// The sum of their amounts.
+    pub amount: Decimal,
+}
+
+/// The flows netted by instant, in time order: the one netting of `tvm.xirr` and `tvm.xmirr`
+/// (SPEC-0016 R23, A-D1). Under 30/360 two different dates can be one instant (the 30th and
+/// the 31st of a month), so netting is on the exact year fraction, not on the date; the
+/// sign-change count of `tvm.xirr` must describe the function that is solved. A sum beyond the
+/// decimal range is a bare `FM-E008`, which the method locates.
+pub(crate) fn net_by_instant(flows: &[DatedCashFlow], axis: &TimeAxis) -> Result<Vec<Instant>> {
+    let times: Vec<Exact> = axis
+        .ratios
         .iter()
-        .copied()
-        .zip(flows.iter().map(|f| f.amount))
-        .collect();
-    pairs.sort_by_key(|p| p.0);
-    let mut out: Vec<(Decimal, Decimal)> = Vec::new();
-    for (t, amount) in pairs {
+        .map(|r| {
+            r.exact()
+                .ok_or(FairmarkError::Internal("a year fraction over zero days"))
+        })
+        .collect::<Result<_>>()?;
+    let mut order: Vec<usize> = (0..flows.len()).collect();
+    // A stable sort: the flows of one instant stay in input order.
+    order.sort_by(|a, b| times[*a].compare(&times[*b]));
+    let mut out: Vec<Instant> = Vec::new();
+    for i in order {
         match out.last_mut() {
-            Some((last_t, last)) if *last_t == t => *last = num::add(*last, amount)?,
-            _ => out.push((t, amount)),
+            Some(last) if times[last.members[0]].compare(&times[i]).is_eq() => {
+                last.amount = num::add(last.amount, flows[i].amount)?;
+                last.members.push(i);
+            }
+            _ => out.push(Instant {
+                members: vec![i],
+                amount: flows[i].amount,
+            }),
         }
     }
-    Ok(out.into_iter().map(|(_, a)| a).collect())
+    Ok(out)
 }
 
 /// The compounding factor of a time `t` as the formula of a method writes it, with the
@@ -1176,6 +1266,14 @@ fn discount_formula(rate: Decimal, c: Compounding, t: &Time) -> String {
     }
 }
 
+/// The day count of the dated methods when none is given: Actual/365 (Fixed), the ECMA-376
+/// default of XNPV and XIRR. One definition for `tvm.xnpv`, `tvm.xirr` and `tvm.xmirr`
+/// (SPEC-0016 R36).
+pub(crate) const DEFAULT_DAY_COUNT: DayCount = DayCount::Act365Fixed;
+
+/// The compounding of the dated methods when none is given: annual, the ECMA-376 default.
+pub(crate) const DEFAULT_COMPOUNDING: Compounding = Compounding::Annual;
+
 /// Reports day count and compounding, marking ECMA-376 defaults, and returns them.
 fn dated_conventions(
     ex: &mut Explain,
@@ -1183,8 +1281,8 @@ fn dated_conventions(
     c: Option<Compounding>,
 ) -> (DayCount, Compounding) {
     let mark = |given: bool| if given { "given" } else { "default, ECMA-376" };
-    let day_count = dc.unwrap_or(DayCount::Act365Fixed);
-    let compounding = c.unwrap_or(Compounding::Annual);
+    let day_count = dc.unwrap_or(DEFAULT_DAY_COUNT);
+    let compounding = c.unwrap_or(DEFAULT_COMPOUNDING);
     ex.convention(format!(
         "day count: {} ({})",
         day_count.label(),
@@ -1375,7 +1473,7 @@ fn check_xirr(input: &XirrInput) -> Result<XirrChecked> {
     let axis = time_axis(flows, None, dc)?;
     // The flows of one time netted beyond the decimal range name the flows and the day count
     // given, which puts dates at one time (SPEC-0015 decision D27).
-    let netted = net_by_time(flows, &axis.times).map_err(|e| match e {
+    let netted = net_by_instant(flows, &axis).map_err(|e| match e {
         FairmarkError::Overflow(_) => error::net_amount_beyond_range(
             "/cash_flows",
             if input.day_count.is_some() {
@@ -1386,6 +1484,7 @@ fn check_xirr(input: &XirrInput) -> Result<XirrChecked> {
         ),
         other => other,
     })?;
+    let netted: Vec<Decimal> = netted.iter().map(|i| i.amount).collect();
     let mut found = Found::new();
     if require_sign_change(netted.iter(), true).is_err() {
         // Say whether the flows lacked a sign change as given or only after netting.
@@ -1518,7 +1617,9 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
     ex.convention("cash_flows[0] occurs at t = 0");
     ex.convention("negative flows discounted to t = 0 at the finance rate");
     ex.convention("positive flows compounded to t = n at the reinvestment rate (ECMA-376 MIRR)");
+    ex.convention(GROWTH_BEFORE_ROUNDING);
     let (mut pv_neg, mut fv_pos) = (Decimal::ZERO, Decimal::ZERO);
+    let (mut held_neg, mut held_pos) = (HeldSum::default(), HeldSum::default());
     let (mut neg_terms, mut pos_terms) = (Vec::new(), Vec::new());
     // Each flow is divided or multiplied by its exact compounding factor and rounded once,
     // by the shared function (SPEC-0015 R5, decision D13).
@@ -1533,6 +1634,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             let factor = CompoundingFactor::periodic(input.finance_rate, Decimal::from(t))?;
             let v = shared::present_value(*cf, &factor)
                 .map_err(|_| error::beyond_range(&at, &finance))?;
+            held_neg.add(*cf, &factor, true);
             pv_neg = pv_neg
                 .checked_add(v.value)
                 .ok_or_else(|| error::beyond_range("/cash_flows", &finance))?;
@@ -1546,6 +1648,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             let factor = CompoundingFactor::periodic(input.reinvest_rate, Decimal::from(n - t))?;
             let v = shared::compounded(*cf, &factor)
                 .map_err(|_| error::beyond_range(&at, &reinvest))?;
+            held_pos.add(*cf, &factor, false);
             fv_pos = fv_pos
                 .checked_add(v.value)
                 .ok_or_else(|| error::beyond_range("/cash_flows", &reinvest))?;
@@ -1564,7 +1667,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             .join(" + ")
     };
     ex.step(
-        "PV of negative flows at the finance rate",
+        sum_label("PV of negative flows at the finance rate", pv_neg),
         format!(
             "Σ CF_t / (1 + {})^t = {}",
             text(input.finance_rate),
@@ -1573,7 +1676,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         pv_neg,
     );
     ex.step(
-        "FV of positive flows at the reinvestment rate",
+        sum_label("FV of positive flows at the reinvestment rate", fv_pos),
         format!(
             "Σ CF_t × (1 + {})^({n} − t) = {}",
             text(input.reinvest_rate),
@@ -1581,36 +1684,104 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         ),
         fv_pos,
     );
-    // (FV / −PV)^(1/n) − 1 from the exact quotient of the two sums the explain shows, rounded
-    // once (class 3): the root of `wide.rs`, never a rounded quotient.
-    let growth = Exact::of(fv_pos)
-        .div(&Exact::of(-pv_neg))
-        .ok_or(FairmarkError::Overflow("MIRR"))?;
-    let periods = u32::try_from(n).map_err(|_| FairmarkError::Overflow("MIRR root"))?;
-    let m = rates::rate_from_growth(&growth, periods, 1)
-        .map_err(|_| error::beyond_range("/cash_flows", &["/finance_rate", "/reinvest_rate"]))?;
+    // (FV / −PV)^(1/n) − 1 from the sums before their rounding, rounded once (class 3,
+    // SPEC-0015 R20): the root of `rates`, never the quotient of the sums shown.
+    let periods = Exact::of(Decimal::from(n));
+    let rate =
+        modified_rate(&held_pos, &held_neg, &periods, Compounding::Annual).map_err(|_| {
+            error::named_beyond_range(
+                error::exceeds!("the modified internal rate of return"),
+                "the modified internal rate of return",
+                "/cash_flows",
+                &["/finance_rate", "/reinvest_rate"],
+            )
+        })?;
     BuildingBlocks {
         exact: true,
         series: true,
     }
     .report(&mut ex);
+    let label = rate.label("Modified internal rate of return", &mut ex);
     ex.step(
-        "Modified internal rate of return",
+        label,
         format!(
             "({fv_pos} / {})^(1/{n}) − 1",
             text(-pv_neg),
             fv_pos = text(fv_pos)
         ),
-        m,
+        rate.value,
     );
     Ok((
         MirrOutput {
-            mirr: m,
+            mirr: rate.value,
             pv_negative_flows: pv_neg,
             fv_positive_flows: fv_pos,
         },
         ex,
     ))
+}
+
+/// The convention of SPEC-0015 R20, shared by `tvm.mirr` and `tvm.xmirr` (SPEC-0016 R24).
+pub(crate) const GROWTH_BEFORE_ROUNDING: &str = "the growth FV+ / −PV− is computed from the sums \
+     of the present values and compounded values before their rounding, never from the sums \
+     shown, each a decimal sum of values rounded once; the rate is rounded once";
+
+/// The rate of a modified internal rate of return, rounded once (SPEC-0015 R20, R21).
+pub(crate) struct ModifiedRate {
+    /// The rate; 0 when it is below the precision.
+    pub value: Decimal,
+    /// The rate is not zero and its magnitude is below half of 10^-28 (R21).
+    pub below_precision: bool,
+}
+
+impl ModifiedRate {
+    /// The label of the step of the rate, marked when the rate is below the precision, with
+    /// the convention that says so (R21).
+    pub(crate) fn label(&self, label: &str, ex: &mut Explain) -> String {
+        if !self.below_precision {
+            return label.to_owned();
+        }
+        ex.convention(format!(
+            "the rate is not zero and is {BELOW_PRECISION_STEP}: shown as 0, never as beyond the \
+             decimal range"
+        ));
+        format!("{label} ({BELOW_PRECISION_STEP})")
+    }
+}
+
+/// Φ(q, T) of `tvm.mirr` (T the number of periods, annual) and `tvm.xmirr` (SPEC-0016 R24):
+/// `q` the quotient of the sums before their rounding, the rate rounded once. Below the
+/// precision it is 0 and says so; beyond the range, or with no growth to take a root of, it is a
+/// bare `FM-E008`, which the method locates (SPEC-0015 R21, SPEC-0016 R27).
+pub(crate) fn modified_rate(
+    positive: &HeldSum,
+    negative: &HeldSum,
+    years: &Exact,
+    c: Compounding,
+) -> Result<ModifiedRate> {
+    let overflow = FairmarkError::Overflow("modified internal rate of return");
+    let growth = shared::growth_of(positive, negative).ok_or(overflow.clone())?;
+    match rates::rate_of_growth(&growth, years, c).ok_or(overflow.clone())? {
+        Rounded::Value(value) => Ok(ModifiedRate {
+            value,
+            below_precision: false,
+        }),
+        Rounded::BelowPrecision => Ok(ModifiedRate {
+            value: Decimal::ZERO,
+            below_precision: true,
+        }),
+        Rounded::BeyondRange => Err(overflow),
+    }
+}
+
+/// The label of the step of a sum shown, marked when the sum is 0 while its terms are not all
+/// zero, each below the precision (SPEC-0015 R21).
+pub(crate) fn sum_label(label: &str, sum: Decimal) -> String {
+    if sum.is_zero() {
+        format!("{label} ({BELOW_PRECISION_STEP})")
+    } else {
+        label.to_owned()
+    }
 }
 
 // ---------------------------------------------------------------- annuities
@@ -2325,7 +2496,7 @@ impl Method for Mirr {
     const DESCRIPTION: &'static str =
         "Rate of return with negative flows financed at a finance rate and positive flows \
         reinvested at a reinvestment rate (ECMA-376 MIRR).";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = MirrInput;
     type Output = MirrOutput;
 

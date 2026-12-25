@@ -120,7 +120,11 @@ fn ac25_flows_of_one_instant_are_netted() {
     assert_eq!(d(&flows[0]["amount"]), Decimal::from(-50));
     let netting = step(&out, "Netted flows, 2020-01-30, 2020-01-31");
     assert_eq!(netting["formula"], "-100 + 50");
-    assert!(has_convention(&out, "1 instant netted"), "{:#?}", conventions(&out));
+    assert!(
+        has_convention(&out, "1 instant netted"),
+        "{:#?}",
+        conventions(&out)
+    );
     assert!(has_convention(&out, "as tvm.xirr does"));
 }
 
@@ -180,7 +184,10 @@ fn mirr_v4_a_rate_beyond_the_range_is_an_error_that_says_so() {
     );
     let e = entry(&r, "FM-E008", "/cash_flows");
     let message = e["message"].as_str().unwrap();
-    assert!(message.contains("modified internal rate of return"), "{e:#}");
+    assert!(
+        message.contains("modified internal rate of return"),
+        "{e:#}"
+    );
     assert!(message.contains("exceeds the decimal range"), "{e:#}");
 }
 
@@ -250,7 +257,10 @@ fn ac28_a_cumulative_value_is_the_exact_value_rounded_once() {
             step(&out, &format!("Cumulative present value, t = {at}"))["value"],
             "0"
         );
-        assert_eq!(d(&out["value"]["discounted_payback_period"]), Decimal::from(at));
+        assert_eq!(
+            d(&out["value"]["discounted_payback_period"]),
+            Decimal::from(at)
+        );
         assert!(has_convention(&out, "exact sum rounded once"));
     }
 }
@@ -372,7 +382,10 @@ fn ac30_a_value_beyond_the_range_is_located_at_its_flow() {
     let message = e["message"].as_str().unwrap();
     assert!(message.contains("value at the latest date"), "{e:#}");
     let fix = e["fix"].as_str().unwrap();
-    assert!(fix.contains("2000-01-01") && fix.contains("2030-01-01"), "{e:#}");
+    assert!(
+        fix.contains("2000-01-01") && fix.contains("2030-01-01"),
+        "{e:#}"
+    );
 }
 
 /// AC30 (R27): an XMIRR beyond the range over one day is caused by the dates: the fix names
@@ -385,12 +398,12 @@ fn ac30_a_rate_beyond_the_range_names_the_dates() {
                 "finance_rate": "0", "reinvest_rate": "0"}),
     );
     let e = entry(&r, "FM-E008", "/cash_flows");
+    assert!(e["message"].as_str().unwrap().contains("XMIRR"), "{e:#}");
+    let fix = e["fix"].as_str().unwrap();
     assert!(
-        e["message"].as_str().unwrap().contains("XMIRR"),
+        fix.contains("2024-01-01") && fix.contains("2024-01-02"),
         "{e:#}"
     );
-    let fix = e["fix"].as_str().unwrap();
-    assert!(fix.contains("2024-01-01") && fix.contains("2024-01-02"), "{e:#}");
     assert!(!fix.contains("_rate`"), "{e:#}");
     let pointers: Vec<&str> = e["pointers"]
         .as_array()
@@ -481,8 +494,17 @@ fn ac32_the_npv_and_the_future_flows_are_within_the_stated_bound() {
         .map(d)
         .collect();
     let future = d(&v["pv_future_flows"]);
-    let difference = (d(&v["npv"]) - (future - d(&v["initial_investment"]))).abs();
-    assert!(difference > ulp(future), "{difference} within one unit of {future}");
+    // Exact differences, as whole numbers of 10^-24: a decimal subtraction would round them.
+    let exact = |x: Decimal| -> i128 {
+        assert!(x.scale() <= 24, "{x}");
+        x.mantissa() * 10i128.pow(24 - x.scale())
+    };
+    let difference =
+        (exact(d(&v["npv"])) - (exact(future) - exact(d(&v["initial_investment"])))).abs();
+    assert!(
+        difference > exact(ulp(future)),
+        "{difference} within one unit of {future}"
+    );
     // The partial sums of both additions, as the engine adds them.
     let (mut bound, mut largest) = (Decimal::ZERO, Decimal::ZERO);
     let mut npv = pvs[0];
@@ -497,10 +519,13 @@ fn ac32_the_npv_and_the_future_flows_are_within_the_stated_bound() {
         bound += ulp(sum);
         largest = largest.max(ulp(sum));
     }
-    assert!(difference <= bound, "{difference} beyond {bound}");
+    assert!(difference <= exact(bound), "{difference} beyond {bound}");
     assert!(bound < Decimal::from(2 * (pvs.len() - 1)) * largest);
     assert!(
-        has_convention(&out, "below 2n units in the last digit of the largest partial sum"),
+        has_convention(
+            &out,
+            "below 2n units in the last digit of the largest partial sum"
+        ),
         "{:#?}",
         conventions(&out)
     );
@@ -512,7 +537,10 @@ fn ac32_the_npv_and_the_future_flows_are_within_the_stated_bound() {
 #[test]
 fn ac33_the_descriptions_say_what_the_engine_does() {
     let schema = output_schema("tvm.xmirr").unwrap().to_string();
-    assert!(!schema.contains("rounded once to 28 decimal places"), "{schema}");
+    assert!(
+        !schema.contains("rounded once to 28 decimal places"),
+        "{schema}"
+    );
     assert!(schema.contains("96-bit mantissa"));
     let schema = output_schema("tvm.payback").unwrap().to_string();
     assert!(schema.contains("out_of_range"));
@@ -578,7 +606,10 @@ fn ac34_sums_write_their_terms() {
         format!("-1000 + {} + {}", pvs[1], pvs[2])
     );
     let npv = ok("tvm.npv", &input);
-    assert_eq!(step(&npv, "Net present value")["formula"], "Σ present values");
+    assert_eq!(
+        step(&npv, "Net present value")["formula"],
+        "Σ present values"
+    );
     let x = ok(
         "tvm.xmirr",
         &json!({"cash_flows": dated(&[("2024-01-01", "-1000"), ("2025-01-01", "-500"),

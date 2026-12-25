@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 05bc183ffeb1
+source_hash: 64c5285f7675
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -54,7 +54,8 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | modificato | invariato |
 | `tv.limited_horizon` | 1 | 3 | modificato | invariato |
 | `tvm.annuity` | 1 | 3 | modificato | modificato (`future_value` può essere `null`) |
-| `tvm.future_value`, `tvm.mirr` | 1 | 3 | modificato | invariato |
+| `tvm.future_value` | 1 | 3 | modificato | invariato |
+| `tvm.mirr` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmmirr-versione-4)) | modificato | invariato |
 | `tvm.perpetuity` | 1 | 2 | modificato | invariato |
 | `tvm.present_value` | 1 | 3 | modificato | modificato (gli elementi di `discount_factors` possono essere `null`) |
 | `tvm.xnpv` | 1 | 3 | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
@@ -589,6 +590,33 @@ Che cosa modificare: nulla, salvo che un client legga le voci considerate pari a
 `meta.defaults_applied`, conti le voci di `diagnostics.not_computed` di una chiamata con un
 prospetto non fornito, legga solo la prima voce di un rapporto di errore, fornisca
 un'etichetta di esercizio vuota o ripetuta, o confronti `explain` riga per riga.
+
+## `tvm.mirr` versione 4
+
+La versione 4 segue la 0.1.0-alpha.2 e non è ancora rilasciata (`introduced_in` `unreleased` nella
+cronologia degli schemi). Porta la correzione del difetto di precisione trovato dall'audit di
+promozione degli indicatori di capital budgeting (SPEC-0015, emendamento del 2026-12-25, issue
+#556). Nessun campo di input o di output è aggiunto, rimosso, rinominato o cambiato di tipo;
+`v3.json` e `v3.output.json` non sono modificati.
+
+- **Valori.** Il tasso è la radice $n$-esima del quoziente delle due somme prima del loro
+  arrotondamento, non più delle somme mostrate. I valori mostrati non cambiano: ogni flusso
+  attualizzato e capitalizzato arrotondato una sola volta, e `pv_negative_flows` e
+  `fv_positive_flows` le somme decimali dei valori mostrati. Il tasso cambia solo dove una somma
+  mostrata conservava poche cifre significative: per i flussi 0, 0, −100, 50, 60 con un tasso di
+  finanziamento di $10^{14}$ e un tasso di reinvestimento di 0,1, il valore attuale dell'uscita è
+  mostrato come −0,00000000000000000000000001, e la versione 4 restituisce
+  10355579,763416272802888176849, entro un'unità dell'ultima cifra, dove la versione 3 sbagliava
+  dalla quarta cifra significativa. I tre casi golden di ECMA-376 non cambiano.
+- **Errori.** Una somma sotto la precisione dei decimali, mostrata come 0, non dà più `FM-E008`:
+  il tasso è calcolato. Un tasso sotto la precisione è 0, con il suo passo di explain segnalato e
+  una riga di convenzione in più. `FM-E008` resta per un tasso che nessun decimale contiene, e il
+  suo messaggio nomina il tasso interno di rendimento modificato.
+- **Cos'altro vede un client.** `meta.method_version` è `"4"`; una riga in più in
+  `explain.conventions` dice che la crescita viene dalle somme prima del loro arrotondamento.
+
+Cosa cambiare: nulla, salvo che un client confronti le ultime cifre di `mirr` con un risultato
+della versione 3, o faccia affidamento su `FM-E008` per una somma sotto la precisione.
 
 ## Analisi: dove puntano gli errori del metodo valutato
 
