@@ -357,6 +357,7 @@ terms:
   # "fattore di capitalizzazione" and "fattore di rendita" are the terms of Italian financial
   # mathematics for (1 + i)^n and for the annuity factor.
   building block (ADR 0019): blocco di calcolo condiviso (building block)
+  exact fraction (ADR 0019 building block): frazione esatta
   correctly rounded value: valore correttamente arrotondato
   compounding factor: fattore di capitalizzazione
   annuity factor: fattore di rendita

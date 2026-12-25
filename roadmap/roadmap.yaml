@@ -338,6 +338,7 @@ milestones:
           - { issue: 475, title: "One canonical text for every decimal the engine writes", status: done }
           - { issue: 482, title: "Every value beyond the decimal range names the field to change", status: open }
           - { issue: 540, title: "Every input schema carries a verified example (ADR 0014 G1)", status: open }
+          - { issue: 559, title: "The exact fraction is a building block (ADR 0019 amendment)", status: done }
       - title: "Release readiness for v0.1"
         labels: []
         tasks:
