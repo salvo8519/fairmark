@@ -118,9 +118,11 @@ Test first across tasks: T48 to T50 fail by design until T51 to T56 (maintainer 
   [R25]
 - [x] T59 The golden changes of the amendment, made by the orchestrator after the maintainer's
   approval by name [AC27]. Done: 15 files approved on 2026-12-24, commit 7357db1
-- [ ] T60 `uv run just check` green; every golden case and the random comparison rerun
+- [x] T60 `uv run just check` green; every golden case and the random comparison rerun. Done on
+  2026-12-25 after the merge of `main` and decisions (c) and (d): 15233 Python tests and the Rust
+  workspace passed
 - [x] T61 Final review and audit of 2026-12-25: decisions (a) and (b), audit 1 to 4, review S1
   to S10 and N1 to N5 [R15, R17, R18, R19, R20]
-- [ ] T62 The golden changes of the final round (`ratios.profitability/zero-revenue.yaml`,
+- [x] T62 The golden changes of the final round (`ratios.profitability/zero-revenue.yaml`,
   `ratios.debt_service/no-debt-schedule.yaml`), made by the orchestrator after the maintainer's
-  approval by name [AC27]
+  approval by name [AC27]. Done: approved on 2026-12-25, commit 4604cb4
