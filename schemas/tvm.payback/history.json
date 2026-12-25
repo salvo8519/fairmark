@@ -6,7 +6,7 @@
       "file": "tvm.payback/v1.json",
       "introduced_in": "unreleased",
       "output_file": "tvm.payback/v1.output.json",
-      "output_sha256": "abf86df4031f245317a24ee4014a2309ddc791916083a1dfda64da7cb72584c6",
+      "output_sha256": "725bd46b53e0609abd17bb44e0ef992e6a9d901604b205220daac60f4c54ee33",
       "sha256": "dfd43ae0b2afa576c1ad4e7c8d9e93abaef7f935178041baa2c84e9a3994d203"
     }
   }

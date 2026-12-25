@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-equivalent-annual-annuity.md
-source_hash: 19595042b31c
+source_hash: e21a7e58bae3
 ---
 # Rendita annua equivalente (`tvm.equivalent_annual_annuity`)
 
@@ -26,8 +26,8 @@ EAA = \frac{VAN}{AF}
 $$
 
 Il VAN è quello di [`tvm.npv`](tvm-npv.md) e il fattore di rendita è il `factor` posticipato di
-[`tvm.annuity`](tvm-annuity.md). `explain` mostra ogni valore attuale, il fattore e il
-quoziente con i loro numeri; con $r = 0$ il passo è $VAN / n$.
+[`tvm.annuity`](tvm-annuity.md). `explain` mostra ogni valore attuale, il VAN con i suoi
+termini, il fattore e il quoziente con i loro numeri; con $r = 0$ il passo è $VAN / n$.
 
 ## Esempio
 
@@ -78,7 +78,7 @@ assert short.equivalent_annual_annuity > long.equivalent_annual_annuity
 | `FM-E001` | Meno di due flussi, o più di 10.001 (una durata oltre i 10.000 periodi del fattore di rendita), `reason` `length`; un campo mancante o sconosciuto |
 | `FM-E002` | `cash_flows` è vuoto |
 | `FM-E003` | `rate` è −100% o meno |
-| `FM-E008` | Il VAN, il fattore o il quoziente oltre l'intervallo dei decimali, circa $7,9 \times 10^{28}$ |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7,9 \times 10^{28}$, che il messaggio nomina: un valore attuale di un flusso (su `/cash_flows/k`) o il VAN (su `/cash_flows`), con `/rate` in `pointers`; il fattore di rendita (su `/rate`, con `/cash_flows`); la rendita annua equivalente (su `/cash_flows`, con `/rate`) |
 
 ## Precisione
 
@@ -90,12 +90,15 @@ I casi golden sono verificati a $10^{-20}$.
 
 ## Verificato con
 
-- Un riferimento indipendente a 50 cifre, `scripts/reference_capital_budgeting.py`, che somma
+- Il riferimento a 50 cifre `scripts/reference_capital_budgeting.py` (Python `decimal`, scritto
+  dalla SPEC-0016 e versionato con il motore), che somma
   il fattore di rendita termine per termine e costruisce la catena di rinnovi dei due progetti
   su 15 periodi.
+- Il riferimento indipendente dell'audit numerico del 2026-12-24, che conferma ogni caso golden
+  del metodo.
 - `-numpy_financial.pmt(0.1, 4, npv)` entro $10^{-9}$.
 - Il VAN concatenato con `tvm.npv` e il fattore con `tvm.annuity`, cifra per cifra.
 
 ## Fonti
 
-Le formule della SPEC-0016 e un riferimento indipendente a 50 cifre. L'elenco completo, con edizioni, sezioni e stato, è nella [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); la fonte di ogni caso golden è in [`tests/golden/tvm.equivalent_annual_annuity/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.equivalent_annual_annuity).
+Le formule della SPEC-0016, il riferimento a 50 cifre della spec e il riferimento indipendente dell'audit numerico. L'elenco completo, con edizioni, sezioni e stato, è nella [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); la fonte di ogni caso golden è in [`tests/golden/tvm.equivalent_annual_annuity/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.equivalent_annual_annuity).

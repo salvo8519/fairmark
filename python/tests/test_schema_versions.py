@@ -838,6 +838,9 @@ def test_misdated_versions_are_neither_unreleased_nor_up_to_the_release() -> Non
     versions["1"]["introduced_in"] = "0.2.0"
     versions["2"]["introduced_in"] = "soon"
     versions["3"]["introduced_in"] = snap.UNRELEASED
+    # Later versions are dated as released, whatever the branch: the case reads versions 1 to 3.
+    for later in (v for v in versions if int(v) > 3):
+        versions[later]["introduced_in"] = "0.1.0-alpha.2"
     assert snap.misdated(history, "0.1.0") == [
         "tvm.npv/v1.json (introduced_in 0.2.0)",
         "tvm.npv/v2.json (introduced_in soon)",

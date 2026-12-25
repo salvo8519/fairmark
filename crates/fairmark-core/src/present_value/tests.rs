@@ -209,3 +209,56 @@ fn r13_a_value_beyond_the_range_is_an_error_with_its_cause() {
         assert!(fix.contains(field), "{fix}");
     }
 }
+
+/// SPEC-0016 R38, AC37 (ADR 0019 P2): a sum shown whose exact value lies halfway between two
+/// decimals is decided by the exact fallback, never by the fixed width. −10^-28 at t = 0 and
+/// −10^-28 / 2 at t = 1 (rate 1) sum to exactly −1.5 × 10^-28: half to even gives −2 × 10^-28;
+/// the decimal sum of the rounded terms would give −10^-28 (the second term rounds to 0).
+#[test]
+fn r38_a_sum_at_a_halfway_point_takes_the_exact_route() {
+    let mut sum = ValueSum::default();
+    for t in [0, 1] {
+        let factor = CompoundingFactor::periodic(dec("1"), Decimal::from(t)).unwrap();
+        sum.add(dec("-0.0000000000000000000000000001"), &factor, true);
+    }
+    let (rounded, route) = sum.rounded().unwrap();
+    assert_eq!(
+        rounded,
+        crate::wide::Rounded::Value(dec("-0.0000000000000000000000000002"))
+    );
+    assert_eq!(route, crate::wide::Route::Exact);
+    assert!(!sum.is_series());
+    // A sum that the bound decides stays on the fixed width: 55 + 60 = 115 at 10%.
+    let mut sum = ValueSum::default();
+    for (amount, t) in [("50", 1), ("60", 0)] {
+        let factor = CompoundingFactor::periodic(dec("0.1"), Decimal::from(t)).unwrap();
+        sum.add(dec(amount), &factor, false);
+    }
+    assert_eq!(
+        sum.rounded().unwrap(),
+        (
+            crate::wide::Rounded::Value(dec("115")),
+            crate::wide::Route::FixedWidth
+        )
+    );
+}
+
+/// SPEC-0016 R38: the exact fallback of a long sum over one period base is Horner's rule; it
+/// equals the sum of the exact terms, term by term.
+#[test]
+fn r38_the_exact_sum_over_one_base_equals_the_sum_term_by_term() {
+    let rate = dec("0.0731");
+    let mut sum = ValueSum::default();
+    let mut by_terms = crate::wide::Exact::of(Decimal::ZERO);
+    let base = crate::wide::Exact::one().add(&crate::wide::Exact::of(rate));
+    for (t, amount) in [(3, "-17.5"), (0, "-1000"), (7, "-0.001"), (1, "-250")] {
+        let factor = CompoundingFactor::periodic(rate, Decimal::from(t)).unwrap();
+        sum.add(dec(amount), &factor, true);
+        let term = crate::wide::Exact::of(dec(amount))
+            .div(&base.powi(t as u32))
+            .unwrap();
+        by_terms = by_terms.add(&term);
+    }
+    assert_eq!(sum.exact_value().round(), by_terms.round());
+    assert!(sum.exact_value().compare(&by_terms).is_eq());
+}

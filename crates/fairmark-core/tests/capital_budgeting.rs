@@ -651,7 +651,7 @@ fn ac11a_flows_of_a_date_are_netted_first() {
         "-10000 + 40"
     );
     assert!(
-        has_convention(&netted, "flows of the same date are netted (1 date netted)"),
+        has_convention(&netted, "are netted (1 instant netted)"),
         "{:#?}",
         conventions(&netted)
     );
@@ -1314,14 +1314,21 @@ fn s8_steps_of_profitability_index_and_eaa() {
         ("Present value, t = 1", "300 / (1 + 0.1)^1"),
         ("Present value, t = 4", "200 / (1 + 0.1)^4"),
         ("Initial investment", "−(-1000)"),
-        (
-            "Present value of the future flows",
-            "Σ present values, t = 1 to n",
-        ),
-        ("Net present value", "Σ present values"),
     ] {
         assert_eq!(step(&pi, label)["formula"], formula, "{label}");
     }
+    // The sums write their terms (SPEC-0016 R31, AC34).
+    let pvs: Vec<&str> = pi["value"]["present_values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        step(&pi, "Present value of the future flows")["formula"],
+        pvs[1..].join(" + ")
+    );
+    assert_eq!(step(&pi, "Net present value")["formula"], pvs.join(" + "));
     assert_eq!(
         step(&pi, "Profitability index")["formula"],
         format!("{future} / 1000")
@@ -1449,7 +1456,9 @@ fn d1_an_exact_break_even_is_recovered_at_its_period() {
     }
 }
 
-/// Audit D2: the one-unit difference between the NPV and PV(1..n) − I_0 names its digit.
+/// Audit D2, amended by the promotion audit F6 (SPEC-0016 R29): the convention states the
+/// bound that holds, from the partial sums of the two additions (tested in
+/// `capital_budgeting_promotion.rs`, AC32).
 #[test]
 fn d2_the_pi_convention_names_the_digit() {
     let out = ok(
@@ -1458,7 +1467,7 @@ fn d2_the_pi_convention_names_the_digit() {
     );
     assert!(has_convention(
         &out,
-        "by at most one unit in the last digit of PV_(1..n)"
+        "below 2n + 1 units in the last digit of the largest of those values"
     ));
 }
 

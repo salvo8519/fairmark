@@ -14,6 +14,7 @@ input:
   rate: '0.10'
   interpolation: linear
 expect:
+  /cumulative_present_values/2: '0'
   /discounted_payback_period: '2'
   /payback_period: '1.814265530026456280758982334'
 tolerance: '0.00000000000000000001'

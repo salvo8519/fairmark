@@ -22,8 +22,8 @@ EAA = \frac{NPV}{AF}
 $$
 
 The NPV is that of [`tvm.npv`](tvm-npv.md) and the annuity factor the ordinary `factor` of
-[`tvm.annuity`](tvm-annuity.md). `explain` shows each present value, the factor and the
-quotient with their numbers; at $r = 0$ the step is $NPV / n$.
+[`tvm.annuity`](tvm-annuity.md). `explain` shows each present value, the NPV with its terms,
+the factor and the quotient with their numbers; at $r = 0$ the step is $NPV / n$.
 
 ## Example
 
@@ -74,7 +74,7 @@ assert short.equivalent_annual_annuity > long.equivalent_annual_annuity
 | `FM-E001` | Fewer than two flows, or more than 10,001 (a life above the 10,000 periods of the annuity factor), `reason` `length`; a field missing or unknown |
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | `rate` is −100% or lower |
-| `FM-E008` | The NPV, the factor or the quotient beyond the decimal range, about $7.9 \times 10^{28}$ |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, the message naming it: a present value of a flow (at `/cash_flows/k`) or the net present value (at `/cash_flows`), with `/rate` in `pointers`; the annuity factor (at `/rate`, with `/cash_flows`); the equivalent annual annuity (at `/cash_flows`, with `/rate`) |
 
 ## Accuracy
 
@@ -85,7 +85,8 @@ The golden cases are checked to $10^{-20}$.
 
 ## Verified against
 
-- An independent 50-digit reference, `scripts/reference_capital_budgeting.py`, which sums the
+- The 50-digit reference `scripts/reference_capital_budgeting.py` (Python `decimal`, written
+  from SPEC-0016 and committed with the engine), which sums the
   annuity factor term by term and builds the replacement chain of the two projects over 15
   periods.
 - `-numpy_financial.pmt(0.1, 4, npv)` within $10^{-9}$.
@@ -93,4 +94,4 @@ The golden cases are checked to $10^{-20}$.
 
 ## Sources
 
-The formulas of SPEC-0016 and an independent 50-digit reference. The full list, with editions, sections and status, is in [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); the source of each golden case is in [`tests/golden/tvm.equivalent_annual_annuity/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.equivalent_annual_annuity).
+The formulas of SPEC-0016, the 50-digit reference of the spec and the independent reference of the numerical audit. The full list, with editions, sections and status, is in [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); the source of each golden case is in [`tests/golden/tvm.equivalent_annual_annuity/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.equivalent_annual_annuity).

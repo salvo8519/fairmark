@@ -83,12 +83,24 @@ is guaranteed depends on the operation:
   values shown gives the same digits only when they are added one at a time in decimal
   arithmetic (28 to 29 significant digits, each addition rounded once) in the order of the
   flows; in a DCF, the present values of the periods in order, then the present value of the
-  terminal value. An exact sum, or another order, can differ in the last digit.
+  terminal value. An exact sum, or another order, can differ in the last digit. Exceptions: the
+  sums that `tvm.mirr` (version 4), `tvm.xmirr` and `tvm.profitability_index` show
+  (`pv_negative_flows`, `fv_positive_flows`, `pv_future_flows`) and the cumulative values of
+  `tvm.payback` are the exact totals rounded once: correctly rounded when every term is of class
+  1, the exact total computed where the 256-bit bound does not decide the rounding.
 - **Signs decided exactly.** Where a result depends on the sign of a total, not on its value,
-  the sign is that of the exact total, which the present value function holds as a rational:
-  the recovery of `tvm.payback` is decided on the exact cumulative present value, so present
-  values of 1/3 each that sum to exactly the investment recover it, although their rounded sum
-  is short of it by one unit of the last digit.
+  the sign is that of the exact total: the recovery of `tvm.payback` is decided on the exact
+  cumulative present value, so present values of 1/3 each that sum to exactly the investment
+  recover it, although their rounded sum is short of it by one unit of the last digit. The
+  cumulative values that `tvm.payback` shows are those exact totals rounded once, so the value
+  shown and the decision agree. Each is held first at 256 bits with a proven error bound, and
+  computed as an exact rational only where the bound does not decide its rounding or its sign.
+- **Totals before their rounding.** Where a result is computed from totals, not shown as one,
+  it is computed from the totals before their rounding: the growth of `tvm.mirr` (version 4) and
+  `tvm.xmirr` is the quotient of the sum of the compounded inflows and the sum of the discounted
+  outflows, each value held at 256 bits within $2^{-200}$ of its exact value, the quotient within
+  $2^{-196}$ of the exact one. A total that keeps few significant digits once rounded, or that
+  rounds to 0, takes nothing from the rate.
 - **Below the precision.** A present value or a factor whose exact value is not zero but
   rounds to 0 (at most half of $10^{-28}$) is returned as 0, its limit, and its explain step
   says so.

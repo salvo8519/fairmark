@@ -1,5 +1,5 @@
 {
-  "current": "4",
+  "current": "5",
   "format": 1,
   "versions": {
     "1": {
@@ -27,6 +27,13 @@
       "output_file": "tvm.npv/v4.output.json",
       "output_sha256": "0a92f87511e88d0c664bb0061367b56f3d4be17a2bbbc3772a456fcf46f65e38",
       "sha256": "c7ea0bf5ec406443d4fb7b1c0f7c5d2b56210c543bc0d12d9e9e31d073d5754f"
+    },
+    "5": {
+      "file": "tvm.npv/v5.json",
+      "introduced_in": "unreleased",
+      "output_file": "tvm.npv/v5.output.json",
+      "output_sha256": "1f57bf87fe377b35e89ff20e5320cdaa562171b8e5557d76376f83d5df3f6dfa",
+      "sha256": "79d8062fceab037f5b060f3e16c0b6bce93b64486dc33703e9ee6ca046dc8f37"
     }
   }
 }

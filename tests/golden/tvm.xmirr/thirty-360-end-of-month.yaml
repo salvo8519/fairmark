@@ -21,5 +21,5 @@ expect:
   /fv_positive_flows: '1234.41713850544996536856211'
   /horizon_year_fraction: '1'
   /flows/1/years_to_horizon: '0.9583333333333333333333333333'
-  /flows/1/value: '334.4171385054499653685621097'
+  /flows/1/value_at_horizon: '334.4171385054499653685621097'
 tolerance: '0.0000000000000000001'

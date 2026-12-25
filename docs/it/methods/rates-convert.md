@@ -1,6 +1,6 @@
 ---
 source: methods/rates-convert.md
-source_hash: 3b9705bd57e5
+source_hash: 0a8e873cb5d2
 ---
 # Conversione di tassi (`rates.convert`)
 
@@ -178,7 +178,10 @@ $(1 + r/m)^{k} - 1$ arrotondato una sola volta per un rapporto intero, altriment
 equivalente diviso per il numero di rate all'anno. La radice $m' (G^{1/m'} - 1)$ è l'unica radice
 del motore: la stessa funzione dà il tasso di [`tvm.mirr`](tvm-mirr.md) su periodi interi e di
 [`tvm.xmirr`](tvm-xmirr.md) sulla frazione d'anno esatta di una convenzione di calcolo dei giorni,
-con la stessa garanzia.
+con la stessa garanzia. Per questi due metodi $G$ è il quoziente di due somme tenute prima del
+loro arrotondamento (`tvm.mirr` versione 4), entro $2^{-196}$ del quoziente esatto, un errore che
+la garanzia ammette; il loro tasso sotto la precisione dei decimali è 0, dichiarato nel loro
+explain, mai un errore.
 Una conversione seguita dalla sua inversa restituisce il tasso originale entro $10^{-20}$. I casi
 di riferimento sono verificati entro $10^{-19}$.
 

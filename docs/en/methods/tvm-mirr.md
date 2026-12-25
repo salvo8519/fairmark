@@ -6,7 +6,15 @@ the inflows, reinvested at a reinvestment rate. Unlike the IRR, it states explic
 at which money is borrowed and reinvested, and it always has a single value. The definition is
 that of the spreadsheet `MIRR` function.
 
-Method version: 3. Version 3 computes each discounted and each compounded flow from its exact
+Method version: 4. Version 4 takes the $n$-th root of the quotient of the two sums before their
+rounding, not of the sums shown: a present value that keeps only a few significant digits after
+its rounding (a very high finance rate, a long horizon) no longer takes digits from the rate,
+and a sum below the decimal precision, shown as 0, still gives the rate instead of an error. A
+rate below the precision is 0 and says so; only a rate that no decimal holds is an error.
+`pv_negative_flows` and `fv_positive_flows` are the exact sums rounded once, the correctly
+rounded values, where version 3 showed the decimal sums of the values shown: they can move by
+one unit of their last digit.
+Version 3 computes each discounted and each compounded flow from its exact
 compounding factor, rounded once, and the $n$-th root from the exact quotient of the two sums,
 rounded once; results can move in their last digits, towards the exact value. A value beyond
 the decimal range names the flow or the rates to change. Version 2 changes the contract, not
@@ -82,6 +90,7 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 | Negative flows | discounted to $t = 0$ at the finance rate | fixed |
 | Positive flows | compounded to $t = n$ at the reinvestment rate | fixed |
 | Finance and reinvestment rates | required inputs | none |
+| Growth | $FV^{+} / -PV^{-}$ from the sums before their rounding, never from the sums shown; the rate rounded once | fixed (version 4) |
 
 ## Errors
 
@@ -90,15 +99,18 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 | `FM-E001` | Fewer than two cash flows, or a field is missing or unknown |
 | `FM-E003` | `finance_rate` or `reinvest_rate` is −100% or lower; both are checked before any calculation, and the message names the field |
 | `FM-E006` | `cash_flows` has no positive or no negative amount |
-| `FM-E008` | A rate so large that $1 + r$ exceeds the decimal range (at the rate), a discounted or compounded flow beyond the decimal range, about $7.9 \times 10^{28}$ (at `/cash_flows/k`, with its rate in `pointers`), a sum beyond it (at `/cash_flows`), or a rate beyond it (at `/cash_flows`, with both rates in `pointers`) |
+| `FM-E008` | A rate so large that $1 + r$ exceeds the decimal range (at the rate), a discounted or compounded flow beyond the decimal range, about $7.9 \times 10^{28}$ (at `/cash_flows/k`, with its rate in `pointers`), a sum beyond it (at `/cash_flows`), or the rate beyond it (at `/cash_flows`, with both rates in `pointers`, the message naming the modified internal rate of return). A value below the decimal precision is never this error: it is 0, marked in `explain` |
 
 ## Accuracy
 
 Each discounted and each compounded flow is the correctly rounded value of
-$CF_t / (1 + r_{\text{fin}})^t$ or $CF_t (1 + r_{\text{re}})^{n - t}$, and the two sums are the
-sums of the values shown. The rate is $(FV^{+} / -PV^{-})^{1/n} - 1$ from the exact quotient of
-those two sums, a root computed at 256 bits with a fixed number of terms and rounded once:
-within one unit of its last digit
+$CF_t / (1 + r_{\text{fin}})^t$ or $CF_t (1 + r_{\text{re}})^{n - t}$, and the two sums shown are
+the exact sums rounded once, the correctly rounded values: the terms are added at 256 bits with
+a proven error bound, and the exact sum is computed when that bound does not decide the
+rounding. The rate is $(FV^{+} / -PV^{-})^{1/n} - 1$ from the quotient
+of the two sums before their rounding: each value held at 256 bits with a proven error bound,
+summed by sign, the quotient within $2^{-196}$ of the exact one; the root is computed at 256 bits
+with a fixed number of terms and rounded once: within one unit of its last digit
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
 The golden cases are checked to $10^{-19}$.
 

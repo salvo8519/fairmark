@@ -7,33 +7,44 @@
       "type": "string"
     },
     "XmirrFlow": {
-      "description": "One date of `tvm.xmirr`, with the flows of that date netted.",
+      "description": "One instant of `tvm.xmirr`, with its flows netted.",
       "properties": {
         "amount": {
-          "description": "Net amount of the flows of the date, in currency units.",
+          "description": "Net amount of the flows of the instant, in currency units.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         },
         "date": {
           "$ref": "#/$defs/Date",
-          "description": "Date of the flows (ISO 8601)."
+          "description": "The earliest date of the instant (ISO 8601); the flows of one instant are those whose\nyear fractions from the earliest date are equal under the day count."
+        },
+        "present_value_at_origin": {
+          "description": "Present value at the earliest date D_0 of a negative net amount, at the finance rate, in\ncurrency units, rounded once; 0 for a net amount of zero; `null` for a positive net\namount, which is compounded to D_N only (listed in `diagnostics.not_computed`,\n`not_applicable`).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "rate_applied": {
           "$ref": "#/$defs/XmirrRateApplied",
           "description": "The rate applied to the net amount."
         },
-        "value": {
-          "description": "Present value at the earliest date of a negative net amount, or value at the latest date\nof a positive one, in currency units; 0 for a net amount of zero.",
+        "value_at_horizon": {
+          "description": "Value at the latest date D_N of a positive net amount, at the reinvestment rate, in\ncurrency units, rounded once; 0 for a net amount of zero; `null` for a negative net\namount, which is discounted to D_0 only (listed in `diagnostics.not_computed`,\n`not_applicable`).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
-          "type": "string"
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "year_fraction": {
-          "description": "Time from the earliest date, τ(D_0, D_j), in years of the day count, the exact ratio\nrounded once to 28 decimal places.",
+          "description": "Time from the earliest date, τ(D_0, D_j), in years of the day count: the exact ratio\nrounded once to a decimal (at most 28 decimal places and a 96-bit mantissa, so fewer\ndecimal places above about 7.92 years).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         },
         "years_to_horizon": {
-          "description": "Time from the date to the latest date, τ(D_j, D_N), in years of the day count, measured\nbetween the two dates, rounded once to 28 decimal places.",
+          "description": "Time from the date of the instant to the latest date, τ(D_j, D_N), in years of the day\ncount, measured between the two dates; the exact ratio rounded once to a decimal (at most\n28 decimal places and a 96-bit mantissa).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": "string"
         }
@@ -44,7 +55,8 @@
         "year_fraction",
         "years_to_horizon",
         "rate_applied",
-        "value"
+        "present_value_at_origin",
+        "value_at_horizon"
       ],
       "type": "object"
     },
@@ -74,29 +86,29 @@
   "description": "Output of `tvm.xmirr`.",
   "properties": {
     "flows": {
-      "description": "One entry per date, in date order, with the net amount.",
+      "description": "One entry per instant, in time order, with the net amount.",
       "items": {
         "$ref": "#/$defs/XmirrFlow"
       },
       "type": "array"
     },
     "fv_positive_flows": {
-      "description": "Value at the latest date of the positive net amounts, at the reinvestment rate, in\ncurrency units.",
+      "description": "Value at the latest date of the positive net amounts, at the reinvestment rate, in\ncurrency units: the decimal sum of the values shown.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     },
     "horizon_year_fraction": {
-      "description": "Time from the earliest to the latest date, τ(D_0, D_N), in years of the day count,\nrounded once to 28 decimal places; the root takes the exact ratio.",
+      "description": "Time from the earliest to the latest date, τ(D_0, D_N), in years of the day count: the\nexact ratio rounded once to a decimal (at most 28 decimal places and a 96-bit mantissa);\nthe root takes the exact ratio.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     },
     "pv_negative_flows": {
-      "description": "Present value at the earliest date of the negative net amounts, at the finance rate, in\ncurrency units.",
+      "description": "Present value at the earliest date of the negative net amounts, at the finance rate, in\ncurrency units: the decimal sum of the present values shown.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     },
     "xmirr": {
-      "description": "Modified internal rate of return, annual decimal fraction quoted with the compounding.",
+      "description": "Modified internal rate of return, annual decimal fraction quoted with the compounding;\ncomputed from the sums before their rounding and rounded once (0 when below the\nprecision, stated in `explain`).",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     }

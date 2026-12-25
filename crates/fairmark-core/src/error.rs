@@ -769,6 +769,41 @@ pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
     )
 }
 
+/// The message of an `FM-E008` that names the value beyond the decimal range, a literal:
+/// `exceeds!("the annuity factor")` (SPEC-0016 R27, R28).
+macro_rules! exceeds {
+    ($what:literal) => {
+        concat!(
+            $what,
+            ": it exceeds the decimal range, ",
+            $crate::error::decimal_range!()
+        )
+    };
+}
+
+pub(crate) use exceeds;
+
+/// The `FM-E008` of SPEC-0015 R13 for an intermediate value the method names (SPEC-0016 R27,
+/// R28): `message` from [`exceeds!`], `quantity` the same value for `expected` and the fix,
+/// `pointer` the field to correct and `others` the other inputs given that set the size.
+pub(crate) fn named_beyond_range(
+    message: &'static str,
+    quantity: &str,
+    pointer: &str,
+    others: &[&str],
+) -> FairmarkError {
+    range_report(
+        message,
+        &format!(
+            concat!("{} of at most ", decimal_range!(), " in absolute value"),
+            quantity
+        ),
+        quantity,
+        pointer,
+        others,
+    )
+}
+
 /// The `FM-E008` of SPEC-0015 decision D27 for `tvm.xirr`: the flows of one time are netted
 /// before the rate is solved, and their sum exceeds the decimal range. `pointer` is
 /// `/cash_flows`, `others` the day count when given (it decides which dates share a time).

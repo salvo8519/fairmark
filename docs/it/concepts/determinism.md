@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 53d9d905dd70
+source_hash: 8fb5fbec7169
 ---
 # Il contratto di determinismo
 
@@ -97,12 +97,27 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   valori mostrati dà le stesse cifre solo sommandoli uno alla volta in aritmetica decimale (da
   28 a 29 cifre significative, ogni addizione arrotondata una sola volta) nell'ordine dei
   flussi; in un DCF, i valori attuali dei periodi in ordine, poi il valore attuale del valore
-  terminale. Una somma esatta, o un altro ordine, può differire nell'ultima cifra.
+  terminale. Una somma esatta, o un altro ordine, può differire nell'ultima cifra. Eccezioni: le
+  somme che mostrano `tvm.mirr` (versione 4), `tvm.xmirr` e `tvm.profitability_index`
+  (`pv_negative_flows`, `fv_positive_flows`, `pv_future_flows`) e i valori cumulati di
+  `tvm.payback` sono i totali esatti arrotondati una sola volta: arrotondati correttamente quando
+  ogni termine è di classe 1, con il totale esatto calcolato dove il limite a 256 bit non decide
+  l'arrotondamento.
 - **Segni decisi in modo esatto.** Dove un risultato dipende dal segno di un totale, non dal suo
-  valore, il segno è quello del totale esatto, che la funzione del valore attuale tiene come
-  numero razionale: il recupero di `tvm.payback` è deciso sul valore attuale cumulato esatto,
-  quindi valori attuali di 1/3 ciascuno che sommano esattamente l'investimento lo recuperano,
-  anche se la loro somma arrotondata è inferiore di un'unità dell'ultima cifra.
+  valore, il segno è quello del totale esatto: il recupero di `tvm.payback` è deciso sul valore
+  attuale cumulato esatto, quindi valori attuali di 1/3 ciascuno che sommano esattamente
+  l'investimento lo recuperano, anche se la loro somma arrotondata è inferiore di un'unità
+  dell'ultima cifra. I valori cumulati che `tvm.payback` mostra sono quei totali esatti
+  arrotondati una sola volta, quindi il valore mostrato e la decisione concordano. Ciascuno è
+  tenuto prima a 256 bit con un limite d'errore dimostrato, e calcolato come numero razionale
+  esatto solo dove il limite non decide il suo arrotondamento o il suo segno.
+- **Totali prima del loro arrotondamento.** Dove un risultato è calcolato da totali, non
+  mostrato come tale, è calcolato dai totali prima del loro arrotondamento: la crescita di
+  `tvm.mirr` (versione 4) e di `tvm.xmirr` è il quoziente tra la somma delle entrate capitalizzate
+  e la somma delle uscite attualizzate, ogni valore tenuto a 256 bit entro $2^{-200}$ del suo
+  valore esatto, il quoziente entro $2^{-196}$ di quello esatto. Un totale che una volta
+  arrotondato conserva poche cifre significative, o che si arrotonda a 0, non toglie nulla al
+  tasso.
 - **Sotto la precisione.** Un valore attuale o un fattore il cui valore esatto non è zero ma si
   arrotonda a 0 (al massimo la metà di $10^{-28}$) è restituito come 0, il suo limite, e il
   relativo passaggio dell'explain lo dichiara.

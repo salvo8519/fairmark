@@ -38,11 +38,11 @@ use crate::error::{base_below_precision, base_beyond_range, FairmarkError, Resul
 use crate::explain::Explain;
 use crate::num::text;
 use crate::rates::{BuildingBlocks, Compounding};
-use crate::wide::{Exact, Rounded};
+use crate::wide::{Bounded, Exact, Rational, Rounded};
 
 pub(crate) use arithmetic::{
     Annuity, Basis, CompoundingFactor, Description, HalfPeriod, Outcome, PowerOfBase, Refused,
-    Time, YearRatio,
+    Time, ValueSum, YearRatio,
 };
 
 /// The note of an explain step that reports a value below the decimal precision (SPEC-0015
@@ -224,37 +224,58 @@ pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &Reported) {
     ex.step(label, pv.formula.clone(), pv.value);
 }
 
-/// The signs of the cumulative values of a periodic series at one rate per period, the first
-/// flow at t = 0, decided exactly, and the recovery they give (SPEC-0016 R1, R5, R20; audit D1).
+/// The growth `FV+ / −PV−` of `tvm.mirr` and `tvm.xmirr` from the two sums before their
+/// rounding (SPEC-0015 R20), as the exact value of the quotient held: within `2^-196` of the
+/// exact quotient of the exact sums (each sum within `2^-199`, [`ValueSum::held`], the division
+/// `u`). `None` when a sum is empty or the quotient lies beyond `2^(±65536)`, where no decimal
+/// rate can come from it.
+pub(crate) fn growth_of(positive: &ValueSum, negative: &ValueSum) -> Option<Exact> {
+    let (fv, pv) = (positive.held()?, negative.held()?);
+    fv.div(&pv.neg())?.to_exact()
+}
+
+/// A sum shown, rounded once ([`ValueSum::rounded`]): its value, and whether its exact value is
+/// not zero and below the precision (then 0, its limit). Beyond the range it is `FM-E008` naming
+/// `what`, which the method locates.
+pub(crate) fn sum_shown(sum: &ValueSum, what: &'static str) -> Result<(Decimal, bool)> {
+    match sum.rounded() {
+        None => Ok((Decimal::ZERO, false)),
+        Some((rounded, route)) => settled(Outcome { rounded, route }, what),
+    }
+}
+
+/// The cumulative values of a periodic series at one rate per period, the first flow at
+/// t = 0, each the exact cumulative value rounded once, their signs decided exactly, and the
+/// recovery they give (SPEC-0016 R1, R5, R20, R25; audit D1 and F1).
 ///
-/// The exact cumulative value of period k is carried to that period,
-/// `N_k = N_(k−1) (1 + r) + CF_k`, an exact rational: `N_k` is the cumulative present value
-/// `C_k` times `(1 + r)^k`, a positive factor, so it has the sign of `C_k`, and a cumulative
-/// present value that is exactly zero is zero here, whatever the rounding of the values shown.
-/// With a rate of zero it is the exact cumulative cash flow.
+/// The exact cumulative value of period k is `C_k = Σ_(t ≤ k) CF_t / (1 + r)^t`, a rational
+/// number; with a rate of zero it is the exact cumulative cash flow. A value shown is `C_k`
+/// rounded once, never the decimal sum of the rounded values, so the value shown and the
+/// decision taken on its sign never disagree: a value below the precision is shown as 0 and
+/// its sign is the sign of `C_k`.
 ///
-/// Cost (second review of #496, N1). The exact `N_k` grows by the bits of `1 + r` every period,
-/// so it is computed only where it decides something, as the fixed-width path of ADR 0019 P2:
-/// - a sign is first read on the cumulative value shown, `C'_k`, whose error is at most
-///   `B_k = Σ_(t ≤ k) (u(PV'_t) + u(C'_t))`, `u` one unit of the last representable digit (each
-///   present value shown is within half a unit of its exact value, and each decimal addition
-///   within one unit of its exact sum); when `|C'_k| > 2 B_k` the sign of `C'_k` is the sign of
-///   `C_k` (the factor 2 covers the rounding of `B_k` itself);
-/// - otherwise, and for the share of the period of recovery, the exact recurrence is advanced
-///   to the period needed, from where it stopped, keeping only `N_(k−1)` and `N_k`.
-///
-/// The memory is linear in the horizon; the time is linear unless an exact value is needed late
-/// in a long series. The result is the one of the exact values in every case.
+/// Cost (second review of #496, N1; ADR 0019 P2). Each `C_k` is first held at the fixed working
+/// width with a proven error bound ([`Bounded`]): the present values of the positive flows and
+/// those of the negative flows are summed apart (sums of one sign keep their bound), and `C_k`
+/// is their difference, formed afresh at each period. When the bound decides the rounding
+/// ([`Bounded::round`]), the rounding is the exact one, and so is the sign: a bounded value has
+/// the sign of the exact value. Otherwise, at an exact zero or next to a halfway point, `C_k`
+/// is computed exactly from the recurrence `N_k = N_(k−1) (1 + r) + CF_k`, `C_k = N_k /
+/// (1 + r)^k`, advanced from where it stopped and keeping only `N_(k−1)` and `N_k`. The memory
+/// is linear in the horizon; the time is linear unless an exact value is needed late in a long
+/// series. The result is the one of the exact values in every case.
 pub(crate) struct ExactCumulative {
-    /// Whether the cumulative value of each period is below zero.
+    /// Each cumulative value rounded once: a value, below the precision (shown as 0), or
+    /// beyond the range.
+    pub values: Vec<Rounded>,
+    /// Whether the exact cumulative value of each period is below zero.
     pub negative: Vec<bool>,
     /// The period of recovery: the first period, after the first negative cumulative value, at
     /// which the cumulative value is at least zero.
     pub recovery: Option<usize>,
-    /// `−C_(k−1) / PV_k` at the period of recovery `k`, exact, when asked for: the share of
-    /// that period that the cumulative value of the period before needs, `−N_(k−1) (1 + r) /
-    /// CF_k`.
-    pub share: Option<Exact>,
+    /// `(k − 1) + (−C_(k−1)) / PV_k` at the period of recovery `k`, rounded once, when asked for:
+    /// the linear payback period.
+    pub linear_period: Option<Rounded>,
 }
 
 /// The exact recurrence, advanced on demand.
@@ -294,20 +315,20 @@ impl Carried<'_> {
             .as_ref()
             .unwrap_or_else(|| unreachable!("a period was incorporated"))
     }
+
+    /// `C_k = N_k / (1 + r)^k`, exact.
+    fn cumulative(&mut self, k: usize) -> Exact {
+        let power = self.base.powi(u32::try_from(k).unwrap_or(u32::MAX));
+        let n = self.at(k).clone();
+        // The base is above zero (a rate above −1), so is its power.
+        n.div(&power).unwrap_or(n)
+    }
 }
 
 impl ExactCumulative {
-    /// The exact signs and recovery of `flows` at `rate`, a rate above −1 (checked by the
-    /// caller). `shown` and `cumulative` are the present values and the cumulative values the
-    /// method shows, each rounded once; with `share` the share of the period of recovery is
-    /// computed.
-    pub(crate) fn new(
-        rate: Decimal,
-        flows: &[Decimal],
-        shown: &[Decimal],
-        cumulative: &[Decimal],
-        share: bool,
-    ) -> Self {
+    /// The cumulative values of `flows` at `rate`, a rate above −1 (checked by the caller), with
+    /// the linear payback period when `linear`.
+    pub(crate) fn new(rate: Decimal, flows: &[Decimal], linear: bool) -> Self {
         let mut carried = Carried {
             base: Exact::one().add(&Exact::of(rate)),
             flows,
@@ -315,41 +336,90 @@ impl ExactCumulative {
             previous: None,
             current: None,
         };
-        let mut bound = Some(Decimal::ZERO);
+        let one = <Bounded as Rational>::of(Decimal::ONE);
+        let base = one.add(&<Bounded as Rational>::of(rate));
+        // 1 / (1 + r)^k, at the fixed width.
+        let mut discount = one.clone();
+        let (mut positive, mut negative_sum) = (
+            <Bounded as Rational>::of(Decimal::ZERO),
+            <Bounded as Rational>::of(Decimal::ZERO),
+        );
+        let mut values = Vec::with_capacity(flows.len());
         let mut negative = Vec::with_capacity(flows.len());
-        let (mut recovery, mut share_of_period) = (None, None);
+        let (mut recovery, mut linear_period) = (None, None);
         let mut after_a_negative = false;
-        for k in 0..flows.len() {
-            bound = bound.and_then(|b| {
-                b.checked_add(crate::num::unit_in_the_last_place(shown[k]))?
-                    .checked_add(crate::num::unit_in_the_last_place(cumulative[k]))
-            });
-            let decided = bound
-                .and_then(|b| b.checked_mul(Decimal::TWO))
-                .filter(|b| cumulative[k].abs() > *b)
-                .map(|_| cumulative[k].is_sign_negative());
-            let below = match decided {
-                Some(below) => below,
-                None => carried.at(k).is_negative(),
+        let mut before: Option<Bounded> = None;
+        for (k, cf) in flows.iter().enumerate() {
+            if k > 0 {
+                // A base above zero is not zero at the fixed width.
+                discount = discount.div(&base).unwrap_or(discount);
+            }
+            let term = <Bounded as Rational>::of(*cf).mul(&discount);
+            if cf.is_sign_negative() {
+                negative_sum = negative_sum.sub(&term);
+            } else {
+                positive = positive.add(&term);
+            }
+            let fast = positive.sub(&negative_sum);
+            let (rounded, below) = match fast.round() {
+                Some(rounded) => {
+                    let below = match rounded {
+                        Rounded::Value(v) => v.is_sign_negative() && !v.is_zero(),
+                        // A bounded value has the sign of the exact value.
+                        _ => fast.held().is_negative(),
+                    };
+                    (rounded, below)
+                }
+                None => {
+                    let exact = carried.cumulative(k);
+                    (exact.round(), exact.is_negative())
+                }
             };
             if recovery.is_none() && after_a_negative && !below {
                 recovery = Some(k);
-                // Taken now, while the recurrence is at most one period past `k − 1`.
-                if share {
-                    let base = carried.base.clone();
-                    share_of_period = carried
-                        .before(k)
-                        .and_then(|p| p.neg().mul(&base).div(&Exact::of(flows[k])));
+                if linear {
+                    linear_period = Some(Self::linear(&mut carried, before.as_ref(), &term, k));
                 }
             }
             after_a_negative |= below;
+            values.push(rounded);
             negative.push(below);
+            before = Some(fast);
         }
         Self {
+            values,
             negative,
             recovery,
-            share: share_of_period,
+            linear_period,
         }
+    }
+
+    /// `(k − 1) + (−C_(k−1)) / PV_k`, rounded once: at the fixed width from the values held when
+    /// the bound decides, otherwise exactly, `(k − 1) − N_(k−1) (1 + r) / CF_k`.
+    fn linear(
+        carried: &mut Carried<'_>,
+        before: Option<&Bounded>,
+        term: &Bounded,
+        k: usize,
+    ) -> Rounded {
+        let whole = Decimal::from(k as u64 - 1);
+        let fast = before.and_then(|c| {
+            <Bounded as Rational>::of(Decimal::ZERO)
+                .sub(c)
+                .div(term)
+                .map(|share| <Bounded as Rational>::of(whole).add(&share))
+        });
+        if let Some(rounded) = fast.and_then(|f| f.round()) {
+            return rounded;
+        }
+        let base = carried.base.clone();
+        let cf = Exact::of(carried.flows[k]);
+        carried
+            .before(k)
+            .and_then(|n| n.neg().mul(&base).div(&cf))
+            .map_or(Rounded::BeyondRange, |share| {
+                Exact::of(whole).add(&share).round()
+            })
     }
 }
 

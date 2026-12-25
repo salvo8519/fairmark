@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xnpv.md
-source_hash: 4d9ff8a25db4
+source_hash: 551b97c2c931
 ---
 # Valore attuale netto di flussi datati (`tvm.xnpv`)
 
@@ -10,7 +10,12 @@ dalla data di valutazione secondo la convenzione di calcolo dei giorni scelta, e
 tasso annuo con capitalizzazione esplicita. Con i valori di default il risultato coincide con
 quello della funzione `XNPV` dei fogli di calcolo.
 
-Versione del metodo: 3. La versione 3 divide ogni flusso per il suo fattore di capitalizzazione,
+Versione del metodo: 4. La versione 4 corregge la descrizione di `year_fraction` nello schema di
+output: il rapporto esatto arrotondato una sola volta a un decimale, con al più 28 cifre decimali e
+una mantissa di 96 bit, quindi meno cifre decimali oltre circa 7,92 anni, e il suo passaggio di
+explain "Net present value" scrive i valori attuali che somma, come `tvm.npv`; nessun numero
+cambia.
+La versione 3 divide ogni flusso per il suo fattore di capitalizzazione,
 calcolato dalla frazione d'anno esatta della convenzione di calcolo dei giorni e arrotondato una
 sola volta, invece di moltiplicarlo per un fattore di sconto arrotondato; i risultati possono
 variare nelle ultime cifre, verso il valore esatto. Con capitalizzazione continua un flusso
@@ -93,7 +98,7 @@ qualsiasi ordine.
 | --- | --- |
 | `xnpv` | Valore attuale netto alla data di valutazione |
 | `valuation_date` | La data di valutazione usata, fornita o di default |
-| `flows` | Per ciascun flusso: `date`, `year_fraction` (anni dalla data di valutazione, il rapporto esatto arrotondato una sola volta ad al massimo 28 cifre decimali; il fattore di sconto e il valore attuale usano il rapporto esatto della convenzione di calcolo dei giorni, che `explain` riporta, per esempio `177 / 365`), `discount_factor`, `present_value` |
+| `flows` | Per ciascun flusso: `date`, `year_fraction` (anni dalla data di valutazione, il rapporto esatto arrotondato una sola volta a un decimale con al più 28 cifre decimali e una mantissa di 96 bit, quindi meno cifre decimali oltre circa 7,92 anni; il fattore di sconto e il valore attuale usano il rapporto esatto della convenzione di calcolo dei giorni, che `explain` riporta, per esempio `177 / 365`), `discount_factor`, `present_value` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -102,6 +107,7 @@ qualsiasi ordine.
 | Calcolo dei giorni | cinque convenzioni, vedi [`dates.year_fraction`](dates-year-fraction.md) | Actual/365 (Fixed), il default dei fogli di calcolo ECMA-376 |
 | Capitalizzazione | annuale, semestrale, quadrimestrale, trimestrale, ogni due mesi, mensile, continua | annuale, il default dei fogli di calcolo ECMA-376 |
 | Data di valutazione | qualsiasi data non successiva al primo flusso | data del primo flusso |
+| Valore attuale netto | la somma decimale dei valori attuali mostrati, nell'ordine dei flussi; ogni addizione è esatta salvo che la sua somma richieda più di 28 cifre significative, e allora è arrotondata al più di un'unità della sua ultima cifra | fissa (versione 4) |
 
 Ogni convenzione è riportata indicando se è stata fornita o se è il default. ECMA-376 valuta
 alla data del primo flusso elencato e rifiuta i flussi anteriori; il default alla data del
@@ -136,7 +142,10 @@ calcolo dei giorni (`60 / 365`), il suo fattore di sconto e il suo valore attual
 continua. L'esponente è il rapporto esatto, non `year_fraction` arrotondato, quindi ricalcolare
 un fattore dall'explain usa lo stesso input del motore. Un valore attuale sotto la precisione dei
 decimali è 0, e il suo passaggio lo dichiara: con capitalizzazione continua a un tasso di 10, un
-flusso dieci anni dopo la data di valutazione vale 0.
+flusso dieci anni dopo la data di valutazione vale 0. Il passaggio "Net present value" scrive i
+valori attuali che somma, nell'ordine dei flussi, un pagamento dopo il primo flusso come
+sottrazione: al 10%, −1000 il 1° gennaio 2024, 300 il 1° gennaio 2025, −50 il 1° luglio 2025 e
+800 il 1° gennaio 2026 danno `-1000 + 272.65… − 43.34… + 660.98…`.
 
 ## Precisione
 
@@ -150,7 +159,7 @@ arrotondato una sola volta ([precisione dei valori calcolati](../concepts/determ
   ottiene un valore entro un'unità della sua ultima cifra (una potenza frazionaria o un
   esponenziale, calcolati a 256 bit con un numero fisso di termini).
 
-Il totale è la somma dei valori attuali mostrati. Misure contro un riferimento indipendente a 50
+Il totale è la somma decimale dei valori attuali mostrati, nell'ordine dei flussi. Misure contro un riferimento indipendente a 50
 cifre su campioni con seme fisso: 300 valori attuali a tempi frazionari (da 1 a 12 periodi di
 capitalizzazione all'anno, da 1 giorno a 40 anni, tassi da −0,5 a 1), 250 con capitalizzazione
 continua e 400 fattori di sconto tra 0,1 e 10 sono tutti entro mezza unità della loro ultima

@@ -58,11 +58,11 @@ FM-E005:
 FM-E006:
   meaning: '`cash_flows` non ha i segni che il metodo richiede: nessun importo positivo o nessun importo
     negativo per `tvm.irr`, `tvm.xirr`, `tvm.mirr` e `tvm.xmirr` (dopo la compensazione dei flussi di
-    una stessa data, per `tvm.xirr` e `tvm.xmirr`, e il messaggio lo dice); nessun importo negativo per
-    `tvm.payback`, che non ha nulla da recuperare'
+    uno stesso istante con la convenzione di calcolo dei giorni, per `tvm.xirr` e `tvm.xmirr`, e il messaggio
+    lo dice); nessun importo negativo per `tvm.payback`, che non ha nulla da recuperare'
   fix: TIR, XIRR, MIRR e XMIRR richiedono sia uscite sia entrate; un periodo di recupero richiede un investimento,
     un importo negativo
-  source: 7c496d4b058f
+  source: fa4077cacdab
 FM-E007:
   meaning: Metodo o tool sconosciuto
   fix: Usa uno degli id di metodo in `expected` (`fairmark methods`, `fm.methods()`)

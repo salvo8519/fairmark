@@ -230,7 +230,8 @@ fn d27_mirr_a_value_beyond_the_range_names_the_flows_and_the_rate() {
         &["/cash_flows", "/reinvest_rate"],
         RESULT_BEYOND_RANGE,
     );
-    // The rate itself: (7 × 10^28 / 10^-28)^(1/1) − 1.
+    // The rate itself: (7 × 10^28 / 10^-28)^(1/1) − 1. Version 4 names the rate (SPEC-0015
+    // R21).
     let r = report(
         "tvm.mirr",
         &json!({"cash_flows": ["-0.0000000000000000000000000001", NEAR_MAX],
@@ -240,7 +241,7 @@ fn d27_mirr_a_value_beyond_the_range_names_the_flows_and_the_rate() {
         "tvm.mirr",
         &r,
         &["/cash_flows", "/finance_rate", "/reinvest_rate"],
-        RESULT_BEYOND_RANGE,
+        "the modified internal rate of return of at most about 7.9 × 10^28 in absolute value",
     );
 }
 
