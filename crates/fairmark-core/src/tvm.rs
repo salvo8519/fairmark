@@ -280,8 +280,8 @@ pub struct IrrOutput {
     pub uniqueness_verified: bool,
     /// NPV evaluated at the returned IRR (should be ~0).
     pub npv_at_irr: Decimal,
-    /// "newton", "bisection" or "grid (exact root)".
-    pub solver: String,
+    /// The solver that produced the rate: `newton`, `bisection` or `grid_exact_root`.
+    pub solver: IrrSolver,
     /// Iterations of the solver that produced the rate (0 for an exact grid root).
     pub iterations: u32,
     /// Stopping tolerance on the rate step, decimal fraction (1e-18).
@@ -325,7 +325,7 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
     sol.location_steps(&mut ex, "NPV");
     ex.step(
         "Internal rate of return",
-        format!("{}, {} iterations", sol.solver, sol.iterations),
+        format!("{}, {} iterations", sol.solver.name(), sol.iterations),
         sol.rate,
     );
     ex.step(
@@ -339,7 +339,7 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
             irr: sol.rate,
             uniqueness_verified: sol.unique,
             npv_at_irr: npv_at,
-            solver: sol.solver.to_owned(),
+            solver: sol.solver,
             iterations: sol.iterations,
             tolerance: IRR_TOLERANCE,
         },
@@ -475,9 +475,35 @@ pub(crate) fn require_sign_change<'a>(
     }
 }
 
+/// The solver that produced the rate, with the same values in `tvm.irr`, `tvm.xirr`, `dcf.fcff`
+/// and `dcf.fcfe` (SPEC-0002 R14, SPEC-0001 R48). Values may be added later, never renamed
+/// (ADR 0014 G8): a client accepts a value it does not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum IrrSolver {
+    /// Newton's method from the starting point stated in `explain.conventions`.
+    Newton,
+    /// Bisection on a grid interval where the value of the flows changes sign.
+    Bisection,
+    /// A point of the grid of rates where the value of the flows is exactly zero.
+    GridExactRoot,
+}
+
+impl IrrSolver {
+    /// The value as it is serialised, for the explain step of the rate: one name in the output
+    /// and in `explain`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Newton => "newton",
+            Self::Bisection => "bisection",
+            Self::GridExactRoot => "grid_exact_root",
+        }
+    }
+}
+
 pub(crate) struct Solution {
     pub rate: Decimal,
-    pub solver: &'static str,
+    pub solver: IrrSolver,
     pub iterations: u32,
     /// True when the root is proven unique on (-1, +inf): roots found = sign changes.
     pub unique: bool,
@@ -654,18 +680,18 @@ pub(crate) fn solve_rate(
     };
     match roots.as_slice() {
         [] => newton(&f_and_slope, guess, compounding, None)
-            .map(|(rate, it)| solution(rate, "newton", it))
+            .map(|(rate, it)| solution(rate, IrrSolver::Newton, it))
             .ok_or(FairmarkError::NoConvergence {
                 solver,
                 iterations: IRR_MAX_ITERATIONS,
             }),
-        [Root::Exact(r)] => Ok(solution(*r, "grid (exact root)", 0)),
+        [Root::Exact(r)] => Ok(solution(*r, IrrSolver::GridExactRoot, 0)),
         [Root::Between(lo, _, hi, _)] => {
             if let Some((rate, it)) = newton(&f_and_slope, guess, compounding, Some((*lo, *hi))) {
-                return Ok(solution(rate, "newton", it));
+                return Ok(solution(rate, IrrSolver::Newton, it));
             }
             let (rate, it) = bisection(solver, &f, *lo, *hi)?;
-            Ok(solution(rate, "bisection", it))
+            Ok(solution(rate, IrrSolver::Bisection, it))
         }
         _ => unreachable!("more than one root returned above"),
     }
@@ -1347,8 +1373,8 @@ pub struct XirrOutput {
     pub uniqueness_verified: bool,
     /// XNPV at the returned rate (should be about zero).
     pub xnpv_at_xirr: Decimal,
-    /// "newton", "bisection" or "grid (exact root)".
-    pub solver: String,
+    /// The solver that produced the rate: `newton`, `bisection` or `grid_exact_root`.
+    pub solver: IrrSolver,
     /// Iterations of the solver that produced the rate (0 for an exact grid root).
     pub iterations: u32,
     /// Stopping tolerance on the rate step, decimal fraction (1e-18).
@@ -1447,7 +1473,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
     sol.location_steps(&mut ex, "XNPV");
     ex.step(
         "Internal rate of return (dated flows)",
-        format!("{}, {} iterations", sol.solver, sol.iterations),
+        format!("{}, {} iterations", sol.solver.name(), sol.iterations),
         sol.rate,
     );
     ex.step(
@@ -1460,7 +1486,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
             xirr: sol.rate,
             uniqueness_verified: sol.unique,
             xnpv_at_xirr: check,
-            solver: sol.solver.to_owned(),
+            solver: sol.solver,
             iterations: sol.iterations,
             tolerance: IRR_TOLERANCE,
         },
@@ -2234,8 +2260,10 @@ impl Method for Irr {
         "Rate at which the NPV of a periodic cash flow series is zero, solved deterministically; \
         refuses inputs with more than one IRR.";
     // Version 3 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
-    // domain is refused with `FM-E003` instead of being ignored.
-    const VERSION: &'static str = "5";
+    // domain is refused with `FM-E003` instead of being ignored. Version 6 (SPEC-0002 R14,
+    // issue #553): `solver` is the enumeration `IrrSolver`, "grid (exact root)" renamed
+    // `grid_exact_root`.
+    const VERSION: &'static str = "6";
     type Input = IrrInput;
     type Output = IrrOutput;
 
@@ -2302,8 +2330,9 @@ impl Method for Xirr {
         "Annual rate at which the XNPV of dated flows is zero, solved deterministically; refuses \
         inputs with more than one rate.";
     // Version 2 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
-    // domain is refused with `FM-E003` instead of being ignored.
-    const VERSION: &'static str = "4";
+    // domain is refused with `FM-E003` instead of being ignored. Version 5 (SPEC-0002 R14,
+    // issue #553): `solver` is the enumeration `IrrSolver`, as in `tvm.irr`.
+    const VERSION: &'static str = "5";
     type Input = XirrInput;
     type Output = XirrOutput;
 
@@ -3043,7 +3072,7 @@ mod tests {
             guess: None,
         })
         .unwrap();
-        assert_eq!(out.solver, "grid (exact root)");
+        assert_eq!(out.solver, IrrSolver::GridExactRoot);
         assert!(
             ex.steps
                 .iter()
@@ -3071,10 +3100,27 @@ mod tests {
     }
 
     /// The guess check is a contract change: new method versions (ADR 0009), 4 and 3; the
-    /// present values of SPEC-0015 (R3, R10) moved them again, to 5 and 4 (task T10).
+    /// present values of SPEC-0015 (R3, R10) moved them again, to 5 and 4 (task T10), and the
+    /// solver enumeration of SPEC-0002 R14 to 6 and 5 (issue #553).
+    /// SPEC-0002 R14: the name the explain step writes is the serialised value of every
+    /// variant, so the output and `explain` never name one solver two ways.
+    #[test]
+    fn irr_solver_name_is_its_serialised_value() {
+        for solver in [
+            IrrSolver::Newton,
+            IrrSolver::Bisection,
+            IrrSolver::GridExactRoot,
+        ] {
+            assert_eq!(
+                serde_json::to_value(solver).unwrap(),
+                serde_json::Value::from(solver.name())
+            );
+        }
+    }
+
     #[test]
     fn the_guess_check_is_a_new_method_version() {
-        assert_eq!((Irr::VERSION, Xirr::VERSION), ("5", "4"));
+        assert_eq!((Irr::VERSION, Xirr::VERSION), ("6", "5"));
     }
 
     /// Issue #190: a guess outside the domain of the rate is refused before iterating, with
@@ -3282,7 +3328,7 @@ mod tests {
     fn r3_xirr_accepts_iterates_between_minus_m_and_minus_one_with_monthly_compounding() {
         for guess in [Some("-1.5"), None] {
             let (out, _) = solve_dated(("-100", "31"), Compounding::Monthly, guess).unwrap();
-            assert_eq!(out.solver, "newton", "guess {guess:?}");
+            assert_eq!(out.solver, IrrSolver::Newton, "guess {guess:?}");
             assert!(
                 (out.xirr - d(MONTHLY_ROOT)).abs() <= d("1e-17"),
                 "guess {guess:?}: {}",
@@ -3298,7 +3344,7 @@ mod tests {
     #[test]
     fn r3_xirr_rejects_an_iterate_at_or_below_minus_m_with_monthly_compounding() {
         let (out, _) = solve_dated(("-100", "31"), Compounding::Monthly, Some("5")).unwrap();
-        assert_eq!(out.solver, "bisection");
+        assert_eq!(out.solver, IrrSolver::Bisection);
         assert!(
             (out.xirr - d(MONTHLY_ROOT)).abs() <= d("1e-17"),
             "{}",
@@ -3321,7 +3367,7 @@ mod tests {
             Some("-19"),
         )
         .unwrap();
-        assert_eq!(out.solver, "newton");
+        assert_eq!(out.solver, IrrSolver::Newton);
         assert!((out.xirr - d("-20")).abs() <= d("1e-15"), "{}", out.xirr);
     }
 
@@ -3344,7 +3390,7 @@ mod tests {
             guess: Some(d("-0.994")),
         })
         .unwrap();
-        assert_eq!(out.solver, "newton");
+        assert_eq!(out.solver, IrrSolver::Newton);
         assert!((out.irr - d("-0.995")).abs() <= d("1e-17"), "{}", out.irr);
     }
 }

@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 05bc183ffeb1
+source_hash: 2533afce0d58
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -35,7 +35,8 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `analysis.scenarios` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.sensitivity` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.tornado` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | invariato |
-| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | modificato | invariato |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 | modificato | invariato |
+| `coc.wacc` | 1 | 2 (3 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
 | `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
@@ -58,8 +59,9 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `tvm.perpetuity` | 1 | 2 | modificato | invariato |
 | `tvm.present_value` | 1 | 3 | modificato | modificato (gli elementi di `discount_factors` possono essere `null`) |
 | `tvm.xnpv` | 1 | 3 | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
-| `tvm.irr` | 3 | 5 | modificato | invariato |
-| `tvm.npv`, `tvm.xirr` | 2 | 4 | modificato | invariato |
+| `tvm.irr` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
+| `tvm.npv` | 2 | 4 | modificato | invariato |
+| `tvm.xirr` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | Busta (envelope) del risultato | 1 | 2 | non applicabile | modificato |
 | Schema del catalogo dei codici, `schemas/codes/v1.json` | nessuna | 1 | non applicabile | nuovo |
 
@@ -322,6 +324,44 @@ maintainer del 2026-12-24).
 
 I risultati salvati con le versioni precedenti conservano il proprio `meta.method_version`; si
 verificano con la release che li ha prodotti.
+
+## Il rapporto fornito e un solo nome per algoritmo
+
+`coc.wacc` versione 3, `tvm.irr` versione 6 e `tvm.xirr` versione 5 (SPEC-0003 e SPEC-0002,
+emendamenti del 2026-12-24, issue #553) correggono due output di metodi disponibili. Gli input
+non cambiano.
+
+- **`coc.wacc`: il rapporto che fornisci è il rapporto che rileggi (numerico).** Con
+  `debt_to_equity` fornito, l'output `debt_to_equity` è quel valore, invariato; la versione 2 lo
+  ricalcolava dai pesi arrotondati, quindi 0.7 poteva risultare 0.6999999999999999999999999999.
+  Con `debt_weight` w fornito è w / (1 − w) arrotondato una sola volta, come prima. Il WACC è
+  calcolato in modo esatto dagli input e arrotondato una sola volta: con il D/E,
+  (ke + D/E × kd × (1 − t)) / (1 + D/E). La versione 2 sommava i prodotti di pesi arrotondati,
+  quindi l'ultima cifra poteva differire di un'unità: ke 0.1, kd 0.05, t 0.24 e D/E 0.7 danno
+  0.0744705882352941176470588235, dove la versione 2 dava ...236. `equity_weight`, `debt_weight`
+  e `after_tax_cost_of_debt` mantengono i loro valori; in `explain` cambiano il passaggio
+  "Debt-to-equity ratio" (fornito) o "Implied debt-to-equity ratio" (dal peso del debito) e il
+  passaggio del WACC, scritto sostituendo gli input, con la convenzione di arrotondamento. Cosa
+  cambiare: nulla; un client che arrotondava `debt_to_equity` per confrontarlo con il rapporto
+  fornito può confrontarlo direttamente. I risultati salvati con la versione 2 il cui
+  `debt_to_equity` o `wacc` cambia non superano `fairmark verify` con la versione 3. Un D/E
+  pari al massimo decimale, che la versione 2 rifiutava con `FM-E008` (1 + D/E andava in
+  overflow), è rifiutato con `FM-E001` come ogni D/E il cui peso del capitale proprio si
+  arrotonda a zero.
+- **`tvm.irr` e `tvm.xirr`: l'algoritmo ha lo stesso nome ovunque.** `solver` è un elenco
+  chiuso di valori, `newton`, `bisection` e `grid_exact_root`, il tipo che `acquisition.solver`
+  di `dcf.fcff` e `dcf.fcfe` usa già, pubblicato nello schema di output; le versioni 5 e 4
+  scrivevano il testo libero "grid (exact root)" per una radice che cade esattamente su un punto
+  della griglia. Il passaggio "Internal rate of return" scrive lo stesso valore. Nessun numero
+  cambia. Cosa cambiare: un client che confronta il testo dell'algoritmo legge
+  `grid_exact_root`; `newton` e `bisection` non cambiano. Anche il passaggio del TIR di
+  un'acquisizione in `dcf.fcff` e `dcf.fcfe` scrive `grid_exact_root`. Un risultato salvato con
+  la versione 5 di `tvm.irr` o la versione 4 di `tvm.xirr` il cui `solver` riporta
+  "grid (exact root)" non supera `fairmark verify` con la nuova versione: verificalo con la
+  release che lo ha prodotto.
+- **Analisi.** `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e
+  `analysis.tornado` mantengono le loro versioni; quando valutano uno di questi metodi, la
+  convenzione "inner method ... version ..." indica la nuova versione.
 
 ## `loans.amortisation_schedule` versione 4
 

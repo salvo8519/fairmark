@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: b992a6acb00b
+source_hash: da4988c6829c
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -553,7 +553,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | `terms` | Termini dei flussi e dei tassi, conversione (`none`, `to_real`, `to_nominal`), tasso terminale fornito e usato, inflazione della fase terminale, crescita perpetua nei termini dei flussi e negli altri termini |
 | `terminal` | Tecnica (un'enumerazione: l'id del metodo, oppure `given` o `none` per le altre opzioni; con `none` momento e fattore di attualizzazione sono `null`) e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica con il suo discriminante `technique` (per esempio la crescita implicita di un multiplo di uscita); versione, tasso e output sono `null` quando non si applicano, ciascuno elencato in `diagnostics.not_computed` (`not_applicable`); le avvertenze, le voci di `not_computed` e i controlli del metodo proprio della tecnica sono riportati nel risultato |
 | `bridge` | Ogni voce dal value of operations all'equity value, con le descrizioni e i criteri di valutazione, e il totale di ciascuna lista |
-| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, uno tra `newton`, `bisection` e `grid_exact_root`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
+| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, uno tra `newton`, `bisection` e `grid_exact_root`, i valori di `solver` in `tvm.irr` e `tvm.xirr`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 

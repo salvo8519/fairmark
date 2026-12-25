@@ -366,6 +366,7 @@ milestones:
           - { issue: 548, title: "DCF methods available: dcf.fcff, dcf.fcfe and dcf.free_cash_flows promoted from preview", spec: "0001", status: done }
           - { issue: 543, title: "Statements reorganisation ready for promotion: every finding of the promotion review and audit fixed", spec: "0005", status: done }
           - { issue: 550, title: "Statements reorganisation available: statements.reorganise promoted from preview", spec: "0005", status: done }
+          - { issue: 553, title: "WACC repeats the debt to equity given; one solver name for IRR, XIRR and the DCF", status: done }
 
   - title: "M4 · Traditional European methods"
     gate: "Golden cases green for every method."
