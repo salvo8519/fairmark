@@ -259,7 +259,8 @@ pub const CATALOGUE: &[CodeEntry] = &[
     CodeEntry {
         meaning: "`cash_flows` lacks the signs the method needs: no positive or no negative \
             amount for `tvm.irr`, `tvm.xirr`, `tvm.mirr` and `tvm.xmirr` (after the flows of one \
-            date are netted, for `tvm.xirr` and `tvm.xmirr`, and the message says so); no \
+            instant under the day count are netted, for `tvm.xirr` and `tvm.xmirr`, and the \
+            message says so); no \
             negative amount for `tvm.payback`, which has nothing to recover",
         reasons: &[Reason::Sign],
         fix: "IRR, XIRR, MIRR and XMIRR need both outflows and inflows; a payback needs an \
