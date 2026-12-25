@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-profitability.md
-source_hash: 9147ffddf172
+source_hash: 26bdad5b0161
 ---
 # Indici di redditività (`ratios.profitability`)
 
@@ -211,6 +211,7 @@ assert roa["missing_any_of"] == [["/closing/total_assets", "/income_statement/eb
 | ROE in tre fattori | sul totale attivo (rotazione dell'attivo ed equity multiplier), qualunque sia la base del rendimento operativo | fissa |
 | Saldi | applicati a ogni importo di stato patrimoniale, al numeratore o al denominatore, D compreso | fissa |
 | Non definito | un denominatore nullo; un denominatore positivo per natura fornito negativo: ricavi (ROS, EBITDA margin ed EBIT margin, margine netto), totale attivo (ROA, rotazione dell'attivo e, su base totale attivo, ROI e rotazione del capitale investito), capitale investito (ROI e rotazione del capitale investito), capitale proprio (ROE, equity multiplier, D / capitale proprio) e D (il costo del debito i: una posizione di cassa netta non dà alcun i); un numeratore positivo per natura nullo o negativo: ricavi (rotazione del capitale investito e rotazione dell'attivo) e totale attivo (equity multiplier); un indice costruito su un indice non definito. Ogni altro numeratore (utile netto, EBIT, EBITDA, D in D / capitale proprio) è usato con il suo segno; il risultato ante imposte, denominatore di t, può essere una perdita ed è usato con il suo segno, e lo zero rende t non definito. Senza `leverage` la forma con leva finanziaria non è calcolata | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti commerciali, debiti commerciali, debiti finanziari lordi, capitale proprio come numeratore, D, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 | Aritmetica | ogni indice è un'unica frazione esatta arrotondata una sola volta; il ROE in tre fattori e i prodotti della forma con leva finanziaria sono calcolati dai valori esatti delle loro parti e arrotondati una sola volta | fissa |
 
 Il ROS è l'EBIT sui ricavi, quindi coincide con l'EBIT margin; sono restituiti entrambi perché

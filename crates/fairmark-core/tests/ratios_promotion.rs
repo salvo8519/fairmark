@@ -347,6 +347,61 @@ fn ac14_a_zero_numerator_positive_by_nature_leaves_its_ratio_not_defined() {
     assert!(conventions(&out).contains("numerators positive by nature"));
 }
 
+/// Decision (c) of 2026-12-25: a balance item that can legitimately be zero is used with its
+/// sign, so a zero numerator gives a ratio of 0, never a ratio not defined (R15). Expected
+/// values: 0 / a positive denominator is 0.
+#[test]
+fn ac14_a_zero_balance_item_gives_a_ratio_of_zero() {
+    let zero = json!("0");
+    let mut input = liquidity();
+    for field in ["current_assets", "inventories", "cash"] {
+        input["closing"][field] = zero.clone();
+    }
+    let out = result("ratios.liquidity", &input);
+    for ratio in ["/current_ratio", "/quick_ratio", "/cash_ratio"] {
+        assert_eq!(value_of(&out, ratio), &zero, "{ratio}: {out:#}");
+    }
+
+    let mut input = working_capital();
+    for field in ["trade_receivables", "inventories", "trade_payables"] {
+        input["closing"][field] = zero.clone();
+    }
+    let out = result("ratios.working_capital", &input);
+    for ratio in [
+        "/days_sales_outstanding",
+        "/days_inventory_outstanding",
+        "/days_payable_outstanding",
+        "/cash_conversion_cycle",
+    ] {
+        assert_eq!(value_of(&out, ratio), &zero, "{ratio}: {out:#}");
+    }
+
+    let mut input = capital_structure();
+    input["closing"]["net_financial_position"] =
+        json!({"gross_debt": "0", "cash": "0", "other_items": []});
+    let out = result("ratios.capital_structure", &input);
+    for ratio in ["/debt_to_equity", "/nfp_to_equity"] {
+        assert_eq!(value_of(&out, ratio), &zero, "{ratio}: {out:#}");
+    }
+
+    // Gross debt 300 less cash 300: a net financial position of zero.
+    let mut input = debt_service();
+    input["closing"]["net_financial_position"] =
+        json!({"gross_debt": "300", "cash": "300", "other_items": []});
+    let out = result("ratios.debt_service", &input);
+    assert_eq!(value_of(&out, "/nfp_to_ebitda"), &zero, "{out:#}");
+
+    let mut input = profitability();
+    input["closing"]["debt"] = zero.clone();
+    let out = result("ratios.profitability", &input);
+    assert_eq!(
+        value_of(&out, "/roe_leverage/debt_basis_to_equity"),
+        &zero,
+        "{out:#}"
+    );
+    assert!(conventions(&out).contains("a zero numerator gives a ratio of 0"));
+}
+
 /// The leverage effect built on a D / equity not defined names that ratio by its own name.
 #[test]
 fn ac14_a_part_not_defined_is_named_by_its_name() {

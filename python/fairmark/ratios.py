@@ -14,10 +14,11 @@ positive by nature given negative (revenue, total assets, invested capital, equi
 of the leverage form, fixed assets, current liabilities, cost of sales, purchases, interest,
 EBITDA in NFP / EBITDA, debt service, debt outstanding); or a numerator positive by nature given
 zero or negative (revenue in the turnovers, total assets in the equity multiplier, EBIT and
-EBITDA in the interest covers). Every other numerator, net income, EBIT, EBITDA and profit
-before taxes included, is used with its sign. A ratio beyond the decimal range has an entry with
-``reason_code`` ``out_of_range`` naming the inputs to change. The other ratios of the group are
-still computed. Only the method choices are required:
+EBITDA in the interest covers). Every other numerator, a balance item or an income amount, is
+used with its sign: a balance item that can legitimately be zero (current assets, cash,
+inventories, gross debt, D, the net financial position) gives a ratio of 0. A ratio beyond the
+decimal range has an entry with ``reason_code`` ``out_of_range`` naming the inputs to change.
+The other ratios of the group are still computed. Only the method choices are required:
 ``balances``, and ``operating_return_base`` or ``day_basis`` where the group uses them. At
 least one output must have every input it needs: otherwise the engine raises ``FM-E027``,
 whose message lists the sets of inputs that would be enough.

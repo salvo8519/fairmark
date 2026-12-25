@@ -102,6 +102,7 @@ listed.
 | DSO, DIO, DPO denominators | revenue, cost of sales, purchases | fixed |
 | VAT | amounts used as given | fixed |
 | Not defined | revenue, cost of sales or purchases, positive by nature, zero or negative; the cash conversion cycle when a day ratio is not defined | fixed |
+| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, trade receivables, trade payables, gross debt, equity as a numerator, D, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
 | Arithmetic | each day ratio is one exact fraction, balance × days / flow, rounded once; the cash conversion cycle is computed from the exact day ratios and rounded once | fixed |
 
 ## Errors

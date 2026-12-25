@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-capital-structure.md
-source_hash: 36fae9e58bef
+source_hash: b5aadc0e39ec
 ---
 # Indici di struttura finanziaria (`ratios.capital_structure`)
 
@@ -144,6 +144,7 @@ non è elencato.
 | Altre voci | nessuna quando `other_items` è assente: riportato in `meta.defaults_applied`, con un avvertimento | nessuna (default documentato) |
 | D/E | solo debiti finanziari lordi: disponibilità liquide e altre voci della posizione finanziaria netta escluse | fissa |
 | Non definito | un denominatore positivo per natura nullo o negativo: capitale proprio (D/E, PFN/E), totale attivo (equity ratio), immobilizzazioni (le due coperture); il capitale proprio è usato con il suo segno come numeratore e nei margini | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti commerciali, debiti commerciali, debiti finanziari lordi, capitale proprio come numeratore, D, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 
 ## Errori
 

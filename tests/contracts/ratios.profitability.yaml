@@ -37,7 +37,7 @@ conventions:
   - a ratio with a zero denominator is not defined
   - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: revenue, total assets, invested capital, equity and D'
   - 'a ratio is not defined when its numerator, positive by nature, is zero or negative; numerators positive by nature: revenue (capital turnover, asset turnover) and total assets (equity multiplier)'
-  - every other numerator, an income amount included, is used with its sign
+  - 'every other numerator, a balance item or an income amount, is used with its sign: a zero numerator gives a ratio of 0'
   - 'every ratio, average, sum and margin is one exact fraction of the amounts given: each result is computed exactly and rounded once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the even last digit'
   - ROA = EBIT / total assets
   - the tax rate t is not defined when the pre-tax income is zero

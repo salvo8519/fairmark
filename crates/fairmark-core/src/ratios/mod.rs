@@ -599,8 +599,8 @@ impl<R: Ratio> Ratio for Labelled<'_, R> {
 
 /// The conventions of every ratio group (R3, R15, R17), stated once: zero denominators;
 /// `denominators` and `numerators` positive by nature, a ratio not defined when one of them is
-/// zero or negative; every other numerator used with its sign; and the one rounding of the
-/// exact arithmetic, with its tie rule.
+/// zero or negative; every other numerator used with its sign, a zero giving a ratio of 0 (R15,
+/// decision (c)); and the one rounding of the exact arithmetic, with its tie rule.
 pub(crate) fn ratio_conventions(ex: &mut Explain, denominators: &[&str], numerators: &[&str]) {
     ex.convention("a ratio with a zero denominator is not defined");
     if !denominators.is_empty() {
@@ -617,7 +617,7 @@ pub(crate) fn ratio_conventions(ex: &mut Explain, denominators: &[&str], numerat
             in_words(numerators)
         ));
     }
-    ex.convention("every other numerator, an income amount included, is used with its sign");
+    ex.convention("every other numerator, a balance item or an income amount, is used with its sign: a zero numerator gives a ratio of 0");
     ex.convention(format!(
         "every ratio, average, sum and margin is one exact fraction of the amounts given: {}",
         crate::wide::ROUNDING_CONVENTION

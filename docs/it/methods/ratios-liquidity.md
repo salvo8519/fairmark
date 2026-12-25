@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-liquidity.md
-source_hash: c0895b87eaa1
+source_hash: 4a86a5037931
 ---
 # Indici di liquidità (`ratios.liquidity`)
 
@@ -117,6 +117,7 @@ assert r.not_computed[0] == {
 | --- | --- | --- |
 | Saldi | di chiusura, media tra apertura e chiusura | obbligatorio |
 | Non definito | passività correnti, positive per natura, nulle o negative (i tre indici); i margini sono importi e sono calcolati con il loro segno | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti commerciali, debiti commerciali, debiti finanziari lordi, capitale proprio come numeratore, D, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 
 ## Errori
 

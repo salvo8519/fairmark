@@ -418,10 +418,13 @@ across the modules.
   numerators that are positive by nature. Decision (b) of 2026-12-25: a numerator positive by
   nature follows the rule of a denominator (revenue in the two turnovers, total assets in the
   equity multiplier, EBIT and EBITDA in the interest covers). Income numerators (net income,
-  EBIT, EBITDA, profit before taxes, CFADS) keep their sign. Balance-sheet numerators that may
-  meaningfully be zero (current assets, cash, inventories, receivables, payables, gross debt,
-  equity in the equity ratio and the coverages, D in D / equity, the net financial position)
-  are used with their sign: a zero gives a ratio of 0.
+  EBIT, EBITDA, profit before taxes, CFADS) keep their sign outside the interest covers.
+  Decision (c) of 2026-12-25, the one rule: a ratio is not defined only when an amount of this
+  table breaks its sign rule (a denominator that is zero, or negative where the rule says
+  positive, or a numerator the table requires positive that is zero or negative); every other
+  amount, in particular a balance item that can legitimately be zero (current assets, cash,
+  inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the
+  net financial position), is used with its sign, and a zero numerator gives a ratio of 0.
 - **R16** (D2) — The output `roe_leverage/debt_to_equity` of `ratios.profitability` SHALL be
   named `roe_leverage/debt_basis_to_equity`, with the label "D / equity (debt basis), leverage
   form" in the audit trail; its description states the debt basis and that it differs from
@@ -534,7 +537,12 @@ across the modules.
 ### Final review and audit of 2026-12-25
 Maintainer decisions of 2026-12-25: (a) ADR 0019 is amended in a separate pull request (the
 exact fraction of `wide::Exact` rounded once becomes the third building block); (b) numerators
-positive by nature follow the rule of denominators (R15). Findings fixed: composites from exact
+positive by nature follow the rule of denominators (R15); (c) a balance item that can
+legitimately be zero keeps a ratio of 0, and "not defined" applies only to the amounts of the
+table of R15, which cannot be zero or negative by nature, or cannot be zero as a denominator
+(R15, the one rule, stated in the same sentence in the conventions of every method, in the
+methodology pages and in `explain.conventions`); (d) the exact net financial position changes
+`dcf.fcff` from version 6 to version 7 (SPEC-0001 Decision 33). Findings fixed: composites from exact
 parts beyond the range (R17, R18); exact margins, net financial position and sum of present
 values (R17); the name of D / equity in reasons; the rounded covenant value that does not fit;
 an absent debt schedule or leverage block is "not computed" everywhere; the sign rule of every
@@ -574,8 +582,9 @@ tolerance of 10^-20.
 - Exact arithmetic (R17): the ratios use `wide::Exact`, as `ratios.covenants` already does for
   its exact comparison (maintainer decisions D3 and B1 of 2026-12-24); every value that enters
   or leaves the computation is a `Decimal`. ADR 0019 is amended separately (decision (a) of
-  2026-12-25). The net financial position of `dcf.*` shares the exact sum: its value changes
-  only where the sequential decimal sum rounded (more than 28 significant digits).
+  2026-12-25). The net financial position of `dcf.fcff` shares the exact sum: its value changes
+  only where the sequential decimal sum rounded (more than 28 significant digits), so
+  `dcf.fcff` moves from version 6 to version 7 (decision (d), SPEC-0001 Decision 33 and R55).
 - Out of scope, proposed to the maintainer as new scope: an `FM-E027` of `ratios.debt_service`
   whose alternative sets propose a debt schedule (today a set that names only the block
   `/debt_schedule` is left out, R12).

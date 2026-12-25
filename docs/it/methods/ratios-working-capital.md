@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-working-capital.md
-source_hash: cdb12c4d18df
+source_hash: 3b0791ca5189
 ---
 # Indici del capitale circolante (`ratios.working_capital`)
 
@@ -108,6 +108,7 @@ non è elencato.
 | Denominatori di DSO, DIO, DPO | ricavi, costo del venduto, acquisti | fissa |
 | IVA | importi usati come forniti | fissa |
 | Non definito | ricavi, costo del venduto o acquisti, positivi per natura, nulli o negativi; il ciclo di conversione della cassa quando un indice in giorni non è definito | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti commerciali, debiti commerciali, debiti finanziari lordi, capitale proprio come numeratore, D, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 | Aritmetica | ogni indice in giorni è un'unica frazione esatta, saldo × giorni / flusso, arrotondata una sola volta; il ciclo di conversione della cassa è calcolato dagli indici in giorni esatti e arrotondato una sola volta | fissa |
 
 ## Errori
