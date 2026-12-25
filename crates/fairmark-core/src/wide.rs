@@ -458,6 +458,37 @@ impl Exact {
         Self::new(negative, mantissa, pow10(scale))
     }
 
+    /// The exact sum of decimals, each with its sign: the one implementation of a total shown
+    /// line by line (the totals rule, SPEC-0001 Decision 34; SPEC-0007 R17). Rounded once by
+    /// [`Exact::round`], it gives the digits a reader gets by adding the lines exactly and
+    /// rounding once.
+    ///
+    /// Every term is brought to the largest scale among them, at most 28, so the denominator is
+    /// one power of ten whatever the number of terms: the cost is one pass over the terms, with
+    /// integers of a few limbs. A sum of no term is zero.
+    pub(crate) fn sum(terms: impl IntoIterator<Item = Decimal>) -> Self {
+        let terms: Vec<Decimal> = terms.into_iter().collect();
+        let scale = terms.iter().map(|t| t.scale()).max().unwrap_or(0);
+        let (mut positive, mut negative) = (Wide::default(), Wide::default());
+        for t in &terms {
+            let (is_negative, mantissa, own) = Wide::from_decimal(*t);
+            let aligned = mantissa.mul(&pow10(scale - own));
+            if is_negative {
+                negative = negative.add(&aligned);
+            } else {
+                positive = positive.add(&aligned);
+            }
+        }
+        match positive.checked_sub(&negative) {
+            Some(difference) => Self::new(false, difference, pow10(scale)),
+            None => Self::new(
+                true,
+                negative.checked_sub(&positive).unwrap_or_default(),
+                pow10(scale),
+            ),
+        }
+    }
+
     /// The number 1.
     pub(crate) fn one() -> Self {
         Self::new(false, Wide::from_u64(1), Wide::from_u64(1))

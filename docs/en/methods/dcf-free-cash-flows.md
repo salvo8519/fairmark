@@ -9,7 +9,13 @@ amounts per period, not discounted: discounting them is the job of the DCF,
 which also accept the same lines in a `given` stage. Reclassifying the statutory statements
 into these lines is a separate step.
 
-Method version: 4. Version 4 reports in `periods[].interest_tax_rate` the rate given in every
+Method version: 5. Version 5 computes the EBIT after taxes, the adjustments, the FCFF, the
+interest after taxes and the FCFE of each period as one exact sum of the values shown on their
+lines, rounded once: a value differs from version 4 only when its amounts together go beyond
+the 28 to 29 significant digits of the decimal type, and a partial sum beyond the decimal range
+is no longer refused when the total fits (see the
+[migration guide](../reference/migration.md#ratio-methods-ready-for-promotion)). Version 4
+reports in `periods[].interest_tax_rate` the rate given in every
 period, also where the `zero` treatment leaves no shield (the shield applied is
 `interest_tax_shield`), lists the FCFE outputs not computed without the financing lines in
 `diagnostics.not_computed` and locates a value beyond the decimal range at `/periods` (see the
@@ -208,8 +214,10 @@ capital expenditure and depreciation are never negative.
 
 ## Accuracy
 
-Additions, subtractions and one multiplication per tax: exact up to the 28 significant digits
-of the decimal type. The golden cases are compared exactly, or to the 28th significant digit
+Each total of a period (the EBIT after taxes, the adjustments, the FCFF, the interest after
+taxes and the FCFE) is the exact sum of the values shown on its lines, rounded once (the totals
+rule); each tax and interest tax shield is one multiplication, rounded once to the decimal type
+(28 to 29 significant digits). The golden cases are compared exactly, or to the 28th significant digit
 when a product needs more digits, against a 50-digit reference. The Boeing case of Damodaran's
 illustration is compared at its published precision, in units (tolerance 0.5).
 

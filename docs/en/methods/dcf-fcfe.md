@@ -7,7 +7,13 @@ interests. Debt is already in the flows, through interest and net borrowing, so 
 financial position is subtracted. Every choice that changes the value is an explicit input, as
 in [`dcf.fcff`](dcf-fcff.md), which shares the same engine.
 
-Method version: 4. Version 4 takes the changes of `dcf.fcff` version 6 (see the
+Method version: 5. Version 5 computes every total that the explain shows line by line (the
+present value of the explicit flows, the present value of the explicit FCFE and the terminal
+value, the bridge totals, the equity value and the totals of a build-up) as one exact sum of
+the values shown, rounded once: it differs from version 4 only when the amounts of a total
+together go beyond the 28 to 29 significant digits of the decimal type (see the
+[migration guide](../reference/migration.md#ratio-methods-ready-for-promotion)). Version 4
+takes the changes of `dcf.fcff` version 6 (see the
 [migration guide](../reference/migration.md#dcf-methods-ready-for-promotion)); a net financial position is refused with the other refusals of the
 input. Version 3 takes the changes of the engine of [`dcf.fcff`](dcf-fcff.md)
 version 5: every present value and every reported discount factor is computed from the exact
@@ -132,7 +138,7 @@ period, for example from a beta relevered with the effective tax rate on interes
 period. With rates per period `FM-W020` is not raised: the engine takes the rate given for each
 such period as consistent with the shield applied there, and states it in one convention per
 period, with the shield applied and the full shield written with the given inputs, for example
-"free cash flow build-up (dcf.free_cash_flows v4): interest tax shield of period 2 limited to
+"free cash flow build-up (dcf.free_cash_flows v5): interest tax shield of period 2 limited to
 the taxable income (treatment zero): 0.24 × 60 (EBIT) instead of 0.24 × 100 (interest); the rate
 of period 2 given in `cost_of_equity_per_period` is taken as consistent with the shield applied
 in that period". The deduction stays visible in the explain; whether the rates reflect it is
@@ -392,7 +398,12 @@ The engine is the one of `dcf.fcff`: every present value and every reported disc
 is the correctly rounded value of its formula, at most half a unit of its last digit from the
 exact value, at the end of the period and at mid period
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
-golden cases from the reference are checked to $10^{-20}$.
+present value of the explicit flows, the present value of the explicit FCFE and the terminal
+value, the same plus the non-operating assets, the bridge totals and the equity value are each
+the exact sum of the values shown on their lines, rounded once (the totals rule). The step
+before the claims is the same total as the enterprise value of `dcf.fcff`, so the two methods
+agree to the last digit on the same flows without debt. The golden cases from the reference are checked to
+$10^{-20}$.
 
 ## Verified against
 

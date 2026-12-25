@@ -79,13 +79,23 @@ is guaranteed depends on the operation:
   output `year_fraction` is the same ratio rounded once, half to even, to at most 28 decimal
   places; under Actual/Actual (ISDA) across years the two fractions and the whole years are
   added exactly before that one rounding.
-- **Totals.** A sum of present values (a net present value, the value of operations) is the
-  sum of the values shown, added in decimal arithmetic. It is not one rounding of the exact
-  total, so it can differ from it by a few units of its last digit. Recomputing it from the
-  values shown gives the same digits only when they are added one at a time in decimal
+- **Totals.** Every total that the explain shows line by line in `dcf.fcff` (version 7),
+  `dcf.fcfe` (version 5), `dcf.free_cash_flows` (version 5) and the `ratios.*` methods
+  (`ratios.debt_service` version 6, the others version 5) is the exact sum of the values shown
+  on its lines, rounded once, half to even (the totals rule, maintainer decision of
+  2026-12-25). A reader who adds the lines shown exactly and rounds once gets the same digits;
+  no partial sum is rounded, and none can leave the decimal range when the total fits. In a DCF
+  these totals are the present value of the explicit flows, the value of operations, the
+  enterprise value, the net financial position, the totals of the bridge lines and the equity
+  value, and in each period the EBIT after taxes, the adjustments, the FCFF, the interest after
+  taxes and the FCFE; in the ratio methods the net financial position, the present value of
+  CFADS and the headroom of a covenant. Each total is one step: the present value of the
+  explicit flows is the exact sum of the present values of the periods shown, and the value of
+  operations the exact sum of that value and of the present value of the terminal value, as
+  its step writes them. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the net present value of
+  the capital budgeting indicators still add the values shown one at a time in decimal
   arithmetic (28 to 29 significant digits, each addition rounded once) in the order of the
-  flows; in a DCF, the present values of the periods in order, then the present value of the
-  terminal value. An exact sum, or another order, can differ in the last digit.
+  flows, so an exact sum of their values can differ from their total in the last digit.
 - **Signs decided exactly.** Where a result depends on the sign of a total, not on its value,
   the sign is that of the exact total, which the present value function holds as a rational:
   the recovery of `tvm.payback` is decided on the exact cumulative present value, so present

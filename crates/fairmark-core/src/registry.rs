@@ -4088,7 +4088,8 @@ mod tests {
             // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
             // SPEC-0001 Decision 33 (issue #552): the exact net financial position, 6 → 7.
             ("dcf.fcff", "7"),
-            ("dcf.fcfe", "4"),
+            // SPEC-0001 Decision 34 (issue #552): the totals rule, 4 → 5.
+            ("dcf.fcfe", "5"),
             // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
             ("ratios.debt_service", "6"),
             // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.

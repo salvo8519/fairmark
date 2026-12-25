@@ -442,9 +442,18 @@ J8; ticked when their own done condition holds and `just lint` and `just check-g
   maintainer decision of 2026-12-24 on the evidence of T26 and T27: one line each in `AVAILABLE`
   of `crates/fairmark-core/src/registry.rs`, pull request #549
 
-### The exact net financial position (amendment of 2026-12-25, issue #552)
+### The exact net financial position and the totals rule (amendment of 2026-12-25, issue #552)
 Done in pull request #555 with SPEC-0007, amendment of 2026-12-24; tier: numerical change.
 - [x] T29 Unit test of the exact sum on amounts with more than 28 significant digits, expected
   value from Python `decimal` at 60 digits; it gives the version 6 value on `main` [AC50]
 - [x] T30 `dcf.fcff` version 7, `uv run just generate`, migration guide, methodology pages and
   release note in English and Italian [R55]
+- [x] T31 Tests first of the totals rule: reproducers A and B of the audit, the equity value of
+  `dcf.fcfe` and the FCFF of a period, expected values from Python `decimal` at 60 digits; the
+  convention of the totals asserted in the test of AC50 [AC50, AC51, AC52]
+- [x] T32 The exact sum of the exact fraction (`wide::Exact::sum`, `num::total`) and the shared
+  operand of a formula (`num::operand`); every total of R56 computed with it in the engine, the
+  bridge, `dcf.fcff`, `dcf.fcfe` and the build-up; the conventions; `dcf.fcfe` and
+  `dcf.free_cash_flows` version 5, `uv run just generate` [R56, Decisions 34, 35]
+- [x] T33 The "Totals" bullet of `docs/en/concepts/determinism.md`, the migration guide, the
+  methodology pages and the release note in English and Italian [R56]

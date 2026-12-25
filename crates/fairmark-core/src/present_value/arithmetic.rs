@@ -487,16 +487,6 @@ impl Basis {
 }
 
 impl CompoundingFactor {
-    /// The exact value of a factor of class 1 (a product of powers of period bases), for a
-    /// sum of present values computed exactly and rounded once (SPEC-0007 R17); `None` for a
-    /// root or a series, which have no exact rational value.
-    pub(crate) fn exact(&self) -> Option<Exact> {
-        match &self.0 {
-            Kind::Rational { terms, .. } => Some(exact_product(terms)),
-            Kind::Rooted { .. } | Kind::Series { .. } => None,
-        }
-    }
-
     /// The factor 1: the start of a curve, the valuation date.
     pub(crate) fn one() -> Self {
         Self(Kind::Rational {

@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: 398b14f96f7b
+source_hash: e7be718f2e98
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -13,9 +13,12 @@ dei tassi, la collocazione temporale dei flussi, il valore terminale e il moment
 viene attualizzato. Una scelta non fornita assume un valore predefinito documentato, riportato
 nel risultato.
 
-Versione del metodo: 7. La versione 7 calcola la posizione finanziaria netta come un'unica
-somma esatta, arrotondata una sola volta, come i metodi degli indici: differisce dalla versione 6
-solo quando i suoi importi insieme richiedono più di 28 cifre significative (vedi la [guida alla
+Versione del metodo: 7. La versione 7 calcola la posizione finanziaria netta, e ogni totale che
+l'explain mostra riga per riga (il valore attuale dei flussi espliciti, il value of operations,
+l'enterprise value, i totali del bridge, l'equity value e i totali di una costruzione dei
+flussi), come un'unica somma esatta dei valori mostrati, arrotondata una sola volta: differisce
+dalla versione 6 solo quando gli importi di un totale insieme vanno oltre le cifre significative
+del tipo decimale, da 28 a 29 (vedi la [guida alla
 migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione)). La
 versione 6 corregge i rilievi della review e dell'audit di
 promozione: nessun tasso di attualizzazione è `FM-E027`; un tasso terminale è accettato solo
@@ -145,7 +148,7 @@ elencato in `meta.defaults_applied`) e, nella forma a importi, `operating_taxes`
 finanziari e net borrowing sono rifiutati: il FCFF è prima dei flussi finanziari; il DCF
 equity side [`dcf.fcfe`](dcf-fcfe.md) li accetta e attualizza il FCFE al costo del capitale
 proprio. Ogni passo della costruzione è nell'explain, con il prefisso "Build-up:", e le sue
-convenzioni indicano la versione della costruzione (`dcf.free_cash_flows v4`). Con `zero` la
+convenzioni indicano la versione della costruzione (`dcf.free_cash_flows v5`). Con `zero` la
 costruzione limita lo scudo fiscale sugli oneri finanziari al reddito imponibile disponibile
 (dalla sua versione 2); il FCFF esclude gli oneri finanziari, quindi flussi e valori di
 `dcf.fcff` non cambiano. Il beneficio fiscale del debito è invece nel WACC: un costo del debito
@@ -645,7 +648,10 @@ della sua formula, al massimo mezza unità della sua ultima cifra dal valore esa
 periodo e a metà periodo (il mezzo periodo è una radice quadrata, anch'essa correttamente
 arrotondata), a ogni orizzonte e con tassi negativi
 ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
-Il valore del periodo esplicito e il value of operations sono le somme dei valori mostrati.
+Il valore del periodo esplicito, il value of operations, l'enterprise value, la posizione
+finanziaria netta, i totali del bridge e l'equity value sono ciascuno la somma esatta dei valori
+mostrati nelle loro righe, arrotondata una sola volta (la regola dei totali): sommare quei valori
+in modo esatto e arrotondare una sola volta dà le stesse cifre.
 Misure contro un calcolo indipendente a 50 cifre: i valori attuali a metà periodo su curve con
 seme fisso da 1 a 60 periodi sono entro mezza unità della loro ultima cifra, e i casi di
 riferimento su 300 e 400 periodi, a fine e a metà periodo, sono verificati entro $10^{-20}$.

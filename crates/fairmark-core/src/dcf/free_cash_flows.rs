@@ -19,7 +19,7 @@ use crate::error::{locate_overflow, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
-use crate::num::{add, mul, sub, text};
+use crate::num::{mul, operand, text, total, totals_convention};
 
 /// A signed, labelled amount added to the free cash flow of a period.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -270,20 +270,10 @@ impl Location<'_> {
     }
 }
 
-/// A value for an explain formula: negative values in parentheses, so that `a − (−3)` reads
-/// unambiguously.
-fn term(v: Decimal) -> String {
-    if v < Decimal::ZERO {
-        format!("({})", text(v))
-    } else {
-        text(v).to_string()
-    }
-}
-
 /// The full interest tax shield of a period written with the given inputs, for the message of
 /// `FM-W020`: "t × interest (interest)".
 fn full_shield(rate: Decimal, interest: Decimal) -> String {
-    format!("{} × {} (interest)", text(rate), term(interest))
+    format!("{} × {} (interest)", text(rate), operand(interest))
 }
 
 /// The consistency `FM-W020` concerns (SPEC-0001 R32): the discount rates that assume the full
@@ -684,6 +674,12 @@ pub fn build_up(
          subtracted",
     );
     ex.convention("adjustments are positive for an inflow and are added");
+    ex.convention(totals_convention(if financing {
+        "the EBIT after taxes, the adjustments, the FCFF, the interest after taxes and the FCFE \
+         of each period"
+    } else {
+        "the EBIT after taxes, the adjustments and the FCFF of each period"
+    }));
     match (taxes, shield) {
         (Taxes::Rate(_, NegativeEbit::Credit), Some(t)) => {
             ex.convention(format!(
@@ -731,7 +727,7 @@ pub fn build_up(
                 if ebit < Decimal::ZERO && treatment == NegativeEbit::Zero {
                     ex.step(
                         format!("Taxes on EBIT, period {n}"),
-                        format!("0 (EBIT {} negative, treatment zero)", term(ebit)),
+                        format!("0 (EBIT {} negative, treatment zero)", operand(ebit)),
                         Decimal::ZERO,
                     );
                     Decimal::ZERO
@@ -739,7 +735,7 @@ pub fn build_up(
                     let tax = mul(t, ebit)?;
                     ex.step(
                         format!("Taxes on EBIT, period {n}"),
-                        format!("{t} × {}", term(ebit), t = text(t)),
+                        format!("{t} × {}", operand(ebit), t = text(t)),
                         tax,
                     );
                     tax
@@ -750,29 +746,28 @@ pub fn build_up(
                 let tax = amount.ok_or(FairmarkError::Internal("operating taxes"))?;
                 ex.step(
                     format!("Taxes on EBIT, period {n}"),
-                    format!("{} (given)", term(tax)),
+                    format!("{} (given)", operand(tax)),
                     tax,
                 );
                 tax
             }
         };
-        let after = sub(ebit, tax)?;
+        let after = total([ebit, -tax])?;
         ex.step(
             format!("EBIT after taxes, period {n}"),
-            format!("{} − {}", term(ebit), term(tax)),
+            format!("{} − {}", operand(ebit), operand(tax)),
             after,
         );
-        let mut adjustments = Decimal::ZERO;
         for a in l.adjustments() {
             ex.step(
                 format!("Adjustment, period {n}: {}", a.label),
-                format!("{} (given)", term(a.value)),
+                format!("{} (given)", operand(a.value)),
                 a.value,
             );
-            adjustments = add(adjustments, a.value)?;
         }
+        let adjustments = total(l.adjustments().iter().map(|a| a.value))?;
         if l.adjustments().len() > 1 {
-            let terms: Vec<String> = l.adjustments().iter().map(|a| term(a.value)).collect();
+            let terms: Vec<String> = l.adjustments().iter().map(|a| operand(a.value)).collect();
             ex.step(
                 format!("Adjustments, period {n}"),
                 terms.join(" + "),
@@ -784,17 +779,17 @@ pub fn build_up(
             l.capital_expenditure,
             l.change_in_net_working_capital,
         );
-        let fcff = add(sub(sub(add(after, da)?, capex)?, dnwc)?, adjustments)?;
+        let fcff = total([ebit, -tax, da, -capex, -dnwc, adjustments])?;
         ex.step(
             format!("FCFF, period {n}"),
             format!(
                 "{} − {} + {} − {} − {} + {}",
-                term(ebit),
-                term(tax),
-                term(da),
-                term(capex),
-                term(dnwc),
-                term(adjustments)
+                operand(ebit),
+                operand(tax),
+                operand(da),
+                operand(capex),
+                operand(dnwc),
+                operand(adjustments)
             ),
             fcff,
         );
@@ -817,14 +812,14 @@ pub fn build_up(
                                 format!(
                                     "no interest tax shield in period {n} (treatment zero, EBIT \
                                      {} negative) instead of {full}",
-                                    term(ebit)
+                                    operand(ebit)
                                 )
                             } else {
                                 format!(
                                     "interest tax shield of period {n} limited to the taxable \
                                      income (treatment zero): {} × {} (EBIT) instead of {full}",
                                     text(shield_rate),
-                                    term(ebit)
+                                    operand(ebit)
                                 )
                             },
                         ));
@@ -837,7 +832,7 @@ pub fn build_up(
                             format!("Interest tax shield, period {n}"),
                             format!(
                                 "0 (EBIT {} negative, treatment zero: no tax shield)",
-                                term(ebit)
+                                operand(ebit)
                             ),
                             Decimal::ZERO,
                         );
@@ -851,8 +846,8 @@ pub fn build_up(
                             format!(
                                 "{shield_rate} × min({}, max({}, 0)) (treatment zero: shield \
                                  limited to the taxable income available)",
-                                term(interest),
-                                term(ebit),
+                                operand(interest),
+                                operand(ebit),
                                 shield_rate = text(shield_rate)
                             ),
                             tax_shield,
@@ -864,23 +859,28 @@ pub fn build_up(
                             format!("Interest tax shield, period {n}"),
                             format!(
                                 "{shield_rate} × {}",
-                                term(interest),
+                                operand(interest),
                                 shield_rate = text(shield_rate)
                             ),
                             tax_shield,
                         );
                         tax_shield
                     };
-                    let after_tax = sub(interest, tax_shield)?;
+                    let after_tax = total([interest, -tax_shield])?;
                     ex.step(
                         format!("Interest after taxes, period {n}"),
-                        format!("{} − {}", term(interest), term(tax_shield)),
+                        format!("{} − {}", operand(interest), operand(tax_shield)),
                         after_tax,
                     );
-                    let fcfe = add(sub(fcff, after_tax)?, borrowing)?;
+                    let fcfe = total([fcff, -after_tax, borrowing])?;
                     ex.step(
                         format!("FCFE, period {n}"),
-                        format!("{} − {} + {}", term(fcff), term(after_tax), term(borrowing)),
+                        format!(
+                            "{} − {} + {}",
+                            operand(fcff),
+                            operand(after_tax),
+                            operand(borrowing)
+                        ),
                         fcfe,
                     );
                     (
@@ -972,8 +972,10 @@ impl Method for FreeCashFlows {
     // Version 2: the interest tax shield of the `zero` treatment is limited to the taxable income
     // available (SPEC-0001 Decision 22). Version 3: the contract window of SPEC-0014, no value
     // changed. Version 4: the rate of the interest tax shield of every period is the rate given
-    // (Decision 27), and the null outputs carry their entries (R46).
-    const VERSION: &'static str = "4";
+    // (Decision 27), and the null outputs carry their entries (R46). Version 5 (amendment of
+    // 2026-12-25, issue #552): every total shown line by line is one exact sum rounded once
+    // (Decision 34), so a result can change in its last digit.
+    const VERSION: &'static str = "5";
     type Input = FreeCashFlowsInput;
     type Output = FreeCashFlowsOutput;
 

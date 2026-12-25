@@ -16,7 +16,7 @@ use super::engine::{self, dcf_input, DiscountedValue};
 use crate::error::Result;
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
-use crate::num::{add, text};
+use crate::num::{operand, text, total, totals_convention};
 use crate::ratios::NetFinancialPosition;
 use crate::tv::{Line, TerminalBasis};
 
@@ -220,12 +220,16 @@ fn fcfe_with_defaults(
     let out = engine::run(&engine_input, &mut ex, lines.check())?;
 
     let pv_tv = out.terminal.present_value;
-    let start = add(out.pv_explicit, pv_tv).map_err(out.beyond_range(&[]))?;
+    let start = total([out.pv_explicit, pv_tv]).map_err(out.beyond_range(&[]))?;
     ex.step(
         "Present value of the explicit FCFE and the terminal value",
-        format!("{} + {pv_tv}", text(out.pv_explicit), pv_tv = text(pv_tv)),
+        format!("{} + {}", text(out.pv_explicit), operand(pv_tv)),
         start,
     );
+    ex.convention(totals_convention(&format!(
+        "the present value of the explicit flows, the present value of the explicit FCFE and the terminal value, {}",
+        lines.totals()
+    )));
     let bridged = lines.apply(&mut ex, start, &out)?;
     let weight = engine::terminal_weight(
         &mut ex,
@@ -293,7 +297,10 @@ impl Method for Fcfe {
     // Version 4 (SPEC-0001 amendment of 2026-12-23, issue #539): the terminal rate only when
     // used, FM-E027 without a cost of equity, enumerations of the terminal technique and of the
     // solver, the discriminant of the technique output, the defaults of the bridge lists.
-    const VERSION: &'static str = "4";
+    // Version 5 (SPEC-0001 amendment of 2026-12-25, issue #552): every total shown line by
+    // line is one exact sum rounded once (Decision 34), so a result can change in its last
+    // digit.
+    const VERSION: &'static str = "5";
     type Input = DcfFcfeInput;
     type Output = DcfFcfeOutput;
 
@@ -417,12 +424,24 @@ mod tests {
             d(&o, "/terminal/present_value") / start
         );
         let steps = o["explain"]["steps"].as_array().unwrap();
-        let equity = steps.iter().find(|s| s["label"] == "Equity value").unwrap();
+        // The totals rule (Decision 34): the present value plus the non-operating assets is its
+        // own step, then the claims are subtracted from the value it shows.
+        let gross = steps
+            .iter()
+            .find(|s| {
+                s["label"]
+                    == "Present value of the explicit FCFE and the terminal value, plus \
+                        non-operating assets"
+            })
+            .unwrap();
         assert!(
-            equity["formula"]
-                .as_str()
-                .unwrap()
-                .ends_with(" + 40 − 15 − 7.5"),
+            gross["formula"].as_str().unwrap().ends_with(" + 40"),
+            "{gross}"
+        );
+        let equity = steps.iter().find(|s| s["label"] == "Equity value").unwrap();
+        assert_eq!(
+            equity["formula"].as_str().unwrap(),
+            format!("{} − 15 − 7.5", gross["value"].as_str().unwrap()),
             "{equity}"
         );
         assert!(steps
@@ -833,11 +852,11 @@ mod tests {
         assert_eq!(
             consistent,
             [
-                "free cash flow build-up (dcf.free_cash_flows v4): interest tax shield of period \
+                "free cash flow build-up (dcf.free_cash_flows v5): interest tax shield of period \
                  2 limited to the taxable income (treatment zero): 0.24 × 30 (EBIT) instead of \
                  0.24 × 50 (interest); the rate of period 2 given in `cost_of_equity_per_period` \
                  is taken as consistent with the shield applied in that period",
-                "free cash flow build-up (dcf.free_cash_flows v4): no interest tax shield in \
+                "free cash flow build-up (dcf.free_cash_flows v5): no interest tax shield in \
                  period 4 (treatment zero, EBIT (-20) negative) instead of 0.24 × 8 (interest); \
                  the rate of period 4 given in `cost_of_equity_per_period` is taken as \
                  consistent with the shield applied in that period",

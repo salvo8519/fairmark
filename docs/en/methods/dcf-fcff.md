@@ -7,9 +7,12 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 7. Version 7 computes the net financial position as one exact sum, rounded
-once, as the ratio methods do: it differs from version 6 only when its amounts together need
-more than 28 significant digits (see the [migration guide](../reference/migration.md#ratio-methods-ready-for-promotion)).
+Method version: 7. Version 7 computes the net financial position, and every total that the
+explain shows line by line (the present value of the explicit flows, the value of operations,
+the enterprise value, the bridge totals, the equity value and the totals of a build-up), as one
+exact sum of the values shown, rounded once: it differs from version 6 only when the amounts of
+a total together go beyond the 28 to 29 significant digits of the decimal type (see the
+[migration guide](../reference/migration.md#ratio-methods-ready-for-promotion)).
 Version 6 fixes the findings of the promotion review and audit: no
 discount rate is `FM-E027`; a terminal rate is accepted only when the terminal value uses it;
 `terminal.technique` and `acquisition.solver` are enumerations and `terminal.output` names its
@@ -135,7 +138,7 @@ per period with `ebit`, `depreciation_and_amortisation`, `capital_expenditure`,
 expense and net borrowing are refused: FCFF is before financing; the equity DCF
 [`dcf.fcfe`](dcf-fcfe.md) takes them and discounts the FCFE at the cost of equity. Every step
 of the build-up is in the explain, prefixed "Build-up:", and its conventions name the version
-of the build-up (`dcf.free_cash_flows v4`). Under `zero`, the build-up limits the interest tax
+of the build-up (`dcf.free_cash_flows v5`). Under `zero`, the build-up limits the interest tax
 shield to the taxable income available (since its version 2); the FCFF excludes the interest, so
 the flows and values of `dcf.fcff` do not change. The WACC carries the tax benefit of debt
 instead: a cost of debt Kd × (1 − t) assumes the full shield every year. In years with a negative
@@ -620,7 +623,10 @@ formula, at most half a unit of its last digit from the exact value, at the end 
 and at mid period (the half period is a square root, also correctly rounded), at every horizon
 and at negative rates
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
-The value of the explicit period and the value of operations are the sums of the values shown.
+The value of the explicit period, the value of operations, the enterprise value, the net
+financial position, the bridge totals and the equity value are each the exact sum of the values
+shown on their lines, rounded once (the totals rule): adding those values exactly and rounding
+once gives the same digits.
 Measured against an independent 50-digit computation: present values at mid period on seeded
 curves of 1 to 60 periods are within half a unit of their last digit, and the golden cases
 over 300 and 400 periods, at the end and at mid period, are checked to $10^{-20}$.

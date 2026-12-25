@@ -1011,12 +1011,13 @@ fn acquisition_convention_names_the_rate_field_given() {
 
 // ---------------------------------------------------------------- versions
 
-/// AC42: the three versions move by one; `dcf.fcff` moves once more by Decision 33 (AC50).
+/// AC42: the three versions move by one; `dcf.fcff` moves once more by Decision 33 (AC50),
+/// `dcf.fcfe` and `dcf.free_cash_flows` once more by Decision 34 (AC51).
 #[test]
 fn versions_of_the_promotion() {
     assert_eq!(method("dcf.fcff").unwrap().version, "7");
-    assert_eq!(method("dcf.fcfe").unwrap().version, "4");
-    assert_eq!(method("dcf.free_cash_flows").unwrap().version, "4");
+    assert_eq!(method("dcf.fcfe").unwrap().version, "5");
+    assert_eq!(method("dcf.free_cash_flows").unwrap().version, "5");
 }
 
 // ---------------------------------------------------------------- mutants of the advisory run
@@ -1333,4 +1334,160 @@ fn the_net_financial_position_is_one_exact_sum() {
     );
     assert_eq!(value["equity_value"], "-9999999999999999899.999999999");
     assert_eq!(out["meta"]["method_version"], "7");
+    // Constitution II (code review C3 of issue #552): the convention states that the net
+    // financial position is one exact sum rounded once, with the rounding of the exact fraction.
+    let rounding = "each result is computed exactly and rounded once to a decimal (at most 28 \
+                    decimal places, 96-bit mantissa), a tie to the even last digit";
+    assert!(
+        conventions(&out)
+            .iter()
+            .any(|c| c.starts_with("totals rule:")
+                && c.contains("the net financial position")
+                && c.contains("the equity value")
+                && c.ends_with(rounding)),
+        "{:?}",
+        conventions(&out)
+    );
+}
+
+// ---------------------------------------------------------------- the totals rule (AC51, AC52)
+//
+// Decision 34: every total the explain shows line by line is the exact sum of the values on its
+// lines, rounded once. Expected values computed independently with Python `decimal` at 60
+// digits, rounded once half to even to the largest number of decimal places, at most 28, whose
+// mantissa fits 96 bits.
+
+/// AC51, reproducer A of the audit of issue #552: 100 − (7.14826E-23 − 6.04660E-23) −
+/// 47.1460073663 = 52.8539926336999999999999889834 exactly, which rounds once to
+/// 52.853992633699999999999988983 (27 decimal places). Version 7 before the rule rounded
+/// 100 − 1.10166E-23 first, to 99.99999999999999999999998898, and gave
+/// 52.85399263369999999999998898.
+#[test]
+fn the_equity_bridge_is_one_exact_sum() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({
+            "stages": [{"flows": ["110"]}],
+            "wacc": "0.1",
+            "net_financial_position": {
+                "gross_debt": "7.14826E-23", "cash": "6.04660E-23", "other_items": []
+            },
+            "debt_like_items": [
+                {"label": "d0", "value": "47.1460073663", "measurement_basis": "book_value"}
+            ]
+        }),
+    );
+    let value = &out["value"];
+    assert_eq!(
+        value["bridge"]["net_financial_position"],
+        "0.0000000000000000000000110166"
+    );
+    assert_eq!(value["equity_value"], "52.853992633699999999999988983");
+    let equity = step(&out, "Equity value").unwrap();
+    assert_eq!(
+        equity["formula"],
+        "100 − 0.0000000000000000000000110166 − 47.1460073663 − 0"
+    );
+}
+
+/// AC51, reproducer B of the audit of issue #552: a net financial position of
+/// −79228162514264337593543950300 (net cash) and one debt-like item of 1000 give
+/// 100 + 79228162514264337593543950300 − 1000 = 79228162514264337593543949400, within the
+/// decimal range: no partial difference is formed, so no `FM-E008`. The formula writes the
+/// negative net financial position between parentheses after the minus.
+#[test]
+fn an_equity_value_that_fits_is_never_refused_for_a_partial_sum() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({
+            "stages": [{"flows": ["110"]}],
+            "wacc": "0.1",
+            "net_financial_position": {
+                "gross_debt": "0", "cash": "79228162514264337593543950300", "other_items": []
+            },
+            "debt_like_items": [
+                {"label": "d0", "value": "1000", "measurement_basis": "book_value"}
+            ]
+        }),
+    );
+    assert_eq!(
+        out["value"]["equity_value"],
+        "79228162514264337593543949400"
+    );
+    assert_eq!(
+        step(&out, "Equity value").unwrap()["formula"],
+        "100 − (-79228162514264337593543950300) − 1000 − 0"
+    );
+}
+
+/// AC51 on the equity basis: 100 + 9999999999999999999999999900 is 10^28, then 10^28 − 0.4 −
+/// 0.4 = 9999999999999999999999999999.2 exactly, which rounds once to
+/// 9999999999999999999999999999; subtracting one claim at a time rounded 10^28 − 0.4 back to
+/// 10^28 twice and gave 10000000000000000000000000000. The step before the claims is the same
+/// total as the enterprise value of `dcf.fcff`, so the two methods agree to the last digit.
+/// `dcf.fcfe` is version 5.
+#[test]
+fn the_equity_value_of_fcfe_is_one_exact_sum() {
+    let claim =
+        |label: &str| json!([{"label": label, "value": "0.4", "measurement_basis": "book_value"}]);
+    let out = ok(
+        "dcf.fcfe",
+        &json!({
+            "stages": [{"flows": ["110"]}],
+            "cost_of_equity": "0.1",
+            "non_operating_assets": [{"label": "a0", "value": "9999999999999999999999999900"}],
+            "debt_like_items": claim("d0"),
+            "non_controlling_interests": claim("n0")
+        }),
+    );
+    assert_eq!(out["value"]["equity_value"], "9999999999999999999999999999");
+    assert_eq!(
+        step(
+            &out,
+            "Present value of the explicit FCFE and the terminal value, plus non-operating assets"
+        )
+        .unwrap()["value"],
+        "10000000000000000000000000000"
+    );
+    assert_eq!(
+        step(&out, "Equity value").unwrap()["formula"],
+        "10000000000000000000000000000 − 0.4 − 0.4"
+    );
+    assert_eq!(out["meta"]["method_version"], "5");
+    assert!(conventions(&out)
+        .iter()
+        .any(|c| c.starts_with("totals rule:") && c.contains("the equity value")));
+}
+
+/// AC52: the FCFF of a period is ebit − taxes + D&A − capex − ΔNWC + adjustments in one exact
+/// sum. 10^28 + 0.4 − 0.4 = 10^28 exactly; adding one line at a time rounded 10^28 + 0.4 to
+/// 10^28 and gave 9999999999999999999999999999.6. At the largest decimal, 2^96 − 1 + 1 − 1 fits
+/// and is no longer refused with `FM-E008`.
+#[test]
+fn the_fcff_of_a_period_is_one_exact_sum() {
+    let period = |ebit: &str, da: &str| {
+        json!({"periods": [{"ebit": ebit, "operating_taxes": "0",
+                            "depreciation_and_amortisation": da, "capital_expenditure": da,
+                            "change_in_net_working_capital": "0"}]})
+    };
+    let out = ok(
+        "dcf.free_cash_flows",
+        &period("10000000000000000000000000000", "0.4"),
+    );
+    assert_eq!(
+        out["value"]["periods"][0]["free_cash_flow_to_firm"],
+        "10000000000000000000000000000"
+    );
+    assert_eq!(out["meta"]["method_version"], "5");
+    assert!(conventions(&out)
+        .iter()
+        .any(|c| c.starts_with("totals rule:") && c.contains("the FCFF of each period")));
+    let max = ok(
+        "dcf.free_cash_flows",
+        &period("79228162514264337593543950335", "1"),
+    );
+    assert_eq!(
+        max["value"]["periods"][0]["free_cash_flow_to_firm"],
+        "79228162514264337593543950335"
+    );
 }

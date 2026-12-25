@@ -12,7 +12,7 @@ use super::engine::{self, dcf_input, DiscountedValue};
 use crate::error::Result;
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
-use crate::num::{add, text};
+use crate::num::{operand, text, total, totals_convention};
 use crate::ratios::NetFinancialPosition;
 use crate::tv::{Line, TerminalBasis};
 
@@ -204,12 +204,16 @@ fn fcff_with_defaults(
     let out = engine::run(&engine_input, &mut ex, lines.check())?;
 
     let pv_tv = out.terminal.present_value;
-    let value_of_operations = add(out.pv_explicit, pv_tv).map_err(out.beyond_range(&[]))?;
+    let value_of_operations = total([out.pv_explicit, pv_tv]).map_err(out.beyond_range(&[]))?;
     ex.step(
         "Value of operations",
-        format!("{} + {pv_tv}", text(out.pv_explicit), pv_tv = text(pv_tv)),
+        format!("{} + {}", text(out.pv_explicit), operand(pv_tv)),
         value_of_operations,
     );
+    ex.convention(totals_convention(&format!(
+        "the present value of the explicit flows, the value of operations, {}",
+        lines.totals()
+    )));
     let bridged = lines.apply(&mut ex, value_of_operations, &out)?;
     let enterprise_value =
         bridged
@@ -286,6 +290,9 @@ impl Method for Fcff {
     // Version 6 (SPEC-0001 amendment of 2026-12-23, issue #539): the terminal rate only when
     // used, FM-E027 without a discount rate, enumerations of the terminal technique and of the
     // solver, the discriminant of the technique output, the defaults of the bridge lists.
+    // Version 7 (SPEC-0001 amendment of 2026-12-25, issue #552): the net financial position
+    // (Decision 33) and every total shown line by line (Decision 34) are one exact sum rounded
+    // once, so a result can change in its last digit.
     const VERSION: &'static str = "7";
     type Input = DcfFcffInput;
     type Output = DcfFcffOutput;
@@ -396,7 +403,7 @@ mod tests {
             .iter()
             .any(|s| s["label"] == "Build-up: FCFF, period 2"));
         assert!(conventions(&built).iter().any(|c| c.starts_with(
-            "free cash flow build-up (dcf.free_cash_flows v4): tax form: rate on EBIT"
+            "free cash flow build-up (dcf.free_cash_flows v5): tax form: rate on EBIT"
         )));
         let mut bad = built.clone();
         bad["stages"][0]["lines"][1]["capital_expenditure"] = json!("-1");
