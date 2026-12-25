@@ -8,8 +8,8 @@ the contract; CI enforces it on every commit.
 
 1. **Decimal arithmetic, one rounding.** Every value that enters or leaves a calculation is a
    decimal of `rust_decimal` (96-bit mantissa, 28–29 significant digits, at most 28 decimal
-   places). Inside the two shared building blocks, the present value function and the powers
-   of rates, the engine computes with exact integers wider than a decimal and rounds the
+   places). Inside the three shared building blocks, the present value function, the powers
+   of rates and the exact fraction (ADR 0019), the engine computes with exact integers wider than a decimal and rounds the
    result once (see [precision](#precision-of-computed-values)). No `f32`/`f64` appears in any
    calculation path.
 2. **Exact parsing.** JSON numbers are parsed directly into decimals (`arbitrary_precision`),
