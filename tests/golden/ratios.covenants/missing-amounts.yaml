@@ -3,7 +3,8 @@ description: 'R11: covenants with a missing amount are not tested; a zero denomi
 source: 'scripts/reference_ratios_partial.py (Python decimal, 50 digits, local context), written from
   the formulas and the computability tables of specs/0007-ratios-covenants/spec.md (amendment of 2026-11-09).
   Covenant 1 lacks the numerator, covenant 3 the denominator (not tested, missing_input); covenant 2 has
-  a zero denominator and the rule breached; covenant 4: 1300 / 1000 = 1.3 at least 1.2, headroom 0.1.'
+  a zero denominator and the rule breached (value and headroom listed not_defined, SPEC-0007 R19);
+  covenant 4: 1300 / 1000 = 1.3 at least 1.2, headroom 0.1.'
 input:
   covenants:
   - name: net leverage
@@ -61,7 +62,7 @@ expect:
   /covenants/3/headroom: '0.1'
 tolerance: '0.00000000000000000001'
 expect_counts:
-  not_computed: '7'
+  not_computed: '9'
 expect_not_computed:
   /value/covenants/0/headroom:
     /missing_any_of/0/0: /covenants/0/numerator/amount
@@ -75,3 +76,7 @@ expect_not_computed:
     /missing_any_of/0/0: /covenants/2/denominator/amount
   /value/covenants/2/value:
     /missing_any_of/0/0: /covenants/2/denominator/amount
+  /value/covenants/1/value:
+    /reason_code: not_defined
+  /value/covenants/1/headroom:
+    /reason_code: not_defined

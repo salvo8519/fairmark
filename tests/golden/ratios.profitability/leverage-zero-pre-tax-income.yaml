@@ -36,7 +36,7 @@ expect:
   /roe_three_factor/roe/value: '0.13000000000000000000000000000000000000000000000000'
   /roe_leverage/roi/value: '0.125'
   /roe_leverage/cost_of_debt/value: '0.05'
-  /roe_leverage/debt_to_equity/value: '1'
+  /roe_leverage/debt_basis_to_equity/value: '1'
   /roe_leverage/leverage_effect/value: '0.075'
   /roe_leverage/pre_tax_roe/value: '0.200'
   /roe_leverage/tax_rate/value: 'null'
