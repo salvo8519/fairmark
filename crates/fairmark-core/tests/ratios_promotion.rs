@@ -939,7 +939,10 @@ fn ac20_a_rounded_value_that_does_not_fit_says_so() {
     let mut c = covenant(Some("1000000000000000000000001"), Some("3"), "3.5");
     c["rounding"] = json!({"decimal_places": 6, "mode": "half_up"});
     let out = result("ratios.covenants", &json!({"covenants": [c]}));
-    assert_eq!(out["value"]["covenants"][0]["not_tested_code"], "overflow");
+    assert_eq!(
+        out["value"]["covenants"][0]["not_tested_code"],
+        "not_representable"
+    );
     let e = entry(&out, "/value/covenants/0/value");
     assert_eq!(e["reason_code"], "out_of_range", "{e}");
     let reason = e["reason"].as_str().unwrap();
@@ -971,7 +974,7 @@ fn d2_a_rounded_value_held_with_fewer_places_is_tested() {
 /// 5.1945299370536863180842049705 is 6990003850776256989461337740.9368… (Python `decimal`, 60
 /// digits), inside the decimal range; at 2 decimal places it is
 /// 6990003850776256989461337740.94, 30 significant digits, which the decimal type cannot hold.
-/// The covenant is not tested (code `overflow`), and no text says the value exceeds the range.
+/// The covenant is not tested (code `not_representable`, not `overflow`), and no text says the value exceeds the range.
 #[test]
 fn d2_a_rounded_value_inside_the_range_is_not_representable() {
     let mut c = covenant(
@@ -983,7 +986,7 @@ fn d2_a_rounded_value_inside_the_range_is_not_representable() {
     let out = result("ratios.covenants", &json!({"covenants": [c]}));
     let r = &out["value"]["covenants"][0];
     assert_eq!(r["outcome"], "not_tested", "{r}");
-    assert_eq!(r["not_tested_code"], "overflow", "{r}");
+    assert_eq!(r["not_tested_code"], "not_representable", "{r}");
     assert_eq!(r["not_tested_reason"], NOT_REPRESENTABLE, "{r}");
     let e = entry(&out, "/value/covenants/0/value");
     assert_eq!(

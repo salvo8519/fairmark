@@ -129,4 +129,4 @@ Test first across tasks: T48 to T50 fail by design until T51 to T56 (maintainer 
 - [x] T63 Second round of 2026-12-25: decisions (e) and (f), audit D2 and D3 and its nit, review
   C3 to C11; the totals rule in the present value of CFADS and the headroom, the present value
   building block without an exact accessor, tests with independent expected values
-  [R15, R17, R19, R20]
+  and the `not_tested_code` `not_representable` [R15, R17, R19, R20]

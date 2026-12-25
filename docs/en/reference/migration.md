@@ -368,9 +368,12 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   overflow. A relative headroom beyond the range is
   `out_of_range`, no longer `not_defined`. A covenant whose tested value rounded as the
   agreement states is not exactly representable in the decimal type (28 to 29 significant
-  digits) is not tested, code `overflow`, with that reason, also when the value is inside the
-  range (6990003850776256989461337740.94 needs 30 digits); a rounded value the type holds with
-  fewer decimal places, such as −8697957 × 10^21 at 6 places, is tested.
+  digits) is not tested with the new `not_tested_code` `not_representable` (version 4 used
+  `overflow`), with that reason, also when the value is inside the range
+  (6990003850776256989461337740.94 needs 30 digits); a rounded value the type holds with fewer
+  decimal places, such as −8697957 × 10^21 at 6 places, is tested. `overflow` now means only a
+  tested value or a headroom beyond the range. What to change: a client that matched
+  `overflow` for a rounded value matches `not_representable`.
 - **Messages.** `FM-E027` ends with "the inputs given compute no output" when the input gives
   amounts, and with "the method choices alone compute nothing" otherwise (also in `dcf.fcff`
   and `dcf.fcfe`); an empty `debt_schedule.periods` is still `FM-E002`, with a message that

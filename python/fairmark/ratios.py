@@ -241,8 +241,10 @@ def covenants(
     ``value`` (the value compared, rounded only when ``rounding`` is given),
     ``value_unrounded`` (with ``rounding``), ``headroom`` (positive on the compliant side,
     negative on the breach side), ``headroom_relative`` (headroom / threshold),
-    ``not_tested_code`` (``"denominator_not_positive"``, ``"overflow"`` or
-    ``"missing_input"``) and ``not_tested_reason``. An ``amount`` may be omitted: the covenant is
+    ``not_tested_code`` (``"denominator_not_positive"``, ``"overflow"`` for a tested value or
+    headroom beyond the decimal range, ``"not_representable"`` for a tested value rounded as the
+    agreement states that the decimal type cannot hold exactly, or ``"missing_input"``) and
+    ``not_tested_reason``. An ``amount`` may be omitted: the covenant is
     then not tested (``"missing_input"``) and listed in ``result.not_computed``, unless a
     denominator given zero or negative decides it by its rule. Every null ``value``,
     ``value_unrounded`` (with ``rounding``), ``headroom`` and ``headroom_relative`` is listed in

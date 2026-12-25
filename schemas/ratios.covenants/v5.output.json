@@ -54,7 +54,7 @@
               "type": "null"
             }
           ],
-          "description": "What decided the outcome: `tested_value` or `if_denominator_not_positive`; null when the\ncovenant is not tested because of an overflow (`not_tested_code` `overflow`)."
+          "description": "What decided the outcome: `tested_value` or `if_denominator_not_positive`; null when the\ncovenant is not tested because a value does not fit the decimal type (`not_tested_code`\n`overflow` or `not_representable`)."
         },
         "test_date": {
           "$ref": "#/$defs/Date",
@@ -143,7 +143,12 @@
         },
         {
           "const": "overflow",
-          "description": "The tested value or the headroom exceeds the range of the decimal type, or the tested\nvalue rounded as the agreement states is not exactly representable in the decimal type\n(28 to 29 significant digits).",
+          "description": "The tested value or the headroom exceeds the range of the decimal type.",
+          "type": "string"
+        },
+        {
+          "const": "not_representable",
+          "description": "The tested value rounded as the agreement states is not exactly representable in the\ndecimal type (28 to 29 significant digits), whatever its magnitude.",
           "type": "string"
         },
         {

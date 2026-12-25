@@ -235,10 +235,11 @@ pub enum OutcomeBasis {
 pub enum NotTestedCode {
     /// The denominator is zero or negative and `if_denominator_not_positive` is `not_tested`.
     DenominatorNotPositive,
-    /// The tested value or the headroom exceeds the range of the decimal type, or the tested
-    /// value rounded as the agreement states is not exactly representable in the decimal type
-    /// (28 to 29 significant digits).
+    /// The tested value or the headroom exceeds the range of the decimal type.
     Overflow,
+    /// The tested value rounded as the agreement states is not exactly representable in the
+    /// decimal type (28 to 29 significant digits), whatever its magnitude.
+    NotRepresentable,
     /// An amount the test needs is not given: the denominator, or the numerator with a
     /// positive denominator. The outputs are listed in `not_computed`.
     MissingInput,
@@ -259,7 +260,8 @@ pub struct CovenantResult {
     /// decimal type).
     pub outcome: Outcome,
     /// What decided the outcome: `tested_value` or `if_denominator_not_positive`; null when the
-    /// covenant is not tested because of an overflow (`not_tested_code` `overflow`).
+    /// covenant is not tested because a value does not fit the decimal type (`not_tested_code`
+    /// `overflow` or `not_representable`).
     pub outcome_basis: Option<OutcomeBasis>,
     /// The value compared with the threshold: numerator / denominator to the precision of the
     /// decimal type (up to 28 decimal places within its 96-bit mantissa), or rounded as
@@ -427,7 +429,7 @@ fn not_tested_missing(
 
 const OVERFLOW_VALUE: &str =
     "the tested value exceeds the range of the decimal type (28-29 significant digits)";
-const OVERFLOW_ROUNDED: &str = "the tested value rounded as the agreement states is not exactly \
+const NOT_REPRESENTABLE: &str = "the tested value rounded as the agreement states is not exactly \
      representable in the decimal type (28 to 29 significant digits)";
 const OVERFLOW_HEADROOM: &str =
     "the headroom exceeds the range of the decimal type (28-29 significant digits)";
@@ -574,14 +576,13 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         let r = not_tested_missing(ex, &label, result, &missing);
         return (r, Some(Nulls::Missing(missing)));
     };
-    let overflow = |ex: &mut Explain, result, reason: &str, entry: String, headroom: bool| {
-        let r = not_tested(
-            ex,
-            &label,
-            result,
-            NotTestedCode::Overflow,
-            reason.to_owned(),
-        );
+    let overflow = |ex: &mut Explain,
+                    result,
+                    code: NotTestedCode,
+                    reason: &str,
+                    entry: String,
+                    headroom: bool| {
+        let r = not_tested(ex, &label, result, code, reason.to_owned());
         (r, Some(Nulls::OutOfRange(entry, headroom)))
     };
     let beyond = |what: &str| {
@@ -593,6 +594,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         return overflow(
             ex,
             result,
+            NotTestedCode::Overflow,
             OVERFLOW_VALUE,
             beyond("the tested value"),
             false,
@@ -613,8 +615,15 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
             let Some(rounded) = round_exact(n, d, r) else {
                 // The rounded value needs more significant digits than the decimal type holds
                 // (audit finding D2 of issue #552): a question of digits, not of magnitude.
-                let entry = format!("{OVERFLOW_ROUNDED}: the covenant is not tested");
-                return overflow(ex, result, OVERFLOW_ROUNDED, entry, false);
+                let entry = format!("{NOT_REPRESENTABLE}: the covenant is not tested");
+                return overflow(
+                    ex,
+                    result,
+                    NotTestedCode::NotRepresentable,
+                    NOT_REPRESENTABLE,
+                    entry,
+                    false,
+                );
             };
             ex.step(
                 format!("{label}: rounded tested value"),
@@ -654,7 +663,14 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         )
     };
     let Ok(headroom) = headroom else {
-        return overflow(ex, result, OVERFLOW_HEADROOM, beyond("the headroom"), true);
+        return overflow(
+            ex,
+            result,
+            NotTestedCode::Overflow,
+            OVERFLOW_HEADROOM,
+            beyond("the headroom"),
+            true,
+        );
     };
     ex.step(format!("{label}: headroom"), formula, headroom);
 
@@ -1269,16 +1285,25 @@ mod tests {
             covenant(300, 100, Operator::AtMost, d(4)),
         ])
         .unwrap();
+        let codes: Vec<_> = out.covenants[..3]
+            .iter()
+            .map(|r| r.not_tested_code)
+            .collect();
+        assert_eq!(
+            codes,
+            vec![
+                Some(NotTestedCode::Overflow),
+                Some(NotTestedCode::Overflow),
+                Some(NotTestedCode::NotRepresentable)
+            ]
+        );
         let reasons: Vec<_> = out.covenants[..3]
             .iter()
-            .map(|r| {
-                assert_eq!(r.not_tested_code, Some(NotTestedCode::Overflow));
-                r.not_tested_reason.as_deref().unwrap()
-            })
+            .map(|r| r.not_tested_reason.as_deref().unwrap())
             .collect();
         assert_eq!(
             reasons,
-            vec![OVERFLOW_VALUE, OVERFLOW_HEADROOM, OVERFLOW_ROUNDED]
+            vec![OVERFLOW_VALUE, OVERFLOW_HEADROOM, NOT_REPRESENTABLE]
         );
         assert!(out.covenants[..3].iter().all(|r| r.outcome_basis.is_none()));
         assert_eq!(out.covenants[3].outcome, Outcome::Passed);
@@ -1423,7 +1448,7 @@ mod tests {
         let r = one(rounded(cov(big, d(1), Operator::AtMost, big), 6, HalfUp));
         assert_eq!(r.outcome, Outcome::Passed);
         assert_eq!(r.value, Some(big));
-        // A rounded value whose own digits exceed 96 bits still overflows:
+        // A rounded value whose own digits exceed 96 bits is not representable:
         // 90000000000000000000000.333333 needs 29 significant digits above 2^96.
         let r = one(rounded(
             cov(
@@ -1435,7 +1460,7 @@ mod tests {
             6,
             HalfUp,
         ));
-        assert_eq!(r.not_tested_code, Some(NotTestedCode::Overflow));
+        assert_eq!(r.not_tested_code, Some(NotTestedCode::NotRepresentable));
     }
 
     #[test]

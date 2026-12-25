@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 31d94da59024
+source_hash: c1a453b262ad
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -391,10 +391,13 @@ maintainer.
   overflow. Un headroom relativo oltre l'intervallo è
   `out_of_range`, non più `not_defined`. Un covenant il cui valore verificato, arrotondato come
   stabilisce il contratto, non è rappresentabile esattamente nel tipo decimale (da 28 a 29 cifre
-  significative) non è verificato, codice `overflow`, con questo motivo, anche quando il valore
-  rientra nell'intervallo (6990003850776256989461337740.94 richiede 30 cifre); un valore
-  arrotondato che il tipo contiene con meno cifre decimali, come −8697957 × 10^21 a 6 cifre, è
-  verificato.
+  significative) non è verificato con il nuovo `not_tested_code` `not_representable` (la
+  versione 4 usava `overflow`), con questo motivo, anche quando il valore rientra
+  nell'intervallo (6990003850776256989461337740.94 richiede 30 cifre); un valore arrotondato che
+  il tipo contiene con meno cifre decimali, come −8697957 × 10^21 a 6 cifre, è verificato.
+  `overflow` indica ora solo un valore verificato o un headroom oltre l'intervallo. Cosa
+  cambiare: un client che riconosceva `overflow` per un valore arrotondato riconosce
+  `not_representable`.
 - **Messaggi.** `FM-E027` termina con "the inputs given compute no output" quando l'input
   fornisce importi, e con "the method choices alone compute nothing" altrimenti (anche in
   `dcf.fcff` e `dcf.fcfe`); un `debt_schedule.periods` vuoto è ancora `FM-E002`, con un messaggio

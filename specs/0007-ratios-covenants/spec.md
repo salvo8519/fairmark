@@ -572,7 +572,9 @@ or negative (confirmed). Findings fixed: a ratio step writes an operand that is 
 its expression, so it never shows "1 / 0" for an average that rounds to 0 (D3); a covenant whose
 tested value rounded as the agreement states is not exactly representable in the decimal type
 (28 to 29 significant digits) is not tested, with one wording in its reason, its entry, the
-conventions and the methodology page (D2); the conventions of `ratios.covenants` state the one
+conventions and the methodology page (D2), and with its own `not_tested_code`,
+`not_representable` (maintainer decision of 2026-12-25, principle IX): `overflow` keeps only
+the tested value or the headroom beyond the range; the conventions of `ratios.covenants` state the one
 rounding (`wide::ROUNDING_CONVENTION`); a negative operand after an operator is written between
 parentheses. No golden file changes.
 
