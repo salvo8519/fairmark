@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: 7247cf4af361
+source_hash: f939e8e675e2
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -357,7 +357,7 @@ cifra.
 | `terms` | Termini dei flussi e dei tassi, conversione, tasso terminale fornito e usato, crescita perpetua in entrambi i termini |
 | `terminal` | Tecnica (un'enumerazione, come in `dcf.fcff`) e versione del suo metodo, tasso terminale, valore in N, momento di attualizzazione, fattore, valore attuale, output proprio della tecnica con il suo discriminante `technique`; un campo che non si applica è `null` ed elencato in `diagnostics.not_computed`; il tasso terminale è usato solo quando il valore terminale lo usa, come in `dcf.fcff` |
 | `bridge` | `pv_explicit_and_terminal`, ogni attività non operativa, debt-like item e partecipazione di minoranza con la sua descrizione e il suo criterio di valutazione, il totale di ciascuna lista ed `equity_value` |
-| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, uno tra `newton`, `bisection` e `grid_exact_root`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
+| `acquisition` | Con `entry_price`: il prezzo, la sua base, il valore confrontato, il VAN e il TIR dell'acquisizione e i campi del risolutore (`uniqueness_verified`, `npv_at_irr`, `solver`, uno tra `newton`, `bisection` e `grid_exact_root`, i valori di `solver` in `tvm.irr` e `tvm.xirr`, `iterations`, `tolerance`); `null` senza prezzo; un campo non calcolato è `null` ed elencato in `diagnostics.not_computed` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 

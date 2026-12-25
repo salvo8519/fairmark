@@ -29,7 +29,8 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `analysis.scenarios` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | changed (code constraint) |
 | `analysis.sensitivity` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | changed (code constraint) |
 | `analysis.tornado` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | unchanged |
-| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity`, `coc.wacc` | 1 | 2 | changed | unchanged |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 | changed | unchanged |
+| `coc.wacc` | 1 | 2 (3 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
 | `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
@@ -52,8 +53,9 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `tvm.perpetuity` | 1 | 2 | changed | unchanged |
 | `tvm.present_value` | 1 | 3 | changed | changed (items of `discount_factors` nullable) |
 | `tvm.xnpv` | 1 | 3 | changed | changed (`discount_factor` of a flow nullable) |
-| `tvm.irr` | 3 | 5 | changed | unchanged |
-| `tvm.npv`, `tvm.xirr` | 2 | 4 | changed | unchanged |
+| `tvm.irr` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
+| `tvm.npv` | 2 | 4 | changed | unchanged |
+| `tvm.xirr` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | Result envelope | 1 | 2 | not applicable | changed |
 | Code catalogue schema, `schemas/codes/v1.json` | none | 1 | not applicable | new |
 
@@ -381,6 +383,41 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
 
 Results saved with the earlier versions keep their own `meta.method_version`; verify them with
 the release that produced them.
+
+## The ratio given and one name per solver
+
+`coc.wacc` version 3, `tvm.irr` version 6 and `tvm.xirr` version 5 (SPEC-0003 and SPEC-0002,
+amendments of 2026-12-24, issue #553) correct two outputs of available methods. Their inputs
+are unchanged.
+
+- **`coc.wacc`: the ratio you give is the ratio you read back (numerical).** With
+  `debt_to_equity` given, the output `debt_to_equity` is that value, unchanged; version 2
+  recomputed it from the rounded weights, so 0.7 could read 0.6999999999999999999999999999. With
+  `debt_weight` w given, it is w / (1 − w) rounded once, as before. The WACC is computed exactly
+  from the inputs and rounded once: with D/E, (ke + D/E × kd × (1 − t)) / (1 + D/E). Version 2
+  added the products of rounded weights, so its last digit could be one unit off: ke 0.1, kd
+  0.05, t 0.24 and D/E 0.7 give 0.0744705882352941176470588235, where version 2 gave ...236.
+  `equity_weight`, `debt_weight` and `after_tax_cost_of_debt` keep their values, and the step
+  "Debt-to-equity ratio" (given) or "Implied debt-to-equity ratio" (from the debt weight) and
+  the WACC step, written with the inputs substituted, change in `explain`, with the rounding
+  convention. What to change: nothing; a client that rounded `debt_to_equity` to compare it
+  with the ratio given can compare it directly. Results saved with version 2 whose
+  `debt_to_equity` or `wacc` changes do not pass `fairmark verify` against version 3. A D/E
+  at the largest decimal, which version 2 refused with `FM-E008` (1 + D/E overflowed), is
+  refused with `FM-E001` like any D/E whose equity weight rounds to zero.
+- **`tvm.irr` and `tvm.xirr`: the solver is named the same way everywhere.** `solver` is a
+  fixed list of values, `newton`, `bisection` and `grid_exact_root`, the type `acquisition.solver`
+  of `dcf.fcff` and `dcf.fcfe` already uses, published in the output schema; versions 5 and 4
+  wrote the free text "grid (exact root)" for a root exactly on a grid point. The step "Internal
+  rate of return" writes the same value. No number changes. What to change: a client comparing
+  the solver text reads `grid_exact_root`; `newton` and `bisection` are unchanged. The step of
+  the IRR of an acquisition in `dcf.fcff` and `dcf.fcfe` writes `grid_exact_root` too. A
+  result saved with version 5 of `tvm.irr` or version 4 of `tvm.xirr` whose `solver` reads
+  "grid (exact root)" does not pass `fairmark verify` against the new version: verify it with
+  the release that produced it.
+- **Analyses.** `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and
+  `analysis.tornado` keep their versions; when they evaluate one of these methods, the
+  convention "inner method ... version ..." names the new version.
 
 ## `loans.amortisation_schedule` version 4
 

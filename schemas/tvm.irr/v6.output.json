@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "IrrSolver": {
+      "description": "The solver that produced the rate, with the same values in `tvm.irr`, `tvm.xirr`, `dcf.fcff`\nand `dcf.fcfe` (SPEC-0002 R14, SPEC-0001 R48). Values may be added later, never renamed\n(ADR 0014 G8): a client accepts a value it does not know.",
+      "oneOf": [
+        {
+          "const": "newton",
+          "description": "Newton's method from the starting point stated in `explain.conventions`.",
+          "type": "string"
+        },
+        {
+          "const": "bisection",
+          "description": "Bisection on a grid interval where the value of the flows changes sign.",
+          "type": "string"
+        },
+        {
+          "const": "grid_exact_root",
+          "description": "A point of the grid of rates where the value of the flows is exactly zero.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$id": "urn:fairmark:schema:tvm.irr:v6:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `tvm.irr`.",
+  "properties": {
+    "irr": {
+      "description": "Internal rate of return per period as a decimal fraction.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "iterations": {
+      "description": "Iterations of the solver that produced the rate (0 for an exact grid root).",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "npv_at_irr": {
+      "description": "NPV evaluated at the returned IRR (should be ~0).",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "solver": {
+      "$ref": "#/$defs/IrrSolver",
+      "description": "The solver that produced the rate: `newton`, `bisection` or `grid_exact_root`."
+    },
+    "tolerance": {
+      "description": "Stopping tolerance on the rate step, decimal fraction (1e-18).",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "uniqueness_verified": {
+      "description": "True when no other rate can solve the equation (see `explain.conventions`).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "irr",
+    "uniqueness_verified",
+    "npv_at_irr",
+    "solver",
+    "iterations",
+    "tolerance"
+  ],
+  "title": "IrrOutput",
+  "type": "object",
+  "x-fairmark-method": "tvm.irr",
+  "x-fairmark-method-version": "6"
+}

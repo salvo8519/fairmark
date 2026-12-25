@@ -23,7 +23,8 @@ use crate::present_value::{self as shared, Curve, FlowTime};
 use crate::rates::Compounding;
 use crate::tvm::{
     fixed_guess_convention, require_sign_change, sign_changes, solve_irr, solve_rate,
-    solver_conventions, solver_grid, PresentValueSum, Solution, DEFAULT_GUESS, IRR_TOLERANCE,
+    solver_conventions, solver_grid, IrrSolver, PresentValueSum, Solution, DEFAULT_GUESS,
+    IRR_TOLERANCE,
 };
 use crate::types::Timing;
 
@@ -83,31 +84,6 @@ pub struct Acquisition {
     pub iterations: Option<u32>,
     /// Stopping tolerance on the rate step, decimal fraction (1e-18).
     pub tolerance: Option<Decimal>,
-}
-
-/// The solver that produced the IRR of the acquisition (SPEC-0001 R48). Values may be added
-/// later, never renamed (ADR 0014 G8): a client accepts a value it does not know.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum IrrSolver {
-    /// Newton's method from the fixed starting point.
-    Newton,
-    /// Bisection on a bracket where the value of the flows changes sign.
-    Bisection,
-    /// A point of the grid of rates where the value of the flows is exactly zero.
-    GridExactRoot,
-}
-
-impl IrrSolver {
-    /// The solver named by the shared IRR solver of `tvm`.
-    fn of(name: &str) -> Result<Self> {
-        match name {
-            "newton" => Ok(Self::Newton),
-            "bisection" => Ok(Self::Bisection),
-            "grid (exact root)" => Ok(Self::GridExactRoot),
-            _ => Err(FairmarkError::Internal("unknown IRR solver")),
-        }
-    }
 }
 
 /// The solver fields of [`Acquisition`], `null` with the IRR.
@@ -510,7 +486,7 @@ pub(crate) fn evaluate(
             sol.location_steps(ex, "NPV of the acquisition");
             ex.step(
                 "Acquisition: internal rate of return",
-                format!("{}, {} iterations", sol.solver, sol.iterations),
+                format!("{}, {} iterations", sol.solver.name(), sol.iterations),
                 sol.rate,
             );
             ex.step(
@@ -521,7 +497,7 @@ pub(crate) fn evaluate(
             out.irr = Some(sol.rate);
             out.uniqueness_verified = Some(sol.unique);
             out.npv_at_irr = Some(npv_at);
-            out.solver = Some(IrrSolver::of(sol.solver)?);
+            out.solver = Some(sol.solver);
             out.iterations = Some(sol.iterations);
             out.tolerance = Some(IRR_TOLERANCE);
         }

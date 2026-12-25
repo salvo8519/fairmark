@@ -22,3 +22,8 @@
       note; no number changes
 - [x] T16 code-reviewer review of `tvm.irr` v3 / `tvm.xirr` v2, PR #203, maintainer-approved
       contract change of 2026-11-08 (guess domain, issue #190)
+
+## Amendment of 2026-12-24 (issue #553)
+- [x] T17 Tests first: AC12, failing on `tvm.irr` version 5
+- [x] T18 `IrrSolver` moved beside the rate solver; `tvm.irr` version 6, `tvm.xirr` version 5 (R14);
+      schemas, migration and release notes

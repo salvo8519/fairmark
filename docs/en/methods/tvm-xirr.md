@@ -7,7 +7,10 @@ solver is deterministic, refuses inputs for which more than one rate solves the 
 states whether the rate it returns is proven unique. With the defaults, the result is that of
 the spreadsheet `XIRR` function.
 
-Method version: 4. Version 4 accepts every iterate inside the domain of the rate being
+Method version: 5. Version 5 reports `solver` as a fixed list of values, `newton`, `bisection`
+or `grid_exact_root`, the names of [`tvm.irr`](tvm-irr.md) and of the DCF methods; version 4
+wrote the text "grid (exact root)" for an exact grid root. No number changes
+([migration](../reference/migration.md#the-ratio-given-and-one-name-per-solver)). Version 4 accepts every iterate inside the domain of the rate being
 solved, $r > -m$ with $m$ compounding periods a year and no bound with continuous compounding,
 where version 3 refused any iterate at or below −1: with $m > 1$ a rate between $-m$ and −1 is
 now found (for example −1.1158 with monthly compounding for −100 followed by +31 a year later),
@@ -104,7 +107,7 @@ further rates in pairs cannot be excluded. With $s = 1$ the rate is proven uniqu
 | `xirr` | Annual rate at which XNPV is zero, decimal fraction, with the chosen compounding |
 | `uniqueness_verified` | `true` when no other rate can solve the equation; `false` when further rates in pairs cannot be excluded |
 | `xnpv_at_xirr` | XNPV at the returned rate (about zero) |
-| `solver` | `newton`, `bisection` or `grid (exact root)` |
+| `solver` | The solver that produced the rate: `newton`, `bisection` or `grid_exact_root`, the same values as `tvm.irr`; a value may be added later, never renamed |
 | `iterations` | Iterations of the solver that produced the result |
 | `tolerance` | Stopping rule on the step of the rate, $10^{-18}$ |
 

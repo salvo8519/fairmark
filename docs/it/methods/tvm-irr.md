@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-irr.md
-source_hash: e911c42a6b5f
+source_hash: 47b88768f726
 ---
 # Tasso interno di rendimento (`tvm.irr`)
 
@@ -11,7 +11,10 @@ restituito è dimostrata. Per flussi in date di calendario usa [`tvm.xirr`](tvm-
 dichiarare in modo esplicito i tassi di finanziamento e di reinvestimento usa
 [`tvm.mirr`](tvm-mirr.md).
 
-Versione del metodo: 5. La versione 5 valuta il valore attuale netto con la funzione di
+Versione del metodo: 6. La versione 6 riporta `solver` come elenco chiuso di valori, `newton`,
+`bisection` o `grid_exact_root`, i nomi che [`dcf.fcff`](dcf-fcff.md) e [`dcf.fcfe`](dcf-fcfe.md)
+usano per lo stesso algoritmo; la versione 5 scriveva il testo "grid (exact root)" per una radice
+esatta sulla griglia. Nessun numero cambia ([migrazione](../reference/migration.md#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)). La versione 5 valuta il valore attuale netto con la funzione di
 [`tvm.npv`](tvm-npv.md) versione 4, ogni flusso diviso per il suo fattore di capitalizzazione e
 arrotondato una sola volta, quindi `npv_at_irr` è esattamente l'`npv` di `tvm.npv` al tasso
 restituito; la pendenza del metodo di Newton deriva dagli stessi valori attuali. `npv_at_irr` e le
@@ -93,7 +96,7 @@ print(flagged.conventions[-1])  # uniqueness not verified: the flows change sign
    `0.10`) e il suo risultato è accettato solo all'interno dell'intervallo chiuso [tasso
    inferiore, tasso superiore], estremi inclusi; altrimenti si applica la bisezione
    all'interno dell'intervallo. Una radice che cade esattamente su un
-   punto della griglia è restituita così com'è (algoritmo `grid (exact root)`). Senza
+   punto della griglia è restituita così com'è (algoritmo `grid_exact_root`). Senza
    intervalli e con $s = 1$, il risultato del metodo di Newton a partire da `guess` è accettato
    solo se converge; altrimenti `FM-E005`.
 4. **Criterio di arresto.** Le iterazioni si fermano quando il passo sul tasso è al massimo
@@ -122,7 +125,7 @@ preferisci il VAN al costo del capitale, oppure [`tvm.mirr`](tvm-mirr.md).
 | `irr` | Tasso interno di rendimento per periodo, frazione decimale |
 | `uniqueness_verified` | `true` quando nessun altro tasso può risolvere l'equazione; `false` quando non si possono escludere ulteriori tassi a coppie |
 | `npv_at_irr` | VAN al tasso restituito (circa zero) |
-| `solver` | `newton`, `bisection` oppure `grid (exact root)` |
+| `solver` | L'algoritmo che ha prodotto il tasso: `newton`, `bisection` oppure `grid_exact_root`, gli stessi valori di `acquisition.solver` di `dcf.fcff` e `dcf.fcfe`; un valore può essere aggiunto in seguito, mai rinominato |
 | `iterations` | Iterazioni dell'algoritmo che ha prodotto il risultato |
 | `tolerance` | Criterio di arresto sul passo del tasso, $10^{-18}$ |
 

@@ -335,6 +335,14 @@ pub const CATALOGUE: &[CodeEntry] = &[
             ("dates.schedule", DATE_ARITHMETIC),
             ("dates.year_fraction", DATE_ARITHMETIC),
             (
+                "coc.wacc",
+                "every value is computed exactly and rounded once (SPEC-0003 R9): the WACC lies \
+                 between the cost of equity and the after-tax cost of debt, the weights between 0 \
+                 and 1, and the implied D/E of a debt weight below 1 at most 10^28, so no result \
+                 leaves the decimal range; a D/E so large that the equity weight rounds to zero \
+                 is FM-E001",
+            ),
+            (
                 "tvm.irr",
                 "the rate search treats an overflow at a trial rate as a rate it cannot evaluate \
                  and tries others, so inputs at the edge of the decimal range end as FM-E005 or \

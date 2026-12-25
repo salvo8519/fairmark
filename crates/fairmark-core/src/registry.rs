@@ -4091,6 +4091,9 @@ mod tests {
             ("dcf.fcfe", "4"),
             // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
             ("ratios.debt_service", "6"),
+            // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.
+            ("tvm.irr", "6"),
+            ("tvm.xirr", "5"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();
