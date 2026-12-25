@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: ec141ba07e89
+source_hash: 0419107841ce
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -13,7 +13,11 @@ dei tassi, la collocazione temporale dei flussi, il valore terminale e il moment
 viene attualizzato. Una scelta non fornita assume un valore predefinito documentato, riportato
 nel risultato.
 
-Versione del metodo: 6. La versione 6 corregge i rilievi della review e dell'audit di
+Versione del metodo: 7. La versione 7 calcola la posizione finanziaria netta come un'unica
+somma esatta, arrotondata una sola volta, come i metodi degli indici: differisce dalla versione 6
+solo quando i suoi importi insieme richiedono più di 28 cifre significative (vedi la [guida alla
+migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione)). La
+versione 6 corregge i rilievi della review e dell'audit di
 promozione: nessun tasso di attualizzazione è `FM-E027`; un tasso terminale è accettato solo
 quando il valore terminale lo usa; `terminal.technique` e `acquisition.solver` sono enumerazioni
 e `terminal.output` indica la sua tecnica; ogni campo `null` di `terminal` e un peso del valore
@@ -331,7 +335,7 @@ dal capitale proprio si sottraggono per ottenere l'equity value:
 | Voce | Input | Segno |
 | --- | --- | --- |
 | Attività non operative | `non_operating_assets`: `{"label", "value"}`, valori pari a zero o positivi | aggiunte |
-| Posizione finanziaria netta | `net_financial_position`: debiti finanziari lordi − liquidità + altre voci con il loro segno, come in SPEC-0007 | sottratta; positiva per un indebitamento netto |
+| Posizione finanziaria netta | `net_financial_position`: debiti finanziari lordi − liquidità + altre voci con il loro segno, come in SPEC-0007, un'unica somma esatta arrotondata una sola volta | sottratta; positiva per un indebitamento netto |
 | Debt-like items | `debt_like_items`: `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi; per esempio obblighi pensionistici non finanziati o fondi per rischi e oneri | sottratti |
 | Partecipazioni di minoranza | `non_controlling_interests`: `{"label", "value", "measurement_basis", "basis_note"}`, valori pari a zero o positivi; la quota delle controllate consolidate che appartiene ad altri soci | sottratte |
 

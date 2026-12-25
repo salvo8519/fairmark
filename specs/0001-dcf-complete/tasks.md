@@ -441,3 +441,10 @@ J8; ticked when their own done condition holds and `just lint` and `just check-g
 - [x] T28 Promotion of `dcf.fcff`, `dcf.fcfe` and `dcf.free_cash_flows` to available (ADR 0012),
   maintainer decision of 2026-12-24 on the evidence of T26 and T27: one line each in `AVAILABLE`
   of `crates/fairmark-core/src/registry.rs`, pull request #549
+
+### The exact net financial position (amendment of 2026-12-25, issue #552)
+Done in pull request #555 with SPEC-0007, amendment of 2026-12-24; tier: numerical change.
+- [x] T29 Unit test of the exact sum on amounts with more than 28 significant digits, expected
+  value from Python `decimal` at 60 digits; it gives the version 6 value on `main` [AC50]
+- [x] T30 `dcf.fcff` version 7, `uv run just generate`, migration guide, methodology pages and
+  release note in English and Italian [R55]

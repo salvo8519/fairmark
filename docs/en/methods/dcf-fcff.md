@@ -7,7 +7,10 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 6. Version 6 fixes the findings of the promotion review and audit: no
+Method version: 7. Version 7 computes the net financial position as one exact sum, rounded
+once, as the ratio methods do: it differs from version 6 only when its amounts together need
+more than 28 significant digits (see the [migration guide](../reference/migration.md#ratio-methods-ready-for-promotion)).
+Version 6 fixes the findings of the promotion review and audit: no
 discount rate is `FM-E027`; a terminal rate is accepted only when the terminal value uses it;
 `terminal.technique` and `acquisition.solver` are enumerations and `terminal.output` names its
 technique; every `null` field of `terminal` and an undefined terminal value weight are listed
@@ -312,7 +315,7 @@ are subtracted to reach equity value:
 | Line | Input | Sign |
 | --- | --- | --- |
 | Non-operating assets | `non_operating_assets`: `{"label", "value"}`, values zero or more | added |
-| Net financial position | `net_financial_position`: gross debt − cash + signed other items, as in SPEC-0007 | subtracted; positive for net debt |
+| Net financial position | `net_financial_position`: gross debt − cash + signed other items, as in SPEC-0007, one exact sum rounded once | subtracted; positive for net debt |
 | Debt-like items | `debt_like_items`: `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more; for example unfunded pension obligations or provisions | subtracted |
 | Non-controlling interests | `non_controlling_interests`: `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more; the share of consolidated subsidiaries that belongs to other shareholders | subtracted |
 

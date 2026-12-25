@@ -4086,7 +4086,8 @@ mod tests {
             ("analysis.sensitivity", "4"),
             ("analysis.tornado", "4"),
             // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
-            ("dcf.fcff", "6"),
+            // SPEC-0001 Decision 33 (issue #552): the exact net financial position, 6 → 7.
+            ("dcf.fcff", "7"),
             ("dcf.fcfe", "4"),
             // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
             ("ratios.debt_service", "6"),

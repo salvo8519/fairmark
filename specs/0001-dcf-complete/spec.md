@@ -1487,3 +1487,56 @@ only diagnostics (R38 to R40, R46), defaults (R47, R53, R54) and steps (R40).
 | ADR 0014 G2, G3, G5, G6, G8, G10.1 | this repository | R41, R43, R46, R47, R48 and the declared deviation | verified in this repository |
 | SPEC-0015 decision D27 | this repository | R44 | verified in this repository |
 | A. Damodaran, *Investment Valuation*, 2nd edition, chapter 15 [S3], Illustration 15.3 | growth adjusted "to stable growth levels in linear increments" | R38: a transition stage declines towards stable growth | verified (Terminology table) |
+
+## Amendment of 2026-12-25 — The exact net financial position (issue #552)
+
+Status: **Approved by the maintainer on 2026-12-25** (issue #552, decided with the final review
+and audit of SPEC-0007, amendment of 2026-12-24, decision (d)). The text above stays Approved.
+This amendment records Decision 33 and adds R55 and AC50. Tier: numerical change (`dcf.fcff`
+6 → 7). Commit scope: `dcf`.
+
+### Problem
+The net financial position of the bridge (R23; SPEC-0007 R6) was summed one decimal addition
+at a time, each rounded to the decimal type. SPEC-0007 R17 makes the same sum, shared with the
+ratio methods, one exact sum rounded once (ADR 0019, the exact fraction). Where the amounts
+together need more than 28 significant digits the two sums differ in the last digit, so the
+net financial position and the equity value of `dcf.fcff` can change.
+
+### Maintainer decision of 2026-12-25
+- [x] **Decision 33. One exact net financial position.** `dcf.fcff` computes gross debt − cash
+  + other items with the exact sum of SPEC-0007 R17, rounded once, and moves to version 7. The
+  version is bumped although no realistic input and no golden case changes, because an output
+  can change (AGENTS.md, method versions).
+
+### Requirements (EARS)
+- **R55** (Decision 33; amends R23) — THE ENGINE SHALL compute the net financial position of
+  `dcf.fcff` as gross debt − cash + Σ other items exactly, rounded once to the decimal type
+  (half to even), with its audit step; a sum beyond the decimal range is `FM-E008`, located as
+  in version 6. The equity value is computed from that rounded value.
+
+### Acceptance criteria (continued)
+- **AC50** (R55) — Unit test (`crates/fairmark-core/tests/dcf_promotion.rs`): gross debt 10^19,
+  cash 0 and two other items of −0.0000000004, on a value of operations of 100, give a net
+  financial position of 9999999999999999999.999999999 and an equity value of
+  −9999999999999999899.999999999, computed independently with Python `decimal` at 60 digits
+  (version 6 gave 10000000000000000000); `meta.method_version` is 7. Every golden case of the
+  three methods passes unchanged.
+
+### Interfaces (changes)
+- Method versions: `dcf.fcff` 6 → 7, a numerical change; the input and output contracts are
+  unchanged (`schemas/dcf.fcff/v7.json` differs from `v6.json` only in its version).
+- `dcf.fcfe` stays at version 4: it refuses a net financial position (`FM-E019`, Decision 23),
+  so its bridge sums none and no output can change. `dcf.free_cash_flows` stays at version 4:
+  it has no net financial position. The brief of 2026-12-25 also named `dcf.fcfe` 4 → 5; that
+  bump is left to the maintainer (Open questions below).
+- Errors and warnings: no change.
+
+### Golden cases on `main`
+None changes. No golden case pins the version of `dcf.fcff`, and none has net financial
+position amounts that need more than 28 significant digits together.
+
+### Open questions (amendment of 2026-12-25)
+- Q1, put to the maintainer in pull request #555. `dcf.fcfe` 4 → 5. The brief of 2026-12-25 bumps `dcf.fcfe` with `dcf.fcff`, on the
+  premise that both sum the net financial position. `dcf.fcfe` refuses that input, so no result
+  of it changes and a version 5 would equal version 4. Recommended: keep version 4. The
+  maintainer confirms, or asks for version 5.

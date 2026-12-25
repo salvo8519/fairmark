@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 8b0b9af80667
+source_hash: 4b105219379e
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -39,7 +39,7 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
 | `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | invariato |
 | `loans.amortisation_schedule` | 1 | 4 | modificato | invariato (descrizioni corrette) |
 | `loans.instalment` | 1 | 4 | modificato | invariato |
@@ -344,8 +344,10 @@ maintainer.
   (ricavi pari a zero davano una rotazione pari a 0). Invariati: capitale proprio, capitale
   investito nel ROI, oneri finanziari, EBITDA in PFN / EBITDA, servizio del debito e debito
   residuo come denominatori, ed EBIT ed EBITDA come numeratori delle coperture degli oneri
-  finanziari. Ogni altro numeratore, un importo di reddito compreso, mantiene il suo segno. La
-  tabella di SPEC-0007 R15 elenca ogni indice; ogni campo indica la sua regola nella descrizione
+  finanziari. Ogni altro numeratore, una voce di bilancio o un importo di reddito, mantiene il
+  suo segno: una voce di bilancio che può legittimamente essere nulla (attivo corrente,
+  disponibilità liquide, rimanenze, debiti finanziari lordi, D, posizione finanziaria netta) dà
+  un indice pari a 0, mai un indice non definito. La tabella di SPEC-0007 R15 elenca ogni indice; ogni campo indica la sua regola nella descrizione
   dello schema. Cosa cambiare: leggere un indice di questo tipo da `diagnostics.not_computed`, non
   come numero.
 - **`roe_leverage.debt_basis_to_equity` (incompatibile).** Il rapporto D / capitale proprio della
@@ -386,11 +388,17 @@ maintainer.
   che nomina i periodi; un arrotondamento di un covenant con troppe cifre decimali ha una
   correzione indicata (fix); `FM-W014` dice, quando l'LLCR non è definito, che l'ipotesi non
   cambia alcun numero.
-- **Posizione finanziaria netta di `dcf.fcff` e `dcf.fcfe`.** Condivide la somma esatta dei metodi
-  degli indici: debiti finanziari lordi − disponibilità liquide + altre voci è calcolato in modo
-  esatto e arrotondato una sola volta. Il suo valore cambia solo dove la somma precedente, un'addizione
-  decimale alla volta, arrotondava: importi con più di 28 cifre significative nel complesso. Nessun
-  input realistico e nessun caso di riferimento cambia.
+- **Posizione finanziaria netta di `dcf.fcff`: versione 7 (numerica).** Condivide la somma
+  esatta dei metodi degli indici: debiti finanziari lordi − disponibilità liquide + altre voci è
+  calcolato in modo esatto e arrotondato una sola volta (SPEC-0001 Decisione 33). Il suo valore,
+  e l'equity value calcolato da esso, cambiano solo dove la versione 6 arrotondava la somma
+  un'addizione decimale alla volta: importi che insieme richiedono più di 28 cifre
+  significative. Per esempio debiti finanziari lordi 10^19, disponibilità liquide 0 e due altre
+  voci di −0.0000000004 danno 9999999999999999999.999999999, dove la versione 6 dava
+  10000000000000000000. Nessun input realistico e nessun caso di riferimento cambia; il
+  contratto è invariato. `dcf.fcfe` rifiuta una posizione finanziaria netta (`FM-E019`) e
+  `dcf.free_cash_flows` non ne ha una, quindi nessuno dei due cambia versione. Cosa cambiare:
+  niente; un risultato della versione 6 si verifica con la release che lo ha prodotto.
 - **Descrizioni.** Le descrizioni degli schemi non nominano versioni, indicano la regola di segno
   di ogni importo, dicono "non calcolato" per un piano di rimborso o un blocco `leverage` assenti,
   dicono quando un input è rifiutato in mancanza dello stato patrimoniale di

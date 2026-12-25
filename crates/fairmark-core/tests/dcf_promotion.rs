@@ -983,10 +983,10 @@ fn acquisition_convention_names_the_rate_field_given() {
 
 // ---------------------------------------------------------------- versions
 
-/// AC42: the three versions move by one.
+/// AC42: the three versions move by one; `dcf.fcff` moves once more by Decision 33 (AC50).
 #[test]
 fn versions_of_the_promotion() {
-    assert_eq!(method("dcf.fcff").unwrap().version, "6");
+    assert_eq!(method("dcf.fcff").unwrap().version, "7");
     assert_eq!(method("dcf.fcfe").unwrap().version, "4");
     assert_eq!(method("dcf.free_cash_flows").unwrap().version, "4");
 }
@@ -1268,4 +1268,41 @@ fn terminal_rate_given_alone_has_a_fix_that_is_accepted() {
         "dcf.fcff",
         &json!({"stages": flows, "terminal": gordon, "wacc": "0.1"}),
     );
+}
+
+// ---------------------------------------------------------------- Decision 33
+
+/// AC50 (R55): the net financial position of `dcf.fcff` is one exact sum rounded once. Gross
+/// debt 10^19, cash 0 and two other items of −0.0000000004 sum exactly to
+/// 9999999999999999999.9999999992 (29 significant digits), which rounds once, half to even, to
+/// 9999999999999999999.999999999 (9 decimal places, the most a 96-bit mantissa holds here).
+/// Computed independently with Python `decimal` at 60 digits of precision; the same script
+/// gives 10000000000000000000 for the sum rounded after each addition, the value of version 6.
+/// The value of operations is 110 / 1.1 = 100, so the equity value is
+/// 100 − 9999999999999999999.999999999 = −9999999999999999899.999999999.
+#[test]
+fn the_net_financial_position_is_one_exact_sum() {
+    let out = ok(
+        "dcf.fcff",
+        &json!({
+            "stages": [{"flows": ["110"]}],
+            "wacc": "0.1",
+            "net_financial_position": {
+                "gross_debt": "10000000000000000000",
+                "cash": "0",
+                "other_items": [
+                    {"name": "derivative assets", "amount": "-0.0000000004"},
+                    {"name": "other financial assets", "amount": "-0.0000000004"}
+                ]
+            }
+        }),
+    );
+    let value = &out["value"];
+    assert_eq!(value["value_of_operations"], "100");
+    assert_eq!(
+        value["bridge"]["net_financial_position"],
+        "9999999999999999999.999999999"
+    );
+    assert_eq!(value["equity_value"], "-9999999999999999899.999999999");
+    assert_eq!(out["meta"]["method_version"], "7");
 }

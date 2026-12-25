@@ -33,7 +33,7 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
 | `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position](#ratio-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | unchanged |
 | `loans.amortisation_schedule` | 1 | 4 | changed | unchanged (descriptions corrected) |
 | `loans.instalment` | 1 | 4 | changed | unchanged |
@@ -324,7 +324,9 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   version 4 used with their sign (a zero revenue gave a turnover of 0). Unchanged: equity,
   invested capital in ROI, interest, EBITDA in NFP / EBITDA, debt service and debt outstanding
   as denominators, and EBIT and EBITDA as numerators of the interest covers. Every other
-  numerator, an income amount included, keeps its sign. The table of SPEC-0007 R15 lists every
+  numerator, a balance item or an income amount, keeps its sign: a balance item that can
+  legitimately be zero (current assets, cash, inventories, gross debt, D, the net financial
+  position) gives a ratio of 0, never a ratio not defined. The table of SPEC-0007 R15 lists every
   ratio; each field states its rule in its schema description. What to change: read such a ratio
   from `diagnostics.not_computed`, not as a number.
 - **`roe_leverage.debt_basis_to_equity` (breaking).** The D / equity of the leverage form of
@@ -361,10 +363,16 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   and `dcf.fcfe`); an empty `debt_schedule.periods` is still `FM-E002`, with a message that
   names the periods; a covenant rounding with too many decimal places has a fix; `FM-W014`
   says when the LLCR is not defined that the assumption changes no number.
-- **Net financial position of `dcf.fcff` and `dcf.fcfe`.** It shares the exact sum of the ratio
-  methods: gross debt − cash + other items is computed exactly and rounded once. Its value
-  changes only where the earlier sum, one decimal addition at a time, rounded: amounts with more
-  than 28 significant digits together. No realistic input and no golden case changes.
+- **Net financial position of `dcf.fcff`: version 7 (numerical).** It shares the exact sum of
+  the ratio methods: gross debt − cash + other items is computed exactly and rounded once
+  (SPEC-0001 Decision 33). Its value, and the equity value computed from it, change only where
+  version 6 rounded the sum one decimal addition at a time: amounts that together need more
+  than 28 significant digits. For example gross debt 10^19, cash 0 and two other items of
+  −0.0000000004 give 9999999999999999999.999999999, where version 6 gave
+  10000000000000000000. No realistic input and no golden case changes; the contract is
+  unchanged. `dcf.fcfe` refuses a net financial position (`FM-E019`) and
+  `dcf.free_cash_flows` has none, so neither changes version. What to change: nothing; a result
+  of version 6 is verified with the release that produced it.
 - **Descriptions.** The schema descriptions name no version, state the sign rule of each
   amount, say "not computed" for an absent debt schedule or leverage block, say when an input
   is refused for lack of the opening balance sheet, and use one term,

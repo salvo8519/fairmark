@@ -286,7 +286,7 @@ impl Method for Fcff {
     // Version 6 (SPEC-0001 amendment of 2026-12-23, issue #539): the terminal rate only when
     // used, FM-E027 without a discount rate, enumerations of the terminal technique and of the
     // solver, the discriminant of the technique output, the defaults of the bridge lists.
-    const VERSION: &'static str = "6";
+    const VERSION: &'static str = "7";
     type Input = DcfFcffInput;
     type Output = DcfFcffOutput;
 
