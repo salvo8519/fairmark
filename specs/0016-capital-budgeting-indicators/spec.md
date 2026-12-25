@@ -465,70 +465,70 @@ leaves an output not computed; a default of this table never decides a headline 
 itself (ADR 0014 G10.2), because each needs the flows the user gives.
 
 ## Acceptance criteria
-- **AC1** (R1) — Golden case `tests/golden/tvm.payback/conventional-linear.yaml`: flows
+- [x] **AC1** (R1) — Golden case `tests/golden/tvm.payback/conventional-linear.yaml`: flows
   −1000, 300, 400, 500, 200 with `interpolation` `linear`; cumulative −1000, −700, −300, 200,
   400; payback 2.6 (exact, $2 + 300/500$); with `whole_period`, 3
   (`conventional-whole-period.yaml`). Source: the arithmetic written out in the file;
   cross-check with the 50-digit reference.
-- **AC1a** (R1a) — The flows of AC1 without `interpolation` return `FM-E001` `missing` at
+- [x] **AC1a** (R1a) — The flows of AC1 without `interpolation` return `FM-E001` `missing` at
   `/interpolation` with `linear` and `whole_period` in `expected`, and nothing in
   `meta.defaults_applied`; `interpolation` `whole_periods` returns `FM-E001` `enum`.
-- **AC2** (R1) — A cumulative value of exactly zero at period 3 gives 3 under both options;
+- [x] **AC2** (R1) — A cumulative value of exactly zero at period 3 gives 3 under both options;
   an investment spread over two periods (−600, −400, 300, 400, 500) measures the payback from
   $t = 0$.
-- **AC3** (R2) — Golden case `tvm.payback/discounted-10-percent.yaml`: the flows of AC1 at
+- [x] **AC3** (R2) — Golden case `tvm.payback/discounted-10-percent.yaml`: the flows of AC1 at
   0.10, `interpolation` `linear`: every present value equals the present value of `tvm.npv` at 0.10, digit for digit;
   discounted payback about 3.154, the exact value from the 50-digit reference
   (`scripts/reference_npv_irr.py` or a new `scripts/reference_capital_budgeting.py`) written in
   the file, tolerance $10^{-20}$.
-- **AC4** (R3) — Flows −1000, 300, 300: `payback_period` `null`, `recovered` `false`, one
+- [x] **AC4** (R3) — Flows −1000, 300, 300: `payback_period` `null`, `recovered` `false`, one
   `not_computed` entry at `/value/payback_period` with `not_defined` and the cumulative value
   −400 in the reason, the convention line present, no error. The same with a rate for the
   discounted payback, while the undiscounted one is recovered (−1000, 600, 500 at 0.20).
-- **AC5** (R4) — Flows 0, 0 and flows 100, 200 return `FM-E006` at `/cash_flows`; flows 100,
+- [x] **AC5** (R4) — Flows 0, 0 and flows 100, 200 return `FM-E006` at `/cash_flows`; flows 100,
   −300, 400 return `FM-E001` `sign` at `/cash_flows/0`.
-- **AC6** (R5) — Flows −1000, 600, 600, −500, 100 with `linear`: cumulative −1000, −400, 200,
+- [x] **AC6** (R5) — Flows −1000, 600, 600, −500, 100 with `linear`: cumulative −1000, −400, 200,
   −300, −200; payback $1 + 400/600$, `recovered` `true`, `cumulative_negative_again` `true`,
   `cumulative_negative_again_period` 3, and the convention line naming period 3 and −300. The
   flows of AC1: `cumulative_negative_again` `false` and its period `null`. The flows of AC4:
   both `null`, each with a `not_applicable` entry. No warning in `diagnostics.warnings`.
-- **AC7** (R6) — Golden case `tvm.profitability_index/ten-percent.yaml`: the flows of AC1 at
+- [x] **AC7** (R6) — Golden case `tvm.profitability_index/ten-percent.yaml`: the flows of AC1 at
   0.10: $PV_{1..4}$ about 1115.5659, PI about 1.1155659, NPV equal to `tvm.npv` at 0.10, digit
   for digit; cross-check `numpy_financial.npv(0.1, [0, 300, 400, 500, 200]) / 1000` within
   $10^{-9}$.
-- **AC8** (R7) — $CF_0 = 0$ and $CF_0 = 500$ return `FM-E001` `sign` at `/cash_flows/0`; a later
+- [x] **AC8** (R7) — $CF_0 = 0$ and $CF_0 = 500$ return `FM-E001` `sign` at `/cash_flows/0`; a later
   outflow (−1000, 800, −200, 700) is accepted and enters the numerator with its sign.
-- **AC9** (R8, R10) — Golden case `tvm.xmirr/ecma-376-mirr-yearly-dates.yaml`: the ECMA-376
+- [x] **AC9** (R8, R10) — Golden case `tvm.xmirr/ecma-376-mirr-yearly-dates.yaml`: the ECMA-376
   MIRR example (−120000, 39000, 30000, 21000, 37000, 46000; finance 0.10, reinvestment 0.12)
   dated 1 January of six consecutive years under `thirty_360`, annual compounding: 0.126094 as
   published to six decimals, and `xmirr`, `pv_negative_flows`, `fv_positive_flows` equal to
   `tvm.mirr` digit for digit. The same with the first three years (−0.048045) and reinvestment at
   0.14 (0.134759).
-- **AC10** (R8, R9) — Golden case `tvm.xmirr/irregular-dates-act-365.yaml`: the five flows of
+- [x] **AC10** (R8, R9) — Golden case `tvm.xmirr/irregular-dates-act-365.yaml`: the five flows of
   the ECMA-376 XIRR example (2008-01-01 to 2009-04-01) with finance 0.10 and reinvestment 0.12,
   `act_365_fixed`; expected from the 50-digit reference with the formula written in the file,
   tolerance $10^{-19}$. A second case under `thirty_360` with a flow on 31 January shows
   $\tau(D_j, D_N)$ used, not the difference of R9.
-- **AC11** (R8) — With `monthly` and `continuous` compounding, the result is the rate of that
+- [x] **AC11** (R8) — With `monthly` and `continuous` compounding, the result is the rate of that
   compounding of R8, from the reference; converting it with `rates.convert` to annual gives the
   annual-compounding result within one unit of its last digit.
-- **AC11a** (R8a) — Golden case `tvm.xmirr/same-date-flows-netted.yaml`: the flows of AC10
+- [x] **AC11a** (R8a) — Golden case `tvm.xmirr/same-date-flows-netted.yaml`: the flows of AC10
   with a second flow of +40 on the date of the first outflow: the result equals that of AC10
   with the outflow reduced by 40, digit for digit; `flows` has one entry for that date with the
   net amount; the explain shows the step `-10000 + 40 = -9960` and the convention line counts
   one netted date.
-- **AC12** (R11) — Flows of one sign after netting (−100 and +100 on the same date, +50 later)
+- [x] **AC12** (R11) — Flows of one sign after netting (−100 and +100 on the same date, +50 later)
   return `FM-E006` naming the netting; a `finance_rate` of −1 (annual) returns `FM-E003` at
   `/finance_rate`, and both rates out of range give two entries in `errors`.
-- **AC13** (R12) — Golden case `tvm.equivalent_annual_annuity/ten-percent-four-periods.yaml`:
+- [x] **AC13** (R12) — Golden case `tvm.equivalent_annual_annuity/ten-percent-four-periods.yaml`:
   the flows of AC1 at 0.10: NPV equal to `tvm.npv`, `annuity_factor` equal to the `factor` of
   `tvm.annuity` (payment 1, rate 0.10, 4 periods, ordinary), EAA about 36.4577 from the
   reference; cross-check `-numpy_financial.pmt(0.1, 4, npv)` within $10^{-9}$. Rate 0 gives
   $NPV / n$ with its own explain step.
-- **AC14** (R12) — Two projects of lives 3 and 5 at the same rate (a chained case): EAA
+- [x] **AC14** (R12) — Two projects of lives 3 and 5 at the same rate (a chained case): EAA
   ranks them as the replacement chain over 15 periods does, each EAA equal to
   NPV(chain) / AF(15) within one unit of its last digit.
-- **AC15** (R14, R15) — Golden case `tests/golden/dcf.fcff/entry-price-enterprise.yaml`
+- [x] **AC15** (R14, R15) — Golden case `tests/golden/dcf.fcff/entry-price-enterprise.yaml`
   (chain with `tvm.irr`, ADR 0014 G9): a three-period DCF, end of period, one WACC, a Gordon
   terminal value, a net financial position and non-operating assets, with an entry price on the
   enterprise basis. Every output except `acquisition` equals the case without the price, digit
@@ -537,87 +537,87 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   `numpy_financial.irr` on the same flows within $10^{-9}$. The terminal value in those flows
   is the `terminal` value at N of the same result; the convention line names
   `analysis.goal_seek` on `/wacc` as the other reading.
-- **AC15a** (R15) — For the same DCF, `analysis.goal_seek` on `/wacc` with the target
+- [x] **AC15a** (R15) — For the same DCF, `analysis.goal_seek` on `/wacc` with the target
   `enterprise_value` equal to the price returns a rate that differs from `acquisition.irr`
   whenever the terminal value depends on the rate: the two readings are distinct and both are
   reachable.
-- **AC16** (R15) — The same DCF on the `equity` basis: the flow at $t = 0$ carries the net
+- [x] **AC16** (R15) — The same DCF on the `equity` basis: the flow at $t = 0$ carries the net
   financial position; and under `mid_period` timing the IRR is from the 50-digit reference with
   the times $k - 0.5$, tolerance $10^{-17}$.
-- **AC17** (R16) — An entry price so low that no outflow remains, and flows that give two
+- [x] **AC17** (R16) — An entry price so low that no outflow remains, and flows that give two
   rates, each return the value with `acquisition.irr` `null` and a `not_defined` entry, never
   an error.
-- **AC18** (R17) — `dcf.fcff` with `entry_price` and no basis: `npv` and `irr` `null`,
+- [x] **AC18** (R17) — `dcf.fcff` with `entry_price` and no basis: `npv` and `irr` `null`,
   `choice_required` with `permitted`; `dcf.fcfe` with no basis: `equity` in
   `meta.defaults_applied`; `dcf.fcfe` with `enterprise`: `FM-E019` at `/entry_price_basis`.
-- **AC19** (R18) — `entry_price` 0 and −5 return `FM-E001` `range`; `entry_price_basis` alone
+- [x] **AC19** (R18) — `entry_price` 0 and −5 return `FM-E001` `range`; `entry_price_basis` alone
   returns `FM-E001` `requires`.
-- **AC20** (R19) — `schemas/<method>/history.json` (ADR 0020) shows version 1 of each of the
+- [x] **AC20** (R19) — `schemas/<method>/history.json` (ADR 0020) shows version 1 of each of the
   four new methods, and those of `dcf.fcff` and `dcf.fcfe` show no new version;
   `scripts/schema_snapshots.py --diff-against` the base branch reports the DCF changes as additive; every existing golden case of `dcf.fcff` and
   `dcf.fcfe` passes unchanged.
-- **AC21** (R20) — The review checklist and a unit test per method show that every present
+- [x] **AC21** (R20) — The review checklist and a unit test per method show that every present
   value, compounded value, power, root and logarithm of this spec is a call to the shared
   present value function or to the powers of rates; the explain names the shared formula.
-- **AC22** (R21) — One unit test per method asserts the convention lines, the defaults in
+- [x] **AC22** (R21) — One unit test per method asserts the convention lines, the defaults in
   `meta.defaults_applied` and the explain steps with the numbers substituted.
-- **AC23** (R22) — The coverage test of the code catalogue observes each code of this spec for
+- [x] **AC23** (R22) — The coverage test of the code catalogue observes each code of this spec for
   each new method, with its reason; `docs/en/reference/errors.md` lists the new methods under
   each code.
-- **AC24** — For every row of the computability table, one case with the input missing, and
+- [x] **AC24** — For every row of the computability table, one case with the input missing, and
   for every documented default, one case that shows it in `meta.defaults_applied`.
-- **AC25** (R23) — `tvm.xmirr` under `thirty_360` with −100 on 2020-01-30, +50 on 2020-01-31
+- [x] **AC25** (R23) — `tvm.xmirr` under `thirty_360` with −100 on 2020-01-30, +50 on 2020-01-31
   and +100 on 2021-01-30: the first two flows are one instant, netted to −50, and `xmirr` is 1
   (closed form: $100 / 50 = 2$ over one year); `flows` has two entries, the first dated
   2020-01-30 with the amount −50; the netting step names both dates and writes `-100 + 50`;
   the convention counts one instant netted. `tvm.xirr` on the same flows still counts its sign
   changes on the same instants (its tests unchanged).
-- **AC26** (R24, SPEC-0015 R20) — `tvm.xmirr` with +1 on 1900-01-01 and −1 on 2199-12-31 under
+- [x] **AC26** (R24, SPEC-0015 R20) — `tvm.xmirr` with +1 on 1900-01-01 and −1 on 2199-12-31 under
   `act_365_fixed`, annual compounding, reinvestment 0.1: finance 0.2 gives 0.32 and finance 0.3
   gives 0.43 (closed form: $q = (1.1 \times (1 + f))^{T}$, so the rate is
   $1.1 (1 + f) - 1$; reference `scripts/reference_capital_budgeting.py`), within one unit of the
   last digit, never `FM-E008`.
-- **AC27** (R24) — `tvm.xmirr` with −100 on 2020-01-01, +1e-20 on 2020-01-02 and 0 on
+- [x] **AC27** (R24) — `tvm.xmirr` with −100 on 2020-01-01, +1e-20 on 2020-01-02 and 0 on
   2030-01-01, finance 0.1, reinvestment −0.99: `fv_positive_flows` is 0 with its step marked
   below the precision, `xmirr` is about −0.99993656130662306393446212 from the 50-digit
   reference (within one unit of the last digit), `FM-W019` at the last date; no error.
-- **AC28** (R25) — The golden cases `discounted-exact-break-even-whole-period` and
+- [x] **AC28** (R25) — The golden cases `discounted-exact-break-even-whole-period` and
   `discounted-exact-break-even-ten-percent` show the cumulative present value 0 at the period of
   recovery (3 and 2), where the sum of the rounded values gives −0.0000000000000000000000000001
   or a value of the same order; every cumulative value of every golden case of `tvm.payback`
   equals the exact cumulative value of the reference rounded once; a unit test shows a
   cumulative value below the precision shown as 0, marked, with the recovery decided on its
   sign.
-- **AC29** (R26) — Every flow of `tvm.xmirr` on one date gives `FM-E006` and the `FM-E001`
+- [x] **AC29** (R26) — Every flow of `tvm.xmirr` on one date gives `FM-E006` and the `FM-E001`
   `range` of the zero horizon in one report, under `act_365_fixed`.
-- **AC30** (R27) — An overflow of a compounded value of `tvm.xmirr` is `FM-E008` at
+- [x] **AC30** (R27) — An overflow of a compounded value of `tvm.xmirr` is `FM-E008` at
   `/cash_flows/k` of its flow with `/reinvest_rate` in `pointers` and a fix naming its date and
   $D_N$; an XMIRR beyond the range over a one-day horizon is `FM-E008` at `/cash_flows` whose
   fix names both dates and not the rates.
-- **AC31** (R28) — The `FM-E008` of `tvm.profitability_index` and of
+- [x] **AC31** (R28) — The `FM-E008` of `tvm.profitability_index` and of
   `tvm.equivalent_annual_annuity` name the value beyond the range in the message.
-- **AC32** (R29) — On a series with present values of very different sizes, the NPV and
+- [x] **AC32** (R29) — On a series with present values of very different sizes, the NPV and
   $PV_{1..n} - I_0$ differ by more than one unit of the last digit of $PV_{1..n}$, and by no more
   than the bound of R29, which a unit test computes from the partial sums; the convention states
   that bound.
-- **AC33** (R30, R34, R36) — The output schemas of `tvm.payback` and `tvm.xmirr` carry the
+- [x] **AC33** (R30, R34, R36) — The output schemas of `tvm.payback` and `tvm.xmirr` carry the
   descriptions of R30 and the fields of R34; `[0, -100]` gives `recovered` false; a negative
   flow of `tvm.xmirr` has `value_at_horizon` null and listed `not_applicable`, a positive one
   `present_value_at_origin` null and listed.
-- **AC34** (R31) — The steps "Present value of the future flows" and "Net present value" of
+- [x] **AC34** (R31) — The steps "Present value of the future flows" and "Net present value" of
   `tvm.profitability_index`, "Net present value" of `tvm.equivalent_annual_annuity`, and the two
   sums of `tvm.xmirr` write their terms, for example `-1000 + 272.72… + …`; the step "Net present
   value" of `tvm.npv` is unchanged.
-- **AC35** (R32, R35) — The fix of the zero horizon and the conventions of R35 are asserted
+- [x] **AC35** (R32, R35) — The fix of the zero horizon and the conventions of R35 are asserted
   by unit tests.
-- **AC36** (R37) — `history.json` of the four methods shows version 1 `unreleased`; that of
+- [x] **AC36** (R37) — `history.json` of the four methods shows version 1 `unreleased`; that of
   `tvm.mirr` shows version 4, `tvm.npv` version 5 and `tvm.xnpv` version 4.
-- **AC37** (R38) — `tvm.mirr` with flows −10^-28, −10^-28, 1 at a finance rate of 1: the exact
+- [x] **AC37** (R38) — `tvm.mirr` with flows −10^-28, −10^-28, 1 at a finance rate of 1: the exact
   present value of the outflows is −1.5 × 10^-28, halfway between two decimals, which the fixed
   width cannot decide; the exact fallback rounds it half to even, −0.0000000000000000000000000002,
   where the sum of the rounded values gives −0.0000000000000000000000000001. A unit test of the
   shared function shows that this sum takes the exact route.
-- **AC38** (R39, R40) — The step "Net present value" of `tvm.npv` writes its terms, its value
+- [x] **AC38** (R39, R40) — The step "Net present value" of `tvm.npv` writes its terms, its value
   unchanged; the output schema of `tvm.xnpv` version 4 describes `year_fraction` as R40 states.
 
 ## Interfaces

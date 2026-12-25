@@ -77,17 +77,17 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       `uv run just i18n` reports nothing stale or missing.
 
 ## Verification
-- [ ] T13 Full gate: `uv run just check`, `cargo test --workspace`, `uv run pytest`,
+- [x] T13 Full gate: `uv run just check`, `cargo test --workspace`, `uv run pytest`,
       `uv run --no-sync python scripts/roadmap.py check`, `scripts/method_status.py`; every
       acceptance criterion mapped to a passing test in the pull request body; tier stated. Ticked
       with amendment A, after T27, in pull request #557 (tier "Numerical change": `tvm.mirr`
       version 4).
-- [ ] T14 `code-reviewer` pass on the whole branch: constitution, decimal-only arithmetic, no
+- [x] T14 `code-reviewer` pass on the whole branch: constitution, decimal-only arithmetic, no
       arithmetic outside the building blocks, explain completeness, schema docs, no adapter
       logic, a test for every acceptance criterion. Done: the promotion review of 2026-12-25 by
       `code-reviewer` (findings B1 to B3, S1 to S4, N1 to N4, issue #556), every finding fixed
       by amendment A in pull request #557.
-- [ ] T15 `numerical-auditor`: recompute every new golden case from an independent reference
+- [x] T15 `numerical-auditor`: recompute every new golden case from an independent reference
       of its own, a seeded random sample of each new method and of the acquisition IRR at end of
       period and mid period, the equalities of R10 and R14, and confirm that no digit of
       `tvm.mirr`, `loans.number_of_instalments`, `series.project`, `dcf.fcff` or `dcf.fcfe`
@@ -95,8 +95,9 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       reference confirms all 26 golden cases of the four methods (11 of `tvm.payback`, 2 of
       `tvm.profitability_index`, 4 of `tvm.equivalent_annual_annuity`, 9 of `tvm.xmirr`);
       findings F1 to F10 (issue #556) fixed by amendment A in pull request #557.
-- [ ] T16 Tick every acceptance criterion in `spec.md`; status moves to `Implementing` at the
-      start of T6 and the maintainer sets `Done` after the merge.
+- [x] T16 Tick every acceptance criterion in `spec.md`; status moves to `Implementing` at the
+      start of T6 and the maintainer sets `Done` after the merge. Done on 2026-12-25: AC1 to
+      AC38 ticked, each mapped to a passing test in pull request #557.
 
 ## Amendment A (issue #556, approved by the maintainer on 2026-12-25)
 Test first: T17 is written before T18 to T23 and fails until they are done; each later task is
@@ -137,9 +138,10 @@ gate is T13, ticked last with T14 to T16.
       `uv run just docs` builds.
 - [x] T25 [P] Italian edition of T24, with `i18n/glossary.yaml`. Done: `uv run just i18n`
       reports nothing stale or missing.
-- [ ] T26 Golden changes authorised by the maintainer, applied by the orchestrator with git
+- [x] T26 Golden changes authorised by the maintainer, applied by the orchestrator with git
       (AGENTS.md, "How an approved golden change is made"). Done: the authorisation (files and
-      date) is recorded in the commit and the pull request.
+      date) is recorded in the commit and the pull request. Done on 2026-12-25 in commit
+      b3511ee (four files, authorised by the maintainer the same day).
 - [x] T28 Sums shown rounded once (R38, maintainer answer of 2026-12-25): `ValueSum` in the
       shared present value function, fixed width with the exact fallback by Horner's rule over
       one period base; `pv_negative_flows` and `fv_positive_flows` of `tvm.mirr` and `tvm.xmirr`
@@ -149,6 +151,7 @@ gate is T13, ticked last with T14 to T16.
       Done: AC34, AC36 and AC38 pass; no golden case asserts the explain of `tvm.npv`.
 - [x] T30 Pages, migration guide and release notes of T28 and T29 in both editions. Done:
       `i18n.py check` and `docs_sync.py impact` pass.
-- [ ] T27 Gates in pieces: `just lint`, `just check-generated`, `cargo test --workspace`,
+- [x] T27 Gates in pieces: `just lint`, `just check-generated`, `cargo test --workspace`,
       `uv run pytest`, `just docs`, `docs_sync.py impact`, `i18n.py check`,
-      `method_status.py check`, `check_style.py`. Then T13 to T16.
+      `method_status.py check`, `check_style.py`. Then T13 to T16. Done on 2026-12-25, after
+      the golden changes of commit b3511ee.
