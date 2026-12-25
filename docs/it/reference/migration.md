@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: b5b86563c807
+source_hash: 31d94da59024
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -39,9 +39,9 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `coc.wacc` | 1 | 2 (3 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
-| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione)) | modificato | invariato |
+| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
 | `loans.amortisation_schedule` | 1 | 4 | modificato | invariato (descrizioni corrette) |
 | `loans.instalment` | 1 | 4 | modificato | invariato |
 | `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
@@ -331,8 +331,8 @@ verificano con la release che li ha prodotti.
 `ratios.working_capital` e `ratios.covenants` versione 5, e `ratios.debt_service` versione 6
 (SPEC-0007, emendamento del 2026-12-24, issue #552), correggono ogni rilievo della review e
 dell'audit di promozione. I risultati di input realistici non cambiano, salvo le ultime cifre del
-ROE scomposto e gli indici su un denominatore positivo per natura fornito pari a zero o
-negativo. I metodi restano `preview`; la loro promozione è una decisione separata del
+ROE scomposto e delle somme esatte, e gli indici su un denominatore o numeratore positivo per
+natura fornito pari a zero o negativo. I metodi restano `preview`; la loro promozione è una decisione separata del
 maintainer.
 
 - **Importi positivi per natura (numerica).** Un indice il cui denominatore o numeratore è
@@ -348,8 +348,9 @@ maintainer.
   residuo come denominatori, ed EBIT ed EBITDA come numeratori delle coperture degli oneri
   finanziari. Ogni altro numeratore, una voce di bilancio o un importo di reddito, mantiene il
   suo segno: una voce di bilancio che può legittimamente essere nulla (attivo corrente,
-  disponibilità liquide, rimanenze, debiti finanziari lordi, D, posizione finanziaria netta) dà
-  un indice pari a 0, mai un indice non definito. La tabella di SPEC-0007 R15 elenca ogni indice; ogni campo indica la sua regola nella descrizione
+  disponibilità liquide, rimanenze, crediti, debiti, debiti finanziari lordi, capitale proprio
+  come numeratore, D in D / capitale proprio, posizione finanziaria netta) dà un indice pari a 0,
+  mai un indice non definito. La tabella di SPEC-0007 R15 elenca ogni indice; ogni campo indica la sua regola nella descrizione
   dello schema. Cosa cambiare: leggere un indice di questo tipo da `diagnostics.not_computed`, non
   come numero.
 - **`roe_leverage.debt_basis_to_equity` (incompatibile).** Il rapporto D / capitale proprio della
@@ -365,9 +366,14 @@ maintainer.
   risultato ante imposte − imposte. Ogni indice è un'unica frazione esatta arrotondata una sola
   volta, come la dà la divisione di un decimale; un indice in giorni n × giorni / d non va più in
   overflow quando n × giorni lo farebbe e l'indice rientra nell'intervallo. Medie, margini,
-  posizione finanziaria netta, ciclo di conversione della cassa e valore attuale dei CFADS sono
-  somme esatte arrotondate una sola volta: la loro ultima cifra può differire dalla somma dei
-  valori mostrati, e dalla versione 4.
+  posizione finanziaria netta e ciclo di conversione della cassa sono calcolati in modo esatto e
+  arrotondati una sola volta; il valore attuale dei CFADS è la somma esatta dei valori attuali dei
+  periodi mostrati e l'headroom di un covenant la differenza esatta tra la soglia e il valore
+  verificato mostrato, ciascuno arrotondato una sola volta (la regola dei totali, sotto). La loro
+  ultima cifra può differire dalla versione 4. Un passaggio scrive un operando il cui valore non
+  è esatto (una media di 10^-28 e 0 mostrata come 0) come la sua espressione con gli importi
+  sostituiti, tra parentesi, così che ricalcolare il passaggio ne dia il valore, e un operando
+  negativo dopo un operatore tra parentesi (`100 − (-1)`).
 - **Un indice oltre l'intervallo dei decimali.** Nei cinque gruppi di indici, un indice oltre
   l'intervallo dei decimali è `null` con una voce `out_of_range` il cui
   `inputs_to_change_pointers` elenca i suoi input, e gli altri indici sono restituiti (come in
@@ -383,24 +389,38 @@ maintainer.
   `if_denominator_not_positive`, `out_of_range` con gli importi (e la soglia per l'headroom, e per
   ogni output quando è l'headroom a superare l'intervallo) per un covenant non verificato per
   overflow. Un headroom relativo oltre l'intervallo è
-  `out_of_range`, non più `not_defined`.
+  `out_of_range`, non più `not_defined`. Un covenant il cui valore verificato, arrotondato come
+  stabilisce il contratto, non è rappresentabile esattamente nel tipo decimale (da 28 a 29 cifre
+  significative) non è verificato, codice `overflow`, con questo motivo, anche quando il valore
+  rientra nell'intervallo (6990003850776256989461337740.94 richiede 30 cifre); un valore
+  arrotondato che il tipo contiene con meno cifre decimali, come −8697957 × 10^21 a 6 cifre, è
+  verificato.
 - **Messaggi.** `FM-E027` termina con "the inputs given compute no output" quando l'input
   fornisce importi, e con "the method choices alone compute nothing" altrimenti (anche in
   `dcf.fcff` e `dcf.fcfe`); un `debt_schedule.periods` vuoto è ancora `FM-E002`, con un messaggio
   che nomina i periodi; un arrotondamento di un covenant con troppe cifre decimali ha una
   correzione indicata (fix); `FM-W014` dice, quando l'LLCR non è definito, che l'ipotesi non
   cambia alcun numero.
-- **Posizione finanziaria netta di `dcf.fcff`: versione 7 (numerica).** Condivide la somma
-  esatta dei metodi degli indici: debiti finanziari lordi − disponibilità liquide + altre voci è
-  calcolato in modo esatto e arrotondato una sola volta (SPEC-0001 Decisione 33). Il suo valore,
-  e l'equity value calcolato da esso, cambiano solo dove la versione 6 arrotondava la somma
-  un'addizione decimale alla volta: importi che insieme richiedono più di 28 cifre
-  significative. Per esempio debiti finanziari lordi 10^19, disponibilità liquide 0 e due altre
-  voci di −0.0000000004 danno 9999999999999999999.999999999, dove la versione 6 dava
-  10000000000000000000. Nessun input realistico e nessun caso di riferimento cambia; il
-  contratto è invariato. `dcf.fcfe` rifiuta una posizione finanziaria netta (`FM-E019`) e
-  `dcf.free_cash_flows` non ne ha una, quindi nessuno dei due cambia versione. Cosa cambiare:
-  niente; un risultato della versione 6 si verifica con la release che lo ha prodotto.
+- **La regola dei totali: `dcf.fcff` versione 7, `dcf.fcfe` e `dcf.free_cash_flows` versione 5
+  (numerica, ultime cifre).** Ogni totale che l'explain mostra riga per riga è la somma esatta
+  dei valori mostrati nelle sue righe, arrotondata una sola volta (SPEC-0001 Decisioni da 33 a
+  35, decisione del maintainer del 2026-12-25): in `dcf.fcff` la posizione finanziaria netta,
+  che condivide la somma esatta dei metodi degli indici; nei tre metodi il valore attuale dei
+  flussi espliciti, il value of operations (o il valore attuale dei FCFE espliciti e del valore
+  terminale), l'enterprise value, i totali delle righe del bridge, l'equity value e, in ogni
+  periodo di una costruzione dei flussi, l'EBIT dopo le imposte, le rettifiche, il FCFF, gli
+  interessi dopo le imposte e il FCFE. Chi somma in modo esatto le righe mostrate e arrotonda una
+  sola volta ottiene le stesse cifre. Un valore cambia solo dove le versioni precedenti
+  arrotondavano una somma parziale: importi che insieme vanno oltre le cifre significative del
+  tipo decimale, da 28 a 29. Per esempio debiti finanziari lordi 10^19, disponibilità liquide 0 e due altre
+  voci di −0.0000000004 danno una posizione finanziaria netta di 9999999999999999999.999999999,
+  dove la versione 6 dava 10000000000000000000; un equity value di 100 −
+  0.0000000000000000000000110166 − 47.1460073663 è 52.853992633699999999999988983, dove il
+  bridge che arrotondava dopo ogni sottrazione dava 52.85399263369999999999998898. Una somma
+  parziale oltre l'intervallo dei decimali non produce più `FM-E008` quando il totale vi rientra.
+  Nessun input realistico e nessun caso di riferimento cambia; i contratti sono invariati. Cosa
+  cambiare: niente; un risultato di una versione precedente si verifica con la release che lo ha
+  prodotto.
 - **Descrizioni.** Le descrizioni degli schemi non nominano versioni, indicano la regola di segno
   di ogni importo, dicono "non calcolato" per un piano di rimborso o un blocco `leverage` assenti,
   dicono quando un input è rifiutato in mancanza dello stato patrimoniale di

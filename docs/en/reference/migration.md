@@ -33,9 +33,9 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `coc.wacc` | 1 | 2 (3 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
-| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position](#ratio-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion)) | changed | unchanged |
+| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#ratio-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position and the totals rule](#ratio-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#ratio-methods-ready-for-promotion)) | changed | unchanged |
 | `loans.amortisation_schedule` | 1 | 4 | changed | unchanged (descriptions corrected) |
 | `loans.instalment` | 1 | 4 | changed | unchanged |
 | `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
@@ -313,7 +313,8 @@ the release that produced them.
 `ratios.working_capital` and `ratios.covenants` version 5, and `ratios.debt_service` version 6
 (SPEC-0007, amendment of 2026-12-24, issue #552), fix every finding of the promotion review and
 audit. The results of realistic inputs do not change, except the last digits of the decomposed
-ROE and the ratios on a denominator that is positive by nature and is given zero or negative.
+ROE and of the exact sums, and the ratios on a denominator or numerator positive by nature that
+is given zero or negative.
 The methods stay `preview`; their promotion is a separate decision of the maintainer.
 
 - **Amounts positive by nature (numerical).** A ratio whose denominator or numerator is
@@ -327,8 +328,9 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   invested capital in ROI, interest, EBITDA in NFP / EBITDA, debt service and debt outstanding
   as denominators, and EBIT and EBITDA as numerators of the interest covers. Every other
   numerator, a balance item or an income amount, keeps its sign: a balance item that can
-  legitimately be zero (current assets, cash, inventories, gross debt, D, the net financial
-  position) gives a ratio of 0, never a ratio not defined. The table of SPEC-0007 R15 lists every
+  legitimately be zero (current assets, cash, inventories, receivables, payables, gross debt,
+  equity as a numerator, D in D / equity, the net financial position) gives a ratio of 0, never
+  a ratio not defined. The table of SPEC-0007 R15 lists every
   ratio; each field states its rule in its schema description. What to change: read such a ratio
   from `diagnostics.not_computed`, not as a number.
 - **`roe_leverage.debt_basis_to_equity` (breaking).** The D / equity of the leverage form of
@@ -343,8 +345,13 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   financial charges and the net income is the pre-tax income − taxes. Every ratio is one exact
   fraction rounded once, as the division of a decimal gives it; a day ratio n × days / d no
   longer overflows when n × days does and the ratio fits. Averages, margins, the net financial
-  position, the cash conversion cycle and the present value of CFADS are exact sums rounded
-  once: their last digit can differ from the sum of the values shown, and from version 4.
+  position and the cash conversion cycle are computed exactly and rounded once; the present
+  value of CFADS is the exact sum of the present values of the periods shown and the headroom
+  of a covenant the exact difference of the threshold and the tested value shown, each rounded
+  once (the totals rule below). Their last digit can differ from version 4. A step writes an
+  operand whose value is not exact (an average of 10^-28 and 0 shown as 0) as its expression
+  with the amounts substituted, between parentheses, so recomputing the step gives its value,
+  and a negative operand after an operator between parentheses (`100 − (-1)`).
 - **A ratio beyond the decimal range.** In the five ratio groups, a ratio beyond the decimal
   range is `null` with an `out_of_range` entry whose `inputs_to_change_pointers` lists its
   inputs, and the other ratios are returned (as in `ratios.debt_service` since version 5); a
@@ -359,22 +366,34 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   `if_denominator_not_positive`, `out_of_range` with the amounts (and the threshold for the
   headroom, and for every output when the headroom overflows) for a covenant not tested on
   overflow. A relative headroom beyond the range is
-  `out_of_range`, no longer `not_defined`.
+  `out_of_range`, no longer `not_defined`. A covenant whose tested value rounded as the
+  agreement states is not exactly representable in the decimal type (28 to 29 significant
+  digits) is not tested, code `overflow`, with that reason, also when the value is inside the
+  range (6990003850776256989461337740.94 needs 30 digits); a rounded value the type holds with
+  fewer decimal places, such as −8697957 × 10^21 at 6 places, is tested.
 - **Messages.** `FM-E027` ends with "the inputs given compute no output" when the input gives
   amounts, and with "the method choices alone compute nothing" otherwise (also in `dcf.fcff`
   and `dcf.fcfe`); an empty `debt_schedule.periods` is still `FM-E002`, with a message that
   names the periods; a covenant rounding with too many decimal places has a fix; `FM-W014`
   says when the LLCR is not defined that the assumption changes no number.
-- **Net financial position of `dcf.fcff`: version 7 (numerical).** It shares the exact sum of
-  the ratio methods: gross debt − cash + other items is computed exactly and rounded once
-  (SPEC-0001 Decision 33). Its value, and the equity value computed from it, change only where
-  version 6 rounded the sum one decimal addition at a time: amounts that together need more
-  than 28 significant digits. For example gross debt 10^19, cash 0 and two other items of
-  −0.0000000004 give 9999999999999999999.999999999, where version 6 gave
-  10000000000000000000. No realistic input and no golden case changes; the contract is
-  unchanged. `dcf.fcfe` refuses a net financial position (`FM-E019`) and
-  `dcf.free_cash_flows` has none, so neither changes version. What to change: nothing; a result
-  of version 6 is verified with the release that produced it.
+- **The totals rule: `dcf.fcff` version 7, `dcf.fcfe` and `dcf.free_cash_flows` version 5
+  (numerical, last digits).** Every total that the explain shows line by line is the exact sum
+  of the values shown on its lines, rounded once (SPEC-0001 Decisions 33 to 35, maintainer
+  decision of 2026-12-25): in `dcf.fcff` the net financial position, which shares the exact sum
+  of the ratio methods; in the three methods the present value of the explicit flows, the value
+  of operations (or the present value of the explicit FCFE and the terminal value), the
+  enterprise value, the totals of the bridge lines, the equity value and, in each period of a
+  build-up, the EBIT after taxes, the adjustments, the FCFF, the interest after taxes and the
+  FCFE. A reader who adds the lines shown exactly and rounds once gets the same digits. A value
+  changes only where the earlier versions rounded a partial sum: amounts that together need
+  more than the 28 to 29 significant digits of the decimal type. For example gross debt 10^19,
+  cash 0 and two other items of −0.0000000004 give a net financial position of
+  9999999999999999999.999999999, where version 6 gave 10000000000000000000; an equity value of
+  100 − 0.0000000000000000000000110166 − 47.1460073663 is 52.853992633699999999999988983, where
+  the bridge that rounded after each subtraction gave 52.85399263369999999999998898. A partial
+  sum beyond the decimal range no longer raises `FM-E008` when the total fits. No realistic
+  input and no golden case changes; the contracts are unchanged. What to change: nothing; a
+  result of an earlier version is verified with the release that produced it.
 - **Descriptions.** The schema descriptions name no version, state the sign rule of each
   amount, say "not computed" for an absent debt schedule or leverage block, say when an input
   is refused for lack of the opening balance sheet, and use one term,
