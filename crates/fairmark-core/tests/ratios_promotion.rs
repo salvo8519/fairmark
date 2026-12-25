@@ -85,8 +85,10 @@ fn profitability() -> Value {
         "balances": "closing",
         "operating_return_base": "invested_capital",
         "ebitda_definition": "reported EBITDA, no adjustments",
-        "income_statement": {"revenue": "5000", "ebitda": "800", "ebit": "500", "net_income": "260"},
-        "closing": {"equity": "2000", "total_assets": "6000", "invested_capital": "4000", "debt": "2000"},
+        "income_statement": {"revenue": "5000", "ebitda": "800", "ebit": "500",
+                             "net_income": "260"},
+        "closing": {"equity": "2000", "total_assets": "6000", "invested_capital": "4000",
+                    "debt": "2000"},
         "leverage": {"debt_basis": "net_financial_position", "financial_charges": "100",
                      "taxes": "140", "pre_tax_income": "400"}
     })
@@ -126,7 +128,8 @@ fn debt_service() -> Value {
         "ebitda_definition": "reported EBITDA, no adjustments",
         "interest_definition": "gross interest expense",
         "income_statement": {"ebitda": "800", "ebit": "500", "interest": "100"},
-        "closing": {"net_financial_position": {"gross_debt": "2200", "cash": "300", "other_items": []}},
+        "closing": {"net_financial_position": {"gross_debt": "2200", "cash": "300",
+                                               "other_items": []}},
         "debt_schedule": {"discount_rate": "0", "debt_outstanding": "500", "reserve_balance": "0",
                           "periods": [{"cfads": "120", "debt_service": "100"},
                                       {"cfads": "150", "debt_service": "100"}]}
@@ -915,8 +918,8 @@ fn ac24_steps_of_sums_write_the_words_of_their_formula() {
 }
 
 /// Review S10: a headroom beyond the range is set by the threshold too, so every entry of the
-/// covenant names it. Tested value 79228162514264337593543950000 at most −79228162514264337593543950000:
-/// the headroom, threshold − value, is about −1.6 × 10^29.
+/// covenant names it. Tested value 79228162514264337593543950000 at most
+/// −79228162514264337593543950000: the headroom, threshold − value, is about −1.6 × 10^29.
 #[test]
 fn ac20_a_headroom_beyond_the_range_names_the_threshold_everywhere() {
     let c = covenant(Some(NEAR_MAX), Some("1"), &format!("-{NEAR_MAX}"));
@@ -944,10 +947,16 @@ fn ac20_a_rounded_value_that_does_not_fit_says_so() {
         "not_representable"
     );
     let e = entry(&out, "/value/covenants/0/value");
-    assert_eq!(e["reason_code"], "out_of_range", "{e}");
+    assert_eq!(e["reason_code"], "not_representable", "{e}");
     let reason = e["reason"].as_str().unwrap();
     assert!(reason.contains(NOT_REPRESENTABLE), "{reason}");
     assert!(!reason.contains("7.9 × 10^28"), "{reason}");
+    // The unrounded quotient fits: 333333333333333333333333.666… (Python `decimal`) to 29
+    // significant digits, 5 decimal places.
+    assert_eq!(
+        out["value"]["covenants"][0]["value_unrounded"],
+        "333333333333333333333333.66667"
+    );
 }
 
 /// The one wording of a rounded value the decimal type cannot hold (audit finding D2 of issue
@@ -974,7 +983,8 @@ fn d2_a_rounded_value_held_with_fewer_places_is_tested() {
 /// 5.1945299370536863180842049705 is 6990003850776256989461337740.9368… (Python `decimal`, 60
 /// digits), inside the decimal range; at 2 decimal places it is
 /// 6990003850776256989461337740.94, 30 significant digits, which the decimal type cannot hold.
-/// The covenant is not tested (code `not_representable`, not `overflow`), and no text says the value exceeds the range.
+/// The covenant is not tested (code `not_representable`, not `overflow`), and no text says the
+/// value exceeds the range.
 #[test]
 fn d2_a_rounded_value_inside_the_range_is_not_representable() {
     let mut c = covenant(
@@ -994,9 +1004,121 @@ fn d2_a_rounded_value_inside_the_range_is_not_representable() {
         format!("{NOT_REPRESENTABLE}: the covenant is not tested"),
         "{e}"
     );
+    assert_eq!(e["reason_code"], "not_representable", "{e}");
+    // The unrounded quotient fits the range: 6990003850776256989461337740.9368… to 29
+    // significant digits (Python `decimal`).
+    assert_eq!(
+        r["value_unrounded"], "6990003850776256989461337740.9",
+        "{r}"
+    );
     let all = conventions(&out);
     assert!(all.contains(NOT_REPRESENTABLE), "{all}");
     assert!(!all.contains("rounded tested value exceeds"), "{all}");
+}
+
+/// Numerical audit S1 (second round) of pull request #555: a covenant not tested because its
+/// rounded value is not exactly representable lists `value`, `headroom` and
+/// `headroom_relative` with the shared reason code `not_representable` (maintainer decision of
+/// 2026-12-25, SPEC-0012 decision 16), never `out_of_range`, and no input to change; the
+/// unrounded quotient fits the range, so `value_unrounded` is returned and not listed.
+/// 285826.708870 / 5.15963E-23 = 5539674528406106639429571500.2819969… (Python `fractions`,
+/// then `decimal` at 80 digits): to 29 significant digits 5539674528406106639429571500.3; at 4
+/// decimal places it needs 32 digits.
+#[test]
+fn s1_a_value_not_representable_is_listed_not_representable() {
+    let input = json!({"covenants": [{
+        "name": "c",
+        "test_date": "2026-12-31",
+        "numerator": {"definition": "n", "amount": "285826.708870"},
+        "denominator": {"definition": "d", "amount": "5.15963E-23"},
+        "operator": "less_than",
+        "threshold": "-2",
+        "if_denominator_not_positive": "passed",
+        "rounding": {"decimal_places": 4, "mode": "half_up"}
+    }]});
+    let out = result("ratios.covenants", &input);
+    let r = &out["value"]["covenants"][0];
+    assert_eq!(r["outcome"], "not_tested", "{r}");
+    assert_eq!(r["not_tested_code"], "not_representable", "{r}");
+    assert_eq!(r["value"], Value::Null, "{r}");
+    assert_eq!(
+        r["value_unrounded"], "5539674528406106639429571500.3",
+        "{r}"
+    );
+    let entries = out["diagnostics"]["not_computed"].as_array().unwrap();
+    let pointers: Vec<&str> = entries
+        .iter()
+        .map(|e| e["pointer"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        pointers,
+        [
+            "/value/covenants/0/headroom",
+            "/value/covenants/0/headroom_relative",
+            "/value/covenants/0/value"
+        ]
+    );
+    for e in entries {
+        assert_eq!(e["reason_code"], "not_representable", "{e}");
+        assert_eq!(
+            e["reason"],
+            format!("{NOT_REPRESENTABLE}: the covenant is not tested"),
+            "{e}"
+        );
+        assert!(e.get("inputs_to_change_pointers").is_none(), "{e}");
+        assert_eq!(e["missing_any_of"], json!([]), "{e}");
+    }
+}
+
+/// Numerical audit S2 (second round) of pull request #555: the headroom is the exact
+/// difference of the tested value as shown and the threshold, rounded once (the totals rule),
+/// and the conventions say so. 10000000000 / 3 is shown as 3333333333.3333333333333333333 (29
+/// significant digits, the most the decimal type holds below 2^96); minus 3333333333 it is
+/// 0.3333333333333333333 exactly (19 decimal places, by hand), not 0.333… to 28 places.
+#[test]
+fn s2_the_headroom_follows_the_totals_rule_and_the_conventions_say_so() {
+    let mut c = covenant(Some("10000000000"), Some("3"), "3333333333");
+    c["operator"] = json!("at_least");
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    let r = &out["value"]["covenants"][0];
+    assert_eq!(r["value"], "3333333333.3333333333333333333", "{r}");
+    assert_eq!(r["headroom"], "0.3333333333333333333", "{r}");
+    let all = conventions(&out);
+    assert!(
+        all.contains(
+            "totals rule: the headroom of each covenant (its lines: the threshold and the tested \
+             value as shown, rounded when rounding is given, with the signs of its formula), \
+             each the exact sum of the values shown on its lines, rounded once"
+        ),
+        "{all}"
+    );
+    assert!(
+        all.contains(
+            "tested value before any contractual rounding (numerator / denominator) and \
+             relative headroom (headroom as shown / threshold): each result is computed \
+             exactly and rounded once"
+        ),
+        "{all}"
+    );
+    assert!(
+        !all.contains("tested value, headroom and relative headroom"),
+        "{all}"
+    );
+}
+
+/// Numerical audit N3 (second round): with `rounding` the headroom step names the rounded
+/// tested value it is computed from. 3504 / 1000 at 2 decimal places, half up, is 3.50; at most
+/// 3.6 the headroom is 3.6 − 3.50 = 0.1 (by hand).
+#[test]
+fn n3_the_headroom_formula_names_the_rounded_tested_value() {
+    let mut c = covenant(Some("3504"), Some("1000"), "3.6");
+    c["rounding"] = json!({"decimal_places": 2, "mode": "half_up"});
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    assert_eq!(out["value"]["covenants"][0]["headroom"], "0.1");
+    assert_eq!(
+        formula_of(&out, "covenant 1, net leverage (2026-12-31): headroom"),
+        "threshold − rounded tested value = 3.6 − 3.5"
+    );
 }
 
 /// Code review C4 of issue #552: the conventions of `ratios.covenants` state the one rounding
@@ -1006,9 +1128,10 @@ fn c4_covenants_state_the_one_rounding() {
     let c = covenant(Some("10"), Some("3"), "4");
     let out = result("ratios.covenants", &json!({"covenants": [c]}));
     assert!(conventions(&out).contains(
-        "tested value, headroom and relative headroom: each result is computed exactly and \
-         rounded once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the \
-         even last digit"
+        "tested value before any contractual rounding (numerator / denominator) and relative \
+         headroom (headroom as shown / threshold): each result is computed exactly and rounded \
+         once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the even last \
+         digit"
     ));
 }
 

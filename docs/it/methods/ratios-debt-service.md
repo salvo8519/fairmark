@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-debt-service.md
-source_hash: ef110fba0b15
+source_hash: 3470e215f2ff
 ---
 # Indici di servizio del debito (`ratios.debt_service`)
 
@@ -152,7 +152,7 @@ Senza piano di rimborso `dscr` è vuoto e `pv_cfads` e `llcr` sono elencati con
 | Altre voci della posizione finanziaria netta | nessuna quando `other_items` è assente e sono forniti debiti finanziari lordi e disponibilità liquide: riportato in `meta.defaults_applied` con un avvertimento | nessuna (default documentato) |
 | Piano di rimborso | facoltativo; quando non è fornito, DSCR è vuoto e il valore attuale dei CFADS e LLCR non sono calcolati (`missing_input` con `/debt_schedule`) | nessuno |
 | Non definito | un denominatore positivo per natura nullo o negativo: oneri finanziari (le coperture degli oneri finanziari), EBITDA (PFN / EBITDA), servizio del debito (DSCR), debito residuo (LLCR); una copertura degli oneri finanziari anche quando il suo numeratore (EBIT o EBITDA) è nullo o negativo | fissa |
-| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti commerciali, debiti commerciali, debiti finanziari lordi, capitale proprio come numeratore, D, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti, debiti, debiti finanziari lordi, capitale proprio come numeratore, D in D / capitale proprio, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 | Avvertimento sulla riserva | `FM-W014` quando si applica il default della riserva; quando il debito residuo è nullo o negativo dice che l'LLCR non è definito, quindi l'ipotesi non cambia alcun numero | fissa |
 
 ## Errori
@@ -167,17 +167,16 @@ Senza piano di rimborso `dscr` è vuoto e `pv_cfads` e `llcr` sono elencati con
 
 ## Precisione
 
-Ogni valore attuale dei CFADS è il valore correttamente arrotondato di
-$\text{CFADS}_t / (1 + r)^t$, al massimo mezza unità della sua ultima cifra dal valore esatto
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)); il
-valore attuale dei CFADS è la somma esatta dei valori attuali mostrati, arrotondata una sola
-volta (la regola dei totali,
+Ogni valore attuale dei CFADS è il valore correttamente arrotondato di $\text{CFADS}_t / (1 + r)^t$,
+al massimo mezza unità della sua ultima cifra dal valore esatto ([precisione dei valori
+calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)); il valore attuale dei CFADS
+è la somma esatta dei valori attuali mostrati, arrotondata una sola volta (la regola dei totali,
 [precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)),
-quindi sommare in modo esatto i valori mostrati e arrotondare una sola volta ne dà le cifre. La posizione finanziaria
-netta e la sua media sono somme esatte arrotondate una sola volta. Ogni indice è il valore
-correttamente arrotondato della sua frazione esatta degli importi esatti: al più mezza unità dell'ultima cifra, con fino a 28 cifre
-decimali (meno quando la parte intera lascia meno spazio nella mantissa a 96 bit del tipo
-decimale), con i casi di parità alla cifra pari.
+quindi sommare in modo esatto i valori mostrati e arrotondare una sola volta ne dà le cifre. La
+posizione finanziaria netta e la sua media sono somme esatte arrotondate una sola volta. Ogni indice
+è il valore correttamente arrotondato della sua frazione esatta degli importi esatti: al più mezza
+unità dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno
+spazio nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari.
 
 ## Verificato con
 

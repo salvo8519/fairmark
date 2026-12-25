@@ -538,10 +538,12 @@ impl GivenLines {
 }
 
 /// R25: each non-operating asset as an explain step, "none given" when there is none, and
-/// their sum; a sum beyond the decimal range names the assets (SPEC-0015 decision D27).
+/// their sum as its own step "Non-operating assets, total", like the total of the claims (audit
+/// N2 of issue #552); a sum beyond the decimal range names the assets (SPEC-0015 decision D27).
 fn non_operating_assets_total(ex: &mut Explain, assets: &[Line]) -> Result<Decimal> {
     if assets.is_empty() {
         ex.convention("non-operating assets: none given");
+        return Ok(Decimal::ZERO);
     }
     for a in assets {
         ex.step(
@@ -550,7 +552,23 @@ fn non_operating_assets_total(ex: &mut Explain, assets: &[Line]) -> Result<Decim
             a.value,
         );
     }
-    total(assets.iter().map(|a| a.value)).map_err(locate_overflow(NON_OPERATING_ASSETS, &[]))
+    let values: Vec<Decimal> = assets.iter().map(|a| a.value).collect();
+    listed_total(ex, &values, NON_OPERATING_ASSETS, "Non-operating assets")
+}
+
+/// The total of a list of the bridge as its own step, `<plural>, total`, with the values
+/// substituted: one exact sum rounded once (Decision 34); a total beyond the decimal range
+/// names `field`, the pointer of the list (SPEC-0015 decision D27).
+fn listed_total(
+    ex: &mut Explain,
+    values: &[Decimal],
+    field: &str,
+    plural: &str,
+) -> Result<Decimal> {
+    let sum = total(values.iter().copied()).map_err(locate_overflow(field, &[]))?;
+    let terms: Vec<String> = values.iter().map(|v| operand(*v)).collect();
+    ex.step(format!("{plural}, total"), terms.join(" + "), sum);
+    Ok(sum)
 }
 
 /// R25: each claim as an explain step labelled with its basis, its stated basis as a
@@ -567,7 +585,6 @@ fn claims_total(
         ex.convention(format!("{}: none given", plural.to_lowercase()));
         return Ok(Decimal::ZERO);
     }
-    let mut terms = Vec::with_capacity(claims.len());
     for c in claims {
         let (basis, meaning) = c.measurement_basis.describe();
         let (in_label, note) = match &c.basis_note {
@@ -584,11 +601,9 @@ fn claims_total(
             singular.to_lowercase(),
             c.label,
         ));
-        terms.push(operand(c.value));
     }
-    let sum = total(claims.iter().map(|c| c.value)).map_err(locate_overflow(field, &[]))?;
-    ex.step(format!("{plural}, total"), terms.join(" + "), sum);
-    Ok(sum)
+    let values: Vec<Decimal> = claims.iter().map(|c| c.value).collect();
+    listed_total(ex, &values, field, plural)
 }
 
 /// R26: a negative equity value is reported as a warning, never floored at zero and never

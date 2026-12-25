@@ -835,6 +835,15 @@ impl NotComputedList {
         ratio
     }
 
+    /// The output at `output` fits the decimal range, but its rounding as requested is not
+    /// exactly representable in the decimal type (R19; SPEC-0012 R21), for `reason`.
+    pub(crate) fn not_representable(&mut self, output: impl AsRef<str>, reason: &str) {
+        self.entries.push(NotComputed::not_representable(
+            format!("/value{}", output.as_ref()),
+            reason,
+        ));
+    }
+
     /// The output at `output` exceeds the decimal range (R18): `inputs` are those to change.
     pub(crate) fn out_of_range(
         &mut self,

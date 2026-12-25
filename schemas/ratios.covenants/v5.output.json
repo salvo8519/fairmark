@@ -4,7 +4,7 @@
       "description": "Result of one covenant test.",
       "properties": {
         "headroom": {
-          "description": "Distance of `value` from the threshold: positive on the compliant side, negative on the\nbreach side; threshold − value for a maximum, value − threshold for a minimum. Zero at\nthe threshold, where an inclusive operator passes and a strict one breaches. Null when\n`value` is null or the headroom exceeds the decimal range, and then listed in\n`diagnostics.not_computed`.",
+          "description": "Distance of `value`, as shown, from the threshold: positive on the compliant side,\nnegative on the breach side; threshold − value for a maximum, value − threshold for a\nminimum, the exact difference rounded once (the totals rule). Zero at\nthe threshold, where an inclusive operator passes and a strict one breaches. Null when\n`value` is null or the headroom exceeds the decimal range, and then listed in\n`diagnostics.not_computed`.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -28,7 +28,7 @@
               "type": "null"
             }
           ],
-          "description": "Why the covenant was not tested: `denominator_not_positive`, `overflow` or\n`missing_input`; null when the outcome is `passed` or `breached`."
+          "description": "Why the covenant was not tested: `denominator_not_positive`, `overflow`,\n`not_representable` or `missing_input`; null when the outcome is `passed` or `breached`."
         },
         "not_tested_reason": {
           "description": "Why the covenant was not tested, in words, for example \"denominator is zero:\nconsolidated EBITDA for the 12 months ending on the test date\"; null when the outcome is\n`passed` or `breached`.",
@@ -74,7 +74,7 @@
           ]
         },
         "value_unrounded": {
-          "description": "With `rounding`: numerator / denominator before the rounding, to the precision of the\ndecimal type. Null without `rounding`, or when `value` is null (then listed in\n`diagnostics.not_computed`).",
+          "description": "With `rounding`: numerator / denominator before the rounding, to the precision of the\ndecimal type; also returned when the covenant is not tested with `not_representable`,\nbecause the quotient fits. Null without `rounding`, or when the quotient is not computed\n(then listed in `diagnostics.not_computed`).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",

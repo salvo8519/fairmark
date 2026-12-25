@@ -7,26 +7,28 @@ interests. Debt is already in the flows, through interest and net borrowing, so 
 financial position is subtracted. Every choice that changes the value is an explicit input, as
 in [`dcf.fcff`](dcf-fcff.md), which shares the same engine.
 
-Method version: 5. Version 5 computes every total that the explain shows line by line (the
-present value of the explicit flows, the present value of the explicit FCFE and the terminal
-value, the bridge totals, the equity value and the totals of a build-up) as one exact sum of
-the values shown, rounded once: it differs from version 4 only when the amounts of a total
-together go beyond the 28 to 29 significant digits of the decimal type (see the
-[migration guide](../reference/migration.md#ratio-methods-ready-for-promotion)). Version 4
-takes the changes of `dcf.fcff` version 6 (see the
-[migration guide](../reference/migration.md#dcf-methods-ready-for-promotion)); a net financial position is refused with the other refusals of the
-input. Version 3 takes the changes of the engine of [`dcf.fcff`](dcf-fcff.md)
-version 5: every present value and every reported discount factor is computed from the exact
-compounding factor and rounded once, so results can move in their last digits, towards the
-exact value; with a rate per period the explain is a chain of cumulative growths; a discount
-factor beyond the decimal range is `null` instead of an error, and a value beyond the range
-names the inputs to change. Version 2 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema, the input schema
-publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
-Since SPEC-0001 Decision 24 (issue #197), only the flows
-and the cost of equity are required: an additive change, every earlier input gives the same
-result.
+Method version: 5. Version 5 computes the totals of the totals rule (the present value of the
+explicit flows, the present value of the explicit FCFE and the terminal value, the total of the
+non-operating assets, the same plus the non-operating assets, the totals of the claims, the equity
+value and the totals of a build-up) each as one exact sum of the values shown, rounded once: it
+differs from version 4 only when the amounts of a total together go beyond the 28 to 29 significant
+digits of the decimal type (see the [migration guide](../reference/migration.md#the-totals-rule)).
+The totals of a terminal technique nested in the method (for example the total assets of
+`tv.liquidation`) and the formulas of `tv.gordon` and `tv.h_model` follow their technique's own
+method, not the totals rule, until a separate pull request extends it. Version 4 takes the changes
+of `dcf.fcff` version 6 (see the [migration
+guide](../reference/migration.md#dcf-methods-ready-for-promotion)); a net financial position is
+refused with the other refusals of the input. Version 3 takes the changes of the engine of
+[`dcf.fcff`](dcf-fcff.md) version 5: every present value and every reported discount factor is
+computed from the exact compounding factor and rounded once, so results can move in their last
+digits, towards the exact value; with a rate per period the explain is a chain of cumulative
+growths; a discount factor beyond the decimal range is `null` instead of an error, and a value
+beyond the range names the inputs to change. Version 2 changes the contract, not the numbers: `null`
+is read as not given, decimal strings follow the number grammar published in the input schema, the
+input schema publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md). Since SPEC-0001 Decision 24 (issue #197),
+only the flows and the cost of equity are required: an additive change, every earlier input gives
+the same result.
 
 ## Minimal input
 
@@ -399,11 +401,12 @@ is the correctly rounded value of its formula, at most half a unit of its last d
 exact value, at the end of the period and at mid period
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 present value of the explicit flows, the present value of the explicit FCFE and the terminal
-value, the same plus the non-operating assets, the bridge totals and the equity value are each
-the exact sum of the values shown on their lines, rounded once (the totals rule). The step
-before the claims is the same total as the enterprise value of `dcf.fcff`, so the two methods
-agree to the last digit on the same flows without debt. The golden cases from the reference are checked to
-$10^{-20}$.
+value, the total of the non-operating assets, the same plus the non-operating assets, the
+totals of the claims and the equity value are each the exact sum of the values shown on their
+lines, rounded once (the totals rule); the totals of a nested terminal technique follow that
+technique's own method. The step before the claims is the same total as the enterprise value
+of `dcf.fcff`, so the two methods agree to the last digit on the same flows without debt. The
+golden cases from the reference are checked to $10^{-20}$.
 
 ## Verified against
 

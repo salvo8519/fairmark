@@ -39,8 +39,11 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
     are in `missing_any_of`, alternative sets of input pointers), `choice_required` (a
     treatment to give, with its permitted values in `permitted`), `not_defined` (a given term
     makes a ratio not defined, for example a negative equity), `not_applicable` (no input
-    could supply it in the form given) or `out_of_range` (its value exceeds the decimal range,
-    about 7.9 × 10^28, while the other outputs fit). An `out_of_range` entry, and only such an
+    could supply it in the form given), `out_of_range` (its value exceeds the decimal range,
+    about 7.9 × 10^28, while the other outputs fit) or `not_representable` (its value fits the
+    decimal range, but its rounding as requested, for example the rounding a loan agreement
+    states for a covenant, is not exactly representable in the decimal type, 28 to 29
+    significant digits). An `out_of_range` entry, and only such an
     entry, carries `inputs_to_change_pointers`: the inputs given, from the root of the input
     sent, whose change can bring the value into the range. Ordered by pointer.
   - `warnings`: `{code, pointer, message}`, with a stable code `FM-Wnnn` documented in the

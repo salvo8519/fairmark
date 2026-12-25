@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-profitability.md
-source_hash: 15613f59103e
+source_hash: 271cda8a2e84
 ---
 # Indici di redditività (`ratios.profitability`)
 
@@ -17,7 +17,8 @@ numeratore positivo per natura (ricavi nelle rotazioni, totale attivo nell'equit
 rapporto D / capitale proprio della forma con leva finanziaria è `debt_basis_to_equity`; i
 prodotti delle due scomposizioni sono esatti, quindi il ROE in tre fattori coincide con il ROE;
 un indice oltre l'intervallo dei decimali è elencato `out_of_range` e gli altri sono restituiti.
-Vedi le [note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
+Vedi le
+[note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
 
 ## Formula
 
@@ -211,7 +212,7 @@ assert roa["missing_any_of"] == [["/closing/total_assets", "/income_statement/eb
 | ROE in tre fattori | sul totale attivo (rotazione dell'attivo ed equity multiplier), qualunque sia la base del rendimento operativo | fissa |
 | Saldi | applicati a ogni importo di stato patrimoniale, al numeratore o al denominatore, D compreso | fissa |
 | Non definito | un denominatore nullo; un denominatore positivo per natura fornito negativo: ricavi (ROS, EBITDA margin ed EBIT margin, margine netto), totale attivo (ROA, rotazione dell'attivo e, su base totale attivo, ROI e rotazione del capitale investito), capitale investito (ROI e rotazione del capitale investito), capitale proprio (ROE, equity multiplier, D / capitale proprio) e D (il costo del debito i: una posizione di cassa netta non dà alcun i); un numeratore positivo per natura nullo o negativo: ricavi (rotazione del capitale investito e rotazione dell'attivo) e totale attivo (equity multiplier); un indice costruito su un indice non definito. Ogni altro numeratore (utile netto, EBIT, EBITDA, D in D / capitale proprio) è usato con il suo segno; il risultato ante imposte, denominatore di t, può essere una perdita ed è usato con il suo segno, e lo zero rende t non definito. Senza `leverage` la forma con leva finanziaria non è calcolata | fissa |
-| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti commerciali, debiti commerciali, debiti finanziari lordi, capitale proprio come numeratore, D, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti, debiti, debiti finanziari lordi, capitale proprio come numeratore, D in D / capitale proprio, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 | Aritmetica | ogni indice è un'unica frazione esatta arrotondata una sola volta; il ROE in tre fattori e i prodotti della forma con leva finanziaria sono calcolati dai valori esatti delle loro parti e arrotondati una sola volta | fissa |
 
 Il ROS è l'EBIT sui ricavi, quindi coincide con l'EBIT margin; sono restituiti entrambi perché
@@ -227,17 +228,17 @@ la catena ROI = ROS × rotazione del capitale investito si legga direttamente.
 ## Precisione
 
 Un valore oltre l'intervallo dei decimali qui non è mai un errore: ogni indice è un'unica frazione
-esatta e la media di due saldi rientra sempre nell'intervallo, quindi un indice oltre l'intervallo
-è `null` ed elencato `out_of_range` con i suoi input. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
-dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio
-nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari. La media di
-due saldi è calcolata in modo esatto e ogni indice da quel valore esatto, non dalla media
-mostrata, che è arrotondata una sola volta; un passaggio scrive un operando il cui valore non è
-esatto come la sua espressione con gli importi sostituiti, così che ricalcolarlo dia il valore
-mostrato. Il ROE in tre fattori e i prodotti della forma con leva finanziaria sono calcolati dai
-fattori esatti e arrotondati una sola volta, quindi il ROE in tre fattori coincide con il ROE
-diretto cifra per cifra; un fattore oltre l'intervallo dei decimali entra con il suo valore
-esatto, e solo un prodotto il cui valore supera l'intervallo è `null`.
+esatta e la media di due saldi rientra sempre nell'intervallo, quindi un indice oltre l'intervallo è
+`null` ed elencato `out_of_range` con i suoi input. Ogni indice è il valore correttamente
+arrotondato della sua frazione esatta: al più mezza unità dell'ultima cifra, con fino a 28 cifre
+decimali (meno quando la parte intera lascia meno spazio nella mantissa a 96 bit del tipo decimale),
+con i casi di parità alla cifra pari. La media di due saldi è calcolata in modo esatto e ogni indice
+da quel valore esatto, non dalla media mostrata, che è arrotondata una sola volta; un passaggio
+scrive un operando il cui valore non è esatto come la sua espressione con gli importi sostituiti,
+così che ricalcolarlo dia il valore mostrato. Il ROE in tre fattori e i prodotti della forma con
+leva finanziaria sono calcolati dai fattori esatti e arrotondati una sola volta, quindi il ROE in
+tre fattori coincide con il ROE diretto cifra per cifra; un fattore oltre l'intervallo dei decimali
+entra con il suo valore esatto, e solo un prodotto il cui valore supera l'intervallo è `null`.
 
 ## Verificato con
 

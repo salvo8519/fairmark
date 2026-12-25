@@ -137,7 +137,7 @@ listed.
 | Other items | none when `other_items` is absent: reported in `meta.defaults_applied`, with a warning | none (documented default) |
 | D/E | gross debt only: cash and the other items of the net financial position are excluded | fixed |
 | Not defined | a denominator positive by nature zero or negative: equity (D/E, NFP/E), total assets (the equity ratio), fixed assets (the two coverages); equity is used with its sign as a numerator and in the margins | fixed |
-| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, trade receivables, trade payables, gross debt, equity as a numerator, D, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
+| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
 
 ## Errors
 
@@ -149,11 +149,11 @@ listed.
 
 ## Accuracy
 
-The net financial position, the margins and the sum of equity and non-current liabilities are
-exact sums of the exact amounts, averages included, rounded once; every ratio is computed from
-these exact values, not from the values shown. Each ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
-digit, with up to 28 decimal places (fewer when the integer part leaves less room in the 96-bit
-mantissa of the decimal type), ties to the even digit.
+The net financial position, the margins and the sum of equity and non-current liabilities are exact
+sums of the exact amounts, averages included, rounded once; every ratio is computed from these exact
+values, not from the values shown. Each ratio is the correctly rounded value of its exact fraction:
+at most half a unit of its last digit, with up to 28 decimal places (fewer when the integer part
+leaves less room in the 96-bit mantissa of the decimal type), ties to the even digit.
 
 ## Verified against
 

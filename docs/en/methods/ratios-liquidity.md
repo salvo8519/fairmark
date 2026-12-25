@@ -112,7 +112,7 @@ assert r.not_computed[0] == {
 | --- | --- | --- |
 | Balances | closing, average of opening and closing | required |
 | Not defined | current liabilities, positive by nature, zero or negative (the three ratios); the margins are amounts and are computed with their sign | fixed |
-| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, trade receivables, trade payables, gross debt, equity as a numerator, D, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
+| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
 
 ## Errors
 

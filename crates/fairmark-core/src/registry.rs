@@ -4148,7 +4148,8 @@ mod tests {
     /// SPEC-0015 R14, AC17 (decisions D2, D6): the envelope stays at version 2. Its reason
     /// codes gain `out_of_range`, a fifth value, and an entry not computed gains the property
     /// `inputs_to_change_pointers`, a list of pointers outside `required`: both additive
-    /// (ADR 0014 G8). Checked on the schema the engine builds and on the snapshot.
+    /// (ADR 0014 G8). SPEC-0012 R21 (decision 16): `not_representable`, a sixth value, also
+    /// additive. Checked on the schema the engine builds and on the snapshot.
     #[test]
     fn spec_0015_envelope_stays_at_version_two_with_additive_changes() {
         assert_eq!(ENVELOPE_VERSION, 2);
@@ -4172,6 +4173,7 @@ mod tests {
                     "missing_input",
                     "not_applicable",
                     "not_defined",
+                    "not_representable",
                     "out_of_range",
                 ]
             {

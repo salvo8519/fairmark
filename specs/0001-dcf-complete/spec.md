@@ -1516,13 +1516,19 @@ the FCFF, the interest after taxes and the FCFE were also added one decimal oper
   + other items with the exact sum of SPEC-0007 R17, rounded once, and moves to version 7. The
   version is bumped although no realistic input and no golden case changes, because an output
   can change (AGENTS.md, method versions).
-- [x] **Decision 34. The totals rule.** Every total that the explain shows line by line is the
+- [x] **Decision 34. The totals rule.** A total that the explain shows line by line is the
   exact sum of the values shown on its lines, rounded once (`wide::ROUNDING_CONVENTION`): a
-  reader who adds the lines shown exactly and rounds once gets the same digits. It is
-  implemented once, as the exact sum of the exact fraction (`wide::Exact::sum`, called through
-  `num::total`), and supersedes, for the methods it covers, the "Totals" bullet of
-  `docs/en/concepts/determinism.md`. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the net
-  present value of the capital budgeting indicators follow it in pull request #557.
+  reader who adds the lines shown exactly and rounds once gets the same digits. The rule covers
+  exactly two sets of totals: those of R56 in `dcf.fcff`, `dcf.fcfe` and `dcf.free_cash_flows`,
+  and the ratio totals of SPEC-0007 (R17 and decision (e) of its second round of 2026-12-25:
+  the margins, the sum of equity and non-current liabilities, the net financial position, the
+  present value of CFADS and the headroom of a covenant). It is implemented once, as the exact
+  sum of the exact fraction (`wide::Exact::sum`, called through `num::total`), and supersedes,
+  for these totals, the "Totals" bullet of `docs/en/concepts/determinism.md`. The totals of a
+  terminal technique nested in a DCF (for example the total assets of `tv.liquidation`) and the
+  formulas of `tv.gordon` and `tv.h_model` follow their technique's own method, not this rule,
+  until a separate pull request extends it. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the
+  net present value of the capital budgeting indicators follow it in pull request #557.
 - [x] **Decision 35. `dcf.fcfe` version 5** (records Q1, put to the maintainer in pull request
   #555). `dcf.fcfe` refuses a net financial position (`FM-E019`), so Decision 33 alone changes
   none of its results. Decision 34 does: its present value of the explicit flows, its equity
@@ -1546,8 +1552,11 @@ the FCFF, the interest after taxes and the FCFE were also added one decimal oper
   the non-operating assets is a total of its own, with its step, the counterpart of the
   enterprise value, so that the equity value of `dcf.fcfe` equals that of `dcf.fcff` without a
   net financial position to the last digit (R22 to R24). Only the total can exceed the decimal
-  range (`FM-E008`, located as before), never a partial sum. A negative value written after an operator is written between parentheses. The
-  totals are named in `explain.conventions` with `wide::ROUNDING_CONVENTION` (constitution II).
+  range (`FM-E008`, located as before), never a partial sum. A negative value written after an
+  operator is written between parentheses. The totals are named in `explain.conventions` with
+  `wide::ROUNDING_CONVENTION` (constitution II). The total of the non-operating assets, when
+  any is given, is a step of its own, "Non-operating assets, total", like the totals of the
+  claims (numerical audit N2 of pull request #555).
 
 ### Acceptance criteria (continued)
 - **AC50** (R55) — Unit test (`crates/fairmark-core/tests/dcf_promotion.rs`): gross debt 10^19,

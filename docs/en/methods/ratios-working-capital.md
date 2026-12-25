@@ -102,7 +102,7 @@ listed.
 | DSO, DIO, DPO denominators | revenue, cost of sales, purchases | fixed |
 | VAT | amounts used as given | fixed |
 | Not defined | revenue, cost of sales or purchases, positive by nature, zero or negative; the cash conversion cycle when a day ratio is not defined | fixed |
-| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, trade receivables, trade payables, gross debt, equity as a numerator, D, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
+| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
 | Arithmetic | each day ratio is one exact fraction, balance × days / flow, rounded once; the cash conversion cycle is computed from the exact day ratios and rounded once | fixed |
 
 ## Errors
@@ -114,12 +114,12 @@ listed.
 
 ## Accuracy
 
-A value beyond the decimal range is never an error here: a day ratio beyond the range is `null`
-and listed `out_of_range` with its inputs. Each day ratio is the exact fraction balance × days / flow, rounded once: at most half a unit
-of its last digit, with up to 28 decimal places (fewer when the integer part leaves less room in
-the 96-bit mantissa of the decimal type), ties to the even digit. The cash conversion cycle is
-computed from the exact day ratios and rounded once, so its last digit can differ from the sum
-of the day ratios shown.
+A value beyond the decimal range is never an error here: a day ratio beyond the range is `null` and
+listed `out_of_range` with its inputs. Each day ratio is the exact fraction balance × days / flow,
+rounded once: at most half a unit of its last digit, with up to 28 decimal places (fewer when the
+integer part leaves less room in the 96-bit mantissa of the decimal type), ties to the even digit.
+The cash conversion cycle is computed from the exact day ratios and rounded once, so its last digit
+can differ from the sum of the day ratios shown.
 
 ## Verified against
 

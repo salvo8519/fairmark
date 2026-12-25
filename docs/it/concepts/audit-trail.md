@@ -1,6 +1,6 @@
 ---
 source: concepts/audit-trail.md
-source_hash: ef27df451cf2
+source_hash: 87d232ad7a15
 ---
 # La tracciabilità del calcolo (audit trail)
 
@@ -41,16 +41,19 @@ dell'envelope 2):
   notare e che cosa è stato verificato, in tre elenchi sempre presenti, vuoti quando non c'è
   nulla da segnalare:
   - `not_computed`: una voce per ogni output non calcolato, `{pointer, reason_code, reason,
-    missing_any_of, permitted}`. `pointer` è l'output dalla radice dell'envelope
-    (`/value/...`); `reason_code` è `missing_input` (gli input che lo renderebbero calcolabile
-    sono in `missing_any_of`, insiemi alternativi di pointer dell'input), `choice_required`
-    (una classificazione da fornire, con i valori ammessi in `permitted`), `not_defined` (un
-    termine fornito rende l'indice non definito, per esempio un capitale proprio negativo) o
-    `not_applicable` (nessun input potrebbe fornirlo nella forma data) o `out_of_range` (il suo
-    valore supera l'intervallo dei decimali, circa 7,9 × 10^28, mentre gli altri output vi
-    rientrano). Una voce `out_of_range`, e solo una voce di questo tipo, riporta
-    `inputs_to_change_pointers`: gli input forniti, dalla radice dell'input inviato, la cui
-    modifica può riportare il valore nell'intervallo. In ordine di pointer.
+    missing_any_of, permitted}`. `pointer` è l'output dalla radice dell'envelope (`/value/...`);
+    `reason_code` è `missing_input` (gli input che lo renderebbero calcolabile sono in
+    `missing_any_of`, insiemi alternativi di pointer dell'input), `choice_required` (una
+    classificazione da fornire, con i valori ammessi in `permitted`), `not_defined` (un termine
+    fornito rende l'indice non definito, per esempio un capitale proprio negativo), `not_applicable`
+    (nessun input potrebbe fornirlo nella forma data), `out_of_range` (il suo valore supera
+    l'intervallo dei decimali, circa 7,9 × 10^28, mentre gli altri output vi rientrano) o
+    `not_representable` (il suo valore rientra nell'intervallo dei decimali, ma il suo
+    arrotondamento come richiesto, per esempio l'arrotondamento che un contratto di finanziamento
+    stabilisce per un covenant, non è rappresentabile esattamente nel tipo decimale, da 28 a 29
+    cifre significative). Una voce `out_of_range`, e solo una voce di questo tipo, riporta
+    `inputs_to_change_pointers`: gli input forniti, dalla radice dell'input inviato, la cui modifica
+    può riportare il valore nell'intervallo. In ordine di pointer.
   - `warnings`: `{code, pointer, message}`, con un codice stabile `FM-Wnnn` documentato nei
     [codici delle avvertenze](../reference/warnings.md); ciascuna è riportata in
     `explain.conventions` come `warning FM-Wnnn: <message>`. Lo schema vincola `code` a
@@ -79,26 +82,25 @@ dell'envelope 2):
   dell'input, `standard` o `it`, sempre presente, `standard` quando l'opzione di esecuzione non è
   indicata (vedi [formati numerici](../reference/number-formats.md)). Non è un campo dell'input:
   non è in `meta.defaults_applied` e non modifica `meta.input_hash`.
-- **`meta.defaults_applied`** elenca i valori predefiniti documentati che il motore ha
-  assegnato perché i relativi campi non erano forniti, nell'ordine dell'input (una visita in
-  profondità dell'input, con gli oggetti nell'ordine delle proprietà dello schema di input del
-  metodo e gli array per indice, uguale per ogni metodo): per ciascuno,
-  `pointer` (il suo JSON pointer, per esempio `/timing`), `value` (il valore assegnato, come
-  sarebbe scritto nell'input) e `reason` (una riga). Ciascuno compare anche tra le prime voci di
-  `explain.conventions`, con il prefisso "default:". L'elenco è vuoto quando non si applica
-  alcun valore predefinito, come per ogni metodo senza valori predefiniti documentati; un campo
-  fornito esplicitamente prevale sempre e non è mai elencato. I metodi DCF la usano per il loro
-  input minimo (Decision 24 di SPEC-0001, si veda
+- **`meta.defaults_applied`** elenca i valori predefiniti documentati che il motore ha assegnato
+  perché i relativi campi non erano forniti, nell'ordine dell'input (una visita in profondità
+  dell'input, con gli oggetti nell'ordine delle proprietà dello schema di input del metodo e gli
+  array per indice, uguale per ogni metodo): per ciascuno, `pointer` (il suo JSON pointer, per
+  esempio `/timing`), `value` (il valore assegnato, come sarebbe scritto nell'input) e `reason` (una
+  riga). Ciascuno compare anche tra le prime voci di `explain.conventions`, con il prefisso
+  "default:". L'elenco è vuoto quando non si applica alcun valore predefinito, come per ogni metodo
+  senza valori predefiniti documentati; un campo fornito esplicitamente prevale sempre e non è mai
+  elencato. I metodi DCF la usano per il loro input minimo (Decision 24 di SPEC-0001, si veda
   [`dcf.fcff`](../methods/dcf-fcff.md#input-minimo)); `dcf.fcff` elenca anche una posizione
-  finanziaria netta non fornita, sottratta come zero con un'avvertenza (Decision 25): per
-  questa voce `value` (`"0"`) è l'importo sottratto, non un valore da scrivere nel campo, che è
-  una struttura, e il valore predefinito non entra in `meta.input_hash`. Allo stesso modo
+  finanziaria netta non fornita, sottratta come zero con un'avvertenza (Decision 25): per questa
+  voce `value` (`"0"`) è l'importo sottratto, non un valore da scrivere nel campo, che è una
+  struttura, e il valore predefinito non entra in `meta.input_hash`. Allo stesso modo
   `ratios.debt_service` elenca un `reserve_balance` non fornito, assunto pari a zero con
-  un'avvertenza (SPEC-0007 R13): il valore predefinito è riportato e non scritto nell'input,
-  quindi non entra in `meta.input_hash`, e una riserva fornita come `"0"` ha un altro hash. Un metodo che assegna voci dell'input a
-  destinazioni vi elenca anche ogni voce fornita la cui destinazione è un valore predefinito
-  documentato: `pointer` è il pointer della voce, `value` la destinazione, e la convenzione
-  riporta "assigned to" invece di "not given, set to" (R8 di SPEC-0005, si veda
+  un'avvertenza (SPEC-0007 R13): il valore predefinito è riportato e non scritto nell'input, quindi
+  non entra in `meta.input_hash`, e una riserva fornita come `"0"` ha un altro hash. Un metodo che
+  assegna voci dell'input a destinazioni vi elenca anche ogni voce fornita la cui destinazione è un
+  valore predefinito documentato: `pointer` è il pointer della voce, `value` la destinazione, e la
+  convenzione riporta "assigned to" invece di "not given, set to" (R8 di SPEC-0005, si veda
   [`statements.reorganise`](../methods/statements-reorganise.md#valori-predefiniti)).
 
 Le etichette dei passaggi sono in inglese, perché fanno parte dell'output del motore. In

@@ -1442,11 +1442,7 @@ fn the_equity_value_of_fcfe_is_one_exact_sum() {
     );
     assert_eq!(out["value"]["equity_value"], "9999999999999999999999999999");
     assert_eq!(
-        step(
-            &out,
-            "Present value of the explicit FCFE and the terminal value, plus non-operating assets"
-        )
-        .unwrap()["value"],
+        step(&out, GROSS_EQUITY).unwrap()["value"],
         "10000000000000000000000000000"
     );
     assert_eq!(
@@ -1459,8 +1455,62 @@ fn the_equity_value_of_fcfe_is_one_exact_sum() {
         .any(|c| c.starts_with("totals rule:") && c.contains("the equity value")));
 }
 
-/// AC52: the FCFF of a period is ebit − taxes + D&A − capex − ΔNWC + adjustments in one exact
-/// sum. 10^28 + 0.4 − 0.4 = 10^28 exactly; adding one line at a time rounded 10^28 + 0.4 to
+/// The step of `dcf.fcfe` before the claims: the present value of the explicit FCFE and the
+/// terminal value, plus the non-operating assets.
+const GROSS_EQUITY: &str =
+    "Present value of the explicit FCFE and the terminal value, plus non-operating assets";
+
+/// Numerical audit N2 (second round) of pull request #555: the total of the non-operating
+/// assets is a step of its own, like "Debt-like items, total", so it is not only an operand of
+/// the next step. 1.5 + 0.25 + 1.75 = 3.5 (by hand); one flow of 110 at 10% is 100 today,
+/// so the enterprise value of `dcf.fcff` and the step before the claims of `dcf.fcfe` are 103.5.
+/// Without assets there is no total step, as for the claims.
+#[test]
+fn n2_the_non_operating_assets_total_is_a_step() {
+    let assets = json!([
+        {"label": "a0", "value": "1.5"},
+        {"label": "a1", "value": "0.25"},
+        {"label": "a2", "value": "1.75"}
+    ]);
+    let cases = [
+        (
+            "dcf.fcff",
+            json!({"stages": [{"flows": ["110"]}], "wacc": "0.1",
+                   "non_operating_assets": assets}),
+            "Enterprise value",
+        ),
+        (
+            "dcf.fcfe",
+            json!({"stages": [{"flows": ["110"]}], "cost_of_equity": "0.1",
+                   "non_operating_assets": assets}),
+            GROSS_EQUITY,
+        ),
+    ];
+    for (id, input, next) in cases {
+        let out = ok(id, &input);
+        let total = step(&out, "Non-operating assets, total")
+            .unwrap_or_else(|| panic!("{id}: no total step"));
+        assert_eq!(total["formula"], "1.5 + 0.25 + 1.75", "{id}");
+        assert_eq!(total["value"], "3.5", "{id}");
+        assert_eq!(
+            out["value"]["bridge"]["non_operating_assets_total"], "3.5",
+            "{id}"
+        );
+        let next = step(&out, next).unwrap();
+        assert_eq!(next["formula"], "100 + 3.5", "{id}");
+        assert_eq!(next["value"], "103.5", "{id}");
+        let mut without = input.clone();
+        without
+            .as_object_mut()
+            .unwrap()
+            .remove("non_operating_assets");
+        let out = ok(id, &without);
+        assert!(step(&out, "Non-operating assets, total").is_none(), "{id}");
+    }
+}
+
+/// AC52: the FCFF of a period is ebit − taxes + D&A − capex − ΔNWC + adjustments in one
+/// exact sum. 10^28 + 0.4 − 0.4 = 10^28 exactly; adding one line at a time rounded 10^28 + 0.4 to
 /// 10^28 and gave 9999999999999999999999999999.6. At the largest decimal, 2^96 − 1 + 1 − 1 fits
 /// and is no longer refused with `FM-E008`.
 #[test]

@@ -227,7 +227,8 @@ fn fcfe_with_defaults(
         start,
     );
     ex.convention(totals_convention(&format!(
-        "the present value of the explicit flows, the present value of the explicit FCFE and the terminal value, {}",
+        "the present value of the explicit flows, the present value of the explicit FCFE and \
+         the terminal value, {}",
         lines.totals()
     )));
     let bridged = lines.apply(&mut ex, start, &out)?;

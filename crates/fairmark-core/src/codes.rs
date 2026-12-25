@@ -208,8 +208,8 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..error("FM-E001")
     },
     CodeEntry {
-        meaning: "Empty cash flow series, or a debt schedule with no period (`ratios.debt_service`, \
-            the message names `/debt_schedule/periods`)",
+        meaning: "Empty cash flow series, or a debt schedule with no period \
+            (`ratios.debt_service`, the message names `/debt_schedule/periods`)",
         reasons: &[Reason::Length],
         fix: "Provide at least one cash flow, or at least one period of the schedule",
         methods: methods!(analyses, "ratios.debt_service", "tvm.equivalent_annual_annuity", "tvm.irr", "tvm.npv", "tvm.payback", "tvm.present_value", "tvm.profitability_index", "tvm.xirr", "tvm.xmirr", "tvm.xnpv"),
@@ -316,11 +316,12 @@ pub const CATALOGUE: &[CodeEntry] = &[
             inputs given that set its size in `pointers`: the report names the field to change; \
             a discount factor (`tvm.present_value`, `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), a ratio \
             (`ratios.profitability`, `ratios.capital_structure`, `ratios.liquidity`, \
-            `ratios.working_capital`, `ratios.debt_service`), an effective annual growth (`series.project`) or a change \
-            between two consecutive years (`statements.reorganise`, from version 4) beyond the \
-            range is `null` instead, listed in `diagnostics.not_computed` with the reason code \
-            `out_of_range` and the inputs to change in `inputs_to_change_pointers` (for a change, \
-            the balance sheets of both years)"
+            `ratios.working_capital`, `ratios.debt_service`), an effective annual growth \
+            (`series.project`) or a change between two consecutive years \
+            (`statements.reorganise`, from version 4) beyond the range is `null` instead, \
+            listed in `diagnostics.not_computed` with the reason code `out_of_range` and the \
+            inputs to change in `inputs_to_change_pointers` (for a change, the balance sheets \
+            of both years)"
         ),
         reasons: &[Reason::Range],
         fix: concat!(

@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-capital-structure.md
-source_hash: b5aadc0e39ec
+source_hash: 9a2ef8ab0fd6
 ---
 # Indici di struttura finanziaria (`ratios.capital_structure`)
 
@@ -144,7 +144,7 @@ non è elencato.
 | Altre voci | nessuna quando `other_items` è assente: riportato in `meta.defaults_applied`, con un avvertimento | nessuna (default documentato) |
 | D/E | solo debiti finanziari lordi: disponibilità liquide e altre voci della posizione finanziaria netta escluse | fissa |
 | Non definito | un denominatore positivo per natura nullo o negativo: capitale proprio (D/E, PFN/E), totale attivo (equity ratio), immobilizzazioni (le due coperture); il capitale proprio è usato con il suo segno come numeratore e nei margini | fissa |
-| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti commerciali, debiti commerciali, debiti finanziari lordi, capitale proprio come numeratore, D, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti, debiti, debiti finanziari lordi, capitale proprio come numeratore, D in D / capitale proprio, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 
 ## Errori
 
@@ -158,9 +158,10 @@ non è elencato.
 
 La posizione finanziaria netta, i margini e la somma di capitale proprio e passività non correnti
 sono somme esatte degli importi esatti, medie comprese, arrotondate una sola volta; ogni indice è
-calcolato da questi valori esatti, non dai valori mostrati. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
-dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio
-nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari.
+calcolato da questi valori esatti, non dai valori mostrati. Ogni indice è il valore correttamente
+arrotondato della sua frazione esatta: al più mezza unità dell'ultima cifra, con fino a 28 cifre
+decimali (meno quando la parte intera lascia meno spazio nella mantissa a 96 bit del tipo decimale),
+con i casi di parità alla cifra pari.
 
 ## Verificato con
 

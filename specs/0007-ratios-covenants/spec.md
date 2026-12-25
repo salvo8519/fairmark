@@ -179,18 +179,18 @@ default admission tests (G3). It applies guidelines G1 to G3 and G10 of ADR 0014
   minimal sets of missing input pointers, any one of which lifts the input above the floor,
   shortest first, without a set that only names a missing block, `/leverage` or
   `/debt_schedule`) and states the fix. A result made only of nulls SHALL never be returned.
-- **R13** — Two documented defaults (ADR 0014 G3), the only ones: `other_items` absent from
-  a net financial position whose `gross_debt` and `cash` are given means none, and
-  `reserve_balance` absent from a debt schedule whose discount rate, every CFADS and debt
-  outstanding are given means no debt service reserve account. Each SHALL be listed in
-  `meta.defaults_applied` (pointer, value `[]` or `"0"`, reason) when it applies, with a
-  convention starting with "warning:" (*superseded by SPEC-0012: the warning is
-  `diagnostics.warnings` `FM-W013` or `FM-W014`, not a convention*); given explicitly (`[]`, `"0"`) it is a true value with
-  no default entry and no warning. The `other_items` default fills in the empty list in the
-  canonical input, so `meta.input_hash` is the same for an absent list and `[]`, as in version
-  1; the `reserve_balance` default is reported and not written into the input, so the hash of
-  an input without a reserve is unchanged and differs from a reserve given as zero (as for the
-  net financial position of `dcf.fcff`, SPEC-0001 Decision 25).
+- **R13** — Two documented defaults (ADR 0014 G3), the only ones: `other_items` absent from a net
+  financial position whose `gross_debt` and `cash` are given means none, and `reserve_balance`
+  absent from a debt schedule whose discount rate, every CFADS and debt outstanding are given means
+  no debt service reserve account. Each SHALL be listed in `meta.defaults_applied` (pointer, value
+  `[]` or `"0"`, reason) when it applies, with a convention starting with "warning:" (*superseded by
+  SPEC-0012: the warning is `diagnostics.warnings` `FM-W013` or `FM-W014`, not a convention*); given
+  explicitly (`[]`, `"0"`) it is a true value with no default entry and no warning. The
+  `other_items` default fills in the empty list in the canonical input, so `meta.input_hash` is the
+  same for an absent list and `[]`, as in version 1; the `reserve_balance` default is reported and
+  not written into the input, so the hash of an input without a reserve is unchanged and differs
+  from a reserve given as zero (as for the net financial position of `dcf.fcff`, SPEC-0001 Decision
+  25).
 - **R14** — A discount rate given in a debt schedule SHALL be checked (`FM-E003`, pointer
   `/debt_schedule/discount_rate`) whatever else is given, also when the present value of CFADS
   is not computed (ADR 0014 G10.3).
@@ -311,13 +311,13 @@ Admission tests of the two defaults of R13 (ADR 0014 G3):
 | `other_items` absent: none | The net financial position is gross debt less cash plus the items the analyst lists (R6; ESMA32-382-1138, guideline 39, through SPEC-0005 V15): an item not listed is not part of it, so an absent list is the list of no items | A credit analyst reads a position stated as gross debt and cash as having no other items | schema description; `meta.defaults_applied` (`/<sheet>/net_financial_position/other_items`, `[]`) | yes: it determines the net financial position, a headline amount; "warning:" convention naming the pointer |
 | `reserve_balance` absent: none | The LLCR is the present value of CFADS over the loan life divided by the debt outstanding; the reserve balance is added only when the agreement provides for a reserve account (maintainer decision of 2026-11-08, above) | A lender reads an LLCR given without a reserve as computed without one | schema description; `meta.defaults_applied` (`/debt_schedule/reserve_balance`, `"0"`) | yes: it determines the LLCR, a headline ratio; "warning:" convention naming the pointer |
 
-The schema carries no `default` keyword for either field, as for the net financial position
-of `dcf.fcff` (SPEC-0001 Decision 25), which G3 allows. *Superseded: since the contract window
-of SPEC-0014 (#450) the schema publishes `"default": "0"` for `reserve_balance`, and since
-SPEC-0001 R54 (#541) `"default": []` for `other_items`; the defaults themselves, their reports
-and the hashes are those of R13; the "warning:" conventions of the table are the warnings
-`FM-W013` and `FM-W014` of `diagnostics.warnings` since SPEC-0012.* G10.2 holds: the LLCR and the net financial position always
-rest on amounts given by the analyst.
+The schema carries no `default` keyword for either field, as for the net financial position of
+`dcf.fcff` (SPEC-0001 Decision 25), which G3 allows. *Superseded: since the contract window of
+SPEC-0014 (#450) the schema publishes `"default": "0"` for `reserve_balance`, and since SPEC-0001
+R54 (#541) `"default": []` for `other_items`; the defaults themselves, their reports and the hashes
+are those of R13; the "warning:" conventions of the table are the warnings `FM-W013` and `FM-W014`
+of `diagnostics.warnings` since SPEC-0012.* G10.2 holds: the LLCR and the net financial position
+always rest on amounts given by the analyst.
 
 ### Acceptance criteria
 - **AC6** (R7, R10) — For every row above, an engine test removes one input of a complete
@@ -463,16 +463,24 @@ across the modules.
   amount, located at its input amounts (`pointer`, `pointers`, a fix that names them; for the
   net financial position its gross debt, cash and other items), never an `FM-E008` without a
   field.
-- **R19** (review S1, N6; amends R11) — For each covenant, THE ENGINE SHALL list in
-  `diagnostics.not_computed` every one of `value`, `headroom` and `headroom_relative` that is
-  null, and `value_unrounded` when `rounding` is given and it is null: `missing_input` with the
-  amounts lacking (R11); `not_defined` with the reason of the denominator when the covenant is
-  decided by `if_denominator_not_positive`; `out_of_range` with the inputs to change when the
-  tested value, the rounded value, the headroom or the relative headroom exceeds the decimal
-  range (the two amounts, and the threshold for the headroom and the relative headroom, and for
-  every output when the headroom is what exceeds the range). A rounded value that does not fit
-  the decimal type is said so, without a magnitude. A relative headroom beyond the range no
-  longer is `not_defined`.
+- **R19** (review S1, N6; audit D2 and S1 of 2026-12-25; amends R11) — For each covenant, THE
+  ENGINE SHALL list in `diagnostics.not_computed` every one of `value`, `headroom` and
+  `headroom_relative` that is null, and `value_unrounded` when `rounding` is given and it is
+  null: `missing_input` with the amounts lacking (R11); `not_defined` with the reason of the
+  denominator when the covenant is decided by `if_denominator_not_positive`; `out_of_range`
+  with the inputs to change when the tested value, the headroom or the relative headroom
+  exceeds the decimal range (the two amounts, and the threshold for the headroom and the
+  relative headroom, and for every output when the headroom is what exceeds the range), the
+  covenant not tested with `not_tested_code` `overflow` unless only the relative headroom
+  exceeds it. WHEN the tested value rounded as the agreement states is not exactly
+  representable in the decimal type (28 to 29 significant digits), THE ENGINE SHALL not test
+  the covenant, with `not_tested_code` `not_representable` and a reason that says so without a
+  magnitude, SHALL list `value`, `headroom` and `headroom_relative` with the shared reason code
+  `not_representable` (SPEC-0012 decision 16, R21), with no input to change, and SHALL return
+  `value_unrounded`, the quotient to the precision of the decimal type, which fits. A relative
+  headroom beyond the range no longer is `not_defined`. The headroom is the exact difference of
+  the tested value as shown (rounded when `rounding` is given) and the threshold, rounded once
+  (the totals rule, R17), and the conventions and the methodology page say so.
 - **R20** (review S2, S3, S7, N3, N5) — The schema descriptions SHALL state the behaviour of
   the engine and name no method version: the opening balance sheet says that with average
   balances the outputs that need it are not computed and that the input is refused with
@@ -542,25 +550,45 @@ across the modules.
   (`python/tests/test_reference_ratios_partial.py`) passes with the rules of R15.
 - **AC27** — Every golden case of the six methods passes; the golden changes the maintainer
   approves are recorded below with their files.
+- **AC28** (R19, audit D2 and S1) — Engine tests (`ratios_promotion.rs`): a rounded tested
+  value inside the range that needs 30 digits
+  (`d2_a_rounded_value_inside_the_range_is_not_representable`) and the audit reproducer
+  285826.708870 / 5.15963E-23 at 4 decimal places
+  (`s1_a_value_not_representable_is_listed_not_representable`) are not tested with
+  `not_representable`, list `value`, `headroom` and `headroom_relative` with the reason code
+  `not_representable` and no input to change, and return `value_unrounded`
+  (5539674528406106639429571500.3, Python `fractions`); a rounded value the type holds with
+  fewer places is tested (`d2_a_rounded_value_held_with_fewer_places_is_tested`).
+- **AC29** (R17, audit D3) — Engine tests (`ratios_promotion.rs`): a ratio on an average that
+  rounds to 0 writes the average as its expression and never "1 / 0"
+  (`d3_a_ratio_on_a_rounded_average_writes_its_exact_operand`); a negative operand after a
+  minus is written between parentheses
+  (`a_negative_operand_after_a_minus_is_written_in_parentheses`).
+- **AC30** (R17, R19, audit S2 and N3) — Engine tests: 10000000000 / 3 at least 3333333333 has
+  the headroom 0.3333333333333333333, the tested value as shown minus the threshold, and the
+  conventions state the totals rule of the headroom
+  (`s2_the_headroom_follows_the_totals_rule_and_the_conventions_say_so`); with `rounding` the
+  headroom step names the rounded tested value
+  (`n3_the_headroom_formula_names_the_rounded_tested_value`).
 
 ### Final review and audit of 2026-12-25
-Maintainer decisions of 2026-12-25: (a) ADR 0019 is amended in a separate pull request (the
-exact fraction of `wide::Exact` rounded once becomes the third building block); (b) numerators
-positive by nature follow the rule of denominators (R15); (c) a balance item that can
-legitimately be zero keeps a ratio of 0, and "not defined" applies only to the amounts of the
-table of R15, which cannot be zero or negative by nature, or cannot be zero as a denominator
-(R15, the one rule, stated in the same sentence in the conventions of every method, in the
-methodology pages and in `explain.conventions`); (d) the exact net financial position changes
-`dcf.fcff` from version 6 to version 7 (SPEC-0001 Decision 33). Findings fixed: composites from exact
-parts beyond the range (R17, R18); exact margins, net financial position and sum of present
-values (R17); the name of D / equity in reasons; the rounded covenant value that does not fit;
-an absent debt schedule or leverage block is "not computed" everywhere; the sign rule of every
-amount field; release notes and migration separating new from existing rules; the rounding
-convention stated once with its tie rule; the net financial position located at its amounts;
-mutation budget documented; the threshold among the inputs of a headroom overflow. Golden
-changes needed, approved by name before they are made: `ratios.profitability/zero-revenue.yaml`
-(`/capital_turnover/value` and `/roe_three_factor/asset_turnover/value` `0` → `null`, decision
-(b)) and `ratios.debt_service/no-debt-schedule.yaml` (description and source: "not computed").
+Maintainer decisions of 2026-12-25: (a) ADR 0019 is amended in a separate pull request (the exact
+fraction of `wide::Exact` rounded once becomes the third building block); (b) numerators positive by
+nature follow the rule of denominators (R15); (c) a balance item that can legitimately be zero keeps
+a ratio of 0, and "not defined" applies only to the amounts of the table of R15, which cannot be
+zero or negative by nature, or cannot be zero as a denominator (R15, the one rule, stated in the
+same sentence in the conventions of every method, in the methodology pages and in
+`explain.conventions`); (d) the exact net financial position changes `dcf.fcff` from version 6 to
+version 7 (SPEC-0001 Decision 33). Findings fixed: composites from exact parts beyond the range
+(R17, R18); exact margins, net financial position and sum of present values (R17); the name of D /
+equity in reasons; the rounded covenant value that does not fit; an absent debt schedule or leverage
+block is "not computed" everywhere; the sign rule of every amount field; release notes and migration
+separating new from existing rules; the rounding convention stated once with its tie rule; the net
+financial position located at its amounts; mutation budget documented; the threshold among the
+inputs of a headroom overflow. Golden changes needed, approved by name before they are made:
+`ratios.profitability/zero-revenue.yaml` (`/capital_turnover/value` and
+`/roe_three_factor/asset_turnover/value` `0` → `null`, decision (b)) and
+`ratios.debt_service/no-debt-schedule.yaml` (description and source: "not computed").
 
 Second round of 2026-12-25, maintainer decision and findings of the review and the audit of pull
 request #555. (e) The totals rule (SPEC-0001 Decision 34): every total that the explain shows
@@ -574,9 +602,20 @@ tested value rounded as the agreement states is not exactly representable in the
 (28 to 29 significant digits) is not tested, with one wording in its reason, its entry, the
 conventions and the methodology page (D2), and with its own `not_tested_code`,
 `not_representable` (maintainer decision of 2026-12-25, principle IX): `overflow` keeps only
-the tested value or the headroom beyond the range; the conventions of `ratios.covenants` state the one
-rounding (`wide::ROUNDING_CONVENTION`); a negative operand after an operator is written between
-parentheses. No golden file changes.
+the tested value or the headroom beyond the range; the conventions of `ratios.covenants` state
+the one rounding (`wide::ROUNDING_CONVENTION`); a negative operand after an operator is written
+between parentheses. No golden file changes.
+
+Third round of 2026-12-25, maintainer decision and the second round of the numerical audit and
+the code review of pull request #555. (g) A shared reason code of `diagnostics.not_computed`,
+`not_representable` (SPEC-0012 decision 16, R21), additive, used only where a value fits the
+range but its rounding as requested is not exactly representable in the decimal type. Findings
+fixed: a covenant not tested with `not_representable` lists its outputs with that reason code,
+not `out_of_range`, and returns `value_unrounded` (S1, R19, AC28); the conventions state that
+the headroom follows the totals rule and say exactly what is rounded once (S2, AC30); the note
+on a displayed headroom says that it is exactly 0 (N1); the headroom step names the rounded
+tested value (N3); the totals rule is scoped to the totals it covers (SPEC-0001 Decision 34),
+and the pages list the balance items of R15 word for word. No golden file changes.
 
 ### Golden cases on `main`
 The changes needed, to be approved by the maintainer by name before they are made (AGENTS.md,
@@ -600,6 +639,9 @@ tolerance of 10^-20.
   become not defined (R15), an output is renamed (R16), last digits move (R17), errors become
   partial results (R18), entries are added to `diagnostics.not_computed` (R19) and
   descriptions change (R20, R23). Earlier schema snapshots are not edited.
+- Output enumerations: `covenants[].not_tested_code` gains `not_representable` (R19); the
+  reason codes of `diagnostics.not_computed` gain `not_representable` (SPEC-0012 decision 16,
+  R21), additive, the envelope stays at version 2.
 - Errors: no new code. `FM-E002` gains a variant whose message names the list of periods (one
   condition, one code); the message of `FM-E027` gains its second ending (R21); `FM-E008` of the
   five groups gains its fields (R18).

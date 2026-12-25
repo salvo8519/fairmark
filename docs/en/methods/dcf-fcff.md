@@ -7,12 +7,15 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 7. Version 7 computes the net financial position, and every total that the
-explain shows line by line (the present value of the explicit flows, the value of operations,
-the enterprise value, the bridge totals, the equity value and the totals of a build-up), as one
-exact sum of the values shown, rounded once: it differs from version 6 only when the amounts of
-a total together go beyond the 28 to 29 significant digits of the decimal type (see the
-[migration guide](../reference/migration.md#ratio-methods-ready-for-promotion)).
+Method version: 7. Version 7 computes the net financial position and the totals of the totals
+rule (the present value of the explicit flows, the value of operations, the total of the
+non-operating assets, the enterprise value, the totals of the claims, the equity value and the
+totals of a build-up) each as one exact sum of the values shown, rounded once: it differs from
+version 6 only when the amounts of a total together go beyond the 28 to 29 significant digits
+of the decimal type (see the [migration guide](../reference/migration.md#the-totals-rule)).
+The totals of a terminal technique nested in the method (for example the total
+assets of `tv.liquidation`) and the formulas of `tv.gordon` and `tv.h_model` follow their
+technique's own method, not the totals rule, until a separate pull request extends it.
 Version 6 fixes the findings of the promotion review and audit: no
 discount rate is `FM-E027`; a terminal rate is accepted only when the terminal value uses it;
 `terminal.technique` and `acquisition.solver` are enumerations and `terminal.output` names its
@@ -341,10 +344,12 @@ reported next to the amount in `explain` and are never used in the calculation. 
 given among the `other_items` of the net financial position (for example lease liabilities) must
 not be repeated in `debt_like_items`: the engine does not check for double counting. A list
 that is not given takes the documented default `[]`, none, listed in `meta.defaults_applied`
-and reported as "none given"; a list given as `[]` is not a default. A net financial position that is not given is
-taken as zero, a documented default reported in `meta.defaults_applied` with a warning (see
-[Minimal input](#minimal-input)). Each line is an `explain` step with its label, each
-list has a total step, and the equity value step shows every term subtracted.
+and reported as "none given"; a list given as `[]` is not a default. A net financial position
+that is not given is taken as zero, a documented default reported in `meta.defaults_applied`
+with a warning (see [Minimal input](#minimal-input)). Each line is an `explain` step with its
+label, each list with a line has a total step ("Non-operating assets, total", "Debt-like
+items, total", "Non-controlling interests, total"), and the equity value step shows every term
+subtracted.
 
 ```python
 import fairmark as fm
@@ -623,10 +628,11 @@ formula, at most half a unit of its last digit from the exact value, at the end 
 and at mid period (the half period is a square root, also correctly rounded), at every horizon
 and at negative rates
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
-The value of the explicit period, the value of operations, the enterprise value, the net
-financial position, the bridge totals and the equity value are each the exact sum of the values
-shown on their lines, rounded once (the totals rule): adding those values exactly and rounding
-once gives the same digits.
+The value of the explicit period, the value of operations, the total of the non-operating
+assets, the enterprise value, the net financial position, the totals of the claims and the
+equity value are each the exact sum of the values shown on their lines, rounded once (the
+totals rule): adding those values exactly and rounding once gives the same digits. The totals
+of a nested terminal technique follow that technique's own method.
 Measured against an independent 50-digit computation: present values at mid period on seeded
 curves of 1 to 60 periods are within half a unit of their last digit, and the golden cases
 over 300 and 400 periods, at the end and at mid period, are checked to $10^{-20}$.

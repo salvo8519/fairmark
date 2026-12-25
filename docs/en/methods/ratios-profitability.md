@@ -202,7 +202,7 @@ assert roa["missing_any_of"] == [["/closing/total_assets", "/income_statement/eb
 | Three-factor ROE | on total assets (asset turnover and equity multiplier), whatever the operating return base | fixed |
 | Balances | applied to every balance-sheet amount, numerator or denominator, D included | fixed |
 | Not defined | a zero denominator; a denominator positive by nature given negative: revenue (ROS, the EBITDA and EBIT margins, the net margin), total assets (ROA, the asset turnover, and ROI and the capital turnover on a total-assets base), invested capital (ROI and the capital turnover), equity (ROE, the equity multiplier, D / equity) and D (the cost of debt i: a net cash position gives no i); a numerator positive by nature zero or negative: revenue (the capital turnover and the asset turnover) and total assets (the equity multiplier); a ratio built on a ratio not defined. Every other numerator (net income, EBIT, EBITDA, D in D / equity) is used with its sign; the pre-tax income, denominator of t, may be a loss and is used with its sign, zero making t not defined. Without `leverage` the leverage form is not computed | fixed |
-| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, trade receivables, trade payables, gross debt, equity as a numerator, D, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
+| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
 | Arithmetic | every ratio is one exact fraction rounded once; the three-factor ROE and the products of the leverage form are computed from the exact values of their parts and rounded once | fixed |
 
 ROS is EBIT over revenue, so it equals the EBIT margin; both are returned so that the chain ROI
@@ -218,16 +218,16 @@ ROS is EBIT over revenue, so it equals the EBIT margin; both are returned so tha
 ## Accuracy
 
 A value beyond the decimal range is never an error here: every ratio is one exact fraction and an
-average of two balances always fits, so a ratio beyond the range is `null` and listed
-`out_of_range` with its inputs. Each ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
-digit, with up to 28 decimal places (fewer when the integer part leaves less room in the 96-bit
-mantissa of the decimal type), ties to the even digit. An average of two balances is computed
-exactly and every ratio from that exact value, not from the average shown, which is rounded
+average of two balances always fits, so a ratio beyond the range is `null` and listed `out_of_range`
+with its inputs. Each ratio is the correctly rounded value of its exact fraction: at most half a
+unit of its last digit, with up to 28 decimal places (fewer when the integer part leaves less room
+in the 96-bit mantissa of the decimal type), ties to the even digit. An average of two balances is
+computed exactly and every ratio from that exact value, not from the average shown, which is rounded
 once; a step writes an operand whose value is not exact as its expression with the amounts
-substituted, so recomputing it gives the value shown. The three-factor ROE
-and the products of the leverage form are computed from the exact factors and rounded once, so
-the three-factor ROE equals the direct ROE digit for digit; a factor beyond the decimal range
-enters with its exact value, and only a product whose own value exceeds the range is `null`.
+substituted, so recomputing it gives the value shown. The three-factor ROE and the products of the
+leverage form are computed from the exact factors and rounded once, so the three-factor ROE equals
+the direct ROE digit for digit; a factor beyond the decimal range enters with its exact value, and
+only a product whose own value exceeds the range is `null`.
 
 ## Verified against
 

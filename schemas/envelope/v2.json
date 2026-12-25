@@ -448,7 +448,7 @@
           "type": "array"
         },
         "missing_any_of": {
-          "description": "Alternative sets of input pointers, from the root of the input sent: any one set given\nmakes the output computable. Empty for `not_defined` and `not_applicable`.",
+          "description": "Alternative sets of input pointers, from the root of the input sent: any one set given\nmakes the output computable. Empty for `not_defined`, `not_applicable`, `out_of_range`\nand `not_representable`.",
           "items": {
             "items": {
               "type": "string"
@@ -542,6 +542,11 @@
         {
           "const": "out_of_range",
           "description": "Its value exceeds the decimal range, about 7.9 × 10^28 in absolute value, while the\nother outputs fit (SPEC-0015 R14, decisions D1, D2, D22, D26 and D27);\n`inputs_to_change_pointers` lists the inputs given whose change can bring it into the\nrange.",
+          "type": "string"
+        },
+        {
+          "const": "not_representable",
+          "description": "Its value fits the decimal range, but its rounding as requested is not exactly\nrepresentable in the decimal type (28 to 29 significant digits), for example a value of\n28 integer digits rounded to 4 decimal places (SPEC-0012 decision 16, R21). Nothing is\nmissing and no input is named: the reason says what does not fit.",
           "type": "string"
         }
       ]

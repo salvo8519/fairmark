@@ -239,8 +239,10 @@ def covenants(
     Each result has ``outcome`` (``"passed"``, ``"breached"`` or ``"not_tested"``), decided
     exactly, ``outcome_basis`` (``"tested_value"`` or ``"if_denominator_not_positive"``),
     ``value`` (the value compared, rounded only when ``rounding`` is given),
-    ``value_unrounded`` (with ``rounding``), ``headroom`` (positive on the compliant side,
-    negative on the breach side), ``headroom_relative`` (headroom / threshold),
+    ``value_unrounded`` (with ``rounding``; also given with ``"not_representable"``, because
+    the quotient fits), ``headroom`` (the tested value as shown against the threshold, positive
+    on the compliant side, negative on the breach side), ``headroom_relative`` (headroom /
+    threshold),
     ``not_tested_code`` (``"denominator_not_positive"``, ``"overflow"`` for a tested value or
     headroom beyond the decimal range, ``"not_representable"`` for a tested value rounded as the
     agreement states that the decimal type cannot hold exactly, or ``"missing_input"``) and
@@ -248,7 +250,9 @@ def covenants(
     then not tested (``"missing_input"``) and listed in ``result.not_computed``, unless a
     denominator given zero or negative decides it by its rule. Every null ``value``,
     ``value_unrounded`` (with ``rounding``), ``headroom`` and ``headroom_relative`` is listed in
-    ``result.not_computed`` with its reason. ``number_format``: ``"standard"`` (the default) or
+    ``result.not_computed`` with its reason: ``reason_code`` ``"out_of_range"`` for a value
+    beyond the decimal range, ``"not_representable"`` for a covenant not tested with that code.
+    ``number_format``: ``"standard"`` (the default) or
     ``"it"``.
 
     Examples:

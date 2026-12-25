@@ -129,4 +129,8 @@ Test first across tasks: T48 to T50 fail by design until T51 to T56 (maintainer 
 - [x] T63 Second round of 2026-12-25: decisions (e) and (f), audit D2 and D3 and its nit, review
   C3 to C11; the totals rule in the present value of CFADS and the headroom, the present value
   building block without an exact accessor, tests with independent expected values
-  and the `not_tested_code` `not_representable` [R15, R17, R19, R20]
+  and the `not_tested_code` `not_representable` [R15, R17, R19, R20, AC28, AC29]
+- [x] T64 Third round of 2026-12-25: decision (g), the shared reason code `not_representable`
+  (SPEC-0012 decision 16); audit S1, S2, N1 to N3 and review 1 to 5 with the nits; tests with
+  independent expected values (Python `fractions` and `decimal`, by hand) [R15, R17, R19,
+  AC28, AC29, AC30]

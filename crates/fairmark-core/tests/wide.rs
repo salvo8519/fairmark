@@ -1699,8 +1699,8 @@ fn adr0019_a_product_with_an_exact_zero_is_an_exact_zero() {
 
 /// The totals rule: `Exact::sum` is the exact sum of decimals of any scale and sign, the
 /// value equal to the sum of the same terms as exact rationals. Expected values by hand:
-/// 10^28 + 0.4 − 0.4 = 10^28; 2^96 − 1 + 1 − 1 = 2^96 − 1; 0.1 + 0.02 − 0.003 = 0.117 (scale 3);
-/// −1 − 2 = −3; no term is 0; 7.14826E-23 − 6.04660E-23 = 1.10166E-23.
+/// 10^28 + 0.4 − 0.4 = 10^28; 2^96 − 1 + 1 − 1 = 2^96 − 1; 0.1 + 0.02 − 0.003 = 0.117
+/// (scale 3); −1 − 2 = −3; no term is 0; 7.14826E-23 − 6.04660E-23 = 1.10166E-23.
 #[test]
 fn the_exact_sum_of_decimals_is_the_sum_of_the_exact_terms() {
     let cases: [(&[&str], &str); 6] = [

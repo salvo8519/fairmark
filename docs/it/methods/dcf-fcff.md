@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: e7be718f2e98
+source_hash: d02a545b661d
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -13,34 +13,37 @@ dei tassi, la collocazione temporale dei flussi, il valore terminale e il moment
 viene attualizzato. Una scelta non fornita assume un valore predefinito documentato, riportato
 nel risultato.
 
-Versione del metodo: 7. La versione 7 calcola la posizione finanziaria netta, e ogni totale che
-l'explain mostra riga per riga (il valore attuale dei flussi espliciti, il value of operations,
-l'enterprise value, i totali del bridge, l'equity value e i totali di una costruzione dei
-flussi), come un'unica somma esatta dei valori mostrati, arrotondata una sola volta: differisce
-dalla versione 6 solo quando gli importi di un totale insieme vanno oltre le cifre significative
-del tipo decimale, da 28 a 29 (vedi la [guida alla
-migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione)). La
-versione 6 corregge i rilievi della review e dell'audit di
-promozione: nessun tasso di attualizzazione è `FM-E027`; un tasso terminale è accettato solo
-quando il valore terminale lo usa; `terminal.technique` e `acquisition.solver` sono enumerazioni
-e `terminal.output` indica la sua tecnica; ogni campo `null` di `terminal` e un peso del valore
-terminale non definito sono elencati in `diagnostics.not_computed`; le liste del bridge non
-fornite sono valori predefiniti riportati; nuove avvertenze `FM-W021` e un `FM-W007` più ampio
-(vedi la [guida alla migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)). La versione 5 calcola ogni valore attuale e ogni fattore di sconto
-riportato dal fattore di capitalizzazione esatto, arrotondato una sola volta: il valore
-correttamente arrotondato a ogni orizzonte, anche dove la divisione precedente perdeva cifre
-(orizzonti lunghi, tassi negativi, convenzione di metà periodo). I risultati possono variare
-nelle ultime cifre, verso il valore esatto. Con un tasso per periodo l'explain è una catena di
-crescite cumulate. Un fattore di sconto oltre l'intervallo dei decimali è `null` invece di un
-errore, e un valore oltre l'intervallo indica gli input da modificare. La versione 4 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
-`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
-La versione 3 ha sostituito l'unica lista di flussi della versione 2
-con gli stage e ha rinominato `enterprise_value` della versione 2 (solo valori attuali) in
-`value_of_operations`; gli esempi della versione 2 danno gli stessi numeri nella versione 3. Dalla
-Decision 24 di SPEC-0001 (issue #197) sono obbligatori soltanto i flussi e il WACC: una modifica
-additiva, ogni input precedente dà lo stesso risultato.
+Versione del metodo: 7. La versione 7 calcola la posizione finanziaria netta e i totali della regola
+dei totali (il valore attuale dei flussi espliciti, il value of operations, il totale delle attività
+non operative, l'enterprise value, i totali dei debt-like items e delle partecipazioni di minoranza,
+l'equity value e i totali di una costruzione dei flussi) ciascuno come un'unica somma esatta dei
+valori mostrati, arrotondata una sola volta: differisce dalla versione 6 solo quando gli importi di
+un totale insieme vanno oltre le cifre significative del tipo decimale, da 28 a 29 (vedi la [guida
+alla migrazione](../reference/migration.md#la-regola-dei-totali)). I totali di una tecnica di valore
+terminale annidata nel metodo (per esempio il totale delle attività di `tv.liquidation`) e le
+formule di `tv.gordon` e `tv.h_model` seguono il metodo proprio della tecnica, non la regola dei
+totali, finché una pull request separata non la estende. La versione 6 corregge i rilievi della
+review e dell'audit di promozione: nessun tasso di attualizzazione è `FM-E027`; un tasso terminale è
+accettato solo quando il valore terminale lo usa; `terminal.technique` e `acquisition.solver` sono
+enumerazioni e `terminal.output` indica la sua tecnica; ogni campo `null` di `terminal` e un peso
+del valore terminale non definito sono elencati in `diagnostics.not_computed`; le liste del bridge
+non fornite sono valori predefiniti riportati; nuove avvertenze `FM-W021` e un `FM-W007` più ampio
+(vedi la [guida alla migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)). La
+versione 5 calcola ogni valore attuale e ogni fattore di sconto riportato dal fattore di
+capitalizzazione esatto, arrotondato una sola volta: il valore correttamente arrotondato a ogni
+orizzonte, anche dove la divisione precedente perdeva cifre (orizzonti lunghi, tassi negativi,
+convenzione di metà periodo). I risultati possono variare nelle ultime cifre, verso il valore
+esatto. Con un tasso per periodo l'explain è una catena di crescite cumulate. Un fattore di sconto
+oltre l'intervallo dei decimali è `null` invece di un errore, e un valore oltre l'intervallo indica
+gli input da modificare. La versione 4 modifica il contratto, non i numeri: `null` è letto come non
+fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di input, lo
+schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
+`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md). La versione
+3 ha sostituito l'unica lista di flussi della versione 2 con gli stage e ha rinominato
+`enterprise_value` della versione 2 (solo valori attuali) in `value_of_operations`; gli esempi della
+versione 2 danno gli stessi numeri nella versione 3. Dalla Decision 24 di SPEC-0001 (issue #197)
+sono obbligatori soltanto i flussi e il WACC: una modifica additiva, ogni input precedente dà lo
+stesso risultato.
 
 ## Input minimo
 
@@ -364,9 +367,9 @@ voce, elencato in `meta.defaults_applied` e riportato come "none given"; una lis
 `[]` non è un valore predefinito. Una posizione
 finanziaria netta non fornita è considerata pari a zero, un valore predefinito documentato
 riportato in `meta.defaults_applied` con un'avvertenza (si veda [Input minimo](#input-minimo)).
-Ogni voce è un passo di
-`explain` con la sua descrizione, ogni lista ha un passo con il totale e il passo dell'equity
-value mostra ogni termine sottratto.
+Ogni voce è un passo di `explain` con la sua descrizione, ogni lista con almeno una voce ha un
+passo con il totale ("Non-operating assets, total", "Debt-like items, total", "Non-controlling
+interests, total") e il passo dell'equity value mostra ogni termine sottratto.
 
 ```python
 import fairmark as fm
@@ -643,17 +646,18 @@ riga di `explain.conventions` conta i fattori omessi.
 
 ## Precisione
 
-Ogni valore attuale e ogni fattore di sconto riportato è il valore correttamente arrotondato
-della sua formula, al massimo mezza unità della sua ultima cifra dal valore esatto, a fine
-periodo e a metà periodo (il mezzo periodo è una radice quadrata, anch'essa correttamente
-arrotondata), a ogni orizzonte e con tassi negativi
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
-Il valore del periodo esplicito, il value of operations, l'enterprise value, la posizione
-finanziaria netta, i totali del bridge e l'equity value sono ciascuno la somma esatta dei valori
-mostrati nelle loro righe, arrotondata una sola volta (la regola dei totali): sommare quei valori
-in modo esatto e arrotondare una sola volta dà le stesse cifre.
-Misure contro un calcolo indipendente a 50 cifre: i valori attuali a metà periodo su curve con
-seme fisso da 1 a 60 periodi sono entro mezza unità della loro ultima cifra, e i casi di
+Ogni valore attuale e ogni fattore di sconto riportato è il valore correttamente arrotondato della
+sua formula, al massimo mezza unità della sua ultima cifra dal valore esatto, a fine periodo e a
+metà periodo (il mezzo periodo è una radice quadrata, anch'essa correttamente arrotondata), a ogni
+orizzonte e con tassi negativi ([precisione dei valori
+calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Il valore del periodo
+esplicito, il value of operations, il totale delle attività non operative, l'enterprise value, la
+posizione finanziaria netta, i totali dei debt-like items e delle partecipazioni di minoranza e
+l'equity value sono ciascuno la somma esatta dei valori mostrati nelle loro righe, arrotondata una
+sola volta (la regola dei totali): sommare quei valori in modo esatto e arrotondare una sola volta
+dà le stesse cifre. I totali di una tecnica di valore terminale annidata seguono il metodo proprio
+della tecnica. Misure contro un calcolo indipendente a 50 cifre: i valori attuali a metà periodo su
+curve con seme fisso da 1 a 60 periodi sono entro mezza unità della loro ultima cifra, e i casi di
 riferimento su 300 e 400 periodi, a fine e a metà periodo, sono verificati entro $10^{-20}$.
 
 ## Verificato con

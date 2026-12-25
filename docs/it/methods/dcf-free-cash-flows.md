@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-free-cash-flows.md
-source_hash: ea016bd4a213
+source_hash: 6750b041d772
 ---
 # Costruzione dei flussi di cassa disponibili (`dcf.free_cash_flows`)
 
@@ -20,7 +20,7 @@ mostrati nelle loro righe, arrotondata una sola volta: un valore differisce dall
 solo quando i suoi importi insieme vanno oltre le cifre significative del tipo decimale, da 28 a
 29, e una somma parziale oltre l'intervallo dei decimali non è più rifiutata quando il totale vi
 rientra (vedi la [guida alla
-migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione)). La
+migrazione](../reference/migration.md#la-regola-dei-totali)). La
 versione 4 riporta in `periods[].interest_tax_rate` l'aliquota
 fornita in ogni periodo, anche dove il trattamento `zero` non lascia scudo (lo scudo applicato è
 `interest_tax_shield`), elenca in `diagnostics.not_computed` gli output del FCFE non calcolati
@@ -227,12 +227,12 @@ positivo: investimenti e ammortamenti non sono mai negativi.
 ## Precisione
 
 Ogni totale di un periodo (l'EBIT dopo le imposte, le rettifiche, il FCFF, gli interessi dopo le
-imposte e il FCFE) è la somma esatta dei valori mostrati nelle sue righe, arrotondata una sola
-volta (la regola dei totali); ogni imposta e ogni scudo fiscale sugli interessi è una
-moltiplicazione, arrotondata una sola volta al tipo decimale (da 28 a 29 cifre significative). I casi di riferimento (golden case) sono confrontati
-esattamente, o alla 28ª cifra significativa quando un prodotto richiede più cifre, con un
-riferimento a 50 cifre. Il caso Boeing dell'illustrazione di Damodaran è confrontato alla
-precisione pubblicata, in unità (tolleranza 0,5).
+imposte e il FCFE) è la somma esatta dei valori mostrati nelle sue righe, arrotondata una sola volta
+(la regola dei totali); ogni imposta e ogni scudo fiscale sugli interessi è una moltiplicazione,
+arrotondata una sola volta al tipo decimale (da 28 a 29 cifre significative). I casi di riferimento
+(golden case) sono confrontati esattamente, o alla 28ª cifra significativa quando un prodotto
+richiede più cifre, con un riferimento a 50 cifre. Il caso Boeing dell'illustrazione di Damodaran è
+confrontato alla precisione pubblicata, in unità (tolleranza 0,5).
 
 ## Verificato con
 

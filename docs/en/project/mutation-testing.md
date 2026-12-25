@@ -266,23 +266,22 @@ again on 25 December 2026, after the exact ratios of SPEC-0007 (issue #552):
 | terminal value | 244 | 2 | 122 | 5 |
 | analyses | 126 | 1 | 126 | 5 |
 
-**Cycle length: 40 weeks.** Every mutant of the core is tested once per cycle; at 162 mutants
-a week the shortest possible cycle is 30 weeks. The rotation had 26 weeks before the headroom of
-issue #504 (at most 212 mutants a slice); raising the parts of the 16 slices that no longer
-fitted would have given 39 weeks of half-filled parts, so a large file is grouped with related
-files and split into parts. Every slice or part also stays at most at `fill_percent` (95) of the
-162 mutants of a week, 153 mutants, so that a few lines added to one of its files do not fail
-`check-slices` in an unrelated pull request: above 153 `check-slices` warns and the slice is
-rebalanced in the next change of the rotation; it fails only above 162. Issue #544 kept the
-slices of issue #504 (at most 152 mutants a slice or part then) and raised the weekly shards
-from 4 to 6, so the slower time per mutant needs no new regrouping. The capital budgeting
-indicators of SPEC-0016 and the ESMA view of SPEC-0005 regrouped the DCF and statements slices
-on this rule (33 to 37 weeks); the changes between years of SPEC-0005 split the
-statements, checks and methods slice into two parts, and the rounding of every amount of
-SPEC-0009 Amendment A gave the loans slice a third part (39 weeks); the exact ratios of SPEC-0007
-(issue #552) gave the ratios slice a second part (40 weeks). `python scripts/mutants.py slice` prints the slice of
-this week, `--date` or `--index` any other; a manual run of the workflow takes the index as
-input.
+**Cycle length: 40 weeks.** Every mutant of the core is tested once per cycle; at 162 mutants a week
+the shortest possible cycle is 30 weeks. The rotation had 26 weeks before the headroom of issue #504
+(at most 212 mutants a slice); raising the parts of the 16 slices that no longer fitted would have
+given 39 weeks of half-filled parts, so a large file is grouped with related files and split into
+parts. Every slice or part also stays at most at `fill_percent` (95) of the 162 mutants of a week,
+153 mutants, so that a few lines added to one of its files do not fail `check-slices` in an
+unrelated pull request: above 153 `check-slices` warns and the slice is rebalanced in the next
+change of the rotation; it fails only above 162. Issue #544 kept the slices of issue #504 (at most
+152 mutants a slice or part then) and raised the weekly shards from 4 to 6, so the slower time per
+mutant needs no new regrouping. The capital budgeting indicators of SPEC-0016 and the ESMA view of
+SPEC-0005 regrouped the DCF and statements slices on this rule (33 to 37 weeks); the changes between
+years of SPEC-0005 split the statements, checks and methods slice into two parts, and the rounding
+of every amount of SPEC-0009 Amendment A gave the loans slice a third part (39 weeks); the exact
+ratios of SPEC-0007 (issue #552) gave the ratios slice a second part (40 weeks). `python
+scripts/mutants.py slice` prints the slice of this week, `--date` or `--index` any other; a manual
+run of the workflow takes the index as input.
 
 ### Checked in every pull request
 

@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-liquidity.md
-source_hash: fbadd682d857
+source_hash: 822adacc5c36
 ---
 # Indici di liquidità (`ratios.liquidity`)
 
@@ -119,7 +119,7 @@ assert r.not_computed[0] == {
 | --- | --- | --- |
 | Saldi | di chiusura, media tra apertura e chiusura | obbligatorio |
 | Non definito | passività correnti, positive per natura, nulle o negative (i tre indici); i margini sono importi e sono calcolati con il loro segno | fissa |
-| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti commerciali, debiti commerciali, debiti finanziari lordi, capitale proprio come numeratore, D, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti, debiti, debiti finanziari lordi, capitale proprio come numeratore, D in D / capitale proprio, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 
 ## Errori
 
@@ -132,17 +132,18 @@ assert r.not_computed[0] == {
 ## Precisione
 
 I margini e le attività prontamente liquidabili (quick assets) sono somme esatte degli importi
-esatti, medie comprese, arrotondate una sola volta; ogni indice è calcolato da questi valori
-esatti, non dai valori mostrati. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
-dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio
-nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari.
+esatti, medie comprese, arrotondate una sola volta; ogni indice è calcolato da questi valori esatti,
+non dai valori mostrati. Ogni indice è il valore correttamente arrotondato della sua frazione
+esatta: al più mezza unità dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte
+intera lascia meno spazio nella mantissa a 96 bit del tipo decimale), con i casi di parità alla
+cifra pari.
 
 ## Verificato con
 
-- Casi di riferimento (golden case) in `tests/golden/ratios.liquidity/` (saldi di chiusura e
-  saldi medi, passività correnti nulle), i cui valori attesi provengono da `scripts/reference_ratios.py`
-  (decimal di Python a 50 cifre), con la forma chiusa scritta in ciascun file; confermati dal riferimento indipendente dell'audit per la promozione del
-  2026-12-24.
+- Casi di riferimento (golden case) in `tests/golden/ratios.liquidity/` (saldi di chiusura e saldi
+  medi, passività correnti nulle), i cui valori attesi provengono da `scripts/reference_ratios.py`
+  (decimal di Python a 50 cifre), con la forma chiusa scritta in ciascun file; confermati dal
+  riferimento indipendente dell'audit per la promozione del 2026-12-24.
 - Un caso di riferimento con passività correnti negative (modifica del 2026-12-24), ricavato a
   mano nel file.
 - Casi di riferimento con input parziale (rimanenze non fornite, un importo di apertura non

@@ -32,7 +32,7 @@
       "file": "ratios.covenants/v5.json",
       "introduced_in": "unreleased",
       "output_file": "ratios.covenants/v5.output.json",
-      "output_sha256": "3d7205fe52e75fef7edd5e8f2a1839f757d9d5a7a4765d72cb0054e37b421985",
+      "output_sha256": "ff8784a0186a5060d31e7cae482ec11d35429d95aad09fb3037b7ba78cb19b08",
       "sha256": "52eb4289d10fdb1ac6fa92c493cc4940e70581701b18c10a590f709759278ede"
     }
   }

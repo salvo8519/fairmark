@@ -143,7 +143,7 @@ Without a debt schedule `dscr` is empty and `pv_cfads` and `llcr` are listed wit
 | Other items of the net financial position | none when `other_items` is absent and gross debt and cash are given: reported in `meta.defaults_applied` with a warning | none (documented default) |
 | Debt schedule | optional; when it is not given, DSCR is empty and the present value of CFADS and LLCR are not computed (`missing_input` with `/debt_schedule`) | none |
 | Not defined | a denominator positive by nature zero or negative: interest (the interest covers), EBITDA (NFP / EBITDA), debt service (DSCR), debt outstanding (LLCR); an interest cover also when its numerator (EBIT or EBITDA) is zero or negative | fixed |
-| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, trade receivables, trade payables, gross debt, equity as a numerator, D, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
+| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
 | Warning on the reserve | `FM-W014` when the reserve default applies; when the debt outstanding is zero or negative it says that the LLCR is not defined, so the assumption changes no number | fixed |
 
 ## Errors
@@ -158,16 +158,15 @@ Without a debt schedule `dscr` is empty and `pv_cfads` and `llcr` are listed wit
 
 ## Accuracy
 
-Each present value of CFADS is the correctly rounded value of $\text{CFADS}_t / (1 + r)^t$, at
-most half a unit of its last digit from the exact value
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)); the
-present value of CFADS is the exact sum of the present values shown, rounded once (the totals
-rule, [precision of computed values](../concepts/determinism.md#precision-of-computed-values)),
-so adding the values shown exactly and rounding once gives its digits. The net financial position and its
-average are exact sums rounded once. Each ratio is the correctly rounded value of its exact
-fraction of the exact amounts: at most half a unit of its last digit, with up to 28 decimal places
-(fewer when the integer part leaves less room in the 96-bit mantissa of the decimal type), ties
-to the even digit.
+Each present value of CFADS is the correctly rounded value of $\text{CFADS}_t / (1 + r)^t$, at most
+half a unit of its last digit from the exact value ([precision of computed
+values](../concepts/determinism.md#precision-of-computed-values)); the present value of CFADS is the
+exact sum of the present values shown, rounded once (the totals rule, [precision of computed
+values](../concepts/determinism.md#precision-of-computed-values)), so adding the values shown
+exactly and rounding once gives its digits. The net financial position and its average are exact
+sums rounded once. Each ratio is the correctly rounded value of its exact fraction of the exact
+amounts: at most half a unit of its last digit, with up to 28 decimal places (fewer when the integer
+part leaves less room in the 96-bit mantissa of the decimal type), ties to the even digit.
 
 ## Verified against
 

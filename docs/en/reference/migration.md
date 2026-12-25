@@ -33,9 +33,9 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `coc.wacc` | 1 | 2 (3 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
-| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#ratio-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position and the totals rule](#ratio-methods-ready-for-promotion)) | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#ratio-methods-ready-for-promotion)) | changed | unchanged |
+| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position and the totals rule](#the-totals-rule)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule)) | changed | unchanged |
 | `loans.amortisation_schedule` | 1 | 4 | changed | unchanged (descriptions corrected) |
 | `loans.instalment` | 1 | 4 | changed | unchanged |
 | `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
@@ -166,6 +166,12 @@ What to change: pass `Decimal` values or strings for amounts and rates. See
   schema and no method version changes for it: the canonical text matches the pattern every
   output schema already publishes. Warning `FM-W001` and the fix of a refused decimal string
   now quote the text sent between double quotes.
+- `diagnostics.not_computed[].reason_code` gains `not_representable`, an additive value (ADR
+  0014 G8; SPEC-0012 R21): an output whose value fits the decimal range but whose rounding as
+  requested is not exactly representable in the decimal type (28 to 29 significant digits).
+  Today only `ratios.covenants` writes it, for a covenant whose tested value rounded as the
+  agreement states needs more digits than the type holds. The entry names no input to change
+  and has no `inputs_to_change_pointers`.
 
 What to change: a client that checks `meta.envelope_version` accepts `2`. A client that
 validates results uses `schemas/envelope/v2.json`. A client that compares results as text (a
@@ -338,20 +344,22 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   `roe_leverage.debt_basis_to_equity`, because D is on the basis of `leverage.debt_basis` and
   differs from `debt_to_equity` of `ratios.capital_structure`, always on gross debt. What to
   change: read the new key.
-- **Exact decompositions (numerical, last digits).** The three-factor ROE and the leverage
-  effect, the pre-tax ROE and the ROE of the leverage form are computed from the exact values of
-  their parts and rounded once: the three-factor ROE now equals `roe` exactly, and the leverage
-  form equals it when the operating return base is equity + D, the pre-tax income is EBIT −
-  financial charges and the net income is the pre-tax income − taxes. Every ratio is one exact
-  fraction rounded once, as the division of a decimal gives it; a day ratio n × days / d no
-  longer overflows when n × days does and the ratio fits. Averages, margins, the net financial
-  position and the cash conversion cycle are computed exactly and rounded once; the present
-  value of CFADS is the exact sum of the present values of the periods shown and the headroom
-  of a covenant the exact difference of the threshold and the tested value shown, each rounded
-  once (the totals rule below). Their last digit can differ from version 4. A step writes an
-  operand whose value is not exact (an average of 10^-28 and 0 shown as 0) as its expression
-  with the amounts substituted, between parentheses, so recomputing the step gives its value,
-  and a negative operand after an operator between parentheses (`100 − (-1)`).
+- **Exact decompositions (numerical, last digits).** The three-factor ROE and the leverage effect,
+  the pre-tax ROE and the ROE of the leverage form are computed from the exact values of their parts
+  and rounded once: the three-factor ROE now equals `roe` exactly, and the leverage form equals it
+  when the operating return base is equity + D, the pre-tax income is EBIT − financial charges and
+  the net income is the pre-tax income − taxes. Every ratio is one exact fraction rounded once, as
+  the division of a decimal gives it; a day ratio n × days / d no longer overflows when n × days
+  does and the ratio fits. Averages, margins, the net financial position and the cash conversion
+  cycle are computed exactly and rounded once; the present value of CFADS is the exact sum of the
+  present values of the periods shown and the headroom of a covenant the exact difference of the
+  threshold and the tested value shown, each rounded once ([the totals rule](#the-totals-rule)):
+  10000000000 / 3 at least 3333333333 has the headroom 0.3333333333333333333, the tested value shown
+  3333333333.3333333333333333333 minus the threshold, not 0.333… to 28 decimal places. Their last
+  digit can differ from version 4. A step writes an operand whose value is not exact (an average of
+  10^-28 and 0 shown as 0) as its expression with the amounts substituted, between parentheses, so
+  recomputing the step gives its value, and a negative operand after an operator between parentheses
+  (`100 − (-1)`).
 - **A ratio beyond the decimal range.** In the five ratio groups, a ratio beyond the decimal
   range is `null` with an `out_of_range` entry whose `inputs_to_change_pointers` lists its
   inputs, and the other ratios are returned (as in `ratios.debt_service` since version 5); a
@@ -364,39 +372,23 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   `value_unrounded` with `rounding`, are listed in `diagnostics.not_computed` whenever they are
   `null`: `not_defined` with the reason of the denominator for a covenant decided by
   `if_denominator_not_positive`, `out_of_range` with the amounts (and the threshold for the
-  headroom, and for every output when the headroom overflows) for a covenant not tested on
-  overflow. A relative headroom beyond the range is
-  `out_of_range`, no longer `not_defined`. A covenant whose tested value rounded as the
-  agreement states is not exactly representable in the decimal type (28 to 29 significant
-  digits) is not tested with the new `not_tested_code` `not_representable` (version 4 used
-  `overflow`), with that reason, also when the value is inside the range
-  (6990003850776256989461337740.94 needs 30 digits); a rounded value the type holds with fewer
-  decimal places, such as −8697957 × 10^21 at 6 places, is tested. `overflow` now means only a
-  tested value or a headroom beyond the range. What to change: a client that matched
-  `overflow` for a rounded value matches `not_representable`.
+  headroom, and for every output when the headroom overflows) for a covenant not tested with
+  `overflow`. A relative headroom beyond the range is `out_of_range`, no longer
+  `not_defined`. A covenant whose tested value rounded as the agreement states is not exactly
+  representable in the decimal type (28 to 29 significant digits) is not tested with the new
+  `not_tested_code` `not_representable` (version 4 used `overflow`), with that reason, also
+  when the value is inside the range (6990003850776256989461337740.94 needs 30 digits): its
+  `value`, `headroom` and `headroom_relative` are listed with the new reason code
+  `not_representable`, with no input to change, and its `value_unrounded`, which fits, is
+  returned (version 4 returned it `null`). A rounded value the type holds with fewer decimal
+  places, such as −8697957 × 10^21 at 6 places, is tested. `overflow` and `out_of_range` now
+  mean only a value beyond the range. What to change: a client that matched `overflow` or
+  `out_of_range` for a rounded value matches `not_representable`.
 - **Messages.** `FM-E027` ends with "the inputs given compute no output" when the input gives
   amounts, and with "the method choices alone compute nothing" otherwise (also in `dcf.fcff`
   and `dcf.fcfe`); an empty `debt_schedule.periods` is still `FM-E002`, with a message that
   names the periods; a covenant rounding with too many decimal places has a fix; `FM-W014`
   says when the LLCR is not defined that the assumption changes no number.
-- **The totals rule: `dcf.fcff` version 7, `dcf.fcfe` and `dcf.free_cash_flows` version 5
-  (numerical, last digits).** Every total that the explain shows line by line is the exact sum
-  of the values shown on its lines, rounded once (SPEC-0001 Decisions 33 to 35, maintainer
-  decision of 2026-12-25): in `dcf.fcff` the net financial position, which shares the exact sum
-  of the ratio methods; in the three methods the present value of the explicit flows, the value
-  of operations (or the present value of the explicit FCFE and the terminal value), the
-  enterprise value, the totals of the bridge lines, the equity value and, in each period of a
-  build-up, the EBIT after taxes, the adjustments, the FCFF, the interest after taxes and the
-  FCFE. A reader who adds the lines shown exactly and rounds once gets the same digits. A value
-  changes only where the earlier versions rounded a partial sum: amounts that together need
-  more than the 28 to 29 significant digits of the decimal type. For example gross debt 10^19,
-  cash 0 and two other items of −0.0000000004 give a net financial position of
-  9999999999999999999.999999999, where version 6 gave 10000000000000000000; an equity value of
-  100 − 0.0000000000000000000000110166 − 47.1460073663 is 52.853992633699999999999988983, where
-  the bridge that rounded after each subtraction gave 52.85399263369999999999998898. A partial
-  sum beyond the decimal range no longer raises `FM-E008` when the total fits. No realistic
-  input and no golden case changes; the contracts are unchanged. What to change: nothing; a
-  result of an earlier version is verified with the release that produced it.
 - **Descriptions.** The schema descriptions name no version, state the sign rule of each
   amount, say "not computed" for an absent debt schedule or leverage block, say when an input
   is refused for lack of the opening balance sheet, and use one term,
@@ -405,6 +397,41 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
 
 Results saved with the earlier versions keep their own `meta.method_version`; verify them with
 the release that produced them.
+
+## The totals rule
+
+`dcf.fcff` version 7, `dcf.fcfe` and `dcf.free_cash_flows` version 5 (numerical, last digits;
+SPEC-0001 Decisions 33 to 35, maintainer decision of 2026-12-25). A total that the explain
+shows line by line is the exact sum of the values shown on its lines, rounded once. The rule
+covers exactly these totals: in `dcf.fcff` the net financial position, which shares the exact
+sum of the ratio methods; in the three methods the present value of the explicit flows, the
+value of operations (or the present value of the explicit FCFE and the terminal value), the
+total of the non-operating assets, the enterprise value, the totals of the debt-like items and
+of the non-controlling interests, the equity value and, in each period of a build-up, the EBIT
+after taxes, the adjustments, the FCFF, the interest after taxes and the FCFE (SPEC-0001 R56);
+and the ratio totals of [the ratio methods](#ratio-methods-ready-for-promotion) (SPEC-0007:
+the margins, the sum of equity and non-current liabilities, the net financial position, the
+present value of CFADS and the headroom of a covenant). The totals of a terminal technique
+nested in a DCF (for example the total assets of `tv.liquidation`) and the formulas of
+`tv.gordon` and `tv.h_model` follow their technique's own method, not this rule, until a
+separate pull request extends it.
+
+- **Values.** A reader who adds the lines shown exactly and rounds once gets the same digits.
+  A value changes only where the earlier versions rounded a partial sum: amounts that together
+  need more than the 28 to 29 significant digits of the decimal type. For example gross debt
+  10^19, cash 0 and two other items of −0.0000000004 give a net financial position of
+  9999999999999999999.999999999, where version 6 gave 10000000000000000000; an equity value of
+  100 − 0.0000000000000000000000110166 − 47.1460073663 is 52.853992633699999999999988983,
+  where the bridge that rounded after each subtraction gave 52.85399263369999999999998898. A
+  partial sum beyond the decimal range no longer raises `FM-E008` when the total fits. No
+  realistic input and no golden case changes; the contracts are unchanged.
+- **Explain.** The total of the non-operating assets, when any is given, is a step of its own,
+  "Non-operating assets, total", in `dcf.fcff` and `dcf.fcfe`. In `dcf.fcfe` version 5 a new
+  step, "Present value of the explicit FCFE and the terminal value, plus non-operating assets",
+  precedes the claims, and the step "Equity value" writes that gross value − the debt-like
+  items − the non-controlling interests.
+- **What to change.** Nothing; a result of an earlier version is verified with the release
+  that produced it.
 
 ## The ratio given and one name per solver
 
