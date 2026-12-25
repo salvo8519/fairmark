@@ -505,26 +505,28 @@ fn ac32_the_npv_and_the_future_flows_are_within_the_stated_bound() {
         difference > exact(ulp(future)),
         "{difference} within one unit of {future}"
     );
-    // The partial sums of both additions, as the engine adds them.
-    let (mut bound, mut largest) = (Decimal::ZERO, Decimal::ZERO);
+    // R29 as amended by R38: half a unit of each present value shown after t = 0, one unit of
+    // each partial sum of the NPV, as the engine adds them, and half a unit of PV(1..n).
+    let half = Decimal::new(5, 1);
+    let (mut bound, mut largest) = (half * ulp(future), ulp(future));
+    for pv in &pvs[1..] {
+        bound += half * ulp(*pv);
+        largest = largest.max(ulp(*pv));
+    }
     let mut npv = pvs[0];
     for pv in &pvs[1..] {
         npv += pv;
         bound += ulp(npv);
         largest = largest.max(ulp(npv));
     }
-    let mut sum = pvs[1];
-    for pv in &pvs[2..] {
-        sum += pv;
-        bound += ulp(sum);
-        largest = largest.max(ulp(sum));
-    }
-    assert!(difference <= exact(bound), "{difference} beyond {bound}");
-    assert!(bound < Decimal::from(2 * (pvs.len() - 1)) * largest);
+    // The bound rounded up to the 24 places of the comparison: it only grows.
+    let ceiling = bound.round_dp_with_strategy(24, rust_decimal::RoundingStrategy::AwayFromZero);
+    assert!(difference <= exact(ceiling), "{difference} beyond {bound}");
+    assert!(bound < Decimal::from(2 * (pvs.len() - 1) + 1) * largest);
     assert!(
         has_convention(
             &out,
-            "below 2n units in the last digit of the largest partial sum"
+            "below 2n + 1 units in the last digit of the largest of those values"
         ),
         "{:#?}",
         conventions(&out)
@@ -605,11 +607,17 @@ fn ac34_sums_write_their_terms() {
         step(&eaa, "Net present value")["formula"],
         format!("-1000 + {} + {}", pvs[1], pvs[2])
     );
+    // tvm.npv version 5 (R39): the same helper, the value unchanged.
     let npv = ok("tvm.npv", &input);
     assert_eq!(
         step(&npv, "Net present value")["formula"],
-        "Σ present values"
+        format!("-1000 + {} + {}", pvs[1], pvs[2])
     );
+    assert_eq!(
+        step(&npv, "Net present value")["value"],
+        npv["value"]["npv"]
+    );
+    assert_eq!(npv["value"]["npv"], pi["value"]["npv"]);
     let x = ok(
         "tvm.xmirr",
         &json!({"cash_flows": dated(&[("2024-01-01", "-1000"), ("2025-01-01", "-500"),
@@ -644,6 +652,8 @@ fn ac36_versions() {
         ("tvm.equivalent_annual_annuity", "1"),
         ("tvm.xmirr", "1"),
         ("tvm.mirr", "4"),
+        ("tvm.npv", "5"),
+        ("tvm.xnpv", "4"),
     ] {
         assert_eq!(
             fairmark_core::method(method).unwrap().version,
@@ -651,4 +661,39 @@ fn ac36_versions() {
             "{method}"
         );
     }
+}
+
+// ---------------------------------------------------------------- sums rounded once (R38)
+
+/// AC37 (R38, SPEC-0015 AC23a): a sum shown is the exact sum rounded once, decided by the exact
+/// fallback at a halfway point. PV− = −10^-28 − 10^-28 / 2 = −1.5 × 10^-28 exactly: half to
+/// even gives −2 × 10^-28; the decimal sum of the rounded terms gave −10^-28.
+#[test]
+fn ac37_a_sum_at_a_halfway_point_is_rounded_by_the_exact_fallback() {
+    let out = ok(
+        "tvm.mirr",
+        &json!({"cash_flows": ["-0.0000000000000000000000000001",
+                               "-0.0000000000000000000000000001", "1"],
+                "finance_rate": "1", "reinvest_rate": "0"}),
+    );
+    assert_eq!(
+        out["value"]["pv_negative_flows"],
+        "-0.0000000000000000000000000002"
+    );
+    assert!(has_convention(
+        &out,
+        "each sum shown is the exact sum of the exact values"
+    ));
+    assert!(has_convention(&out, "within one unit of its last digit"));
+}
+
+/// AC38 (R40): the description of the year fraction of `tvm.xnpv` version 4.
+#[test]
+fn ac38_the_year_fraction_of_xnpv_is_described_as_computed() {
+    let schema = output_schema("tvm.xnpv").unwrap().to_string();
+    assert!(
+        !schema.contains("rounded once to 28 decimal places"),
+        "{schema}"
+    );
+    assert!(schema.contains("at most 28 decimal places and a 96-bit mantissa"));
 }

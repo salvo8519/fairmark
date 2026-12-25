@@ -4,7 +4,9 @@ Discounts a periodic cash flow series to $t = 0$ at one rate per period. For flo
 dates use [`tvm.xnpv`](tvm-xnpv.md); for a different rate in each period or mid-period timing
 use [`tvm.present_value`](tvm-present-value.md).
 
-Method version: 4. Version 4 divides each flow by its compounding factor $(1 + r)^t$, computed
+Method version: 5. Version 5 writes the step of the net present value with its terms, the
+present values substituted (`-1000 + 272.72… + …`), and states in `explain.conventions` how the
+sum is formed; no number, input or output field changes. Version 4 divides each flow by its compounding factor $(1 + r)^t$, computed
 exactly and rounded once, instead of multiplying it by a rounded discount factor: results can
 move in their last digits, towards the exact value, at long horizons and at negative rates. A
 value beyond the decimal range is refused at the flow that drives it. Version 3 changes the
@@ -51,6 +53,7 @@ print(r.npv)   # 503.0695432159...
 | Convention | Value | Default |
 | --- | --- | --- |
 | Time origin | `cash_flows[0]` at $t = 0$, not discounted | fixed |
+| Net present value | the decimal sum of the present values shown, in the order of the flows; each addition exact unless its sum needs more than 28 significant digits, then rounded by at most one unit of its last digit | fixed (version 5) |
 
 ## Errors
 
@@ -67,7 +70,8 @@ Each present value is the correctly rounded value of $CF_t / (1 + r)^t$: at most
 its last digit from the exact value, at every horizon and at negative rates, with no error that
 grows with $t$ ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
 The explain shows each division with the numbers substituted, for example
-`1200 / (1 + 0.07)^1`. The net present value is the sum of the present values shown. A present value below the
+`1200 / (1 + 0.07)^1`. The net present value is the decimal sum of the present values shown, and its step writes
+that sum with its terms. A present value below the
 decimal precision is 0, and its step says so. Measured against an independent 50-digit
 reference: every present value of a seeded sample of horizons from 1 to 10,000 periods and
 rates from −0.9 to 1 is the correctly rounded value, and so are the flows 0, 120, 135, 150,

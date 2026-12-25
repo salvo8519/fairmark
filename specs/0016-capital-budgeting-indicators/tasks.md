@@ -140,6 +140,15 @@ gate is T13, ticked last with T14 to T16.
 - [ ] T26 Golden changes authorised by the maintainer, applied by the orchestrator with git
       (AGENTS.md, "How an approved golden change is made"). Done: the authorisation (files and
       date) is recorded in the commit and the pull request.
+- [x] T28 Sums shown rounded once (R38, maintainer answer of 2026-12-25): `ValueSum` in the
+      shared present value function, fixed width with the exact fallback by Horner's rule over
+      one period base; `pv_negative_flows` and `fv_positive_flows` of `tvm.mirr` and `tvm.xmirr`
+      and `pv_future_flows` of `tvm.profitability_index`; the bound of R29 restated; tests AC37
+      and the unit tests of the exact route. Done: AC32 and AC37 pass.
+- [x] T29 `tvm.npv` version 5 (R39) and `tvm.xnpv` version 4 (R40), `uv run just generate`.
+      Done: AC34, AC36 and AC38 pass; no golden case asserts the explain of `tvm.npv`.
+- [x] T30 Pages, migration guide and release notes of T28 and T29 in both editions. Done:
+      `i18n.py check` and `docs_sync.py impact` pass.
 - [ ] T27 Gates in pieces: `just lint`, `just check-generated`, `cargo test --workspace`,
       `uv run pytest`, `just docs`, `docs_sync.py impact`, `i18n.py check`,
       `method_status.py check`, `check_style.py`. Then T13 to T16.

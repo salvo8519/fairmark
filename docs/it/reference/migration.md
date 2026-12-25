@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 64c5285f7675
+source_hash: 635fd1a2d501
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -58,9 +58,10 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `tvm.mirr` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmmirr-versione-4)) | modificato | invariato |
 | `tvm.perpetuity` | 1 | 2 | modificato | invariato |
 | `tvm.present_value` | 1 | 3 | modificato | modificato (gli elementi di `discount_factors` possono essere `null`) |
-| `tvm.xnpv` | 1 | 3 | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
+| `tvm.xnpv` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmnpv-versione-5-e-tvmxnpv-versione-4)) | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
 | `tvm.irr` | 3 | 5 | modificato | invariato |
-| `tvm.npv`, `tvm.xirr` | 2 | 4 | modificato | invariato |
+| `tvm.npv` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#tvmnpv-versione-5-e-tvmxnpv-versione-4)) | modificato | invariato |
+| `tvm.xirr` | 2 | 4 | modificato | invariato |
 | Busta (envelope) del risultato | 1 | 2 | non applicabile | modificato |
 | Schema del catalogo dei codici, `schemas/codes/v1.json` | nessuna | 1 | non applicabile | nuovo |
 
@@ -600,9 +601,13 @@ promozione degli indicatori di capital budgeting (SPEC-0015, emendamento del 202
 `v3.json` e `v3.output.json` non sono modificati.
 
 - **Valori.** Il tasso è la radice $n$-esima del quoziente delle due somme prima del loro
-  arrotondamento, non più delle somme mostrate. I valori mostrati non cambiano: ogni flusso
-  attualizzato e capitalizzato arrotondato una sola volta, e `pv_negative_flows` e
-  `fv_positive_flows` le somme decimali dei valori mostrati. Il tasso cambia solo dove una somma
+  arrotondamento, non più delle somme mostrate. Ogni flusso attualizzato e capitalizzato è
+  arrotondato una sola volta, come nella versione 3. `pv_negative_flows` e `fv_positive_flows`
+  sono le somme esatte arrotondate una sola volta, i valori arrotondati correttamente, dove la
+  versione 3 mostrava le somme decimali dei valori arrotondati: possono variare di un'unità
+  nell'ultima cifra (i flussi −10^-28, −10^-28, 1 con un tasso di finanziamento di 1 mostrano
+  −0,0000000000000000000000000002, dove la versione 3 mostrava −0,0000000000000000000000000001).
+  Il tasso cambia solo dove una somma
   mostrata conservava poche cifre significative: per i flussi 0, 0, −100, 50, 60 con un tasso di
   finanziamento di $10^{14}$ e un tasso di reinvestimento di 0,1, il valore attuale dell'uscita è
   mostrato come −0,00000000000000000000000001, e la versione 4 restituisce
@@ -612,11 +617,35 @@ promozione degli indicatori di capital budgeting (SPEC-0015, emendamento del 202
   il tasso è calcolato. Un tasso sotto la precisione è 0, con il suo passo di explain segnalato e
   una riga di convenzione in più. `FM-E008` resta per un tasso che nessun decimale contiene, e il
   suo messaggio nomina il tasso interno di rendimento modificato.
-- **Cos'altro vede un client.** `meta.method_version` è `"4"`; una riga in più in
-  `explain.conventions` dice che la crescita viene dalle somme prima del loro arrotondamento.
+- **Cos'altro vede un client.** `meta.method_version` è `"4"`; due righe in più in
+  `explain.conventions` dicono che ogni somma mostrata è la somma esatta arrotondata una sola
+  volta e che la crescita viene dalle somme prima del loro arrotondamento, con la garanzia del
+  tasso.
 
-Cosa cambiare: nulla, salvo che un client confronti le ultime cifre di `mirr` con un risultato
-della versione 3, o faccia affidamento su `FM-E008` per una somma sotto la precisione.
+Cosa cambiare: nulla, salvo che un client confronti le ultime cifre di `mirr`,
+`pv_negative_flows` o `fv_positive_flows` con un risultato della versione 3, o faccia
+affidamento su `FM-E008` per una somma sotto la precisione.
+
+## `tvm.npv` versione 5 e `tvm.xnpv` versione 4
+
+Entrambe seguono la 0.1.0-alpha.2 e non sono ancora rilasciate. Nessun numero, campo di input o
+campo di output cambia; `v4.json` di `tvm.npv` e `v3.json` di `tvm.xnpv`, con i loro snapshot di
+output, non sono modificati (SPEC-0016 emendamento A, R39 e R40; issue #556).
+
+- **`tvm.npv` versione 5.** Il passaggio di explain "Net present value" scrive i valori attuali
+  che somma, per esempio `-1000 + 272.72… + 330.57…`, dove la versione 4 scriveva
+  `Σ present values`, e una riga di `explain.conventions` dichiara che il VAN è la somma
+  decimale dei valori attuali mostrati, nell'ordine dei flussi. `explain` è versionato con
+  l'envelope (ADR 0014 G4), quindi non è una modifica incompatibile dell'output; la versione dice
+  quale explain porta un risultato.
+- **`tvm.xnpv` versione 4.** La descrizione di `year_fraction` in `v4.output.json` dice "il
+  rapporto esatto della convenzione di calcolo dei giorni arrotondato una sola volta a un
+  decimale (al più 28 cifre decimali e una mantissa di 96 bit, quindi meno cifre decimali oltre
+  circa 7,92 anni)": la versione 3 diceva "arrotondato una sola volta a 28 cifre decimali", che
+  non è vero oltre circa 7,92 anni.
+
+Cosa cambiare: nulla, salvo che un client confronti `explain` riga per riga o controlli
+`meta.method_version`.
 
 ## Analisi: dove puntano gli errori del metodo valutato
 

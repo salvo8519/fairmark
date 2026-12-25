@@ -4091,6 +4091,10 @@ mod tests {
             // SPEC-0015, amendment of 2026-12-25 (issue #556): the growth from the sums before
             // their rounding.
             ("tvm.mirr", "4"),
+            // SPEC-0016, amendment A (issue #556): the explain of the NPV with its terms, and the
+            // description of the year fraction.
+            ("tvm.npv", "5"),
+            ("tvm.xnpv", "4"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();

@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-mirr.md
-source_hash: 857d74b51cd2
+source_hash: 2f6c5f0fbf4c
 ---
 # Tasso interno di rendimento modificato (`tvm.mirr`)
 
@@ -16,7 +16,10 @@ prima del loro arrotondamento, non delle somme mostrate: un valore attuale che d
 l'arrotondamento conserva poche cifre significative (un tasso di finanziamento molto alto, un
 orizzonte lungo) non toglie più cifre al tasso, e una somma sotto la precisione dei decimali,
 mostrata come 0, dà comunque il tasso invece di un errore. Un tasso sotto la precisione è 0 e lo
-dichiara; solo un tasso che nessun decimale contiene è un errore. La versione 3 calcola ogni flusso attualizzato e ogni flusso capitalizzato
+dichiara; solo un tasso che nessun decimale contiene è un errore. `pv_negative_flows` e
+`fv_positive_flows` sono le somme esatte arrotondate una sola volta, i valori arrotondati
+correttamente, dove la versione 3 mostrava le somme decimali dei valori mostrati: possono variare
+di un'unità nell'ultima cifra. La versione 3 calcola ogni flusso attualizzato e ogni flusso capitalizzato
 dal suo fattore di capitalizzazione esatto, arrotondato una sola volta, e la radice $n$-esima dal
 quoziente esatto delle due somme, arrotondata una sola volta; i risultati possono variare nelle
 ultime cifre, verso il valore esatto. Un valore oltre l'intervallo dei decimali indica il flusso
@@ -108,7 +111,9 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 
 Ogni flusso attualizzato e ogni flusso capitalizzato è il valore correttamente arrotondato di
 $CF_t / (1 + r_{\text{fin}})^t$ o di $CF_t (1 + r_{\text{re}})^{n - t}$, e le due somme mostrate sono
-le somme decimali dei valori mostrati. Il tasso è $(FV^{+} / -PV^{-})^{1/n} - 1$ dal quoziente
+le somme esatte arrotondate una sola volta, i valori arrotondati correttamente: i termini sono
+sommati a 256 bit con un limite d'errore dimostrato, e la somma esatta è calcolata quando quel
+limite non decide l'arrotondamento. Il tasso è $(FV^{+} / -PV^{-})^{1/n} - 1$ dal quoziente
 delle due somme prima del loro arrotondamento: ogni valore tenuto a 256 bit con un limite d'errore
 dimostrato, sommato per segno, il quoziente entro $2^{-196}$ di quello esatto; la radice è
 calcolata a 256 bit con un numero fisso di termini e arrotondata una sola volta: entro un'unità della sua ultima cifra

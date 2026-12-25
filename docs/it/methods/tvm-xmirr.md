@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xmirr.md
-source_hash: 730ac50fd436
+source_hash: dd29307281d2
 ---
 # Tasso interno di rendimento modificato con date (`tvm.xmirr`)
 
@@ -92,8 +92,10 @@ assert x.xmirr == fm.tvm.mirr(amounts, "0.10", "0.12").mirr
 Ogni frazione d'anno è il rapporto esatto della convenzione di calcolo dei giorni arrotondato una
 sola volta a un decimale: al più 28 cifre decimali e una mantissa di 96 bit, quindi un tempo oltre
 circa 7,92 anni ha meno cifre decimali. I valori mostrati sono arrotondati una sola volta
-ciascuno, e `pv_negative_flows` e `fv_positive_flows` sono le somme decimali dei valori mostrati;
-`explain` scrive ogni somma con i suoi termini.
+ciascuno, e `pv_negative_flows` e `fv_positive_flows` sono le somme esatte arrotondate una sola
+volta: arrotondate correttamente quando ogni frazione d'anno è un numero intero di periodi di
+capitalizzazione (la somma esatta decide dove il limite a 256 bit non decide), entro un'unità
+dell'ultima cifra negli altri casi; `explain` scrive ogni somma con i suoi termini.
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 

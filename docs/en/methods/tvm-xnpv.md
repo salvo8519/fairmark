@@ -5,7 +5,9 @@ earn-out, to a valuation date. The time of each flow is its year fraction from t
 date under the chosen day count, and the rate is an annual rate with an explicit compounding.
 With the defaults, the result is that of the spreadsheet `XNPV` function.
 
-Method version: 3. Version 3 divides each flow by its compounding factor, computed from the
+Method version: 4. Version 4 corrects the description of `year_fraction` in the output
+schema: the exact ratio rounded once to a decimal, with at most 28 decimal places and a 96-bit
+mantissa, so fewer decimal places above about 7.92 years; no number changes. Version 3 divides each flow by its compounding factor, computed from the
 exact year fraction of the day count and rounded once, instead of multiplying it by a rounded
 discount factor; results can move in their last digits, towards the exact value. With
 continuous compounding a far flow whose present value is below the decimal precision is 0
@@ -84,7 +86,7 @@ Dates are ISO 8601 strings or `datetime.date` objects; the flows may be in any o
 | --- | --- |
 | `xnpv` | Net present value at the valuation date |
 | `valuation_date` | The valuation date used, given or defaulted |
-| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date, the exact ratio rounded once to at most 28 decimal places; the discount factor and the present value use the exact ratio of the day count, which `explain` writes, for example `177 / 365`), `discount_factor`, `present_value` |
+| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date, the exact ratio rounded once to a decimal with at most 28 decimal places and a 96-bit mantissa, so fewer decimal places above about 7.92 years; the discount factor and the present value use the exact ratio of the day count, which `explain` writes, for example `177 / 365`), `discount_factor`, `present_value` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 

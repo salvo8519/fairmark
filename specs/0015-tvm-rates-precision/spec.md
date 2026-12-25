@@ -277,10 +277,14 @@ fourth significant digit.
   ADR 0019 P2; the series value of class 3), summed by sign, their quotient held at the same
   width. The rate $q^{1/n} - 1$ (and $\Phi(q, T)$ of `tvm.xmirr`) SHALL be computed from that
   quotient by one function of `rates` and rounded once: within one unit of its last digit
-  (class 3). The values shown are unchanged: each present value and compounded value rounded
-  once, `pv_negative_flows` and `fv_positive_flows` the decimal sums of the values shown in the
-  order of the flows; one line of `explain.conventions` states that the growth is computed from
-  the sums before their rounding, never from the sums shown.
+  (class 3); the proof is that of `rates::root_rate` with a growth within $2^{-196}$ of the
+  exact quotient, and the guarantee is stated in `explain.conventions` and on the page. Each
+  present value and compounded value is rounded once, as in version 3; `pv_negative_flows` and
+  `fv_positive_flows` are the exact sums rounded once, the correctly rounded value (class 1):
+  the terms added at the fixed width with a proven bound, the exact sum when the bound does not
+  decide the rounding (ADR 0019 P2; SPEC-0016 R38). One line of `explain.conventions` states
+  that the growth is computed from the sums before their rounding, never from the sums shown,
+  and one that each sum shown is the exact sum rounded once.
 - **R21** — Below the precision and beyond the range are distinct. A rate whose magnitude is
   below half of $10^{-28}$ SHALL be returned as 0 with its explain step marked "below the
   decimal precision" and one line of `explain.conventions`; a sum shown that is below the
@@ -295,6 +299,9 @@ fourth significant digit.
   `mirr` 10355579.763416272802888176849… within one unit of the last digit (reference
   `scripts/reference_capital_budgeting.py`, closed form $1.15^{1/4} (1 + 10^{14})^{1/2} - 1$),
   while `pv_negative_flows` stays the decimal shown, −0.00000000000000000000000001.
+- **AC23a** (R20) — Flows −10^-28, −10^-28, 1 at a finance rate of 1 show `pv_negative_flows`
+  −0.0000000000000000000000000002, the exact −1.5 × 10^-28 rounded half to even by the exact
+  fallback (SPEC-0016 AC37).
 - **AC23** (R21) — A sum shown below the precision computes a rate (the XMIRR reproducers of
   SPEC-0016 AC26 and AC27, which use the same function); a rate beyond the range is `FM-E008`
   and its message says "exceeds the decimal range" only then; the three ECMA-376 golden cases of

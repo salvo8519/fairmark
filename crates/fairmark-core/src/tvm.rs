@@ -20,7 +20,7 @@ use crate::input_checks::{check_compounded_rate, check_growth, check_periods, ch
 use crate::method::Method;
 use crate::num;
 use crate::present_value::{
-    self as shared, Basis, CompoundingFactor, FlowTime, HeldSum, Time, YearRatio,
+    self as shared, Basis, CompoundingFactor, FlowTime, Time, ValueSum, YearRatio,
     BELOW_PRECISION_STEP,
 };
 use crate::rates::{self, BuildingBlocks, Compounding};
@@ -186,8 +186,15 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     check_npv(input)?;
     let mut ex = Explain::new("NPV = Σ CF_t / (1 + r)^t");
     ex.convention("cash_flows[0] occurs at t = 0 and is not discounted");
+    ex.convention(NPV_DECIMAL_SUM);
     let series = discount_series(&mut ex, input.rate, &input.cash_flows)?;
-    ex.step("Net present value", "Σ present values", series.total);
+    // The sum written with its terms (version 5, SPEC-0016 R31).
+    sum_step(
+        &mut ex,
+        "Net present value",
+        &series.present_values,
+        series.total,
+    );
     series.blocks.report(&mut ex);
     Ok((
         NpvOutput {
@@ -197,6 +204,11 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
         ex,
     ))
 }
+
+/// The convention of the NPV of `tvm.npv` (version 5): how its sum is formed.
+const NPV_DECIMAL_SUM: &str = "the NPV is the decimal sum of the present values shown, added in \
+     the order of the flows: each addition is exact unless its sum needs more than 28 significant \
+     digits, and is then rounded by at most one unit in its last digit";
 
 /// The present values of a periodic series at one rate per period, the first flow at t = 0,
 /// and their sum in the order given: the one calculation of `tvm.npv`, which `tvm.payback`,
@@ -209,6 +221,9 @@ pub(crate) struct DiscountedSeries {
     pub total: Decimal,
     /// The building blocks used, for `explain.conventions`.
     pub blocks: BuildingBlocks,
+    /// The present values of the flows after t = 0 before their rounding, whose exact sum
+    /// `tvm.profitability_index` shows rounded once (SPEC-0016 R38).
+    pub future: ValueSum,
 }
 
 /// [`DiscountedSeries`] of `cash_flows` at `rate`, with one explain step per present value
@@ -253,6 +268,7 @@ pub(crate) fn discount_series_named(
     let mut present_values = Vec::with_capacity(cash_flows.len());
     let mut sum = PresentValueSum::default();
     let mut blocks = BuildingBlocks::default();
+    let mut future = ValueSum::default();
     for_each_period(rate, cash_flows, |t, cf, factor| {
         let time = Decimal::from(t);
         blocks = blocks.and(shared::blocks(factor));
@@ -267,6 +283,9 @@ pub(crate) fn discount_series_named(
             other => other,
         })?;
         shared::step(ex, format!("Present value, t = {t}"), &pv);
+        if t > 0 {
+            future.add(cf, factor, true);
+        }
         sum.add(pv.value, time, false, "npv").map_err(|e| match e {
             FairmarkError::Overflow(_) => beyond("/cash_flows", true),
             other => other,
@@ -279,6 +298,7 @@ pub(crate) fn discount_series_named(
         present_values,
         total: sum.total,
         blocks,
+        future,
     })
 }
 
@@ -1044,8 +1064,9 @@ pub struct XnpvInput {
 pub struct DatedFlowValue {
     /// Date of the flow (ISO 8601).
     pub date: Date,
-    /// Time from the valuation date in years, the ratio of the day count rounded once to 28
-    /// decimal places. The discount factor and the present value use the exact ratio, which
+    /// Time from the valuation date in years: the exact ratio of the day count rounded once to
+    /// a decimal (at most 28 decimal places and a 96-bit mantissa, so fewer decimal places above
+    /// about 7.92 years). The discount factor and the present value use the exact ratio, which
     /// `explain` writes (SPEC-0015 decision D23).
     pub year_fraction: Decimal,
     /// Discount factor from the date of the flow to the valuation date. `null` when the factor
@@ -1617,9 +1638,9 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
     ex.convention("cash_flows[0] occurs at t = 0");
     ex.convention("negative flows discounted to t = 0 at the finance rate");
     ex.convention("positive flows compounded to t = n at the reinvestment rate (ECMA-376 MIRR)");
+    ex.convention(SUMS_ROUNDED_ONCE);
     ex.convention(GROWTH_BEFORE_ROUNDING);
-    let (mut pv_neg, mut fv_pos) = (Decimal::ZERO, Decimal::ZERO);
-    let (mut held_neg, mut held_pos) = (HeldSum::default(), HeldSum::default());
+    let (mut held_neg, mut held_pos) = (ValueSum::default(), ValueSum::default());
     let (mut neg_terms, mut pos_terms) = (Vec::new(), Vec::new());
     // Each flow is divided or multiplied by its exact compounding factor and rounded once,
     // by the shared function (SPEC-0015 R5, decision D13).
@@ -1635,9 +1656,6 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             let v = shared::present_value(*cf, &factor)
                 .map_err(|_| error::beyond_range(&at, &finance))?;
             held_neg.add(*cf, &factor, true);
-            pv_neg = pv_neg
-                .checked_add(v.value)
-                .ok_or_else(|| error::beyond_range("/cash_flows", &finance))?;
             shared::step(
                 &mut ex,
                 format!("PV at t = 0 of the flow at t = {t} (finance rate)"),
@@ -1649,9 +1667,6 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             let v = shared::compounded(*cf, &factor)
                 .map_err(|_| error::beyond_range(&at, &reinvest))?;
             held_pos.add(*cf, &factor, false);
-            fv_pos = fv_pos
-                .checked_add(v.value)
-                .ok_or_else(|| error::beyond_range("/cash_flows", &reinvest))?;
             shared::step(
                 &mut ex,
                 format!("FV at t = {n} of the flow at t = {t} (reinvestment rate)"),
@@ -1666,8 +1681,13 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             .collect::<Vec<_>>()
             .join(" + ")
     };
+    // Each sum shown is the exact sum rounded once (class 1, SPEC-0015 R20).
+    let (pv_neg, pv_below) = shared::sum_shown(&held_neg, "sum")
+        .map_err(|_| error::beyond_range("/cash_flows", &finance))?;
+    let (fv_pos, fv_below) = shared::sum_shown(&held_pos, "sum")
+        .map_err(|_| error::beyond_range("/cash_flows", &reinvest))?;
     ex.step(
-        sum_label("PV of negative flows at the finance rate", pv_neg),
+        sum_label("PV of negative flows at the finance rate", pv_below),
         format!(
             "Σ CF_t / (1 + {})^t = {}",
             text(input.finance_rate),
@@ -1676,7 +1696,7 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         pv_neg,
     );
     ex.step(
-        sum_label("FV of positive flows at the reinvestment rate", fv_pos),
+        sum_label("FV of positive flows at the reinvestment rate", fv_below),
         format!(
             "Σ CF_t × (1 + {})^({n} − t) = {}",
             text(input.reinvest_rate),
@@ -1721,10 +1741,18 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
     ))
 }
 
+/// The convention of the sums shown by `tvm.mirr`, `tvm.xmirr` and `tvm.profitability_index`
+/// (SPEC-0015 R20, SPEC-0016 R38).
+pub(crate) const SUMS_ROUNDED_ONCE: &str = "each sum shown is the exact sum of the exact values, \
+     rounded once: the correctly rounded value when every term is a whole number of compounding \
+     periods (class 1), within one unit of the last digit otherwise (class 3); it can differ in \
+     its last digit from the sum of the rounded terms written in its step";
+
 /// The convention of SPEC-0015 R20, shared by `tvm.mirr` and `tvm.xmirr` (SPEC-0016 R24).
-pub(crate) const GROWTH_BEFORE_ROUNDING: &str = "the growth FV+ / −PV− is computed from the sums \
-     of the present values and compounded values before their rounding, never from the sums \
-     shown, each a decimal sum of values rounded once; the rate is rounded once";
+pub(crate) const GROWTH_BEFORE_ROUNDING: &str = "the growth FV+ / −PV− is the quotient of the two \
+     sums before their rounding, never of the sums shown, held at 256 bits within 2^-196 of the \
+     exact quotient; the rate is a root computed at 256 bits and rounded once (class 3): within \
+     one unit of its last digit";
 
 /// The rate of a modified internal rate of return, rounded once (SPEC-0015 R20, R21).
 pub(crate) struct ModifiedRate {
@@ -1754,8 +1782,8 @@ impl ModifiedRate {
 /// precision it is 0 and says so; beyond the range, or with no growth to take a root of, it is a
 /// bare `FM-E008`, which the method locates (SPEC-0015 R21, SPEC-0016 R27).
 pub(crate) fn modified_rate(
-    positive: &HeldSum,
-    negative: &HeldSum,
+    positive: &ValueSum,
+    negative: &ValueSum,
     years: &Exact,
     c: Compounding,
 ) -> Result<ModifiedRate> {
@@ -1774,10 +1802,10 @@ pub(crate) fn modified_rate(
     }
 }
 
-/// The label of the step of a sum shown, marked when the sum is 0 while its terms are not all
-/// zero, each below the precision (SPEC-0015 R21).
-pub(crate) fn sum_label(label: &str, sum: Decimal) -> String {
-    if sum.is_zero() {
+/// The label of the step of a sum shown, marked when its exact value is not zero and below the
+/// precision (SPEC-0015 R21).
+pub(crate) fn sum_label(label: &str, below_precision: bool) -> String {
+    if below_precision {
         format!("{label} ({BELOW_PRECISION_STEP})")
     } else {
         label.to_owned()
@@ -2382,7 +2410,7 @@ impl Method for Npv {
     const TITLE: &'static str = "Net present value";
     const DESCRIPTION: &'static str =
         "Net present value of a cash flow series; the first flow is at t = 0.";
-    const VERSION: &'static str = "4";
+    const VERSION: &'static str = "5";
     type Input = NpvInput;
     type Output = NpvOutput;
 
@@ -2450,7 +2478,7 @@ impl Method for Xnpv {
     const DESCRIPTION: &'static str =
         "Present value of dated flows at a valuation date, with explicit day count and \
         compounding (defaults as in ECMA-376 XNPV).";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = XnpvInput;
     type Output = XnpvOutput;
 

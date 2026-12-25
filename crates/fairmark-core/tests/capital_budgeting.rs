@@ -1467,7 +1467,7 @@ fn d2_the_pi_convention_names_the_digit() {
     );
     assert!(has_convention(
         &out,
-        "below 2n units in the last digit of the largest partial sum"
+        "below 2n + 1 units in the last digit of the largest of those values"
     ));
 }
 

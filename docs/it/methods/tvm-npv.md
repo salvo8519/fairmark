@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-npv.md
-source_hash: 2ab3d0bac228
+source_hash: e8ac26f579d9
 ---
 # Valore attuale netto (`tvm.npv`)
 
@@ -8,7 +8,10 @@ Attualizza in $t = 0$ una serie di flussi di cassa periodici a un unico tasso pe
 flussi in date di calendario usa [`tvm.xnpv`](tvm-xnpv.md); per un tasso diverso in ogni
 periodo o per la convenzione di metà periodo usa [`tvm.present_value`](tvm-present-value.md).
 
-Versione del metodo: 4. La versione 4 divide ogni flusso per il suo fattore di capitalizzazione
+Versione del metodo: 5. La versione 5 scrive il passaggio del valore attuale netto con i suoi
+termini, i valori attuali sostituiti (`-1000 + 272.72… + …`), e dichiara in
+`explain.conventions` come è formata la somma; nessun numero, campo di input o di output cambia.
+La versione 4 divide ogni flusso per il suo fattore di capitalizzazione
 $(1 + r)^t$, calcolato in modo esatto e arrotondato una sola volta, invece di moltiplicarlo per un
 fattore di sconto arrotondato: i risultati possono variare nelle ultime cifre, verso il valore
 esatto, su orizzonti lunghi e con tassi negativi. Un valore oltre l'intervallo dei decimali è
@@ -57,6 +60,7 @@ print(r.npv)   # 503.0695432159...
 | Convenzione | Valore | Default |
 | --- | --- | --- |
 | Origine dei tempi | `cash_flows[0]` in $t = 0$, non attualizzato | fissa |
+| Valore attuale netto | la somma decimale dei valori attuali mostrati, nell'ordine dei flussi; ogni addizione è esatta salvo che la sua somma richieda più di 28 cifre significative, e allora è arrotondata al più di un'unità della sua ultima cifra | fissa (versione 5) |
 
 ## Errori
 
@@ -73,7 +77,8 @@ Ogni valore attuale è il valore correttamente arrotondato di $CF_t / (1 + r)^t$
 mezza unità della sua ultima cifra dal valore esatto, a ogni orizzonte e con tassi negativi,
 senza un errore che cresce con $t$ ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
 L'explain mostra ogni divisione con i numeri sostituiti, per esempio `1200 / (1 + 0.07)^1`. Il
-valore attuale netto è la somma dei valori attuali mostrati. Un valore attuale sotto la
+valore attuale netto è la somma decimale dei valori attuali mostrati, e il suo passaggio scrive
+quella somma con i suoi termini. Un valore attuale sotto la
 precisione dei decimali è 0, e il suo passaggio lo dichiara. Misure contro un riferimento
 indipendente a 50 cifre: ogni valore attuale di un campione con seme fisso di orizzonti da 1 a
 10.000 periodi e tassi da −0,9 a 1 è il valore correttamente arrotondato, e così i flussi 0, 120,

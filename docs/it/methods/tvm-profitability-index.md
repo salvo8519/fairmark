@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-profitability-index.md
-source_hash: c2b7740a0165
+source_hash: c6d7675925e9
 ---
 # Indice di redditività (`tvm.profitability_index`)
 
@@ -65,7 +65,7 @@ assert r.npv == fm.tvm.npv("0.10", [-1000, 300, 400, 500, 200]).npv
 | --- | --- | --- |
 | Origine dei tempi | `cash_flows[0]` a $t = 0$, non attualizzato | fissa |
 | Indice | valore attuale dei flussi successivi a $t = 0$ sull'investimento iniziale; le uscite successive nel numeratore con il loro segno | fissa |
-| VAN | la somma decimale di tutti i valori attuali nell'ordine dei flussi, come li somma `tvm.npv`; $PV_{1..n}$ è la somma decimale dei valori attuali dopo $t = 0$. Ogni addizione decimale è esatta salvo che la sua somma richieda più di 28 cifre significative, e allora è arrotondata al più di un'unità sull'ultima cifra di quella somma, quindi $\lvert VAN - (PV_{1..n} - I_0) \rvert$ è al più la somma di un'unità sull'ultima cifra di ogni somma parziale delle due addizioni: meno di $2n$ unità sull'ultima cifra della somma parziale più grande. Con un investimento molto più grande dei valori attuali che lo seguono, sono molte unità sull'ultima cifra di $PV_{1..n}$ | fissa |
+| VAN | la somma decimale di tutti i valori attuali mostrati nell'ordine dei flussi, come li somma `tvm.npv`, ogni addizione esatta salvo che la sua somma richieda più di 28 cifre significative e allora arrotondata al più di un'unità sull'ultima cifra di quella somma; $PV_{1..n}$ è la somma esatta arrotondata una sola volta. Quindi $\lvert VAN - (PV_{1..n} - I_0) \rvert$ è al più mezza unità sull'ultima cifra di ogni valore attuale mostrato dopo $t = 0$, più un'unità sull'ultima cifra di ogni somma parziale del VAN, più mezza unità sull'ultima cifra di $PV_{1..n}$: meno di $2n + 1$ unità sull'ultima cifra del più grande di quei valori. Con un investimento molto più grande dei valori attuali che lo seguono, sono molte unità sull'ultima cifra di $PV_{1..n}$ | fissa |
 
 ## Errori
 
@@ -79,7 +79,9 @@ assert r.npv == fm.tvm.npv("0.10", [-1000, 300, 400, 500, 200]).npv
 ## Precisione
 
 Ogni valore attuale è il valore arrotondato correttamente di $CF_t / (1 + r)^t$, quello di
-`tvm.npv`; le somme sono le somme decimali dei valori mostrati, entro il limite della
+`tvm.npv`; $PV_{1..n}$ è la somma esatta arrotondata una sola volta, il valore arrotondato
+correttamente (i termini sommati a 256 bit con un limite d'errore dimostrato, la somma esatta
+dove il limite non decide), il VAN la somma decimale di `tvm.npv`, entro il limite della
 convenzione del VAN qui sopra, e l'indice è una divisione arrotondata una sola volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
 I casi golden sono verificati a $10^{-20}$.
 

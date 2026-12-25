@@ -38,11 +38,11 @@ use crate::error::{base_below_precision, base_beyond_range, FairmarkError, Resul
 use crate::explain::Explain;
 use crate::num::text;
 use crate::rates::{BuildingBlocks, Compounding};
-use crate::wide::{Bounded, Exact, Rational, Rounded, Series};
+use crate::wide::{Bounded, Exact, Rational, Rounded};
 
 pub(crate) use arithmetic::{
     Annuity, Basis, CompoundingFactor, Description, HalfPeriod, Outcome, PowerOfBase, Refused,
-    Time, YearRatio,
+    Time, ValueSum, YearRatio,
 };
 
 /// The note of an explain step that reports a value below the decimal precision (SPEC-0015
@@ -224,37 +224,24 @@ pub(crate) fn step(ex: &mut Explain, label: impl Into<String>, pv: &Reported) {
     ex.step(label, pv.formula.clone(), pv.value);
 }
 
-/// A sum of values of the shared function of one sign, held before their one rounding
-/// (SPEC-0015 R20): the present values of the negative flows, or the compounded values of the
-/// positive flows, of `tvm.mirr` and `tvm.xmirr`. The sums a method shows are the decimal sums of
-/// the values shown; this one is never shown, only divided by another ([`growth_of`]).
-///
-/// Guarantee: within `2^-199` of the exact sum in relative terms, for fewer than `2^45` terms.
-/// Every term is within `2^-200` of its exact value ([`arithmetic::held`]) and has the sign of
-/// the sum, so the sum of the terms held is within `2^-200` of the exact sum; each addition is a
-/// truncation of at most `u = 2^-254` of the partial sum, so `n` additions add at most `n u`.
-#[derive(Default)]
-pub(crate) struct HeldSum(Option<Series>);
-
-impl HeldSum {
-    /// Adds `amount / factor` (`divide`) or `amount × factor`, before its rounding.
-    pub(crate) fn add(&mut self, amount: Decimal, factor: &CompoundingFactor, divide: bool) {
-        if let Some(term) = arithmetic::held(amount, factor, divide) {
-            self.0 = Some(match self.0.take() {
-                Some(sum) => sum.add(&term),
-                None => term,
-            });
-        }
-    }
-}
-
 /// The growth `FV+ / −PV−` of `tvm.mirr` and `tvm.xmirr` from the two sums before their
 /// rounding (SPEC-0015 R20), as the exact value of the quotient held: within `2^-196` of the
-/// exact quotient of the exact sums (each sum within `2^-199`, the division `u`). `None` when a sum is empty or the quotient lies beyond
-/// `2^(±65536)`, where no decimal rate can come from it.
-pub(crate) fn growth_of(positive: &HeldSum, negative: &HeldSum) -> Option<Exact> {
-    let (fv, pv) = (positive.0.as_ref()?, negative.0.as_ref()?);
+/// exact quotient of the exact sums (each sum within `2^-199`, [`ValueSum::held`], the division
+/// `u`). `None` when a sum is empty or the quotient lies beyond `2^(±65536)`, where no decimal
+/// rate can come from it.
+pub(crate) fn growth_of(positive: &ValueSum, negative: &ValueSum) -> Option<Exact> {
+    let (fv, pv) = (positive.held()?, negative.held()?);
     fv.div(&pv.neg())?.to_exact()
+}
+
+/// A sum shown, rounded once ([`ValueSum::rounded`]): its value, and whether its exact value is
+/// not zero and below the precision (then 0, its limit). Beyond the range it is `FM-E008` naming
+/// `what`, which the method locates.
+pub(crate) fn sum_shown(sum: &ValueSum, what: &'static str) -> Result<(Decimal, bool)> {
+    match sum.rounded() {
+        None => Ok((Decimal::ZERO, false)),
+        Some((rounded, route)) => settled(Outcome { rounded, route }, what),
+    }
 }
 
 /// The cumulative values of a periodic series at one rate per period, the first flow at

@@ -88,7 +88,9 @@ assert x.xmirr == fm.tvm.mirr(amounts, "0.10", "0.12").mirr
 Each year fraction is the exact ratio of the day count rounded once to a decimal: at most 28
 decimal places and a 96-bit mantissa, so a time above about 7.92 years has fewer decimal places.
 The values shown are rounded once each, and `pv_negative_flows` and `fv_positive_flows` are the
-decimal sums of the values shown; `explain` writes each sum with its terms.
+exact sums rounded once: correctly rounded when every year fraction is a whole number of
+compounding periods (the exact sum decides where the 256-bit bound does not), within one unit
+of the last digit otherwise; `explain` writes each sum with its terms.
 
 ## Conventions (explicit, reported in `explain.conventions`)
 

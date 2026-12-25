@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xnpv.md
-source_hash: 4d9ff8a25db4
+source_hash: c64516fc2a3c
 ---
 # Valore attuale netto di flussi datati (`tvm.xnpv`)
 
@@ -10,7 +10,10 @@ dalla data di valutazione secondo la convenzione di calcolo dei giorni scelta, e
 tasso annuo con capitalizzazione esplicita. Con i valori di default il risultato coincide con
 quello della funzione `XNPV` dei fogli di calcolo.
 
-Versione del metodo: 3. La versione 3 divide ogni flusso per il suo fattore di capitalizzazione,
+Versione del metodo: 4. La versione 4 corregge la descrizione di `year_fraction` nello schema di
+output: il rapporto esatto arrotondato una sola volta a un decimale, con al più 28 cifre decimali e
+una mantissa di 96 bit, quindi meno cifre decimali oltre circa 7,92 anni; nessun numero cambia.
+La versione 3 divide ogni flusso per il suo fattore di capitalizzazione,
 calcolato dalla frazione d'anno esatta della convenzione di calcolo dei giorni e arrotondato una
 sola volta, invece di moltiplicarlo per un fattore di sconto arrotondato; i risultati possono
 variare nelle ultime cifre, verso il valore esatto. Con capitalizzazione continua un flusso
@@ -93,7 +96,7 @@ qualsiasi ordine.
 | --- | --- |
 | `xnpv` | Valore attuale netto alla data di valutazione |
 | `valuation_date` | La data di valutazione usata, fornita o di default |
-| `flows` | Per ciascun flusso: `date`, `year_fraction` (anni dalla data di valutazione, il rapporto esatto arrotondato una sola volta ad al massimo 28 cifre decimali; il fattore di sconto e il valore attuale usano il rapporto esatto della convenzione di calcolo dei giorni, che `explain` riporta, per esempio `177 / 365`), `discount_factor`, `present_value` |
+| `flows` | Per ciascun flusso: `date`, `year_fraction` (anni dalla data di valutazione, il rapporto esatto arrotondato una sola volta a un decimale con al più 28 cifre decimali e una mantissa di 96 bit, quindi meno cifre decimali oltre circa 7,92 anni; il fattore di sconto e il valore attuale usano il rapporto esatto della convenzione di calcolo dei giorni, che `explain` riporta, per esempio `177 / 365`), `discount_factor`, `present_value` |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 

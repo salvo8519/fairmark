@@ -714,86 +714,266 @@ fn combine(amount: Decimal, factor: &CompoundingFactor, divide: bool) -> Outcome
     Outcome { rounded, route }
 }
 
-/// The relative error, as a power of two, below which a value of class 1 or 2 held at the fixed
-/// width is used before its rounding ([`held`]); a value whose bound is larger is computed from
-/// its exact form.
+/// The relative error, as a power of two, that a sum held at the fixed width must meet before
+/// it enters a growth ([`ValueSum::held`]); a sum whose bound is larger is computed from its
+/// exact form.
 const HELD_BITS: u64 = 200;
 
-/// `amount / factor` when `divide`, `amount × factor` otherwise, before its one rounding: the
-/// value at the working width of `wide.rs`, for a quantity computed from several values of the
-/// shared function before they are rounded (the growth of `tvm.mirr` and `tvm.xmirr`,
-/// SPEC-0015 R20). `None` for an amount of zero, whose value is 0.
+/// A sum of values of the shared function of one sign: the present values of the negative flows,
+/// or the compounded values of the positive flows, of `tvm.mirr` and `tvm.xmirr`, and the present
+/// value of the future flows of `tvm.profitability_index` (SPEC-0015 R20, SPEC-0016 R24, R38).
 ///
-/// Guarantee: within `2^-200` of the exact value in relative terms. Classes 1 and 2: the value
-/// held by the fixed width when its proven bound is `2^-200` or tighter ([`Bounded::error_bits`]),
-/// otherwise the exact value truncated once to the working width (class 1), or the exact
-/// rational times the square root at the working width, within `3 u` (class 2). Class 3: the
-/// factor is within `2^-208` of its value ([`present_value`]) and the product or the quotient
-/// adds `u = 2^-254`.
-pub(crate) fn held(amount: Decimal, factor: &CompoundingFactor, divide: bool) -> Option<Series> {
-    if amount.is_zero() {
-        return None;
-    }
-    let (negative, mantissa, scale) = parts(amount);
-    let fast_of = |fast: &Bounded| {
-        let numerator = Bounded::whole(negative, &mantissa);
-        let ten = Bounded::power_of_ten(scale);
-        if divide {
-            numerator.div(&fast.mul(&ten))
-        } else {
-            numerator.mul(fast).div(&ten)
+/// Its exact value is the sum of the exact values of its terms. Its classes, and how each
+/// guarantee is met (ADR 0019 P1, P2):
+/// - every term of class 1 (a product of period bases): the sum is a rational, class 1, and
+///   [`ValueSum::rounded`] returns the correctly rounded value. The terms are added at the fixed
+///   width with a proven bound ([`Bounded`]); terms of one sign keep the bound, since a sum of
+///   one sign does not cancel, and a cancellation of terms of both signs widens it. When the
+///   bound does not decide the rounding, the exact sum is computed once ([`exact_sum_of`]) and rounded: the fallback of P2.
+/// - a term of class 2 or 3 (mid period, a fractional time, continuous compounding): the sum
+///   has no exact form the engine computes; it is the sum of the values at the working width,
+///   each within `2^-200` of its own exact value, and the rounding is within one unit of the last
+///   digit (class 3).
+///
+/// `terms` keeps the amounts and the factors of class 1 for the exact path: memory linear in the
+/// number of flows.
+#[derive(Default)]
+pub(crate) struct ValueSum {
+    /// The sum of the terms of class 1 at the fixed width.
+    fast: Option<Bounded>,
+    /// The sum of the terms of class 2 and 3 at the working width.
+    series: Option<Series>,
+    /// The terms of class 1, for the exact path: amount, factor, divided or multiplied.
+    terms: Vec<(Decimal, CompoundingFactor, bool)>,
+}
+
+impl ValueSum {
+    /// Adds `amount / factor` (`divide`) or `amount × factor`. A sum of class 1 may mix signs
+    /// (the present value of the future flows): a cancellation loses the bound of the fixed
+    /// width, and the exact path decides the rounding. A sum that enters a growth
+    /// ([`ValueSum::held`]) or holds a term of class 2 or 3 has terms of one sign: `tvm.mirr`
+    /// and `tvm.xmirr` add the negative and the positive flows apart.
+    pub(crate) fn add(&mut self, amount: Decimal, factor: &CompoundingFactor, divide: bool) {
+        if amount.is_zero() {
+            return;
         }
-    };
-    let decided = |fast: &Bounded| {
-        fast_of(fast).filter(|v| v.error_bits().is_some_and(|bits| bits >= HELD_BITS))
-    };
-    let rational = |terms: &Option<Rc<Term>>| {
-        let product = exact_product(terms);
-        let amount = Exact::of(amount);
-        if divide {
-            // A product of bases above zero is above zero.
-            amount.div(&product).unwrap_or(amount)
-        } else {
-            amount.mul(&product)
-        }
-    };
-    Some(match &factor.0 {
-        Kind::Rational { terms, fast } => match decided(fast) {
-            Some(v) => v.held().clone(),
-            None => Series::of(&rational(terms)),
-        },
-        Kind::Rooted {
-            start,
-            base,
-            earlier,
-            fast,
-        } => match decided(fast) {
-            Some(v) => v.held().clone(),
-            None => {
-                // As in `combine`: the root of the base, or of its reciprocal.
-                let root_of = if divide != *earlier {
-                    Exact::one()
-                        .div(&base.exact)
-                        .unwrap_or_else(|| base.exact.clone())
-                } else {
-                    base.exact.clone()
-                };
-                let root = Series::of(&root_of)
-                    .sqrt()
-                    .unwrap_or_else(|| Series::of(&root_of));
-                Series::of(&rational(start)).mul(&root)
-            }
-        },
-        Kind::Series { value, .. } => {
-            let amount = Series::of(&Exact::of(amount));
+        let (negative, mantissa, scale) = parts(amount);
+        let fast_of = |fast: &Bounded| {
+            let numerator = Bounded::whole(negative, &mantissa);
+            let ten = Bounded::power_of_ten(scale);
             if divide {
-                // An exponential is above zero.
-                amount.div(value).unwrap_or(amount)
+                numerator.div(&fast.mul(&ten))
             } else {
-                amount.mul(value)
+                numerator.mul(fast).div(&ten)
+            }
+        };
+        match &factor.0 {
+            Kind::Rational { fast, .. } => {
+                // A factor above zero is never zero at the fixed width; a quotient by a factor
+                // that is not bounded is not bounded either, and the exact path decides.
+                let term = fast_of(fast).unwrap_or_else(Bounded::not_bounded);
+                self.fast = Some(match self.fast.take() {
+                    Some(sum) => sum.add(&term),
+                    None => term,
+                });
+                self.terms.push((amount, factor.clone(), divide));
+            }
+            Kind::Rooted {
+                start,
+                base,
+                earlier,
+                fast,
+            } => {
+                let term = match fast_of(fast) {
+                    Some(t) => t.held().clone(),
+                    None => {
+                        // As in `combine`: the exact rational times the root of the base, or of
+                        // its reciprocal, at the working width.
+                        let product = exact_product(start);
+                        let amount = Exact::of(amount);
+                        let rational = if divide {
+                            amount.div(&product).unwrap_or(amount)
+                        } else {
+                            amount.mul(&product)
+                        };
+                        let root_of = if divide != *earlier {
+                            Exact::one()
+                                .div(&base.exact)
+                                .unwrap_or_else(|| base.exact.clone())
+                        } else {
+                            base.exact.clone()
+                        };
+                        let root = Series::of(&root_of)
+                            .sqrt()
+                            .unwrap_or_else(|| Series::of(&root_of));
+                        Series::of(&rational).mul(&root)
+                    }
+                };
+                self.add_series(term);
+            }
+            Kind::Series { value, .. } => {
+                let amount = Series::of(&Exact::of(amount));
+                let term = if divide {
+                    // An exponential is above zero.
+                    amount.div(value).unwrap_or(amount)
+                } else {
+                    amount.mul(value)
+                };
+                self.add_series(term);
             }
         }
-    })
+    }
+
+    fn add_series(&mut self, term: Series) {
+        self.series = Some(match self.series.take() {
+            Some(sum) => sum.add(&term),
+            None => term,
+        });
+    }
+
+    /// Whether the sum holds a term of class 2 or 3: its rounding is then within one unit of the
+    /// last digit, not the correctly rounded value.
+    pub(crate) fn is_series(&self) -> bool {
+        self.series.is_some()
+    }
+
+    /// The exact sum of the terms of class 1.
+    fn exact(&self) -> Exact {
+        exact_sum_of(&self.terms)
+    }
+
+    /// The exact sum of the terms of class 1, for the tests of the exact path.
+    #[cfg(test)]
+    pub(crate) fn exact_value(&self) -> Exact {
+        self.exact()
+    }
+
+    /// The sum rounded once, with the route that decided it: the correctly rounded value when
+    /// every term is of class 1 (the fixed width when its bound decides, the exact sum
+    /// otherwise), within one unit of the last digit when a term is of class 2 or 3. `None` for
+    /// an empty sum.
+    pub(crate) fn rounded(&self) -> Option<(Rounded, Route)> {
+        if let Some(series) = &self.series {
+            let total = match &self.fast {
+                Some(fast) => series.add(fast.held()),
+                None => series.clone(),
+            };
+            return Some((total.round(), Route::Series));
+        }
+        let fast = self.fast.as_ref()?;
+        Some(wide::round_with_fallback(fast, || self.exact().round()))
+    }
+
+    /// The sum at the working width before its rounding, within `2^-199` of the exact sum in
+    /// relative terms, for a quotient of two sums (the growth of SPEC-0015 R20). Class 1: the
+    /// value held at the fixed width when its bound is `2^-200` or tighter, otherwise the exact
+    /// sum truncated once (`u = 2^-254`). Class 2 or 3: each term within `2^-200` of its value
+    /// (`present_value`), terms of one sign, and `n` truncations of `u` each. `None` for an
+    /// empty sum.
+    pub(crate) fn held(&self) -> Option<Series> {
+        let fast = self.fast.as_ref().map(|fast| {
+            if fast.error_bits().is_some_and(|bits| bits >= HELD_BITS) {
+                fast.held().clone()
+            } else {
+                Series::of(&self.exact())
+            }
+        });
+        match (fast, &self.series) {
+            (Some(f), Some(s)) => Some(f.add(s)),
+            (Some(f), None) => Some(f),
+            (None, Some(s)) => Some(s.clone()),
+            (None, None) => None,
+        }
+    }
+}
+
+/// The exact sum of terms of class 1, `Σ amount × factor^(±1)`. When every factor is a power of
+/// one period base `B` (every flow of `tvm.mirr`, `tvm.profitability_index`, and of `tvm.xmirr`
+/// at whole periods), the sum is `B^e_min Σ a_i B^(e_i − e_min)`, evaluated by Horner's rule
+/// from the largest exponent down: one multiplication by a power of `B` and one addition a term,
+/// with integers that grow by the bits of `B` a period, as the exact recurrence of the payback.
+/// Any other product (a curve) is summed term by term.
+fn exact_sum_of(terms: &[(Decimal, CompoundingFactor, bool)]) -> Exact {
+    // (amount, signed exponent) over one base, when every factor is one power of it.
+    let mut base: Option<Rc<Base>> = None;
+    let mut powers: Vec<(Decimal, i64)> = Vec::with_capacity(terms.len());
+    let mut one_base = true;
+    for (amount, factor, divide) in terms {
+        let Kind::Rational { terms: t, .. } = &factor.0 else {
+            one_base = false;
+            break;
+        };
+        let exponent = match t.as_deref() {
+            None => 0,
+            Some(term) if term.before.is_none() => {
+                match &base {
+                    Some(b)
+                        if !Rc::ptr_eq(b, &term.base)
+                            && (b.rate != term.base.rate
+                                || b.periods_per_year != term.base.periods_per_year) =>
+                    {
+                        one_base = false;
+                        break;
+                    }
+                    Some(_) => {}
+                    None => base = Some(Rc::clone(&term.base)),
+                }
+                term.exponent
+            }
+            Some(_) => {
+                one_base = false;
+                break;
+            }
+        };
+        powers.push((*amount, if *divide { -exponent } else { exponent }));
+    }
+    if !one_base {
+        return terms
+            .iter()
+            .fold(Exact::of(Decimal::ZERO), |sum, (amount, factor, divide)| {
+                let Kind::Rational { terms: t, .. } = &factor.0 else {
+                    return sum;
+                };
+                let product = exact_product(t);
+                let amount = Exact::of(*amount);
+                let term = if *divide {
+                    // A product of bases above zero is above zero.
+                    amount.div(&product).unwrap_or(amount)
+                } else {
+                    amount.mul(&product)
+                };
+                sum.add(&term)
+            });
+    }
+    let Some(base) = base else {
+        // Every factor is 1: the sum of the amounts.
+        return powers.iter().fold(Exact::of(Decimal::ZERO), |sum, (a, _)| {
+            sum.add(&Exact::of(*a))
+        });
+    };
+    let power = |d: i64| {
+        base.exact
+            .powi(u32::try_from(d.unsigned_abs()).unwrap_or(u32::MAX))
+    };
+    // A stable sort, the largest exponent first.
+    powers.sort_by_key(|p| std::cmp::Reverse(p.1));
+    let mut sum = Exact::of(Decimal::ZERO);
+    let mut previous = powers[0].1;
+    for (amount, exponent) in &powers {
+        if previous != *exponent {
+            sum = sum.mul(&power(previous - exponent));
+        }
+        sum = sum.add(&Exact::of(*amount));
+        previous = *exponent;
+    }
+    // Σ a_i B^(e_i − e_min) times B^e_min.
+    let scale = power(previous);
+    if previous >= 0 {
+        sum.mul(&scale)
+    } else {
+        // The base is above zero, so is its power.
+        sum.div(&scale).unwrap_or(sum)
+    }
 }
 
 /// The present value of `amount`: the amount divided by its compounding factor, rounded

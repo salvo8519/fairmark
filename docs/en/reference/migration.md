@@ -52,9 +52,10 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `tvm.mirr` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#tvmmirr-version-4)) | changed | unchanged |
 | `tvm.perpetuity` | 1 | 2 | changed | unchanged |
 | `tvm.present_value` | 1 | 3 | changed | changed (items of `discount_factors` nullable) |
-| `tvm.xnpv` | 1 | 3 | changed | changed (`discount_factor` of a flow nullable) |
+| `tvm.xnpv` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#tvmnpv-version-5-and-tvmxnpv-version-4)) | changed | changed (`discount_factor` of a flow nullable) |
 | `tvm.irr` | 3 | 5 | changed | unchanged |
-| `tvm.npv`, `tvm.xirr` | 2 | 4 | changed | unchanged |
+| `tvm.npv` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#tvmnpv-version-5-and-tvmxnpv-version-4)) | changed | unchanged |
+| `tvm.xirr` | 2 | 4 | changed | unchanged |
 | Result envelope | 1 | 2 | not applicable | changed |
 | Code catalogue schema, `schemas/codes/v1.json` | none | 1 | not applicable | new |
 
@@ -564,9 +565,12 @@ capital budgeting indicators (SPEC-0015, amendment of 2026-12-25, issue #556). N
 field is added, removed, renamed or retyped; `v3.json` and `v3.output.json` are not edited.
 
 - **Values.** The rate is the $n$-th root of the quotient of the two sums before their
-  rounding, no longer of the sums shown. The values shown are unchanged: each discounted and
-  compounded flow rounded once, and `pv_negative_flows` and `fv_positive_flows` the decimal sums
-  of the values shown. The rate moves only where a sum shown kept few significant digits: for
+  rounding, no longer of the sums shown. Each discounted and compounded flow is rounded once, as
+  in version 3. `pv_negative_flows` and `fv_positive_flows` are the exact sums rounded once, the
+  correctly rounded values, where version 3 showed the decimal sums of the rounded values: they
+  can move by one unit of their last digit (flows −10^-28, −10^-28, 1 at a finance rate of 1
+  show −0.0000000000000000000000000002, where version 3 showed −0.0000000000000000000000000001).
+  The rate moves only where a sum shown kept few significant digits: for
   flows 0, 0, −100, 50, 60 at a finance rate of $10^{14}$ and a reinvestment rate of 0.1, the
   present value of the outflow is shown as −0.00000000000000000000000001, and version 4 returns
   10355579.763416272802888176849, within one unit of its last digit, where version 3 was wrong
@@ -575,11 +579,32 @@ field is added, removed, renamed or retyped; `v3.json` and `v3.output.json` are 
   is computed. A rate below the precision is 0, its explain step marked and one convention line
   added. `FM-E008` remains for a rate that no decimal holds, and its message names the modified
   internal rate of return.
-- **What else a client sees.** `meta.method_version` is `"4"`; one more line in
-  `explain.conventions` says that the growth comes from the sums before their rounding.
+- **What else a client sees.** `meta.method_version` is `"4"`; two more lines in
+  `explain.conventions` say that each sum shown is the exact sum rounded once and that the
+  growth comes from the sums before their rounding, with the guarantee of the rate.
 
-What to change: nothing, unless a client compares the last digits of `mirr` with a result of
-version 3, or relies on `FM-E008` for a sum below the precision.
+What to change: nothing, unless a client compares the last digits of `mirr`,
+`pv_negative_flows` or `fv_positive_flows` with a result of version 3, or relies on `FM-E008`
+for a sum below the precision.
+
+## `tvm.npv` version 5 and `tvm.xnpv` version 4
+
+Both follow 0.1.0-alpha.2 and are not yet released. No number, input field or output field
+changes; `v4.json` of `tvm.npv` and `v3.json` of `tvm.xnpv`, with their output snapshots, are
+not edited (SPEC-0016 amendment A, R39 and R40; issue #556).
+
+- **`tvm.npv` version 5.** The explain step "Net present value" writes the present values it
+  adds, for example `-1000 + 272.72… + 330.57…`, where version 4 wrote `Σ present values`, and
+  one line of `explain.conventions` states that the NPV is the decimal sum of the present values
+  shown, in the order of the flows. `explain` is versioned with the envelope (ADR 0014 G4), so
+  this is not a breaking output change; the version tells which explain a result carries.
+- **`tvm.xnpv` version 4.** The description of `year_fraction` in `v4.output.json` reads "the
+  exact ratio of the day count rounded once to a decimal (at most 28 decimal places and a
+  96-bit mantissa, so fewer decimal places above about 7.92 years)": version 3 said "rounded
+  once to 28 decimal places", which is not true above about 7.92 years.
+
+What to change: nothing, unless a client compares `explain` line by line or checks
+`meta.method_version`.
 
 ## Analyses: where the errors of the evaluated method point
 

@@ -20,7 +20,7 @@ use super::{
     annuity_factor, at_least_two_flows, dated_divisor, discount_series_named, level_factor_steps,
     modified_rate, net_by_instant, require_sign_change, sum_formula, sum_label, sum_step,
     time_axis, with_compounding, AnnuityTiming, DatedCashFlow, DEFAULT_COMPOUNDING,
-    DEFAULT_DAY_COUNT, GROWTH_BEFORE_ROUNDING,
+    DEFAULT_DAY_COUNT, GROWTH_BEFORE_ROUNDING, SUMS_ROUNDED_ONCE,
 };
 use crate::dates::{Date, DayCount};
 use crate::diagnostics::{NotComputed, WarningCode};
@@ -30,7 +30,7 @@ use crate::input_checks::{check_compounded_rate, MAX_PERIODS};
 use crate::method::Method;
 use crate::num::{self, text};
 use crate::present_value::{
-    self as shared, Basis, ExactCumulative, HeldSum, Time, YearRatio, BELOW_PRECISION_STEP,
+    self as shared, Basis, ExactCumulative, Time, ValueSum, YearRatio, BELOW_PRECISION_STEP,
 };
 use crate::rates::{self, BuildingBlocks, Compounding};
 use crate::wide::Rounded;
@@ -596,30 +596,30 @@ pub fn profitability_index(
         "cash_flows[0] is the initial investment I_0 = −CF_0; PI = present value of the flows \
          after t = 0 / I_0; later outflows enter the numerator with their sign",
     );
+    ex.convention(SUMS_ROUNDED_ONCE);
     ex.convention(
-        "the NPV is the decimal sum of every present value in the order of the flows, as tvm.npv \
-         adds them, and PV_(1..n) the decimal sum of the present values after t = 0; each \
-         addition is exact unless its sum needs more than 28 significant digits, and is then \
-         rounded by at most one unit in the last digit of that sum: |NPV − (PV_(1..n) − I_0)| is \
-         at most the sum of one unit in the last digit of each partial sum of the two additions, \
-         below 2n units in the last digit of the largest partial sum",
+        "the NPV is the decimal sum of every present value shown in the order of the flows, as \
+         tvm.npv adds them: each addition is exact unless its sum needs more than 28 significant \
+         digits, and is then rounded by at most one unit in the last digit of that sum; \
+         PV_(1..n) is the exact sum rounded once. |NPV − (PV_(1..n) − I_0)| is at most half a \
+         unit in the last digit of each present value shown after t = 0, plus one unit in the \
+         last digit of each partial sum of the NPV, plus half a unit in the last digit of \
+         PV_(1..n): below 2n + 1 units in the last digit of the largest of those values",
     );
     let series = discount_series_named(&mut ex, input.rate, &input.cash_flows, true)?;
     let pvs = &series.present_values;
-    let future = pvs[1..]
-        .iter()
-        .try_fold(Decimal::ZERO, |acc, pv| num::add(acc, *pv))
-        .map_err(|_| {
-            error::named_beyond_range(
-                error::exceeds!("the present value of the future flows"),
-                "the present value of the future flows",
-                "/cash_flows",
-                &["/rate"],
-            )
-        })?;
+    // The exact sum of the exact present values after t = 0, rounded once (class 1, R38).
+    let (future, below) = shared::sum_shown(&series.future, "sum").map_err(|_| {
+        error::named_beyond_range(
+            error::exceeds!("the present value of the future flows"),
+            "the present value of the future flows",
+            "/cash_flows",
+            &["/rate"],
+        )
+    })?;
     sum_step(
         &mut ex,
-        "Present value of the future flows",
+        sum_label("Present value of the future flows", below),
         &pvs[1..],
         future,
     );
@@ -1188,6 +1188,7 @@ fn xmirr_with_defaults(
         "positive net amounts compounded to D_N at the reinvestment rate over τ(D_j, D_N), the \
          year fraction between the two dates, never as the difference τ(D_0, D_N) − τ(D_0, D_j)",
     );
+    ex.convention(SUMS_ROUNDED_ONCE);
     ex.convention(GROWTH_BEFORE_ROUNDING);
     for d in instants.iter().filter(|d| d.parts.len() > 1) {
         ex.step(
@@ -1198,8 +1199,7 @@ fn xmirr_with_defaults(
     }
     let finance = Basis::new(input.finance_rate, c.per_year())?;
     let reinvest = Basis::new(input.reinvest_rate, c.per_year())?;
-    let (mut pv_negative, mut fv_positive) = (Decimal::ZERO, Decimal::ZERO);
-    let (mut held_negative, mut held_positive) = (HeldSum::default(), HeldSum::default());
+    let (mut held_negative, mut held_positive) = (ValueSum::default(), ValueSum::default());
     let (mut negative_terms, mut positive_terms) = (Vec::new(), Vec::new());
     let mut blocks = BuildingBlocks {
         exact: false,
@@ -1217,75 +1217,72 @@ fn xmirr_with_defaults(
             formula,
             to_horizon,
         );
-        let (rate_applied, at_origin, at_horizon) = if d.amount.is_sign_negative()
-            && !d.amount.is_zero()
-        {
-            let factor = finance.factor_of_ratio(ratio)?;
-            blocks = blocks.and(shared::blocks(&factor));
-            let pv = shared::present_value_over(
-                d.amount,
-                &factor,
-                dated_divisor(input.finance_rate, c, &Time::Ratio(*ratio)),
-            )
-            .map_err(|e| match e {
-                FairmarkError::Overflow(_) => {
-                    value_beyond_range(d, true, *t, (origin, horizon_date))
-                }
-                other => other,
-            })?;
-            held_negative.add(d.amount, &factor, true);
-            shared::step(
-                &mut ex,
-                format!("PV at {origin} of the flow of {} (finance rate)", d.date),
-                &pv,
-            );
-            pv_negative = num::add(pv_negative, pv.value).map_err(|_| sum_beyond_range(true))?;
-            negative_terms.push(pv.value);
-            not_applicable.push(NotComputed::not_applicable(
-                format!("/value/flows/{j}/value_at_horizon"),
-                format!(
-                    "the net amount of {} is negative: it is discounted to D_0 at the finance \
+        let (rate_applied, at_origin, at_horizon) =
+            if d.amount.is_sign_negative() && !d.amount.is_zero() {
+                let factor = finance.factor_of_ratio(ratio)?;
+                blocks = blocks.and(shared::blocks(&factor));
+                let pv = shared::present_value_over(
+                    d.amount,
+                    &factor,
+                    dated_divisor(input.finance_rate, c, &Time::Ratio(*ratio)),
+                )
+                .map_err(|e| match e {
+                    FairmarkError::Overflow(_) => {
+                        value_beyond_range(d, true, *t, (origin, horizon_date))
+                    }
+                    other => other,
+                })?;
+                held_negative.add(d.amount, &factor, true);
+                shared::step(
+                    &mut ex,
+                    format!("PV at {origin} of the flow of {} (finance rate)", d.date),
+                    &pv,
+                );
+                negative_terms.push(pv.value);
+                not_applicable.push(NotComputed::not_applicable(
+                    format!("/value/flows/{j}/value_at_horizon"),
+                    format!(
+                        "the net amount of {} is negative: it is discounted to D_0 at the finance \
                          rate, never compounded to D_N",
-                    d.dates_text()
-                ),
-            ));
-            (XmirrRateApplied::FinanceRate, Some(pv.value), None)
-        } else if !d.amount.is_zero() {
-            let factor = reinvest.factor_of_ratio(&ratio_to_horizon)?;
-            blocks = blocks.and(shared::blocks(&factor));
-            let fv = shared::compounded(d.amount, &factor).map_err(|e| match e {
-                FairmarkError::Overflow(_) => {
-                    value_beyond_range(d, false, to_horizon, (origin, horizon_date))
-                }
-                other => other,
-            })?;
-            held_positive.add(d.amount, &factor, false);
-            shared::step(
-                &mut ex,
-                format!(
-                    "FV at {horizon_date} of the flow of {} (reinvestment rate)",
-                    d.date
-                ),
-                &fv,
-            );
-            fv_positive = num::add(fv_positive, fv.value).map_err(|_| sum_beyond_range(false))?;
-            positive_terms.push(fv.value);
-            not_applicable.push(NotComputed::not_applicable(
-                format!("/value/flows/{j}/present_value_at_origin"),
-                format!(
-                    "the net amount of {} is positive: it is compounded to D_N at the \
+                        d.dates_text()
+                    ),
+                ));
+                (XmirrRateApplied::FinanceRate, Some(pv.value), None)
+            } else if !d.amount.is_zero() {
+                let factor = reinvest.factor_of_ratio(&ratio_to_horizon)?;
+                blocks = blocks.and(shared::blocks(&factor));
+                let fv = shared::compounded(d.amount, &factor).map_err(|e| match e {
+                    FairmarkError::Overflow(_) => {
+                        value_beyond_range(d, false, to_horizon, (origin, horizon_date))
+                    }
+                    other => other,
+                })?;
+                held_positive.add(d.amount, &factor, false);
+                shared::step(
+                    &mut ex,
+                    format!(
+                        "FV at {horizon_date} of the flow of {} (reinvestment rate)",
+                        d.date
+                    ),
+                    &fv,
+                );
+                positive_terms.push(fv.value);
+                not_applicable.push(NotComputed::not_applicable(
+                    format!("/value/flows/{j}/present_value_at_origin"),
+                    format!(
+                        "the net amount of {} is positive: it is compounded to D_N at the \
                          reinvestment rate, never discounted to D_0",
-                    d.dates_text()
-                ),
-            ));
-            (XmirrRateApplied::ReinvestRate, None, Some(fv.value))
-        } else {
-            (
-                XmirrRateApplied::None,
-                Some(Decimal::ZERO),
-                Some(Decimal::ZERO),
-            )
-        };
+                        d.dates_text()
+                    ),
+                ));
+                (XmirrRateApplied::ReinvestRate, None, Some(fv.value))
+            } else {
+                (
+                    XmirrRateApplied::None,
+                    Some(Decimal::ZERO),
+                    Some(Decimal::ZERO),
+                )
+            };
         flows.push(XmirrFlow {
             date: d.date,
             amount: d.amount,
@@ -1304,15 +1301,21 @@ fn xmirr_with_defaults(
         );
         ex.not_computed(not_applicable);
     }
+    // Each sum shown is the exact sum rounded once: class 1 at whole compounding periods, class
+    // 3 otherwise (R24, R38).
+    let (pv_negative, pv_below) =
+        shared::sum_shown(&held_negative, "sum").map_err(|_| sum_beyond_range(true))?;
+    let (fv_positive, fv_below) =
+        shared::sum_shown(&held_positive, "sum").map_err(|_| sum_beyond_range(false))?;
     sum_step(
         &mut ex,
-        sum_label("PV of negative flows at the finance rate", pv_negative),
+        sum_label("PV of negative flows at the finance rate", pv_below),
         &negative_terms,
         pv_negative,
     );
     sum_step(
         &mut ex,
-        sum_label("FV of positive flows at the reinvestment rate", fv_positive),
+        sum_label("FV of positive flows at the reinvestment rate", fv_below),
         &positive_terms,
         fv_positive,
     );

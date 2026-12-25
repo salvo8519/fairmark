@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 4f92287ea795
+source_hash: 15d42d2fdba1
 ---
 # Il contratto di determinismo
 
@@ -96,7 +96,12 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   valori mostrati dà le stesse cifre solo sommandoli uno alla volta in aritmetica decimale (da
   28 a 29 cifre significative, ogni addizione arrotondata una sola volta) nell'ordine dei
   flussi; in un DCF, i valori attuali dei periodi in ordine, poi il valore attuale del valore
-  terminale. Una somma esatta, o un altro ordine, può differire nell'ultima cifra.
+  terminale. Una somma esatta, o un altro ordine, può differire nell'ultima cifra. Eccezioni: le
+  somme che mostrano `tvm.mirr` (versione 4), `tvm.xmirr` e `tvm.profitability_index`
+  (`pv_negative_flows`, `fv_positive_flows`, `pv_future_flows`) e i valori cumulati di
+  `tvm.payback` sono i totali esatti arrotondati una sola volta: arrotondati correttamente quando
+  ogni termine è di classe 1, con il totale esatto calcolato dove il limite a 256 bit non decide
+  l'arrotondamento.
 - **Segni decisi in modo esatto.** Dove un risultato dipende dal segno di un totale, non dal suo
   valore, il segno è quello del totale esatto: il recupero di `tvm.payback` è deciso sul valore
   attuale cumulato esatto, quindi valori attuali di 1/3 ciascuno che sommano esattamente

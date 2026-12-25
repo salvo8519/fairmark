@@ -922,7 +922,7 @@ fn signed(bits: u64) -> i64 {
 }
 
 impl Series {
-    fn zero() -> Self {
+    pub(crate) fn zero() -> Self {
         Self {
             negative: false,
             mantissa: Wide::default(),
@@ -1483,7 +1483,7 @@ impl Bounded {
         self.steps == 0 && self.value.mantissa.is_zero()
     }
 
-    fn not_bounded() -> Self {
+    pub(crate) fn not_bounded() -> Self {
         Self {
             value: Series::zero(),
             steps: NOT_BOUNDED,
