@@ -339,6 +339,7 @@ milestones:
           - { issue: 482, title: "Every value beyond the decimal range names the field to change", status: open }
           - { issue: 540, title: "Every input schema carries a verified example (ADR 0014 G1)", status: open }
           - { issue: 559, title: "The exact fraction is a building block (ADR 0019 amendment)", status: done }
+          - { issue: 561, title: "Every shown value is exact and rounded once: closed formulas of tv.gordon and tv.h_model, totals of the remaining methods", status: open }
       - title: "Release readiness for v0.1"
         labels: []
         tasks:
