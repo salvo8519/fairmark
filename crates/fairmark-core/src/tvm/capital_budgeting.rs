@@ -5,9 +5,12 @@
 //! Every present value is that of `tvm.npv` ([`super::discount_series`], the shared present
 //! value function), the annuity factor that of `tvm.annuity` ([`super::annuity_factor`]), the
 //! discounted and compounded dated flows those of the shared function at the exact year
-//! fraction of the day count, the root of the XMIRR that of `rates` ([`rates::rate_from_growth_over`]);
-//! this module adds only cumulative sums, differences and quotients of the values it shows,
-//! each rounded once (R20).
+//! fraction of the day count, the flows of one instant netted by the netting of `tvm.xirr`
+//! ([`super::net_by_instant`]), the growth of the XMIRR the quotient of the sums before their
+//! rounding and its root that of `tvm.mirr` ([`super::modified_rate`]); this module adds only
+//! decimal sums, differences and quotients of the values it shows, each rounded once, and the
+//! cumulative values of the payback, each the exact cumulative value rounded once
+//! ([`ExactCumulative`], R20, R25).
 
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
@@ -990,8 +993,8 @@ fn check_xmirr(input: &XmirrInput, defaults: &[DefaultApplied]) -> Result<XmirrC
                 .at("/cash_flows", Reason::Range)
                 .between(["/cash_flows", DAY_COUNT])
                 .expected([
-                    "dates whose earliest and latest are at least one day apart under the \
-                     day count",
+                    "dates whose earliest and latest are separated by a year fraction above \
+                     zero under the day count",
                 ])
                 .fix(
                     "give dates whose year fraction under the day count is above zero, or a day \
