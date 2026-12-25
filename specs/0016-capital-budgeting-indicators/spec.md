@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved by the maintainer on 2026-12-19 |
+| Status | Implementing — approved by the maintainer on 2026-12-19. Amendment A of 2026-12-25 (R23 to R37, AC25 to AC36, tasks T17 to T27; issue #556; decisions A-D1 and A-D2): Approved by the maintainer on 2026-12-25; implementing since 2026-12-25 in pull request #557 |
 | Milestone | M1 · Numerical core (roadmap epic "Time value of money", #20) |
 | Owner | @salvo8519 |
 | Formula basis | Commonly adopted capital budgeting formulations: payback and discounted payback on cumulative flows, with linear interpolation inside the period of recovery or whole periods as the analyst chooses; profitability index as the present value of the future flows over the initial investment; XMIRR as the MIRR of ECMA-376 with dated flows and the day counts of `tvm.xnpv`; equivalent annual annuity as the NPV divided by the ordinary annuity factor; the NPV and IRR of an acquisition at a stated price on the flows of the DCF. Verified against an independent 50-digit reference, closed forms written out in each golden file, the ECMA-376 MIRR examples re-dated, `numpy-financial` (`npv`, `irr`, `pmt`) and chained golden cases with `tvm.npv`, `tvm.irr`, `tvm.mirr` and `tvm.annuity` |
@@ -131,11 +131,12 @@ deterministic methods whose every choice is an input or a reported convention.
 ### C. XMIRR (`tvm.xmirr`)
 - **R8** — WHEN given dated `cash_flows` `{date, amount}` in any order, a `finance_rate`, a
   `reinvest_rate`, a `day_count` and a `compounding`, THE ENGINE SHALL net the flows of each
-  date, take the earliest date $D_0$ as the time origin and the latest date $D_N$ as the
-  horizon, every date given counting, a date whose flows net to zero included, as a leading or
-  trailing zero period counts in `tvm.mirr` (maintainer decision of 2026-12-19, Q8); WHEN the
-  flows of $D_0$ or $D_N$ net to zero, THE ENGINE SHALL add the warning `FM-W019`, at the
-  first flow of that date, naming the date and its effect on the rate (an earlier origin moves
+  instant (amendment A, R23: the flows whose year fractions from the earliest date are equal),
+  take the earliest date $D_0$ as the time origin and the latest date $D_N$ as the
+  horizon, every date given counting, an instant whose flows net to zero included, as a leading
+  or trailing zero period counts in `tvm.mirr` (maintainer decision of 2026-12-19, Q8); WHEN the
+  flows of the instant of $D_0$ or $D_N$ net to zero, THE ENGINE SHALL add the warning
+  `FM-W019`, at the first flow of that instant, naming the date and its effect on the rate (an earlier origin moves
   the XMIRR towards the finance rate, a later horizon towards the reinvestment rate); and
   return
   $PV^{-} = \sum_{CF_j < 0} CF_j \, / \, G_{\text{fin}}(\tau(D_0, D_j))$,
@@ -145,14 +146,16 @@ deterministic methods whose every choice is an input or a reported convention.
   `tvm.xnpv`, and $\Phi(q, T)$ the rate of the chosen compounding that grows 1 into $q$ over
   $T$ years: $q^{1/T} - 1$ annual, $m (q^{1/(m T)} - 1)$ with $m$ periods a year,
   $\ln(q) / T$ continuous. Every discounted and compounded flow goes through the shared present
-  value function, and the root or the logarithm through the powers of rates (ADR 0019 P1), as
-  `tvm.mirr` version 3 does.
-- **R8a** — THE ENGINE SHALL net the flows of each date before it reads their signs, as
-  `tvm.xirr` does (maintainer decision of 2026-12-19), and SHALL report the netting in
-  `explain`: one step for every date that holds more than one flow, with the amounts given and
-  their net written out (for example `-100 + 40 = -60`), and one line of `explain.conventions`
-  stating that flows of the same date are netted and how many dates were netted. The output
-  `flows` lists one entry per date, with the net amount.
+  value function, and the root or the logarithm through the powers of rates (ADR 0019 P1); the
+  growth $q$ is the quotient of the sums before their rounding (amendment A, R24), as
+  `tvm.mirr` version 4 computes it.
+- **R8a** — THE ENGINE SHALL net the flows of each instant before it reads their signs, as
+  `tvm.xirr` does, with the same netting function (maintainer decision of 2026-12-19, amended
+  by A-D1 of 2026-12-25), and SHALL report the netting in `explain`: one step for every instant
+  that holds more than one flow, labelled with its dates, with the amounts given and their net
+  written out (for example `-100 + 40 = -60`), and one line of `explain.conventions` stating
+  that flows of the same instant are netted and how many instants were netted. The output
+  `flows` lists one entry per instant, with the net amount (R23).
 - **R9** — THE ENGINE SHALL compute the time of a positive flow to the horizon as the year
   fraction from its date to $D_N$, $\tau(D_j, D_N)$, never as $\tau(D_0, D_N) - \tau(D_0, D_j)$,
   and SHALL report this in `explain.conventions` (the two differ under the 30/360 day counts at
@@ -161,14 +164,16 @@ deterministic methods whose every choice is an input or a reported convention.
   example yearly dates under `thirty_360`), THE ENGINE SHALL return the same `xmirr`,
   `pv_negative_flows` and `fv_positive_flows` as `tvm.mirr` with the same amounts in date order,
   digit for digit.
-- **R11** — IF, after the flows of each date are netted, `cash_flows` has no positive or no
+- **R11** — IF, after the flows of each instant are netted, `cash_flows` has no positive or no
   negative amount, THEN THE ENGINE SHALL return `FM-E006`, with the message saying whether the
   netting removed the missing sign (as `tvm.xirr`). IF the dates span no period under the day
-  count ($\tau(D_0, D_N) = 0$, possible only under the 30/360 day counts, for example on the
-  30th and the 31st of a month), THEN THE ENGINE SHALL return `FM-E001` with `reason` `range`
+  count ($\tau(D_0, D_N) = 0$: every flow on one instant, which every day count gives for flows
+  of one date and the 30/360 day counts also for the 30th and the 31st of a month; amendment A,
+  R26), THEN THE ENGINE SHALL return `FM-E001` with `reason` `range`
   at `/cash_flows`, `/day_count` in `pointers`, a message saying that the dates span no period
   under the day count and a fix naming the dates and the day count to change (maintainer
-  decision of 2026-12-19, Q7). Every input error is reported in one report (ADR 0014 G5). IF `finance_rate` or `reinvest_rate` is at
+  decision of 2026-12-19, Q7; wording of R32). Every input error is reported in one report
+  (ADR 0014 G5), the zero horizon beside `FM-E006` (R26). IF `finance_rate` or `reinvest_rate` is at
   or below $-m$, THEN THE ENGINE SHALL return `FM-E003` at the rate, with `/compounding` in
   `pointers` when given; both rates are checked before any calculation.
 
@@ -235,8 +240,9 @@ deterministic methods whose every choice is an input or a reported convention.
   without `entry_price` changes (R14).
 - **R20** — THE ENGINE SHALL compute every present value and every compounded value of this
   spec in the shared present value function, and every power, root and logarithm in the powers
-  of rates (ADR 0019 P1); it SHALL add no arithmetic of its own for them. Every value shown
-  (a present value, a cumulative value, a sum, a quotient of R1, R6 and R12) is rounded once.
+  of rates (ADR 0019 P1); it SHALL add no arithmetic of its own for them. Every present value, compounded value,
+  cumulative value (amendment A, R25) and quotient of R1, R6 and R12 shown is rounded once; a
+  sum of R6, R8 and R12 is the decimal sum of the values shown, in order (R29).
   In `tvm.payback` the recovery of R1 and the cumulative value negative again of R5 SHALL be
   decided on the sign of the exact cumulative value, held as a rational by the shared present
   value function, never on the sum of the rounded values shown; the linear period of R1 SHALL
@@ -255,6 +261,136 @@ deterministic methods whose every choice is an input or a reported convention.
   decimal range SHALL be `FM-E008` at the input that drives it, as for `tvm.npv`, `tvm.xnpv`
   and `tvm.mirr`.
 
+### G. Amendment A of 2026-12-25 — promotion review and audit (#556)
+Approved by the maintainer on 2026-12-25, issue #556: decisions A-D1 and A-D2 below, and every
+finding of the promotion numerical audit (`numerical-auditor`, 2026-12-24, findings F1 to F10)
+and of the promotion code review (`code-reviewer`, 2026-12-25, findings B1 to B3, S1 to S4 and
+N1 to N4) of the four methods at `8acb85f`, fixed in the same pull request. The four methods
+stay at version 1: each `schemas/<method>/history.json` records version 1 as `unreleased`, so
+the changes below are made in place (ADR 0014 G8 applies to released versions). The precision
+defect of `tvm.mirr` is fixed by the amendment of 2026-12-25 of SPEC-0015 (section G, `tvm.mirr` version 4); `tvm.xmirr`
+follows it (R24). Where a requirement above is superseded, its text is rewritten to agree and
+names this amendment.
+
+Decisions of the maintainer of 2026-12-25:
+- **A-D1** — `tvm.xmirr` nets the flows that fall at the same instant under the day count, as
+  `tvm.xirr` does, not only the flows of the same date: one netting function serves both
+  methods, and the flows of one instant share the same year fraction to the horizon.
+- **A-D2** — `tvm.mirr` takes a new version that computes the growth, and the rate, from the
+  sums before their rounding, rounded once; a value too small is reported as below the
+  precision, never as beyond the decimal range. `tvm.xmirr` takes the same path, so R10 (equal
+  to `tvm.mirr` digit for digit) holds with the new version of `tvm.mirr`.
+
+- **R23** — Netting by instant (A-D1, supersedes the netting "of each date" of R8, R8a and R11).
+  THE ENGINE SHALL measure every date of `tvm.xmirr` from the earliest date $D_0$ under the day
+  count and SHALL net the flows whose year fractions $\tau(D_0, D_j)$ are equal, exactly as
+  rationals: one instant. The netting function SHALL be the one of `tvm.xirr` (one
+  implementation for both methods). The instants are listed in time order; an instant takes
+  its earliest date as its `date`, the year fraction of that date from $D_0$ and the year
+  fraction from that date to the horizon $D_N$, which every flow of the instant shares. The
+  explain step of an instant with more than one flow is labelled with every date of the instant
+  and writes the netting (R8a); the convention line counts the instants netted and says that
+  flows of one instant are netted, as `tvm.xirr` does. `FM-W019` and the horizon of R8 read the
+  instants. A sum of one instant beyond the decimal range is `FM-E008` at `/cash_flows`, with
+  `/day_count` in `pointers` when it is given, as `tvm.xirr` reports it.
+- **R24** — Growth from the sums before their rounding (A-D2; review B2; supersedes the last
+  sentence of R8). THE ENGINE SHALL compute $q = FV^{+} / (-PV^{-})$ of `tvm.xmirr` from the
+  sums of the values of the shared present value function before their one rounding, never from
+  the sums shown, and SHALL compute $\Phi(q, T)$ from it, rounded once, by the one function that
+  `tvm.mirr` version 4 uses (SPEC-0015 R20, R21). The values shown (each discounted or
+  compounded value, `pv_negative_flows`, `fv_positive_flows`) are unchanged: each value rounded
+  once, each sum the decimal sum of the values shown in time order. A rate whose magnitude is
+  below half of $10^{-28}$ SHALL be returned as 0 with its explain step marked "below the decimal
+  precision" and one line of `explain.conventions`; a rate beyond the decimal range is `FM-E008`
+  (R27). A sum shown that is below the precision is 0 with its step so marked, and the rate
+  still computed from the sum before the rounding. No condition of the precision SHALL be
+  reported as "exceeds the decimal range".
+- **R25** — Cumulative values rounded once (audit F1; supersedes the cumulative values of R1,
+  R2 and R20). THE ENGINE SHALL return each value of `cumulative_cash_flows` and
+  `cumulative_present_values` as the exact cumulative value $C_k = \sum_{t \le k} CF_t$ (or
+  $\sum_{t \le k} CF_t / (1 + r)^t$) rounded once, never as the decimal sum of the values shown;
+  the recovery, the cumulative value negative again and the linear period SHALL be decided and
+  computed from the same exact values, so a decision and the value shown never disagree in
+  sign. A cumulative value whose magnitude is below half of $10^{-28}$ is shown as 0 with its
+  explain step marked "below the decimal precision" and its sign stated where a decision or a
+  reason reads it. The explain step of each cumulative value writes the cumulative value of the
+  period before and the value of the period, as shown, and its value; one line of
+  `explain.conventions` states that each cumulative value is the exact sum rounded once and may
+  differ in its last digit from the sum of the rounded values written in its step. The cost of
+  R20 holds: each value is first computed at the fixed working width with a proven error bound
+  (ADR 0019 P2), and exactly only where the bound does not decide its rounding or its sign. A
+  cumulative value beyond the decimal range is `FM-E008` at the flow of its period, with
+  `/rate` in `pointers` for the present values.
+- **R26** — Every input error of `tvm.xmirr` in one report (audit F3; supersedes the zero-horizon
+  sentence of R11). IF the instants span no period ($\tau(D_0, D_N) = 0$), THEN THE ENGINE SHALL
+  report the `FM-E001` `range` of R11 whatever the other errors, `FM-E006` included. A zero
+  horizon is possible under any day count when every flow falls on one instant (every flow on
+  one date), and under the 30/360 day counts also for different dates (the 30th and the 31st of
+  a month).
+- **R27** — `FM-E008` of `tvm.xmirr` located (audit F4). A discounted or compounded value of an
+  instant beyond the decimal range SHALL be `FM-E008` at `/cash_flows/k`, `k` the index of the
+  first flow of the instant, with the rate applied in `pointers`; its message SHALL name the
+  value (the present value at $D_0$ of a negative net amount, or the value at $D_N$ of a positive
+  one) and its fix the amount, the rate and the two dates that set the time. A sum beyond the
+  range SHALL be `FM-E008` at `/cash_flows`, its message naming the sum. A rate $\Phi$ beyond the
+  range is set by the dates when the horizon is short: it SHALL be `FM-E008` at `/cash_flows`
+  with the pointers of the dates of $D_0$ and $D_N$ (`/cash_flows/i/date`), its message naming
+  the XMIRR, its fix naming the two dates and the horizon in years, never the rates alone.
+- **R28** — Messages of `tvm.profitability_index` and `tvm.equivalent_annual_annuity` (audit F5).
+  An `FM-E008` of either method SHALL name the intermediate value beyond the range: the sum of
+  the present values of the future flows, the profitability index, the net present value, the
+  annuity factor or the equivalent annual annuity, never "the result".
+- **R29** — Distance between the NPV and $PV_{1..n} - I_0$ (audit F6; supersedes the bound of
+  the convention of R6). THE ENGINE SHALL state in `explain.conventions` and on the page the
+  bound it guarantees: the NPV is the decimal sum of every present value in order, as
+  `tvm.npv` adds them, and $PV_{1..n}$ the decimal sum of the present values after $t = 0$;
+  each decimal addition is exact unless its sum needs more than 28 significant digits, and is
+  then rounded by at most one unit in the last digit of that sum; so
+  $|NPV - (PV_{1..n} - I_0)|$ is at most the sum, over the additions of both sums, of one unit
+  in the last digit of each partial sum, below $2n$ units in the last digit of the largest
+  partial sum.
+- **R30** — Schema descriptions (audit F7). A year fraction of `tvm.xmirr`
+  (`year_fraction`, `years_to_horizon`, `horizon_year_fraction`) SHALL be described as the
+  exact ratio of the day count rounded once to a decimal: at most 28 decimal places and a
+  96-bit mantissa, so a value above about 7.92 has fewer decimal places (28 or 29 significant
+  digits in all). `payback_period` and `discounted_payback_period` SHALL state that they are
+  `null` with `out_of_range` for a linear period below the precision. `recovered` and
+  `discounted_recovered` SHALL state the rule of R1: true when the cumulative value, after it
+  first fell below zero, is at least zero again within the horizon (false for `[0, -100]`).
+- **R31** — Sums with their numbers (audit F8, review S2). Every explain step of a sum that
+  `tvm.profitability_index`, `tvm.equivalent_annual_annuity` and `tvm.xmirr` show
+  ($PV_{1..n}$, the NPV, $PV^{-}$, $FV^{+}$) SHALL write its terms with the numbers
+  substituted, a negative term after the first as a subtraction, through one shared helper.
+  `tvm.npv` keeps its step "Σ present values": its explain is an output of an available method
+  and changes only by a decision of the maintainer.
+- **R32** — The fix of the zero horizon (audit F9) SHALL ask for "dates whose year fraction
+  under the day count is above zero, or a day count (`/day_count`) that counts the days between
+  them".
+- **R33** — Records (audit F10). `specs/method-evidence.yaml` and T15 SHALL record that the
+  independent reference of the numerical audit of 2026-12-24 confirms the 26 golden cases of
+  the four methods. The pages SHALL name `scripts/reference_capital_budgeting.py` as the 50-digit
+  reference written from this spec and committed with the engine, not as independent of it, and
+  the audit's reference as the independent check.
+- **R34** — Two valuation dates, two fields (review S1). Each entry of `flows` of `tvm.xmirr`
+  SHALL replace `value` with `present_value_at_origin` (the present value at $D_0$ of a negative
+  net amount) and `value_at_horizon` (the value at $D_N$ of a positive net amount), in currency
+  units. The field that does not apply is `null`, listed in `diagnostics.not_computed` with the
+  reason code `not_applicable` and the reason (a negative amount is discounted to $D_0$ only, a
+  positive amount compounded to $D_N$ only); a net amount of zero has both fields 0.
+- **R35** — Conventions of the fields that follow a recovery (review S3). WHEN the payback (or
+  the discounted payback) is not recovered, its convention line SHALL name
+  `cumulative_negative_again` and `cumulative_negative_again_period` (or the `discounted_`
+  pair) as `null` because no period follows a recovery; WHEN it is recovered and the cumulative
+  value is never negative again, one line SHALL say that `cumulative_negative_again` is false
+  and its period `null`.
+- **R36** — Nits (review N1 to N4). The default day count and the default compounding of the
+  dated methods SHALL have one definition each, read by `tvm.xnpv`, `tvm.xirr` and `tvm.xmirr`
+  and by the schema; `XmirrInput.cash_flows` SHALL state its unit; the paragraph of the XMIRR
+  page on every error in one report belongs to its Errors section (both editions); the Python
+  helper `xmirr` SHALL carry Examples.
+- **R37** — Versions. The four methods SHALL stay at version 1, changed in place while
+  unreleased; `tvm.mirr` moves from version 3 to version 4 (the amendment of 2026-12-25 of SPEC-0015).
+
 ## Conventions and parameters
 | Convention | Options | Default | Source |
 | --- | --- | --- | --- |
@@ -267,9 +403,10 @@ deterministic methods whose every choice is an input or a reported convention.
 | XMIRR day count | `act_365_fixed`, `act_360`, `act_act_isda`, `thirty_360`, `thirty_e_360` | `act_365_fixed` | `tvm.xnpv`, `tvm.xirr` (ECMA-376 spreadsheet default); ISDA 2006 §4.16 |
 | XMIRR compounding (both rates and the result) | `annual`, `semi_annual`, `four_monthly`, `quarterly`, `bimonthly`, `monthly`, `continuous` | `annual` | `tvm.xnpv`, `tvm.xirr` |
 | XMIRR time origin and horizon | earliest and latest date given, a date whose flows net to zero included; a zero net flow at either is warned (`FM-W019`) | fixed (decision Q8) | ECMA-376 MIRR re-dated; `tvm.mirr` (a leading zero period counts) |
-| Payback recovery | decided on the exact cumulative value; the values shown rounded once each | fixed (R20) | definition of R1 |
+| Payback recovery | decided on the exact cumulative value; each cumulative value shown is that exact value rounded once | fixed (R20, R25) | definition of R1 |
 | XMIRR time of a positive flow to the horizon | $\tau(D_j, D_N)$ | fixed (R9) | definition of a compounded value over the time between two dates |
-| XMIRR flows of the same date | netted before the signs are read, the netting shown in `explain` | fixed (decision Q4) | `tvm.xirr` |
+| XMIRR flows of the same instant | netted before the signs are read, by the netting function of `tvm.xirr`; the netting shown in `explain` | fixed (decision Q4, A-D1) | `tvm.xirr` |
+| XMIRR growth | the quotient of the sums before their rounding; the rate rounded once | fixed (A-D2, R24) | `tvm.mirr` version 4 |
 | Equivalent annual annuity | ordinary annuity (end of period) over the life of the series; limit $NPV / n$ at $r = 0$ | fixed | Brealey, Myers, Allen (to verify); CFA Institute curriculum (to verify) |
 | Basis of the entry price (`dcf.fcff`) | `enterprise` (compared with `enterprise_value`), `equity` (compared with `equity_value`) | none: a choice (R17) | IVS 104 (value is not price, to verify) |
 | Basis of the entry price (`dcf.fcfe`) | `equity` | `equity`, listed in `meta.defaults_applied` | the method values equity only (SPEC-0001) |
@@ -399,6 +536,52 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   each code.
 - **AC24** — For every row of the computability table, one case with the input missing, and
   for every documented default, one case that shows it in `meta.defaults_applied`.
+- **AC25** (R23) — `tvm.xmirr` under `thirty_360` with −100 on 2020-01-30, +50 on 2020-01-31
+  and +100 on 2021-01-30: the first two flows are one instant, netted to −50, and `xmirr` is 1
+  (closed form: $100 / 50 = 2$ over one year); `flows` has two entries, the first dated
+  2020-01-30 with the amount −50; the netting step names both dates and writes `-100 + 50`;
+  the convention counts one instant netted. `tvm.xirr` on the same flows still counts its sign
+  changes on the same instants (its tests unchanged).
+- **AC26** (R24, SPEC-0015 R20) — `tvm.xmirr` with +1 on 1900-01-01 and −1 on 2199-12-31 under
+  `act_365_fixed`, annual compounding, reinvestment 0.1: finance 0.2 gives 0.32 and finance 0.3
+  gives 0.43 (closed form: $q = (1.1 \times (1 + f))^{T}$, so the rate is
+  $1.1 (1 + f) - 1$; reference `scripts/reference_capital_budgeting.py`), within one unit of the
+  last digit, never `FM-E008`.
+- **AC27** (R24) — `tvm.xmirr` with −100 on 2020-01-01, +1e-20 on 2020-01-02 and 0 on
+  2030-01-01, finance 0.1, reinvestment −0.99: `fv_positive_flows` is 0 with its step marked
+  below the precision, `xmirr` is about −0.99993656130662306393446212 from the 50-digit
+  reference (within one unit of the last digit), `FM-W019` at the last date; no error.
+- **AC28** (R25) — The golden cases `discounted-exact-break-even-whole-period` and
+  `discounted-exact-break-even-ten-percent` show the cumulative present value 0 at the period of
+  recovery (3 and 2), where the sum of the rounded values gives −0.0000000000000000000000000001
+  or a value of the same order; every cumulative value of every golden case of `tvm.payback`
+  equals the exact cumulative value of the reference rounded once; a unit test shows a
+  cumulative value below the precision shown as 0, marked, with the recovery decided on its
+  sign.
+- **AC29** (R26) — Every flow of `tvm.xmirr` on one date gives `FM-E006` and the `FM-E001`
+  `range` of the zero horizon in one report, under `act_365_fixed`.
+- **AC30** (R27) — An overflow of a compounded value of `tvm.xmirr` is `FM-E008` at
+  `/cash_flows/k` of its flow with `/reinvest_rate` in `pointers` and a fix naming its date and
+  $D_N$; an XMIRR beyond the range over a one-day horizon is `FM-E008` at `/cash_flows` whose
+  fix names both dates and not the rates.
+- **AC31** (R28) — The `FM-E008` of `tvm.profitability_index` and of
+  `tvm.equivalent_annual_annuity` name the value beyond the range in the message.
+- **AC32** (R29) — On a series with present values of very different sizes, the NPV and
+  $PV_{1..n} - I_0$ differ by more than one unit of the last digit of $PV_{1..n}$, and by no more
+  than the bound of R29, which a unit test computes from the partial sums; the convention states
+  that bound.
+- **AC33** (R30, R34, R36) — The output schemas of `tvm.payback` and `tvm.xmirr` carry the
+  descriptions of R30 and the fields of R34; `[0, -100]` gives `recovered` false; a negative
+  flow of `tvm.xmirr` has `value_at_horizon` null and listed `not_applicable`, a positive one
+  `present_value_at_origin` null and listed.
+- **AC34** (R31) — The steps "Present value of the future flows" and "Net present value" of
+  `tvm.profitability_index`, "Net present value" of `tvm.equivalent_annual_annuity`, and the two
+  sums of `tvm.xmirr` write their terms, for example `-1000 + 272.72… + …`; the step "Net present
+  value" of `tvm.npv` is unchanged.
+- **AC35** (R32, R35) — The fix of the zero horizon and the conventions of R35 are asserted
+  by unit tests.
+- **AC36** (R37) — `history.json` of the four methods shows version 1 `unreleased`; that of
+  `tvm.mirr` shows version 4.
 
 ## Interfaces
 - Contract: follows ADR 0014 G1 to G10 as amended by ADR 0019. No departure.
@@ -432,9 +615,10 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   - `tvm.profitability_index`: `profitability_index`, `pv_future_flows`,
     `initial_investment` (positive), `npv`, `present_values`.
   - `tvm.xmirr`: `xmirr`, `pv_negative_flows`, `fv_positive_flows`,
-    `horizon_year_fraction`, `flows` (per netted date: `date`, `amount`, `year_fraction`,
+    `horizon_year_fraction`, `flows` (per netted instant: `date`, `amount`, `year_fraction`,
     `years_to_horizon` $\tau(D_j, D_N)$, `rate_applied` (`finance_rate`, `reinvest_rate` or
-    `none`), `value`, the discounted or compounded value).
+    `none`), `present_value_at_origin` and `value_at_horizon`, each nullable (amendment A,
+    R34)).
   - `tvm.equivalent_annual_annuity`: `equivalent_annual_annuity`, `npv`, `annuity_factor`,
     `life_periods`.
   - `dcf.fcff`, `dcf.fcfe`: `acquisition` (nullable; `null` without `entry_price`) with

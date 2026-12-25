@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Approved — maintainer decisions of 2026-12-09, whole spec approved on 2026-12-13; amended the same day after task T1 (decisions D5 to D8 and the corrections marked "corrected after T1") and after ADR 0019 (decisions D9 to D14) |
+| Status | Approved — maintainer decisions of 2026-12-09, whole spec approved on 2026-12-13; amended the same day after task T1 (decisions D5 to D8 and the corrections marked "corrected after T1") and after ADR 0019 (decisions D9 to D14). Amendment of 2026-12-25 (section G, R20 to R22, AC22 to AC24, tasks T21 to T23; issue #556): Approved by the maintainer on 2026-12-25 |
 | Milestone | M1 · Numerical core (#175, #189, #217); #302 belongs to M3 · Release readiness for v0.1 |
 | Owner | @salvo8519 |
 | Formula basis | No new formula. The present value of an amount is the amount divided by its compounding factor, $CF / (1 + r)^t$ (the ECMA-376 NPV and XNPV definitions); the annuity and future value closed forms of SPEC-0002 R11 and SPEC-0009. Cross-checked against the 50-digit references `scripts/reference_time.py`, `scripts/reference_npv_irr.py`, `scripts/reference_loans.py`, `scripts/reference_tv.py` and `scripts/reference_dcf.py`, and against closed forms written out in each golden file. |
@@ -260,6 +260,49 @@ code for them and depends on them.
 - **R18** — THE canonical text SHALL move no method version and no envelope version: it is a
   property of envelope version 2 (ADR 0019 C7).
 
+### G. Amendment of 2026-12-25 — `tvm.mirr` version 4 (#556)
+Approved by the maintainer on 2026-12-25, issue #556 (decision A-D2 of SPEC-0016 amendment A).
+The promotion audit of SPEC-0016 found that `tvm.mirr` version 3 takes the root of the quotient
+of the two sums shown, each sum of values rounded to at most 28 decimal places: a present value
+that keeps a few significant digits leaves the growth with as few, and a sum below the
+precision, rounded to 0, was refused as a result beyond the decimal range. Reproducer: flows
+0, 0, −100, 50, 60, finance rate $10^{14}$, reinvestment rate 0.1, whose MIRR is
+10355579.7634162728028881768… (50-digit reference); version 3 returns a value wrong from its
+fourth significant digit.
+
+- **R20** — Growth from the sums before their rounding. THE ENGINE SHALL compute the growth
+  $q = FV^{+} / (-PV^{-})$ of `tvm.mirr` from the sums of the values of the shared present
+  value function before their one rounding: each present value and compounded value held at the
+  fixed working width of `wide.rs` with its proven error bound (the exact value of class 1 or 2,
+  ADR 0019 P2; the series value of class 3), summed by sign, their quotient held at the same
+  width. The rate $q^{1/n} - 1$ (and $\Phi(q, T)$ of `tvm.xmirr`) SHALL be computed from that
+  quotient by one function of `rates` and rounded once: within one unit of its last digit
+  (class 3). The values shown are unchanged: each present value and compounded value rounded
+  once, `pv_negative_flows` and `fv_positive_flows` the decimal sums of the values shown in the
+  order of the flows; one line of `explain.conventions` states that the growth is computed from
+  the sums before their rounding, never from the sums shown.
+- **R21** — Below the precision and beyond the range are distinct. A rate whose magnitude is
+  below half of $10^{-28}$ SHALL be returned as 0 with its explain step marked "below the
+  decimal precision" and one line of `explain.conventions`; a sum shown that is below the
+  precision is 0 with its step so marked, and the rate is still computed. Only a rate that no
+  decimal holds SHALL be `FM-E008`, worded as beyond the decimal range. No condition of the
+  precision is reported as beyond the range.
+- **R22** — Version. `tvm.mirr` SHALL move from version 3 to version 4 (numerical change; the
+  commit trailer `Numerical-change: tvm.mirr v3 -> v4`); the input and output schemas keep their
+  fields; `v3.json` and `v3.output.json` are not edited; the migration guide says what moves.
+
+- **AC22** (R20) — Flows 0, 0, −100, 50, 60 at finance $10^{14}$ and reinvestment 0.1 give
+  `mirr` 10355579.763416272802888176849… within one unit of the last digit (reference
+  `scripts/reference_capital_budgeting.py`, closed form $1.15^{1/4} (1 + 10^{14})^{1/2} - 1$),
+  while `pv_negative_flows` stays the decimal shown, −0.00000000000000000000000001.
+- **AC23** (R21) — A sum shown below the precision computes a rate (the XMIRR reproducers of
+  SPEC-0016 AC26 and AC27, which use the same function); a rate beyond the range is `FM-E008`
+  and its message says "exceeds the decimal range" only then; the three ECMA-376 golden cases of
+  `tvm.mirr` pass unchanged, and `tvm.xmirr` equals `tvm.mirr` digit for digit on them (SPEC-0016
+  R10).
+- **AC24** (R22) — `schemas/tvm.mirr/history.json` lists version 4 as `unreleased`, with
+  `v4.json` and `v4.output.json`.
+
 ## Version table
 
 A method bumps when its computed numbers can change for some valid input (rule stated by #217),
@@ -284,6 +327,7 @@ whether or not an existing golden case moves.
 | `loans.number_of_instalments` | 2 | 3 | D13, D15: the logarithm of `ln(1 + x) / x` moves to the wide arithmetic; R5: the division `P / (1 + i)` through the shared function; R1, R2, R4 for its error report (T8f: 3 values moved); D32 (periodic rate of a whole ratio in rate form (a)) | numerical |
 | `rates.convert` | 2 | 3 | R4: a boundary rate becomes an error (decision D3); D20, D22: the same compounding is the identity and `annual_growth_factor` is nullable; D32: a whole ratio of frequencies is one exact expression rounded once | contract; breaking output; numerical |
 | `tvm.mirr` | 2 | 3 | D13, D15: the root `ratio^(1/n)` moves to the wide arithmetic, its present values and compounded values to the shared function (T8f: 3 values moved) | numerical |
+| `tvm.mirr` (amendment of 2026-12-25) | 3 | 4 | R20, R21: the growth from the sums before their rounding; below the precision never reported as beyond the range | numerical |
 | `series.project` | 2 | 3 | D13, D15: the whole powers and the conversion `CompoundRoot` move to the wide arithmetic (T8f: 136 values moved) | numerical |
 | `dates.year_fraction` | 1 | 2 | D31: under Actual/Actual (ISDA) across years the year fraction is one exact rational rounded once, not the sum of rounded fractions | numerical |
 | `dates.schedule` | 1 | 2 | D31: its year fractions, and the total year fraction of its explain, are those of `dates.year_fraction` | numerical |
