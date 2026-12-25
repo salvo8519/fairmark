@@ -583,7 +583,7 @@ fn ac33_each_flow_has_one_field_per_valuation_date() {
 
 // ---------------------------------------------------------------- sums with numbers (R31)
 
-/// AC34 (R31): the sums write their terms; `tvm.npv` keeps its step.
+/// AC34 (R31): the sums write their terms, `tvm.npv` from version 5 included (R39).
 #[test]
 fn ac34_sums_write_their_terms() {
     let input = json!({"rate": "0.1", "cash_flows": ["-1000", "300", "400"]});
@@ -696,4 +696,72 @@ fn ac38_the_year_fraction_of_xnpv_is_described_as_computed() {
         "{schema}"
     );
     assert!(schema.contains("at most 28 decimal places and a 96-bit mantissa"));
+}
+
+/// AC39 (R39, R41): the step "Net present value" of `tvm.npv` version 5 and of `tvm.xnpv`
+/// version 4 writes its terms through the helper of R31, a negative term after the first as a
+/// subtraction; its value is the decimal sum of the present values shown, in the order of the
+/// flows, which one line of `explain.conventions` states. No number changes.
+#[test]
+fn ac39_the_npv_and_the_xnpv_write_their_terms() {
+    // The terms written: the present values shown, the sign of a later negative one as `−`.
+    fn written(pvs: &[&str]) -> String {
+        let mut formula = pvs[0].to_owned();
+        for pv in &pvs[1..] {
+            match pv.strip_prefix('-') {
+                Some(magnitude) => formula.push_str(&format!(" − {magnitude}")),
+                None => formula.push_str(&format!(" + {pv}")),
+            }
+        }
+        formula
+    }
+    fn decimal_sum(pvs: &[&str]) -> Decimal {
+        pvs.iter().map(|p| Decimal::from_str(p).unwrap()).sum()
+    }
+
+    let npv = ok(
+        "tvm.npv",
+        &json!({"rate": "0.1", "cash_flows": ["-1000", "300", "-50", "800"]}),
+    );
+    let pvs: Vec<&str> = npv["value"]["present_values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_str().unwrap())
+        .collect();
+    assert!(pvs[2].starts_with('-'), "{pvs:?}");
+    let s = step(&npv, "Net present value");
+    assert_eq!(s["formula"], written(&pvs));
+    assert!(s["formula"].as_str().unwrap().contains(" − "), "{s:#}");
+    assert_eq!(s["value"], npv["value"]["npv"]);
+    assert_eq!(d(&npv["value"]["npv"]), decimal_sum(&pvs));
+    assert!(has_convention(
+        &npv,
+        "the NPV is the decimal sum of the present values shown, added in the order of the flows"
+    ));
+
+    let xnpv = ok(
+        "tvm.xnpv",
+        &json!({"rate": "0.1",
+                "cash_flows": dated(&[("2024-01-01", "-1000"), ("2025-01-01", "300"),
+                                      ("2025-07-01", "-50"), ("2026-01-01", "800")])}),
+    );
+    let pvs: Vec<&str> = xnpv["value"]["flows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["present_value"].as_str().unwrap())
+        .collect();
+    // The flow at the valuation date is not discounted; the third is a payment.
+    assert_eq!(pvs[0], "-1000");
+    assert!(pvs[2].starts_with('-'), "{pvs:?}");
+    let s = step(&xnpv, "Net present value");
+    assert_eq!(s["formula"], written(&pvs));
+    assert!(s["formula"].as_str().unwrap().contains(" − "), "{s:#}");
+    assert_eq!(s["value"], xnpv["value"]["xnpv"]);
+    assert_eq!(d(&xnpv["value"]["xnpv"]), decimal_sum(&pvs));
+    assert!(has_convention(
+        &xnpv,
+        "the XNPV is the decimal sum of the present values shown, added in the order of the flows"
+    ));
 }

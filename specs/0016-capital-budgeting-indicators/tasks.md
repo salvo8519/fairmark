@@ -97,7 +97,7 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       findings F1 to F10 (issue #556) fixed by amendment A in pull request #557.
 - [x] T16 Tick every acceptance criterion in `spec.md`; status moves to `Implementing` at the
       start of T6 and the maintainer sets `Done` after the merge. Done on 2026-12-25: AC1 to
-      AC38 ticked, each mapped to a passing test in pull request #557.
+      AC39 ticked, each mapped to a passing test in pull request #557.
 
 ## Amendment A (issue #556, approved by the maintainer on 2026-12-25)
 Test first: T17 is written before T18 to T23 and fails until they are done; each later task is
@@ -151,6 +151,10 @@ gate is T13, ticked last with T14 to T16.
       Done: AC34, AC36 and AC38 pass; no golden case asserts the explain of `tvm.npv`.
 - [x] T30 Pages, migration guide and release notes of T28 and T29 in both editions. Done:
       `i18n.py check` and `docs_sync.py impact` pass.
+- [x] T31 The sum of `tvm.xnpv` version 4 through the helper of R31 (R41, maintainer decision of
+      2026-12-25): test AC39 first in `capital_budgeting_promotion.rs`, then the step and its
+      convention in `tvm.rs`; `tvm-xnpv.md`, the migration guide and `changes/556.improvement.md`
+      in both editions. Done: AC39 passes and `uv run just check` passes (2026-12-25).
 - [x] T27 Gates in pieces: `just lint`, `just check-generated`, `cargo test --workspace`,
       `uv run pytest`, `just docs`, `docs_sync.py impact`, `i18n.py check`,
       `method_status.py check`, `check_style.py`. Then T13 to T16. Done on 2026-12-25, after

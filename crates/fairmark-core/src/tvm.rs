@@ -186,7 +186,7 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     check_npv(input)?;
     let mut ex = Explain::new("NPV = Σ CF_t / (1 + r)^t");
     ex.convention("cash_flows[0] occurs at t = 0 and is not discounted");
-    ex.convention(NPV_DECIMAL_SUM);
+    ex.convention(decimal_sum_convention("NPV"));
     let series = discount_series(&mut ex, input.rate, &input.cash_flows)?;
     // The sum written with its terms (version 5, SPEC-0016 R31).
     sum_step(
@@ -205,10 +205,15 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     ))
 }
 
-/// The convention of the NPV of `tvm.npv` (version 5): how its sum is formed.
-const NPV_DECIMAL_SUM: &str = "the NPV is the decimal sum of the present values shown, added in \
-     the order of the flows: each addition is exact unless its sum needs more than 28 significant \
-     digits, and is then rounded by at most one unit in its last digit";
+/// The convention of the net present value of `tvm.npv` (version 5) and `tvm.xnpv` (version 4),
+/// named `name` (`NPV`, `XNPV`): how its sum is formed (SPEC-0016 R39, R41).
+fn decimal_sum_convention(name: &str) -> String {
+    format!(
+        "the {name} is the decimal sum of the present values shown, added in the order of the \
+         flows: each addition is exact unless its sum needs more than 28 significant digits, and \
+         is then rounded by at most one unit in its last digit"
+    )
+}
 
 /// The present values of a periodic series at one rate per period, the first flow at t = 0,
 /// and their sum in the order given: the one calculation of `tvm.npv`, which `tvm.payback`,
@@ -327,7 +332,8 @@ pub(crate) fn sum_formula(terms: &[Decimal]) -> String {
 }
 
 /// The explain step of a sum shown, its terms written out ([`sum_formula`]): the sums of
-/// `tvm.profitability_index`, `tvm.equivalent_annual_annuity` and `tvm.xmirr` (SPEC-0016 R31).
+/// `tvm.profitability_index`, `tvm.equivalent_annual_annuity` and `tvm.xmirr` (SPEC-0016 R31),
+/// and the net present value of `tvm.npv` (R39) and `tvm.xnpv` (R41).
 /// An empty sum is written `0`.
 pub(crate) fn sum_step(
     ex: &mut Explain,
@@ -1445,7 +1451,10 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
     )
     .map_err(rate_field("/rate", c.per_year()))?;
     let total = sum.total;
-    ex.step("Net present value", "Σ present values", total);
+    // The sum written with its terms (version 4, SPEC-0016 R41), as in `tvm.npv` (R39).
+    ex.convention(decimal_sum_convention("XNPV"));
+    let present_values: Vec<Decimal> = flows.iter().map(|f| f.present_value).collect();
+    sum_step(&mut ex, "Net present value", &present_values, total);
     if !not_computed.is_empty() {
         ex.convention(error::discount_factors_not_computed_convention(
             not_computed.len(),

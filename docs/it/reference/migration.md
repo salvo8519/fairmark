@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 264ca1e36386
+source_hash: f7f47dda944e
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -669,7 +669,7 @@ affidamento su `FM-E008` per una somma sotto la precisione.
 
 Entrambe seguono la 0.1.0-alpha.2 e non sono ancora rilasciate. Nessun numero, campo di input o
 campo di output cambia; `v4.json` di `tvm.npv` e `v3.json` di `tvm.xnpv`, con i loro snapshot di
-output, non sono modificati (SPEC-0016 emendamento A, R39 e R40; issue #556).
+output, non sono modificati (SPEC-0016 emendamento A, da R39 a R41; issue #556).
 
 - **`tvm.npv` versione 5.** Il passaggio di explain "Net present value" scrive i valori attuali
   che somma, per esempio `-1000 + 272.72… + 330.57…`, dove la versione 4 scriveva
@@ -681,7 +681,11 @@ output, non sono modificati (SPEC-0016 emendamento A, R39 e R40; issue #556).
   rapporto esatto della convenzione di calcolo dei giorni arrotondato una sola volta a un
   decimale (al più 28 cifre decimali e una mantissa di 96 bit, quindi meno cifre decimali oltre
   circa 7,92 anni)": la versione 3 diceva "arrotondato una sola volta a 28 cifre decimali", che
-  non è vero oltre circa 7,92 anni.
+  non è vero oltre circa 7,92 anni. Il passaggio di explain "Net present value" scrive i valori
+  attuali che somma con la stessa funzione di `tvm.npv`, un pagamento dopo il primo flusso come
+  sottrazione, per esempio `-1000 + 272.65… − 43.34… + 660.98…`, dove la versione 3 scriveva
+  `Σ present values`, e una riga di `explain.conventions` dichiara che l'XNPV è la somma
+  decimale dei valori attuali mostrati, nell'ordine dei flussi.
 
 Cosa cambiare: nulla, salvo che un client confronti `explain` riga per riga o controlli
 `meta.method_version`.

@@ -627,7 +627,7 @@ for a sum below the precision.
 
 Both follow 0.1.0-alpha.2 and are not yet released. No number, input field or output field
 changes; `v4.json` of `tvm.npv` and `v3.json` of `tvm.xnpv`, with their output snapshots, are
-not edited (SPEC-0016 amendment A, R39 and R40; issue #556).
+not edited (SPEC-0016 amendment A, R39 to R41; issue #556).
 
 - **`tvm.npv` version 5.** The explain step "Net present value" writes the present values it
   adds, for example `-1000 + 272.72… + 330.57…`, where version 4 wrote `Σ present values`, and
@@ -637,7 +637,12 @@ not edited (SPEC-0016 amendment A, R39 and R40; issue #556).
 - **`tvm.xnpv` version 4.** The description of `year_fraction` in `v4.output.json` reads "the
   exact ratio of the day count rounded once to a decimal (at most 28 decimal places and a
   96-bit mantissa, so fewer decimal places above about 7.92 years)": version 3 said "rounded
-  once to 28 decimal places", which is not true above about 7.92 years.
+  once to 28 decimal places", which is not true above about 7.92 years. The explain step "Net
+  present value" writes the present values it adds through the same helper as `tvm.npv`, a
+  payment after the first flow as a subtraction, for example `-1000 + 272.65… − 43.34… +
+  660.98…`, where version 3 wrote `Σ present values`, and one line of `explain.conventions`
+  states that the XNPV is the decimal sum of the present values shown, in the order of the
+  flows.
 
 What to change: nothing, unless a client compares `explain` line by line or checks
 `meta.method_version`.

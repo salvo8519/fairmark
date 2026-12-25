@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved by the maintainer on 2026-12-19. Amendment A of 2026-12-25 (R23 to R40, AC25 to AC38, tasks T17 to T30; issue #556; decisions A-D1 and A-D2, and the maintainer answers of 2026-12-25 on the classes of the sums, `tvm.npv` and `tvm.xnpv`): Approved by the maintainer on 2026-12-25; implementing since 2026-12-25 in pull request #557 |
+| Status | Implementing — approved by the maintainer on 2026-12-19. Amendment A of 2026-12-25 (R23 to R41, AC25 to AC39, tasks T17 to T31; issue #556; decisions A-D1 and A-D2, and the maintainer answers and decision of 2026-12-25 on the classes of the sums, `tvm.npv` and `tvm.xnpv`): Approved by the maintainer on 2026-12-25; implementing since 2026-12-25 in pull request #557 |
 | Milestone | M1 · Numerical core (roadmap epic "Time value of money", #20) |
 | Owner | @salvo8519 |
 | Formula basis | Commonly adopted capital budgeting formulations: payback and discounted payback on cumulative flows, with linear interpolation inside the period of recovery or whole periods as the analyst chooses; profitability index as the present value of the future flows over the initial investment; XMIRR as the MIRR of ECMA-376 with dated flows and the day counts of `tvm.xnpv`; equivalent annual annuity as the NPV divided by the ordinary annuity factor; the NPV and IRR of an acquisition at a stated price on the flows of the DCF. Verified against an independent 50-digit reference, closed forms written out in each golden file, the ECMA-376 MIRR examples re-dated, `numpy-financial` (`npv`, `irr`, `pmt`) and chained golden cases with `tvm.npv`, `tvm.irr`, `tvm.mirr` and `tvm.annuity` |
@@ -360,7 +360,7 @@ Decisions of the maintainer of 2026-12-25:
   `tvm.profitability_index`, `tvm.equivalent_annual_annuity` and `tvm.xmirr` show
   ($PV_{1..n}$, the NPV, $PV^{-}$, $FV^{+}$) SHALL write its terms with the numbers
   substituted, a negative term after the first as a subtraction, through one shared helper.
-  `tvm.npv` uses the same helper from version 5 (R39). Where the value of the step is the
+  `tvm.npv` uses the same helper from version 5 (R39), `tvm.xnpv` from version 4 (R41). Where the value of the step is the
   exact sum rounded once (R38), it can differ in its last digit from the sum of the rounded
   terms written, and one line of `explain.conventions` says so.
 - **R32** — The fix of the zero horizon (audit F9) SHALL ask for "dates whose year fraction
@@ -420,6 +420,13 @@ Decisions of the maintainer of 2026-12-25:
   most 28 decimal places and a 96-bit mantissa, so fewer decimal places above about 7.92
   years)". It is the only description of a released snapshot with the sentence "rounded once
   to 28 decimal places". No number changes.
+- **R41** — The sum of `tvm.xnpv` version 4 (maintainer decision of 2026-12-25). The step "Net
+  present value" of `tvm.xnpv` SHALL write the present values of the flows with the numbers
+  substituted, in the order of `cash_flows`, through the helper of R31 that `tvm.npv` version 5
+  uses (R39): a negative term after the first is written as a subtraction. One line of
+  `explain.conventions` SHALL state that the XNPV is the decimal sum of the present values
+  shown in the order of the flows, as R39 states for the NPV. No number, input field or output
+  field changes; version 4 of R40 carries this explain.
 
 ## Conventions and parameters
 | Convention | Options | Default | Source |
@@ -607,7 +614,7 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
 - [x] **AC34** (R31) — The steps "Present value of the future flows" and "Net present value" of
   `tvm.profitability_index`, "Net present value" of `tvm.equivalent_annual_annuity`, and the two
   sums of `tvm.xmirr` write their terms, for example `-1000 + 272.72… + …`; the step "Net present
-  value" of `tvm.npv` is unchanged.
+  value" of `tvm.npv` from version 5 writes its terms too (AC38, AC39).
 - [x] **AC35** (R32, R35) — The fix of the zero horizon and the conventions of R35 are asserted
   by unit tests.
 - [x] **AC36** (R37) — `history.json` of the four methods shows version 1 `unreleased`; that of
@@ -619,6 +626,11 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   shared function shows that this sum takes the exact route.
 - [x] **AC38** (R39, R40) — The step "Net present value" of `tvm.npv` writes its terms, its value
   unchanged; the output schema of `tvm.xnpv` version 4 describes `year_fraction` as R40 states.
+- [x] **AC39** (R39, R41) — On flows with a payment after the first (`tvm.npv`: −1000, 300, −50,
+  800 at 0.1; `tvm.xnpv`: the same amounts on 2024-01-01, 2025-01-01, 2025-07-01, 2026-01-01 at
+  0.1), the step "Net present value" writes the present values shown, the payment as
+  `− 43.34…`, its value equals `npv` (or `xnpv`) and the decimal sum of the present values shown,
+  and one convention states the decimal sum of the NPV (or the XNPV).
 
 ## Interfaces
 - Contract: follows ADR 0014 G1 to G10 as amended by ADR 0019. No departure.
