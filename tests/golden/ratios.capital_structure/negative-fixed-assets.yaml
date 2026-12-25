@@ -1,0 +1,37 @@
+method: ratios.capital_structure
+description: 'SPEC-0007 R15 (decision D1 of 2026-12-24): negative total assets and fixed assets make the
+  equity ratio and the fixed-asset coverages not defined; the margins are computed'
+source: 'Derived by hand from the formulas of SPEC-0007, independently of the engine. Total assets and
+  fixed assets are denominators positive by nature. D/E = 2200 / 2000 = 1.1; NFP = 2200 − 300 = 1900;
+  NFP / E = 1900 / 2000 = 0.95; primary margin = 2000 − (−100) = 2100; secondary margin = 2000 + 1800 −
+  (−100) = 3900.'
+input:
+  balances: closing
+  closing:
+    equity: '2000'
+    total_assets: '-6000'
+    fixed_assets: '-100'
+    non_current_liabilities: '1800'
+    net_financial_position:
+      gross_debt: '2200'
+      cash: '300'
+      other_items: []
+expect:
+  /net_financial_position: '1900'
+  /debt_to_equity/value: '1.1'
+  /nfp_to_equity/value: '0.95'
+  /equity_ratio/value: 'null'
+  /primary_structure_margin: '2100'
+  /secondary_structure_margin: '3900'
+  /primary_fixed_asset_coverage/value: 'null'
+  /secondary_fixed_asset_coverage/value: 'null'
+tolerance: '0'
+expect_counts:
+  not_computed: '3'
+expect_not_computed:
+  /value/equity_ratio:
+    /reason_code: not_defined
+  /value/primary_fixed_asset_coverage:
+    /reason_code: not_defined
+  /value/secondary_fixed_asset_coverage:
+    /reason_code: not_defined

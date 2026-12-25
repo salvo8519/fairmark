@@ -34,7 +34,11 @@ parallel; tick a task only when `just check` passes.
 
 ## Verification
 - [ ] T20 `numerical-auditor` review, `code-reviewer` review, AC ticked in spec.md by the
-  maintainer
+  maintainer. Promotion numerical audit by `numerical-auditor` and promotion review by
+  `code-reviewer` of 2026-12-24 on 8acb85f: the expected values of every golden case of the six
+  methods are confirmed by the independent reference of the audit (no golden file edited);
+  every finding fixed by the amendment of 2026-12-24 (issue #552, T48 to T60). Ticked after the
+  final audit and review of pull request #555
 
 ## Maintainer decisions of 2026-11-08 (spec.md)
 - [x] T21 Leverage form of the ROE decomposition, optional `leverage` block, `debt` in the
@@ -85,3 +89,48 @@ parallel; tick a task only when `just check` passes.
 - [x] T46 AC6 rows for the other items and the opening net financial position; `expect_length`
   in the new golden cases
 - [x] T47 Minimal tool examples from the partial golden cases (`scripts/tool_examples.py`)
+
+## Promotion review and audit, issue #552 (amendment of 2026-12-24)
+Test first across tasks: T48 to T50 fail by design until T51 to T56 (maintainer decision of
+2026-12-16); the full `just check` is the condition of T60.
+- [x] T48 Engine tests `crates/fairmark-core/tests/ratios_promotion.rs` for AC14, AC16, AC17,
+  AC19 to AC22 and AC24 [R15 to R21, R24]
+- [x] T49 New golden cases with the hand derivation in their source: a negative denominator per
+  method, the exact three-factor ROE, the DSO of 10^27, a ratio beyond the range, a covenant
+  whose tested value overflows [AC15, AC17, AC18, AC19, AC20]
+- [x] T50 The independent reference `scripts/reference_ratios_partial.py` follows R15, R16 and
+  R19 [AC26]
+- [x] T51 `ratios/mod.rs`: exact quotients, day ratios, averages and composites; the range
+  report of R18 for every ratio; positive denominators; the shared helpers of R24 [R15, R17, R18,
+  R24]
+- [x] T52 The five groups on the shared pieces; `debt_basis_to_equity`; exact products of the
+  decompositions [R15 to R18]
+- [x] T53 `ratios.covenants`: every null output listed, relative headroom out of range, fix of
+  the rounding error [R19, R24]
+- [x] T54 `FM-E027` endings, `FM-E002` naming the periods, `FM-W014` when the LLCR is not
+  defined [R21, R24]
+- [x] T55 Schema descriptions, valuation date, Python docstrings [R20, R23]
+- [x] T56 Versions 5 (`ratios.debt_service` 6), `uv run just generate`, migration notes [R15 to
+  R24]
+- [x] T57 Methodology pages, Accuracy sections, concept pages, errors and warnings pages,
+  glossary, in English and Italian; release notes [R20, R22, R23, R25]
+- [x] T58 `specs/method-evidence.yaml` and this file record the independent audit reference
+  [R25]
+- [x] T59 The golden changes of the amendment, made by the orchestrator after the maintainer's
+  approval by name [AC27]. Done: 15 files approved on 2026-12-24, commit 7357db1
+- [x] T60 `uv run just check` green; every golden case and the random comparison rerun. Done on
+  2026-12-25 after the merge of `main` and decisions (c) and (d): 15233 Python tests and the Rust
+  workspace passed
+- [x] T61 Final review and audit of 2026-12-25: decisions (a) and (b), audit 1 to 4, review S1
+  to S10 and N1 to N5 [R15, R17, R18, R19, R20]
+- [x] T62 The golden changes of the final round (`ratios.profitability/zero-revenue.yaml`,
+  `ratios.debt_service/no-debt-schedule.yaml`), made by the orchestrator after the maintainer's
+  approval by name [AC27]. Done: approved on 2026-12-25, commit 4604cb4
+- [x] T63 Second round of 2026-12-25: decisions (e) and (f), audit D2 and D3 and its nit, review
+  C3 to C11; the totals rule in the present value of CFADS and the headroom, the present value
+  building block without an exact accessor, tests with independent expected values
+  and the `not_tested_code` `not_representable` [R15, R17, R19, R20, AC28, AC29]
+- [x] T64 Third round of 2026-12-25: decision (g), the shared reason code `not_representable`
+  (SPEC-0012 decision 16); audit S1, S2, N1 to N3 and review 1 to 5 with the nits; tests with
+  independent expected values (Python `fractions` and `decimal`, by hand) [R15, R17, R19,
+  AC28, AC29, AC30]

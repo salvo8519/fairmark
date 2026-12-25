@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-capital-structure.md
-source_hash: de8debf7d354
+source_hash: 9a2ef8ab0fd6
 ---
 # Indici di struttura finanziaria (`ratios.capital_structure`)
 
@@ -11,10 +11,12 @@ secondario di struttura e i quozienti di struttura primario e secondario (copert
 immobilizzazioni). La posizione finanziaria netta è fornita con la sua composizione, e ogni
 componente è riportata nella tracciabilità del calcolo.
 
-Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
-`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 5. La versione 5 corregge i rilievi della revisione e dell'audit per la
+promozione: totale attivo o immobilizzazioni forniti pari a zero o negativi rendono non definiti
+l'equity ratio o le coperture delle immobilizzazioni (la versione 4 divideva per un importo
+negativo); un indice oltre l'intervallo dei decimali è elencato `out_of_range` e gli altri sono
+restituiti; un margine oltre l'intervallo è `FM-E008` nei suoi campi. Vedi le
+[note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
 
 ## Formula
 
@@ -106,7 +108,7 @@ valore `[]`) con l'avvertenza `FM-W013` in `diagnostics.warnings` a quel pointer
 | `secondary_structure_margin` | Capitale proprio + passività consolidate − immobilizzazioni, in unità monetarie |
 | `primary_fixed_asset_coverage` | Capitale proprio / immobilizzazioni, multiplo |
 | `secondary_fixed_asset_coverage` | (Capitale proprio + passività consolidate) / immobilizzazioni, multiplo |
-| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; vuoto quando ogni output è calcolato e definito |
+| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; `out_of_range` indica in `inputs_to_change_pointers` gli input di un indice oltre l'intervallo dei decimali; vuoto quando ogni output è calcolato e definito |
 
 Gli indici sono oggetti `{"value": ...}`, come in ogni gruppo di indici (versione 3); il motivo per cui un indice non è definito è la sua voce in `diagnostics.not_computed`; la
 posizione finanziaria netta e i margini sono importi, null quando non calcolati.
@@ -141,7 +143,8 @@ non è elencato.
 | Posizione finanziaria netta | debiti finanziari lordi − disponibilità liquide + altre voci, positiva se indebitamento netto | fissa |
 | Altre voci | nessuna quando `other_items` è assente: riportato in `meta.defaults_applied`, con un avvertimento | nessuna (default documentato) |
 | D/E | solo debiti finanziari lordi: disponibilità liquide e altre voci della posizione finanziaria netta escluse | fissa |
-| Non definito | denominatore nullo; capitale proprio nullo o negativo per D/E e PFN/E | fissa |
+| Non definito | un denominatore positivo per natura nullo o negativo: capitale proprio (D/E, PFN/E), totale attivo (equity ratio), immobilizzazioni (le due coperture); il capitale proprio è usato con il suo segno come numeratore e nei margini | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti, debiti, debiti finanziari lordi, capitale proprio come numeratore, D in D / capitale proprio, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
 
 ## Errori
 
@@ -149,18 +152,25 @@ non è elencato.
 | --- | --- |
 | `FM-E001` | `balances` mancante o diverso da `closing` e `average`; un campo sconosciuto; un'altra voce senza `name`; un importo che non è un decimale |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Una posizione finanziaria netta o un margine oltre l'intervallo dei decimali (input molto al di fuori di un intervallo realistico): il messaggio li nomina, `pointer` e `pointers` indicano i loro importi di input (per la posizione finanziaria netta, debiti finanziari lordi, disponibilità liquide e altre voci); un indice oltre l'intervallo non è un errore: è `null` ed elencato `out_of_range` |
 
 ## Precisione
 
-I margini sono esatti; ogni indice è una divisione decimale, esatta fino alle 28 cifre
-significative del tipo decimale.
+La posizione finanziaria netta, i margini e la somma di capitale proprio e passività non correnti
+sono somme esatte degli importi esatti, medie comprese, arrotondate una sola volta; ogni indice è
+calcolato da questi valori esatti, non dai valori mostrati. Ogni indice è il valore correttamente
+arrotondato della sua frazione esatta: al più mezza unità dell'ultima cifra, con fino a 28 cifre
+decimali (meno quando la parte intera lascia meno spazio nella mantissa a 96 bit del tipo decimale),
+con i casi di parità alla cifra pari.
 
 ## Verificato con
 
 - Casi di riferimento (golden case) in `tests/golden/ratios.capital_structure/` (saldi di
   chiusura e saldi medi, capitale proprio negativo), i cui valori attesi provengono da
   `scripts/reference_ratios.py` (decimal di Python a 50 cifre), con la forma chiusa scritta in
-  ciascun file.
+  ciascun file; confermati dal riferimento indipendente dell'audit per la promozione del
+  2026-12-24.
+- Un caso di riferimento con totale attivo e immobilizzazioni negativi (modifica del 2026-12-24),
+  ricavato a mano nel file.
 - Un caso di riferimento con uno stato patrimoniale parziale e un confronto casuale con seme
   fisso su input parziali, rispetto a `scripts/reference_ratios_partial.py`.

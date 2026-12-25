@@ -112,6 +112,21 @@ exceptions; no number changes"), on the questions raised by T1 and T3.
     field: no method schema and no `meta.input_hash` changes. The adapter never writes to the
     envelope.
 
+## Decision of 2026-12-25
+Taken by the maintainer on 2026-12-25, on the numerical audit of pull request #555 (issue
+#552, SPEC-0007 R19).
+
+16. **A shared reason code `not_representable`.** The reason codes of
+    `diagnostics.not_computed` gain `not_representable`: the value of an output fits the
+    decimal range, but its rounding as requested is not exactly representable in the decimal
+    type (28 to 29 significant digits), for example a tested value of 28 integer digits that a
+    loan agreement rounds to 4 decimal places. It is used only there; `out_of_range` keeps a
+    value beyond the decimal range (SPEC-0015 R14). The value is additive (ADR 0014 G8): the
+    envelope stays at version 2 and no existing method changes. The entry names no input:
+    `missing_any_of` and `permitted` are empty and `inputs_to_change_pointers` is absent, and
+    its `reason` says what does not fit. Its first and only user is `ratios.covenants`
+    (SPEC-0007 R19), new in version 5.
+
 ## Inventory of the current code (main at the start of #259)
 Read from `crates/fairmark-core/src`. Task T1 of `tasks.md` re-runs the inventory with a script
 and adds any site missed here before the code changes.
@@ -239,7 +254,7 @@ Keys are serialised in this order (`meta.evaluated_method_status`, analyses only
 | `explain.formula` | string | The method's formula in plain notation. | Always. |
 | `explain.steps[]` | `{label, formula, value}` | Every step with numbers substituted; `value` a decimal string. | Always. |
 | `explain.conventions[]` | string | Human text: conventions, defaults (`default: ...`) and the echo of each warning (R9). | Always, at least one entry. |
-| `diagnostics.not_computed[]` | `{pointer, reason_code, reason, missing_any_of, permitted}` | `pointer`: the output not computed, from the envelope root (`/value/...`). `reason_code`: enum `missing_input`, `choice_required`, `not_defined`, `not_applicable` (values added, never renamed). `reason`: one sentence, never null. `missing_any_of`: list of alternative sets of input pointers (input root), any one of which makes the output computable; `[]` for `not_defined` and `not_applicable`. `permitted[]`: `{pointer, values}`, a choice the analyst must make (input pointer, permitted values); `[]` otherwise. | Always; `[]` when every output is computed. |
+| `diagnostics.not_computed[]` | `{pointer, reason_code, reason, missing_any_of, permitted}` | `pointer`: the output not computed, from the envelope root (`/value/...`). `reason_code`: enum `missing_input`, `choice_required`, `not_defined`, `not_applicable` (values added, never renamed; `out_of_range` added by SPEC-0015 R14, `not_representable` by decision 16, R21). `reason`: one sentence, never null. `missing_any_of`: list of alternative sets of input pointers (input root), any one of which makes the output computable; `[]` for `not_defined` and `not_applicable`. `permitted[]`: `{pointer, values}`, a choice the analyst must make (input pointer, permitted values); `[]` otherwise. | Always; `[]` when every output is computed. |
 | `diagnostics.warnings[]` | `{code, pointer, message}` | `code`: string matching `^FM-W[0-9]{3}$`, documented in `docs/en/reference/warnings.md`. `pointer`: the field the warning concerns, from the root its catalogue entry states (input root, or envelope root starting with `/value`); `null` only when the catalogue entry says so. `message`: one sentence in English, guidance, not contract. | Always; `[]` when nothing is warned. |
 | `diagnostics.checks[]` | `{id, status, pointer, pointers}` | `id`: the relation id, snake_case, documented on the method page. `status`: enum `reconciled`, `not_checked` (values added, never renamed; a relation that fails is an error, `FM-E026`, never a check). `pointer`: the result block the check belongs to, from the envelope root (`/value/years/<i>`). `pointers`: the input pointers of both sides, as read; `[]` when the sides are computed outputs. | Always; `[]` for a method without checks. |
 | `meta.engine_version` | string | Version of the engine. | Always. |
@@ -344,6 +359,13 @@ Keys are serialised in this order (`meta.evaluated_method_status`, analyses only
   diagnostic is never an error, an error is never a diagnostic, and no computed number changes.
 - **R20** — THE PROJECT SHALL record decision 7 as an amendment of ADR 0014 G4 (maintainer
   decision of 2026-11-16), so that the ADR and this spec state the same naming rule.
+- **R21** (decision 16) — WHEN the value of an output fits the decimal range but its rounding
+  as requested is not exactly representable in the decimal type, THE ENGINE SHALL list the
+  output once in `diagnostics.not_computed` with `reason_code` `not_representable`, a `reason`
+  that says what does not fit without a magnitude, `missing_any_of` and `permitted` empty and
+  no `inputs_to_change_pointers`, and SHALL never use `out_of_range` for it. THE PROJECT SHALL
+  document the code in `docs/en/concepts/audit-trail.md` and its Italian edition, and keep the
+  envelope at version 2 (an additive value).
 
 ## Conventions and parameters
 No convention of this spec changes a number. The contract choices it fixes:
@@ -434,6 +456,13 @@ Minimum input (G10): unchanged for every method; this spec adds no field to any 
   `/value/roe_leverage/roe` and `/value/roe_leverage/cost_of_debt` each have exactly one entry in
   `diagnostics.not_computed`, with `reason_code` `missing_input` and the missing pointers of
   today in `missing_any_of`; no entry with `reason_code` `not_defined` has their pointer.
+- [x] **AC18** (R21) — The reason codes of the result schema and of `schemas/envelope/v2.json` are
+  the six values `missing_input`, `choice_required`, `not_defined`, `not_applicable`,
+  `out_of_range` and `not_representable` (`registry.rs`,
+  `spec_0015_envelope_stays_at_version_two_with_additive_changes`); the reproducer of the audit
+  (`ratios_promotion.rs`, `s1_a_value_not_representable_is_listed_not_representable`) lists
+  `value`, `headroom` and `headroom_relative` with `not_representable`, no input to change, and
+  never `out_of_range`.
 
 ## Golden cases
 No expected number changes. Expected names change, so every case touched needs the maintainer's
@@ -459,6 +488,8 @@ The runners (Rust `crates/fairmark-core/tests/golden.rs` and Python) gain the op
 the keys is tooling, moving expectations into them is the golden change that needs approval.
 
 ## Interfaces
+- Decision 16 (2026-12-25): `diagnostics.not_computed[].reason_code` gains
+  `not_representable`, an additive value; the envelope stays at version 2.
 - Contract: follows ADR 0014 G1 to G10, with G4 amended by decision 7 (R20).
   `meta.evaluated_method_status` stays an optional field beside the G4 list (ADR 0012), and
   `diagnostics.checks[]` carries `pointer` (decision 4).

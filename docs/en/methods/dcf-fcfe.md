@@ -7,20 +7,28 @@ interests. Debt is already in the flows, through interest and net borrowing, so 
 financial position is subtracted. Every choice that changes the value is an explicit input, as
 in [`dcf.fcff`](dcf-fcff.md), which shares the same engine.
 
-Method version: 4. Version 4 takes the changes of `dcf.fcff` version 6 (see the
-[migration guide](../reference/migration.md#dcf-methods-ready-for-promotion)); a net financial position is refused with the other refusals of the
-input. Version 3 takes the changes of the engine of [`dcf.fcff`](dcf-fcff.md)
-version 5: every present value and every reported discount factor is computed from the exact
-compounding factor and rounded once, so results can move in their last digits, towards the
-exact value; with a rate per period the explain is a chain of cumulative growths; a discount
-factor beyond the decimal range is `null` instead of an error, and a value beyond the range
-names the inputs to change. Version 2 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema, the input schema
-publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
-Since SPEC-0001 Decision 24 (issue #197), only the flows
-and the cost of equity are required: an additive change, every earlier input gives the same
-result.
+Method version: 5. Version 5 computes the totals of the totals rule (the present value of the
+explicit flows, the present value of the explicit FCFE and the terminal value, the total of the
+non-operating assets, the same plus the non-operating assets, the totals of the claims, the equity
+value and the totals of a build-up) each as one exact sum of the values shown, rounded once: it
+differs from version 4 only when the amounts of a total together go beyond the 28 to 29 significant
+digits of the decimal type (see the [migration guide](../reference/migration.md#the-totals-rule)).
+The totals of a terminal technique nested in the method (for example the total assets of
+`tv.liquidation`) and the formulas of `tv.gordon` and `tv.h_model` follow their technique's own
+method, not the totals rule, until a separate pull request extends it. Version 4 takes the changes
+of `dcf.fcff` version 6 (see the [migration
+guide](../reference/migration.md#dcf-methods-ready-for-promotion)); a net financial position is
+refused with the other refusals of the input. Version 3 takes the changes of the engine of
+[`dcf.fcff`](dcf-fcff.md) version 5: every present value and every reported discount factor is
+computed from the exact compounding factor and rounded once, so results can move in their last
+digits, towards the exact value; with a rate per period the explain is a chain of cumulative
+growths; a discount factor beyond the decimal range is `null` instead of an error, and a value
+beyond the range names the inputs to change. Version 2 changes the contract, not the numbers: `null`
+is read as not given, decimal strings follow the number grammar published in the input schema, the
+input schema publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md). Since SPEC-0001 Decision 24 (issue #197),
+only the flows and the cost of equity are required: an additive change, every earlier input gives
+the same result.
 
 ## Minimal input
 
@@ -132,7 +140,7 @@ period, for example from a beta relevered with the effective tax rate on interes
 period. With rates per period `FM-W020` is not raised: the engine takes the rate given for each
 such period as consistent with the shield applied there, and states it in one convention per
 period, with the shield applied and the full shield written with the given inputs, for example
-"free cash flow build-up (dcf.free_cash_flows v4): interest tax shield of period 2 limited to
+"free cash flow build-up (dcf.free_cash_flows v5): interest tax shield of period 2 limited to
 the taxable income (treatment zero): 0.24 × 60 (EBIT) instead of 0.24 × 100 (interest); the rate
 of period 2 given in `cost_of_equity_per_period` is taken as consistent with the shield applied
 in that period". The deduction stays visible in the explain; whether the rates reflect it is
@@ -377,7 +385,7 @@ under `zero` raises `FM-W020` unless the cost of equity is given per period (see
 | `FM-E019` | A `net_financial_position` is given (reported with every other refusal of the input); or the terminal technique is on the enterprise basis: an exit multiple on `ebitda`, `ebit` or `revenue`, a normalised income or a liquidation with `basis` enterprise, or `tv.value_driver`, whose NOPAT and RONIC are firm-level quantities (Decision 23) |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message says when one of them took its default |
 | `FM-E025` | A count does not match the stages: flows or lines, costs of equity or inflation per period, or a misplaced base flow, reported with every other refusal |
-| `FM-E027` | No cost of equity: neither `cost_of_equity` nor `cost_of_equity_per_period`; `missing_any_of` lists `["/cost_of_equity"]` and `["/cost_of_equity_per_period"]`, with `/terminal_cost_of_equity` in the second set when the terminal value uses a terminal rate |
+| `FM-E027` | No cost of equity: neither `cost_of_equity` nor `cost_of_equity_per_period`; `missing_any_of` lists `["/cost_of_equity"]` and `["/cost_of_equity_per_period"]`, with `/terminal_cost_of_equity` in the second set when the terminal value uses a terminal rate; the message ends with "the inputs given compute no output" (SPEC-0007 R21) |
 | `FM-E001` | `entry_price` zero or negative (`reason` `range`), or `entry_price_basis` without `entry_price` (`reason` `requires`) |
 | `FM-E019` | `entry_price_basis` is `enterprise`: `dcf.fcfe` values the equity only |
 
@@ -392,6 +400,12 @@ The engine is the one of `dcf.fcff`: every present value and every reported disc
 is the correctly rounded value of its formula, at most half a unit of its last digit from the
 exact value, at the end of the period and at mid period
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
+present value of the explicit flows, the present value of the explicit FCFE and the terminal
+value, the total of the non-operating assets, the same plus the non-operating assets, the
+totals of the claims and the equity value are each the exact sum of the values shown on their
+lines, rounded once (the totals rule); the totals of a nested terminal technique follow that
+technique's own method. The step before the claims is the same total as the enterprise value
+of `dcf.fcff`, so the two methods agree to the last digit on the same flows without debt. The
 golden cases from the reference are checked to $10^{-20}$.
 
 ## Verified against

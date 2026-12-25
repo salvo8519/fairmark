@@ -18,6 +18,9 @@ use serde_json::{json, Value};
 /// The `expected` of R13.
 const RESULT_BEYOND_RANGE: &str = "a result of at most about 7.9 × 10^28 in absolute value";
 
+/// The `expected` of an amount of a `ratios.*` method beyond the range (SPEC-0007 R18).
+const AMOUNT_BEYOND_RANGE: &str = "an amount of at most about 7.9 × 10^28 in absolute value";
+
 /// A value just below the largest decimal: two of them exceed the decimal range.
 const NEAR_MAX: &str = "70000000000000000000000000000";
 
@@ -302,7 +305,9 @@ fn d27_debt_service_a_ratio_beyond_the_range_is_not_computed() {
     // EBITDA / interest = 1 and NFP / EBITDA = 1900 × 10^28 beyond the range.
     assert_eq!(out["value"]["interest_cover_ebitda"]["value"], json!("1"));
     assert_eq!(out["value"]["nfp_to_ebitda"]["value"], Value::Null);
+    // The net financial position names its amounts (SPEC-0007 R18, review S5).
     let nfp = "/closing/net_financial_position";
+    let (gross, cash) = (format!("{nfp}/gross_debt"), format!("{nfp}/cash"));
     // In the order of the result (pointers compared token by token).
     assert_eq!(
         out_of_range(&out),
@@ -329,7 +334,7 @@ fn d27_debt_service_a_ratio_beyond_the_range_is_not_computed() {
             ),
             (
                 "/value/nfp_to_ebitda".to_owned(),
-                json!([nfp, "/income_statement/ebitda"])
+                json!([gross, cash, "/income_statement/ebitda"])
             ),
         ]
     );
@@ -362,23 +367,32 @@ fn d27_debt_service_an_amount_beyond_the_range_names_its_inputs() {
         "ratios.debt_service",
         &r,
         &["/debt_schedule/periods", "/debt_schedule/discount_rate"],
-        RESULT_BEYOND_RANGE,
+        AMOUNT_BEYOND_RANGE,
     );
+    assert!(r["message"]
+        .as_str()
+        .unwrap()
+        .contains("the present value of CFADS"));
+    // The present value with the reserve is not an output: it enters the LLCR exactly, and
+    // the LLCR beyond the range is listed (SPEC-0007 R17, R18).
     let one = json!([{"cfads": NEAR_MAX, "debt_service": "1"}]);
     let input = debt_service(json!({
         "discount_rate": "0", "debt_outstanding": "1", "reserve_balance": NEAR_MAX,
         "periods": one
     }));
-    let r = report("ratios.debt_service", &input);
-    assert_range_report(
-        "ratios.debt_service",
-        &r,
-        &[
-            "/debt_schedule/reserve_balance",
-            "/debt_schedule/periods",
-            "/debt_schedule/discount_rate",
-        ],
-        RESULT_BEYOND_RANGE,
+    let out = result("ratios.debt_service", &input);
+    assert_eq!(out["value"]["pv_cfads"], json!(NEAR_MAX), "{out}");
+    assert_eq!(
+        out_of_range(&out),
+        vec![(
+            "/value/llcr".to_owned(),
+            json!([
+                "/debt_schedule/periods",
+                "/debt_schedule/discount_rate",
+                "/debt_schedule/reserve_balance",
+                "/debt_schedule/debt_outstanding"
+            ])
+        )]
     );
     // The net financial position, at the closing date and on average.
     let mut input = debt_service(json!({"discount_rate": "0", "debt_outstanding": "1",
@@ -389,22 +403,41 @@ fn d27_debt_service_an_amount_beyond_the_range_names_its_inputs() {
     assert_range_report(
         "ratios.debt_service",
         &r,
-        &["/closing/net_financial_position"],
-        RESULT_BEYOND_RANGE,
+        &[
+            "/closing/net_financial_position/gross_debt",
+            "/closing/net_financial_position/cash",
+        ],
+        AMOUNT_BEYOND_RANGE,
     );
+    assert!(r["message"]
+        .as_str()
+        .unwrap()
+        .contains("the net financial position"));
+    // The average of two positions near the largest decimal is exact (SPEC-0007 R17): their
+    // sum exceeds the range, their average does not, so the result is computed.
     input["closing"]["net_financial_position"]["cash"] = json!("0");
     input["balances"] = json!("average");
     input["opening"] =
         json!({"net_financial_position": {"gross_debt": NEAR_MAX, "cash": "0", "other_items": []}});
+    let out = result("ratios.debt_service", &input);
+    assert_eq!(
+        out["value"]["net_financial_position"],
+        json!(NEAR_MAX),
+        "{out}"
+    );
+    // An average beyond the range names the amounts of both balance sheets.
+    input["opening"]["net_financial_position"]["cash"] = json!(format!("-{NEAR_MAX}"));
     let r = report("ratios.debt_service", &input);
     assert_range_report(
         "ratios.debt_service",
         &r,
         &[
-            "/closing/net_financial_position",
-            "/opening/net_financial_position",
+            "/closing/net_financial_position/gross_debt",
+            "/closing/net_financial_position/cash",
+            "/opening/net_financial_position/gross_debt",
+            "/opening/net_financial_position/cash",
         ],
-        RESULT_BEYOND_RANGE,
+        AMOUNT_BEYOND_RANGE,
     );
 }
 

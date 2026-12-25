@@ -18,6 +18,12 @@
 //!
 //! A missing input is never taken as zero (R7): an output that lacks an input is null and
 //! listed in `not_computed` with the input pointers it lacks.
+//!
+//! Arithmetic (amendment of 2026-12-24, R17): every ratio is one exact fraction of the wide
+//! arithmetic of the core (`wide::Exact`), rounded once, and a ratio built from other ratios is
+//! computed from their exact values; a denominator positive by nature that is zero or negative
+//! makes its ratio not defined (R15); a ratio beyond the decimal range is null and listed
+//! `out_of_range` with its inputs (R18).
 
 pub mod capital_structure;
 pub mod covenants;
@@ -26,7 +32,7 @@ pub mod liquidity;
 pub mod profitability;
 pub mod working_capital;
 
-use crate::num::text;
+use crate::num::{operand, text};
 use std::collections::BTreeSet;
 
 use rust_decimal::Decimal;
@@ -35,9 +41,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::diagnostics::NotComputed;
 use crate::diagnostics::WarningCode;
-use crate::error::{FairmarkError, MinimumInput, Result};
+use crate::error::{self, FairmarkError, MinimumInput, Result};
 use crate::explain::{DefaultApplied, Explain};
-use crate::num;
+use crate::wide::{Exact, Rounded};
 
 /// Which balance-sheet amounts the ratios use (SPEC-0007 R2). No default: the analyst chooses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -92,15 +98,92 @@ pub struct RatioValue {
     #[serde(skip)]
     #[schemars(skip)]
     pub(crate) lacking: BTreeSet<String>,
+    /// The exact value of a ratio computed, from which a ratio built on it is computed (R17).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) exact: Option<Exact>,
+    /// The inputs the ratio is computed from, numerator first: those to change when it
+    /// exceeds the decimal range (R18).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) inputs: Vec<String>,
+    /// Why the ratio exceeds the decimal range, when it does (R18); listed `out_of_range`.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) beyond: Option<String>,
+    /// The expression of the exact value with the amounts substituted, written where the ratio
+    /// is an operand of another and its rounded value is not exact ([`written`]).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) expression: Option<String>,
 }
 
 impl RatioValue {
-    pub(crate) fn defined(value: Decimal) -> Self {
+    fn empty() -> Self {
         Self {
-            value: Some(value),
+            value: None,
             not_defined: None,
             missing: BTreeSet::new(),
             lacking: BTreeSet::new(),
+            exact: None,
+            inputs: Vec::new(),
+            beyond: None,
+            expression: None,
+        }
+    }
+
+    /// The ratio with the expression of its exact value.
+    pub(crate) fn expressed(self, expression: String) -> Self {
+        Self {
+            expression: Some(expression),
+            ..self
+        }
+    }
+
+    /// The ratio as an operand of a formula ([`written`]); `None` when it is not computed.
+    pub(crate) fn operand(&self) -> Option<String> {
+        self.exact
+            .as_ref()
+            .map(|e| written(self.value, e, self.expression.as_deref()))
+    }
+
+    /// A value given as is, with no exact value to build on (a test, a covenant headroom).
+    pub(crate) fn defined(value: Decimal) -> Self {
+        Self {
+            value: Some(value),
+            ..Self::empty()
+        }
+    }
+
+    /// The exact value `exact` of the ratio `label` on `inputs`, rounded once (R17): `value`
+    /// and the exact value, or beyond the decimal range (R18). A value nearer to zero than
+    /// half of 10^-28 is 0, as the division of `Decimal` gives it.
+    pub(crate) fn rounded(
+        exact: Exact,
+        inputs: Vec<String>,
+        beyond: impl FnOnce() -> String,
+    ) -> Self {
+        match exact.round() {
+            Rounded::Value(value) => Self {
+                value: Some(value),
+                exact: Some(exact),
+                inputs,
+                ..Self::empty()
+            },
+            Rounded::BelowPrecision => Self {
+                value: Some(Decimal::ZERO),
+                exact: Some(exact),
+                inputs,
+                ..Self::empty()
+            },
+            // Beyond the range the exact value is kept: a ratio built on this one is computed
+            // from it, and is null only when its own value is beyond the range (R17, R18).
+            Rounded::BeyondRange => Self {
+                exact: Some(exact),
+                inputs,
+                beyond: Some(beyond()),
+                ..Self::empty()
+            },
         }
     }
 
@@ -113,10 +196,8 @@ impl RatioValue {
     /// Not defined, without a convention (the caller records one for a group of ratios).
     pub(crate) fn undefined(reason: String) -> Self {
         Self {
-            value: None,
             not_defined: Some(reason),
-            missing: BTreeSet::new(),
-            lacking: BTreeSet::new(),
+            ..Self::empty()
         }
     }
 
@@ -144,26 +225,33 @@ impl RatioValue {
             ordered(&missing).join(", ")
         ));
         Self {
-            value: None,
-            not_defined: None,
             lacking: missing.clone(),
             missing,
+            ..Self::empty()
         }
     }
 
-    /// Beyond the decimal range (SPEC-0015 decision D27): `null`, with every input it needs
-    /// given and no reason of "not defined"; the caller lists it as `out_of_range`.
-    pub(crate) fn beyond_range() -> Self {
+    /// Missing the inputs `missing`, with no convention: the caller states them (a covenant).
+    pub(crate) fn missing(missing: Missing) -> Self {
         Self {
-            value: None,
-            not_defined: None,
-            missing: BTreeSet::new(),
-            lacking: BTreeSet::new(),
+            lacking: missing.clone(),
+            missing,
+            ..Self::empty()
+        }
+    }
+
+    /// Beyond the decimal range (SPEC-0015 decision D27, R18): `null`, every input given, listed
+    /// `out_of_range` with `inputs` and `reason`.
+    pub(crate) fn beyond_range(reason: String, inputs: Vec<String>) -> Self {
+        Self {
+            inputs,
+            beyond: Some(reason),
+            ..Self::empty()
         }
     }
 
     fn is_not_defined(&self) -> bool {
-        self.value.is_none() && self.missing.is_empty()
+        self.not_defined.is_some() && self.missing.is_empty()
     }
 }
 
@@ -179,25 +267,120 @@ pub(crate) fn ordered(set: &Missing) -> Vec<String> {
     v
 }
 
-/// A named amount entering a ratio, already resolved under the balance convention.
-#[derive(Debug, Clone, Copy)]
+/// A named amount entering a ratio, already resolved under the balance convention, with the
+/// inputs it is computed from (R18). An amount computed from others (an average, a sum, a
+/// margin) keeps its exact value, from which every later result is computed and rounded once
+/// (R17); `value` is that exact value rounded, `None` when it exceeds the decimal range.
+#[derive(Debug, Clone)]
 pub(crate) struct Term {
     pub name: &'static str,
-    pub value: Decimal,
+    pub exact: Exact,
+    pub value: Option<Decimal>,
+    pub inputs: Vec<String>,
+    /// The message of the `FM-E008` of this amount when it is an output beyond the decimal
+    /// range (R18), naming it.
+    pub overflow: &'static str,
+    /// The expression of the exact value with the amounts substituted, for example
+    /// "(1E-28 + 0) / 2", written where the term is an operand and its rounded value is not its
+    /// exact value ([`Term::operand`]); `None` for an amount given.
+    pub expression: Option<String>,
 }
 
 /// A term, or the input pointers it lacks (R7).
 pub(crate) type Given = std::result::Result<Term, Missing>;
 
-pub(crate) fn term(name: &'static str, value: Decimal) -> Given {
-    Ok(Term { name, value })
+impl Term {
+    /// The value as the audit trail writes it: the decimal, or the words of a value beyond the
+    /// decimal range.
+    pub(crate) fn shown(&self) -> String {
+        shown(self.value)
+    }
+
+    fn is_negative(&self) -> bool {
+        self.exact.is_negative()
+    }
+
+    /// The term as an operand of a formula (audit finding D3 of issue #552): its value when
+    /// the value is exact, so that a reader who recomputes the step gets the value it shows;
+    /// otherwise its expression with the amounts substituted, between parentheses.
+    pub(crate) fn operand(&self) -> String {
+        written(self.value, &self.exact, self.expression.as_deref())
+    }
+
+    /// The term with the expression of its exact value.
+    pub(crate) fn expressed(self, expression: String) -> Self {
+        Self {
+            expression: Some(expression),
+            ..self
+        }
+    }
+}
+
+/// An operand of a formula whose exact value is `exact` and rounded value `value`: the value
+/// when it is exact (negative between parentheses), otherwise `expression` between parentheses;
+/// the words of a value beyond the decimal range when there is no expression.
+pub(crate) fn written(value: Option<Decimal>, exact: &Exact, expression: Option<&str>) -> String {
+    match (value, expression) {
+        (Some(v), _) if Exact::of(v) == *exact => operand(v),
+        (_, Some(e)) => format!("({e})"),
+        (v, None) => shown(v),
+    }
+}
+
+/// Convention of every `ratios.*` method (audit finding D3 of issue #552).
+pub(crate) const OPERAND_CONVENTION: &str = "an operand written in a step is its value when \
+     that value is exact, otherwise its expression with the amounts substituted, between \
+     parentheses: recomputing a step from what it writes gives the value it shows";
+
+/// A rounded value as the audit trail writes it; `None` is a value beyond the decimal range.
+pub(crate) fn shown(value: Option<Decimal>) -> String {
+    value.map_or_else(
+        || format!("(beyond the decimal range, {})", error::DECIMAL_RANGE),
+        |v| text(v).to_string(),
+    )
+}
+
+/// A term of exact value `exact`, rounded once for the audit trail (R17).
+pub(crate) fn exact_term(
+    name: &'static str,
+    exact: Exact,
+    inputs: Vec<String>,
+    overflow: &'static str,
+) -> Term {
+    let value = exact.round().value();
+    Term {
+        name,
+        exact,
+        value,
+        inputs,
+        overflow,
+        expression: None,
+    }
 }
 
 /// The input at `pointer`, or the pointer as missing.
 pub(crate) fn given(name: &'static str, value: Option<Decimal>, pointer: &str) -> Given {
     value
-        .map(|value| Term { name, value })
+        .map(|value| Term {
+            name,
+            exact: Exact::of(value),
+            value: Some(value),
+            inputs: vec![pointer.to_owned()],
+            overflow: "an amount given",
+            expression: None,
+        })
         .ok_or_else(|| BTreeSet::from([pointer.to_owned()]))
+}
+
+/// The pointers of `parts`, in order and without repetition.
+fn joined<'a>(parts: impl IntoIterator<Item = &'a [String]>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for p in parts.into_iter().flatten() {
+        if !out.contains(p) {
+            out.push(p.clone());
+        }
+    }
+    out
 }
 
 /// Every pointer missing among `parts`.
@@ -210,27 +393,54 @@ pub(crate) fn union<'a>(parts: impl IntoIterator<Item = &'a Given>) -> Missing {
         .collect()
 }
 
-/// An amount computed from given terms, or the pointers it lacks (margins, sums).
+/// An amount computed from given terms (a margin, a sum), or the pointers it lacks. `f`
+/// gives its exact value from the exact terms, rounded once (R17); its step writes `words`
+/// and the numbers of the terms in `operators`, for example `["−"]` for `a − b`. An amount
+/// beyond the decimal range keeps its exact value; as an output it is `FM-E008` with the
+/// message `overflow` (R18, [`NotComputedList::amount`]).
 pub(crate) fn combine<const N: usize>(
-    name: &'static str,
+    ex: &mut Explain,
+    (name, label, words): (&'static str, &str, &str),
     parts: [&Given; N],
-    f: impl FnOnce([Decimal; N]) -> Result<Decimal>,
+    operators: [&str; N],
+    f: impl FnOnce(&[Exact]) -> Exact,
+    overflow: &'static str,
 ) -> Result<Given> {
     let missing = union(parts);
     if !missing.is_empty() {
         return Ok(Err(missing));
     }
-    let mut values = [Decimal::ZERO; N];
-    for (slot, part) in values.iter_mut().zip(parts) {
-        *slot = known(part)?.value;
+    let mut terms = Vec::with_capacity(N);
+    for part in parts {
+        terms.push(known(part)?);
     }
-    Ok(term(name, f(values)?))
+    let exact: Vec<Exact> = terms.iter().map(|t| t.exact.clone()).collect();
+    let inputs = joined(terms.iter().map(|t| t.inputs.as_slice()));
+    let mut substituted = String::new();
+    for (op, t) in operators.iter().zip(&terms) {
+        if !op.is_empty() {
+            substituted.push_str(&format!(" {op} "));
+        }
+        substituted.push_str(&t.operand());
+    }
+    let amount = exact_term(name, f(&exact), inputs, overflow).expressed(substituted.clone());
+    if let Some(value) = amount.value {
+        ex.step(label, format!("{words} = {substituted}"), value);
+    }
+    Ok(Ok(amount))
+}
+
+/// The `FM-E008` of an amount beyond the decimal range (R18), located at its inputs: the
+/// first is the field to correct, the others are in `pointers`.
+pub(crate) fn amount_beyond(term: &Term) -> FairmarkError {
+    let others: Vec<&str> = term.inputs.iter().skip(1).map(String::as_str).collect();
+    let first = term.inputs.first().map_or("", String::as_str);
+    error::amount_beyond_range(term.overflow, first, &others)
 }
 
 /// The `Term` of a given value; only called after the missing ones were handled.
-fn known(g: &Given) -> Result<Term> {
+fn known(g: &Given) -> Result<&Term> {
     g.as_ref()
-        .copied()
         .map_err(|_| FairmarkError::Internal("a missing term was used"))
 }
 
@@ -258,55 +468,62 @@ pub(crate) trait Ratio {
     }
 
     /// The ratio with its explain step; not defined with the reason when a given term makes
-    /// it so (R3, R10); otherwise not computed when a term is missing (R7).
+    /// it so (R3, R10, R15); otherwise not computed when a term is missing (R7). The value is
+    /// one exact fraction rounded once (R17), or beyond the decimal range (R18).
     fn evaluate(&self, ex: &mut Explain) -> Result<RatioValue> {
         let (n, d) = (self.numerator(), self.denominator());
         let lacking = union([n, d]);
-        if let Ok(d) = d {
-            if d.value.is_zero() {
-                let reason = format!("{} is zero", d.name);
-                return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
-            }
-            if self.needs_positive_denominator() && d.value.is_sign_negative() {
-                let reason = format!("{} is negative ({})", d.name, text(d.value));
-                return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
-            }
-        }
-        if let (true, Ok(n)) = (self.needs_positive_numerator(), n) {
-            if n.value.is_zero() {
-                let reason = format!("{} is zero", n.name);
-                return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
-            }
-            if n.value.is_sign_negative() {
-                let reason = format!("{} is negative ({})", n.name, text(n.value));
-                return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
-            }
+        // A zero denominator, then a sign rule on the denominator, then on the numerator (R15).
+        let rules = [
+            (d, true, self.needs_positive_denominator()),
+            (n, false, self.needs_positive_numerator()),
+        ];
+        for (term, zero_rule, sign_rule) in rules {
+            let Ok(t) = term else { continue };
+            let reason = if (zero_rule || sign_rule) && t.exact.is_zero() {
+                format!("{} is zero", t.name)
+            } else if sign_rule && t.is_negative() {
+                format!("{} is negative ({})", t.name, t.shown())
+            } else {
+                continue;
+            };
+            return Ok(RatioValue::not_defined(ex, self.label(), reason).lacking(lacking));
         }
         if !lacking.is_empty() {
             return Ok(RatioValue::not_computed(ex, self.label(), lacking));
         }
         let (n, d) = (known(n)?, known(d)?);
-        let (value, substituted) = match self.days() {
+        let (top, substituted) = match self.days() {
             None => (
-                num::div(n.value, d.value)?,
-                format!("{} / {}", text(n.value), text(d.value)),
+                n.exact.clone(),
+                format!("{} / {}", n.operand(), d.operand()),
             ),
             Some(days) => (
-                num::div(num::mul(n.value, days)?, d.value)?,
+                n.exact.mul(&Exact::of(days)),
                 format!(
                     "{} × {days} / {}",
-                    text(n.value),
-                    text(d.value),
+                    n.operand(),
+                    d.operand(),
                     days = text(days)
                 ),
             ),
         };
-        ex.step(
-            self.label(),
-            format!("{} = {substituted}", self.formula()),
-            value,
-        );
-        Ok(RatioValue::defined(value))
+        let exact = top
+            .div(&d.exact)
+            .ok_or(FairmarkError::Internal("a zero denominator was used"))?;
+        let inputs = joined([n.inputs.as_slice(), d.inputs.as_slice()]);
+        let ratio = RatioValue::rounded(exact, inputs, || {
+            error::ratio_not_computed_reason(self.label())
+        })
+        .expressed(substituted.clone());
+        if let Some(value) = ratio.value {
+            ex.step(
+                self.label(),
+                format!("{} = {substituted}", self.formula()),
+                value,
+            );
+        }
+        Ok(ratio)
     }
 }
 
@@ -343,7 +560,8 @@ impl Ratio for Quotient {
     }
 }
 
-/// numerator × days / denominator.
+/// numerator × days / denominator, one exact fraction (R17); not defined when the denominator
+/// is zero or negative (R15).
 pub(crate) struct DayRatio {
     pub label: &'static str,
     pub formula: &'static str,
@@ -368,9 +586,14 @@ impl Ratio for DayRatio {
     fn days(&self) -> Option<Decimal> {
         Some(self.basis.days())
     }
+    /// The flow of a day ratio (revenue, cost of sales, purchases) is positive by nature (R15).
+    fn needs_positive_denominator(&self) -> bool {
+        true
+    }
 }
 
-/// `numerator / denominator` with the equity rule off.
+/// `numerator / denominator`, the denominator signed (zero is never defined): the tax rate on a
+/// profit before taxes, which may be a loss (R15).
 pub(crate) fn quotient(
     label: &'static str,
     formula: &'static str,
@@ -387,7 +610,8 @@ pub(crate) fn quotient(
     }
 }
 
-/// `numerator / denominator`, not defined when the denominator is zero or negative.
+/// `numerator / denominator`, not defined when the denominator, positive by nature, is zero or
+/// negative (R15).
 pub(crate) fn over_positive(
     label: &'static str,
     formula: &'static str,
@@ -413,48 +637,136 @@ pub(crate) fn both_positive(
     }
 }
 
-/// `numerator / equity`: not defined when equity is zero or negative.
-pub(crate) fn over_equity(
-    label: &'static str,
-    formula: &'static str,
-    numerator: &Given,
-    equity: &Given,
-) -> Quotient {
-    over_positive(label, formula, numerator, equity)
+/// A ratio under a label built at run time ("DSCR, period 3").
+pub(crate) struct Labelled<'a, R: Ratio>(pub &'a str, pub &'a R);
+
+impl<R: Ratio> Ratio for Labelled<'_, R> {
+    fn label(&self) -> &str {
+        self.0
+    }
+    fn formula(&self) -> &str {
+        self.1.formula()
+    }
+    fn numerator(&self) -> &Given {
+        self.1.numerator()
+    }
+    fn denominator(&self) -> &Given {
+        self.1.denominator()
+    }
+    fn days(&self) -> Option<Decimal> {
+        self.1.days()
+    }
+    fn needs_positive_denominator(&self) -> bool {
+        self.1.needs_positive_denominator()
+    }
+    fn needs_positive_numerator(&self) -> bool {
+        self.1.needs_positive_numerator()
+    }
+}
+
+/// The conventions of every ratio group (R3, R15, R17), stated once: zero denominators;
+/// `denominators` and `numerators` positive by nature, a ratio not defined when one of them is
+/// zero or negative; every other numerator used with its sign, a zero giving a ratio of 0 (R15,
+/// decision (c)); and the one rounding of the exact arithmetic, with its tie rule.
+pub(crate) fn ratio_conventions(ex: &mut Explain, denominators: &[&str], numerators: &[&str]) {
+    ex.convention("a ratio with a zero denominator is not defined");
+    if !denominators.is_empty() {
+        ex.convention(format!(
+            "a ratio is not defined when its denominator, positive by nature, is zero or \
+             negative; denominators positive by nature: {}",
+            in_words(denominators)
+        ));
+    }
+    if !numerators.is_empty() {
+        ex.convention(format!(
+            "a ratio is not defined when its numerator, positive by nature, is zero or \
+             negative; numerators positive by nature: {}",
+            in_words(numerators)
+        ));
+    }
+    ex.convention(
+        "every other numerator, a balance item or an income amount, is used with its sign: a \
+         zero numerator gives a ratio of 0",
+    );
+    ex.convention(format!(
+        "every ratio, average, sum and margin is one exact fraction of the amounts given: {}",
+        crate::wide::ROUNDING_CONVENTION
+    ));
+    ex.convention(OPERAND_CONVENTION);
+}
+
+/// "a, b and c".
+fn in_words(items: &[&str]) -> String {
+    match items {
+        [] => String::new(),
+        [one] => (*one).to_owned(),
+        [init @ .., last] => format!("{} and {last}", init.join(", ")),
+    }
 }
 
 /// The parts of a ratio built from other ratios (R10): their values; or the reason of the
 /// first part not defined; or, when none is, the union of the pointers the parts lack.
 pub(crate) enum Parts {
-    Values(Vec<Decimal>),
+    /// The exact values of the parts and their rounded values (`None` beyond the range).
+    Values(Vec<Exact>, Vec<Option<Decimal>>),
     NotDefined(String),
     Missing(Missing),
 }
 
-pub(crate) fn parts(parts: &[(&str, &RatioValue)]) -> Parts {
+pub(crate) fn parts(parts: &[(&str, &RatioValue)]) -> Result<Parts> {
     if let Some((name, _)) = parts.iter().find(|(_, r)| r.is_not_defined()) {
-        return Parts::NotDefined(format!("{name} is not defined"));
+        return Ok(Parts::NotDefined(format!("{name} is not defined")));
     }
     let missing: Missing = parts
         .iter()
         .flat_map(|(_, r)| r.missing.iter().cloned())
         .collect();
     if !missing.is_empty() {
-        return Parts::Missing(missing);
+        return Ok(Parts::Missing(missing));
     }
-    Parts::Values(parts.iter().filter_map(|(_, r)| r.value).collect())
+    // Every part is computed: its exact value is kept also beyond the range (R17, R18).
+    let mut exact = Vec::with_capacity(parts.len());
+    for (_, r) in parts {
+        exact.push(r.exact.clone().ok_or(FairmarkError::Internal(
+            "a computed ratio without its exact value",
+        ))?);
+    }
+    Ok(Parts::Values(
+        exact,
+        parts.iter().map(|(_, r)| r.value).collect(),
+    ))
 }
 
-/// A ratio built from other ratios: `compute` on the values with its explain step, or not
-/// defined, or not computed (R10).
+/// A ratio built from other ratios (R10, R17): `compute` gives its exact value from the exact
+/// values of the parts, and the numbers substituted in `formula` from their rounded values;
+/// rounded once, with its explain step. A part beyond the decimal range still enters with its
+/// exact value: the ratio is null and listed `out_of_range` only when its own value exceeds
+/// the range (R18), with the inputs of every part. Or not defined, or not computed.
 pub(crate) fn composite(
     ex: &mut Explain,
     label: &str,
+    formula: &str,
     of: &[(&str, &RatioValue)],
-    compute: impl FnOnce(&mut Explain, &[Decimal]) -> Result<Decimal>,
+    compute: impl FnOnce(&[Exact], &[String]) -> (Exact, String),
 ) -> Result<RatioValue> {
-    Ok(match parts(of) {
-        Parts::Values(v) => RatioValue::defined(compute(ex, &v)?),
+    let inputs = || joined(of.iter().map(|(_, r)| r.inputs.as_slice()));
+    Ok(match parts(of)? {
+        Parts::Values(exact, values) => {
+            let operands: Vec<String> = of
+                .iter()
+                .zip(values.into_iter().zip(&exact))
+                .map(|((_, r), (v, e))| written(v, e, r.expression.as_deref()))
+                .collect();
+            let (value, substituted) = compute(&exact, &operands);
+            let ratio = RatioValue::rounded(value, inputs(), || {
+                error::composite_not_computed_reason(label)
+            })
+            .expressed(substituted.clone());
+            if let Some(v) = ratio.value {
+                ex.step(label, format!("{formula} = {substituted}"), v);
+            }
+            ratio
+        }
         Parts::NotDefined(reason) => RatioValue::not_defined(ex, label, reason).lacking(
             of.iter()
                 .flat_map(|(_, r)| r.lacking.iter().cloned())
@@ -472,6 +784,8 @@ pub(crate) struct NotComputedList {
     entries: Vec<NotComputed>,
     /// What each output lacks; an empty set is an output with every input it needs.
     gaps: Vec<Missing>,
+    /// How many ratios exceed the decimal range (R18), for their one convention.
+    beyond: usize,
 }
 
 /// Blocks whose absence is reported by their own pointer: a set that names one is not a
@@ -513,29 +827,73 @@ impl NotComputedList {
             self.push(output, &ratio.missing);
         } else if let Some(reason) = &ratio.not_defined {
             self.not_defined(output, reason);
+        } else if let Some(reason) = &ratio.beyond {
+            self.out_of_range(output, reason, &ratio.inputs);
+            self.beyond += 1;
         }
         self.observe(&ratio.lacking);
         ratio
     }
 
+    /// The output at `output` fits the decimal range, but its rounding as requested is not
+    /// exactly representable in the decimal type (R19; SPEC-0012 R21), for `reason`.
+    pub(crate) fn not_representable(&mut self, output: impl AsRef<str>, reason: &str) {
+        self.entries.push(NotComputed::not_representable(
+            format!("/value{}", output.as_ref()),
+            reason,
+        ));
+    }
+
+    /// The output at `output` exceeds the decimal range (R18): `inputs` are those to change.
+    pub(crate) fn out_of_range(
+        &mut self,
+        output: impl AsRef<str>,
+        reason: &str,
+        inputs: &[String],
+    ) {
+        let inputs: Vec<&str> = inputs.iter().map(String::as_str).collect();
+        self.entries.push(NotComputed::out_of_range(
+            format!("/value{}", output.as_ref()),
+            reason,
+            &inputs,
+        ));
+    }
+
     /// The amount, or null listed at `output` with the pointers it lacks.
-    pub(crate) fn amount(&mut self, output: &str, amount: &Given) -> Option<Decimal> {
+    /// An amount beyond the decimal range is `FM-E008` located at its inputs (R18).
+    pub(crate) fn amount(&mut self, output: &str, amount: &Given) -> Result<Option<Decimal>> {
         match amount {
             Ok(t) => {
                 self.observe(&Missing::new());
-                Some(t.value)
+                t.value.map(Some).ok_or_else(|| amount_beyond(t))
             }
             Err(missing) => {
                 self.push(output, missing);
                 self.observe(missing);
-                None
+                Ok(None)
             }
         }
     }
 
-    /// The list, or `FM-E027` when no output has every input it needs (R12, ADR 0014 G10.1),
-    /// with the minimal alternative sets of missing inputs, shortest first.
-    pub(crate) fn finish(self, method: &'static str) -> Result<Vec<NotComputed>> {
+    /// Writes the list into `ex`, with the convention of the ratios beyond the decimal range
+    /// (R18); or `FM-E027` when no output has every input it needs (R12, ADR 0014 G10.1), with
+    /// the minimal alternative sets of missing inputs, shortest first, and the ending of R21:
+    /// `amounts_given` when the input gives more than the method choices.
+    pub(crate) fn report(
+        self,
+        ex: &mut Explain,
+        method: &'static str,
+        amounts_given: bool,
+    ) -> Result<()> {
+        if self.beyond > 0 {
+            ex.convention(error::ratios_not_computed_convention(self.beyond));
+        }
+        let entries = self.finish(method, amounts_given)?;
+        ex.not_computed(entries);
+        Ok(())
+    }
+
+    fn finish(self, method: &'static str, amounts_given: bool) -> Result<Vec<NotComputed>> {
         if self.gaps.iter().any(BTreeSet::is_empty) {
             return Ok(self.entries);
         }
@@ -564,8 +922,35 @@ impl NotComputedList {
         Err(FairmarkError::BelowMinimumInput(Box::new(MinimumInput {
             method,
             missing_any_of,
+            amounts_given,
         })))
     }
+}
+
+/// The method choices of the `ratios.*` inputs (R8) and the definitions in words: what an
+/// input gives besides them are amounts (R21).
+const CHOICES: [&str; 6] = [
+    "balances",
+    "operating_return_base",
+    "day_basis",
+    "debt_basis",
+    "ebitda_definition",
+    "interest_definition",
+];
+
+/// Whether `input` gives a value other than the method choices (R21).
+pub(crate) fn amounts_given(input: &impl Serialize) -> bool {
+    fn any(v: &serde_json::Value) -> bool {
+        match v {
+            serde_json::Value::Object(m) => m
+                .iter()
+                .any(|(k, v)| !CHOICES.contains(&k.as_str()) && any(v)),
+            serde_json::Value::Array(a) => a.iter().any(any),
+            serde_json::Value::Null => false,
+            _ => true,
+        }
+    }
+    serde_json::to_value(input).is_ok_and(|v| any(&v))
 }
 
 /// Applies the balance convention and records it.
@@ -601,6 +986,20 @@ impl BalanceBasis {
         self.balances == Balances::Average
     }
 
+    /// The two balance sheets the ratios read: the closing one (`empty` when not given) and the
+    /// opening one with average balances only.
+    pub(crate) fn sheets<'a, B>(
+        &self,
+        closing: Option<&'a B>,
+        opening: Option<&'a B>,
+        empty: &'a B,
+    ) -> (&'a B, Option<&'a B>) {
+        (
+            closing.unwrap_or(empty),
+            opening.filter(|_| self.is_average()),
+        )
+    }
+
     /// The amount `path` of the balance sheets (for example `equity`): closing, or
     /// (opening + closing) / 2 with its explain step; the pointers it lacks otherwise.
     pub(crate) fn amount(
@@ -625,26 +1024,34 @@ impl BalanceBasis {
         opening: Given,
     ) -> Result<Given> {
         if !self.is_average() {
-            return Ok(closing.map(|t| Term {
-                name,
-                value: t.value,
-            }));
+            return Ok(closing.map(|t| Term { name, ..t }));
         }
-        let (open, close) = match (&opening, &closing) {
-            (Ok(o), Ok(c)) => (o.value, c.value),
+        let (o, c) = match (&opening, &closing) {
+            (Ok(o), Ok(c)) => (o, c),
             _ => return Ok(Err(union([&closing, &opening]))),
         };
-        let avg = num::div(num::add(open, close)?, Decimal::TWO)?;
-        ex.step(
-            format!("Average {name}"),
-            format!(
-                "({open} + {close}) / 2",
-                open = text(open),
-                close = text(close)
-            ),
-            avg,
+        // The exact average of the exact amounts, rounded once for the audit trail (R17):
+        // every result on it is computed from the exact value.
+        let avg = o
+            .exact
+            .add(&c.exact)
+            .div(&Exact::of(Decimal::TWO))
+            .ok_or(FairmarkError::Internal("the average of two amounts"))?;
+        let inputs = joined([c.inputs.as_slice(), o.inputs.as_slice()]);
+        let substituted = format!(
+            "({open} + {close}) / 2",
+            open = o.operand(),
+            close = c.operand()
         );
-        Ok(term(name, avg))
+        let average = exact_term(name, avg, inputs, c.overflow).expressed(substituted.clone());
+        if let Some(value) = average.value {
+            ex.step(
+                format!("Average {name}"),
+                format!("(opening + closing) / 2 = {substituted}"),
+                value,
+            );
+        }
+        Ok(Ok(average))
     }
 }
 
@@ -735,7 +1142,9 @@ impl NetFinancialPosition {
                     .collect(),
             ),
         };
-        Ok(known(&composition.total(ex, when, "")?)?.value)
+        known(&composition.total(ex, when, "")?)?
+            .value
+            .ok_or(FairmarkError::Overflow("the net financial position"))
     }
 
     /// SPEC-0001 R54: the default `[]` of `other_items` not given, for the position at `at`;
@@ -767,19 +1176,20 @@ pub struct NfpOtherItem {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NfpComposition {
-    /// Gross financial debt (bank loans, bonds and other borrowings), in currency units. Absent
-    /// or null: not given.
+    /// Gross financial debt (bank loans, bonds and other borrowings), in currency units. Used as
+    /// given, with its sign: zero gives a D/E of 0. Absent or null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub gross_debt: Option<Decimal>,
-    /// Cash and cash equivalents, in currency units, subtracted from the gross debt. Absent or
-    /// null: not given.
+    /// Cash and cash equivalents, in currency units, subtracted from the gross debt. Used as
+    /// given, with its sign. Absent or null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Option<Decimal>,
     /// Other items included by the analyst, each added with its sign; `[]` means none. Absent
-    /// or null: none, a documented default (SPEC-0007 R13) listed in `meta.defaults_applied`
-    /// with a warning when the net financial position is computed with it.
+    /// or null: none, a documented default (SPEC-0007 R13), listed in `meta.defaults_applied`
+    /// with a warning (`FM-W013`) when `gross_debt` and `cash` are given and the balance sheet
+    /// is read (the opening one only with average balances).
     // The canonical form for `meta.input_hash`: an absent list and `[]` hash alike, as in
     // version 1 (SPEC-0001 R31).
     #[serde(default, serialize_with = "crate::types::list_or_empty")]
@@ -834,7 +1244,8 @@ pub(crate) fn warn_defaults(ex: &mut Explain, defaults: &[DefaultApplied], suffi
 
 impl NfpComposition {
     /// gross debt − cash + Σ other items, with every component given echoed in the audit
-    /// trail; the pointers under `at` it lacks otherwise.
+    /// trail; the pointers under `at` it lacks otherwise. A total beyond the decimal range is
+    /// `FM-E008` at `at` (R18; unlocated when `at` is empty, the `dcf.*` type).
     pub(crate) fn total(&self, ex: &mut Explain, when: &str, at: &str) -> Result<Given> {
         let name = "net financial position";
         if let Some(g) = self.gross_debt {
@@ -863,30 +1274,80 @@ impl NfpComposition {
         else {
             return Ok(Err(missing));
         };
-        let mut total = num::sub(gross, cash)?;
-        let mut formula = format!("{gross} − {cash}", gross = text(gross), cash = text(cash));
-        for amount in items.iter().filter_map(|i| i.amount) {
-            total = num::add(total, amount)?;
+        // The inputs a total beyond the range names (R18): every amount it adds (none for the
+        // `dcf.*` type, which locates its own error).
+        let mut inputs: Vec<String> = Vec::new();
+        if !at.is_empty() {
+            inputs.push(format!("{at}/gross_debt"));
+            inputs.push(format!("{at}/cash"));
+            inputs.extend((0..items.len()).map(|i| format!("{at}/other_items/{i}/amount")));
+        }
+        // The exact sum, rounded once (R17; the totals rule, SPEC-0001 Decision 34).
+        let amounts: Vec<Decimal> = items.iter().filter_map(|i| i.amount).collect();
+        let total = Exact::sum([gross, -cash].into_iter().chain(amounts.iter().copied()));
+        let mut substituted = format!(
+            "{gross} − {cash}",
+            gross = operand(gross),
+            cash = operand(cash)
+        );
+        for &amount in &amounts {
             if amount.is_sign_negative() && !amount.is_zero() {
-                formula.push_str(&format!(" − {}", text(amount.abs())));
+                substituted.push_str(&format!(" − {}", text(amount.abs())));
             } else {
-                formula.push_str(&format!(" + {amount}", amount = text(amount)));
+                substituted.push_str(&format!(" + {amount}", amount = text(amount)));
             }
         }
-        ex.step(format!("Net financial position ({when})"), formula, total);
-        Ok(term(name, total))
+        let position = exact_term(
+            name,
+            total,
+            inputs,
+            error::amount_beyond!("net financial position"),
+        )
+        .expressed(substituted.clone());
+        if let Some(value) = position.value {
+            ex.step(
+                format!("Net financial position ({when})"),
+                format!("gross debt − cash + other items = {substituted}"),
+                value,
+            );
+        }
+        Ok(Ok(position))
     }
 }
 
-/// The closing and opening net financial positions with their audit steps (the opening one is
-/// read only with average balances); [`BalanceBasis::resolve`] then gives the amount the
-/// ratios use.
-pub(crate) fn nfp_totals(
+/// A balance sheet of a `ratios.*` input that holds a net financial position.
+pub(crate) trait WithNfp {
+    fn nfp(&self) -> Option<&NfpComposition>;
+}
+
+/// The net financial position of the balance sheet `b`, when both are given.
+pub(crate) fn nfp_of<B: WithNfp>(b: Option<&B>) -> Option<&NfpComposition> {
+    b.and_then(WithNfp::nfp)
+}
+
+/// The `other_items` defaults of an input that reads `closing` and, with average balances,
+/// `opening` (R13).
+pub(crate) fn nfp_defaults<B: WithNfp>(
+    balances: Balances,
+    closing: Option<&B>,
+    opening: Option<&B>,
+) -> Vec<DefaultApplied> {
+    let opening = match balances {
+        Balances::Average => nfp_of(opening),
+        Balances::Closing => None,
+    };
+    other_items_defaults([("closing", nfp_of(closing)), ("opening", opening)])
+}
+
+/// The net financial position the ratios use: the closing one, or the average of the opening
+/// and closing ones, each with its audit steps (the opening one is read only with average
+/// balances).
+pub(crate) fn nfp_balance(
     basis: &BalanceBasis,
     ex: &mut Explain,
     closing: Option<&NfpComposition>,
     opening: Option<&NfpComposition>,
-) -> Result<(Given, Given)> {
+) -> Result<Given> {
     let at = |sheet: &str, c: Option<&NfpComposition>, ex: &mut Explain| -> Result<Given> {
         let ptr = format!("/{sheet}/net_financial_position");
         match c {
@@ -903,7 +1364,7 @@ pub(crate) fn nfp_totals(
     } else {
         Err(Missing::new())
     };
-    Ok((close, open))
+    basis.resolve(ex, "net financial position", close, open)
 }
 
 #[cfg(test)]
@@ -915,7 +1376,12 @@ mod tests {
     }
 
     fn known(name: &'static str, v: i64) -> Given {
-        term(name, Decimal::from(v))
+        Ok(exact_term(
+            name,
+            Exact::of(Decimal::from(v)),
+            vec![format!("/{name}")],
+            "x",
+        ))
     }
 
     fn lacking(pointer: &str) -> Given {
@@ -934,10 +1400,10 @@ mod tests {
     }
 
     #[test]
-    fn negative_equity_is_not_defined_only_over_equity() {
+    fn negative_equity_is_not_defined_only_over_a_positive_denominator() {
         let mut e = ex();
         let eq = known("equity", -100);
-        let r = over_equity("ROE", "n / e", &known("n", 10), &eq)
+        let r = over_positive("ROE", "n / e", &known("n", 10), &eq)
             .evaluate(&mut e)
             .unwrap();
         assert_eq!(r.not_defined.as_deref(), Some("equity is negative (-100)"));
@@ -978,19 +1444,90 @@ mod tests {
         let undefined = RatioValue::undefined("x".into());
         let missing = RatioValue::not_computed(&mut e, "m", BTreeSet::from(["/m".to_owned()]));
         let ok = RatioValue::defined(Decimal::ONE);
+        let zero = |_: &[Exact], _: &[String]| (Exact::of(Decimal::ZERO), String::new());
         let r = composite(
             &mut e,
             "C",
+            "c",
             &[("m", &missing), ("u", &undefined)],
-            |_, _| Ok(Decimal::ZERO),
+            zero,
         )
         .unwrap();
         assert_eq!(r.not_defined.as_deref(), Some("u is not defined"));
-        let r = composite(&mut e, "C", &[("m", &missing), ("ok", &ok)], |_, _| {
-            Ok(Decimal::ZERO)
-        })
-        .unwrap();
+        let r = composite(&mut e, "C", "c", &[("m", &missing), ("ok", &ok)], zero).unwrap();
         assert_eq!(r.missing, BTreeSet::from(["/m".to_owned()]));
+    }
+
+    #[test]
+    fn composite_of_a_part_beyond_the_range_is_beyond_the_range_with_every_input() {
+        let mut e = ex();
+        let big = Decimal::MAX;
+        let tiny = Decimal::new(1, 28);
+        let beyond = quotient(
+            "Q",
+            "a / b",
+            &Ok(exact_term("a", Exact::of(big), vec!["/a".into()], "x")),
+            &Ok(exact_term("b", Exact::of(tiny), vec!["/b".into()], "x")),
+        )
+        .evaluate(&mut e)
+        .unwrap();
+        assert_eq!(beyond.value, None);
+        assert_eq!(beyond.inputs, ["/a", "/b"]);
+        let ok = quotient("P", "c / d", &known("c", 1), &known("d", 2))
+            .evaluate(&mut e)
+            .unwrap();
+        let r = composite(
+            &mut e,
+            "C",
+            "Q + P",
+            &[("q", &beyond), ("p", &ok)],
+            |x, _| (x[0].add(&x[1]), String::new()),
+        )
+        .unwrap();
+        assert_eq!(r.value, None);
+        assert!(r.beyond.is_some());
+        assert_eq!(r.inputs, ["/a", "/b", "/c", "/d"]);
+        // A part beyond the range enters with its exact value: (MAX / 10^-28) × 10^-28 / 2 is
+        // MAX / 2, which fits (R17, R18).
+        let tiny_ratio = quotient(
+            "T",
+            "e / f",
+            &Ok(exact_term("e", Exact::of(tiny), vec!["/e".into()], "x")),
+            &known("f", 2),
+        )
+        .evaluate(&mut e)
+        .unwrap();
+        let r = composite(
+            &mut e,
+            "P",
+            "Q × T",
+            &[("q", &beyond), ("t", &tiny_ratio)],
+            |x, _| (x[0].mul(&x[1]), String::new()),
+        )
+        .unwrap();
+        assert_eq!(r.value, Some(Decimal::MAX / Decimal::TWO));
+        assert!(r.beyond.is_none());
+    }
+
+    #[test]
+    fn a_composite_is_computed_from_the_exact_parts() {
+        // 1/3 + 2/3 is exactly 1; the rounded parts would add to 0.9999999999999999999999999999.
+        let mut e = ex();
+        let third = quotient("A", "a / b", &known("a", 1), &known("b", 3))
+            .evaluate(&mut e)
+            .unwrap();
+        let two = quotient("B", "c / d", &known("c", 2), &known("d", 3))
+            .evaluate(&mut e)
+            .unwrap();
+        let r = composite(
+            &mut e,
+            "S",
+            "A + B",
+            &[("a", &third), ("b", &two)],
+            |x, v| (x[0].add(&x[1]), format!("{} + {}", v[0], v[1])),
+        )
+        .unwrap();
+        assert_eq!(r.value, Some(Decimal::ONE));
     }
 
     #[test]
@@ -1039,7 +1576,7 @@ mod tests {
             )
             .unwrap()
             .unwrap();
-        assert_eq!(t.value, Decimal::new(19005, 1));
+        assert_eq!(t.value, Some(Decimal::new(19005, 1)));
     }
 
     #[test]
@@ -1063,8 +1600,11 @@ mod tests {
             .total(&mut e, "closing", "/closing/nfp")
             .unwrap()
             .unwrap();
-        assert_eq!(total.value, Decimal::from(2000));
-        assert_eq!(e.steps.last().unwrap().formula, "2200 − 300 + 150 − 50");
+        assert_eq!(total.value, Some(Decimal::from(2000)));
+        assert_eq!(
+            e.steps.last().unwrap().formula,
+            "gross debt − cash + other items = 2200 − 300 + 150 − 50"
+        );
     }
 
     #[test]

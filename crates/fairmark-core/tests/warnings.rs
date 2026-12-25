@@ -358,7 +358,7 @@ fn fm_w020_gives_way_to_a_convention_when_the_cost_of_equity_is_given_per_period
     };
     assert!(!codes(&out).contains(&"FM-W020".to_owned()), "{out}");
     assert_eq!(codes(&warned).iter().filter(|c| *c == "FM-W020").count(), 2);
-    let source = "free cash flow build-up (dcf.free_cash_flows v4): ";
+    let source = "free cash flow build-up (dcf.free_cash_flows v5): ";
     let consistent: Vec<&str> = conventions(&out)
         .into_iter()
         .filter(|c| c.contains("taken as consistent"))

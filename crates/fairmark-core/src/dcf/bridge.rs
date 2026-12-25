@@ -17,7 +17,7 @@ use super::engine::EngineOutput;
 use crate::diagnostics::WarningCode;
 use crate::error::{locate_overflow, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
-use crate::num::{add, sub, text};
+use crate::num::{operand, text, total};
 use crate::ratios::{NetFinancialPosition, NFP_CONVENTION};
 use crate::tv::{Line, TerminalBasis};
 
@@ -193,6 +193,11 @@ pub(crate) const NON_CONTROLLING_INTERESTS: &str = "/non_controlling_interests";
 /// JSON pointer of the net financial position, in the input of `dcf.fcff`.
 pub(crate) const NET_FINANCIAL_POSITION: &str = "/net_financial_position";
 
+/// The label of the step of the equity basis before the claims: the present value of the FCFE
+/// and the terminal value plus the non-operating assets.
+const GROSS_EQUITY: &str =
+    "Present value of the explicit FCFE and the terminal value, plus non-operating assets";
+
 /// The reason of the default `[]` of a bridge list not given (R47).
 const NOT_GIVEN: &str = "no item of this kind enters the bridge";
 
@@ -304,6 +309,27 @@ impl BridgeInput<'_> {
         found
     }
 
+    /// The totals of the bridge that follow the totals rule (Decision 34), in the words of
+    /// [`crate::num::totals_convention`]: the net financial position only when it is given
+    /// (otherwise zero is subtracted, its documented default, Decision 25).
+    pub(crate) fn totals(&self) -> &'static str {
+        match (self.basis, self.net_financial_position.is_some()) {
+            (TerminalBasis::Enterprise, true) => {
+                "the non-operating assets, the enterprise value, the net financial position, the \
+                 debt-like items, the non-controlling interests and the equity value"
+            }
+            (TerminalBasis::Enterprise, false) => {
+                "the non-operating assets, the enterprise value, the debt-like items, the \
+                 non-controlling interests and the equity value"
+            }
+            (TerminalBasis::Equity, _) => {
+                "the non-operating assets, the present value of the explicit FCFE and the \
+                 terminal value plus the non-operating assets, the debt-like items, the \
+                 non-controlling interests and the equity value"
+            }
+        }
+    }
+
     /// The bridge lines given, for the fields named by a value beyond the decimal range.
     pub(crate) fn given_lines(&self) -> GivenLines {
         GivenLines {
@@ -344,10 +370,10 @@ impl BridgeInput<'_> {
             } else {
                 &[NON_OPERATING_ASSETS]
             };
-            let ev = add(start, assets).map_err(out.beyond_range(added))?;
+            let ev = total([start, assets]).map_err(out.beyond_range(added))?;
             ex.step(
                 "Enterprise value",
-                format!("{} + {}", text(start), text(assets)),
+                format!("{} + {}", text(start), operand(assets)),
                 ev,
             );
             let nfp = match self.net_financial_position {
@@ -385,30 +411,41 @@ impl BridgeInput<'_> {
                     self.warn_no_net_financial_position(ex);
                 }
                 let nfp_subtracted = nfp.unwrap_or(Decimal::ZERO);
-                let v = sub(ev, nfp_subtracted)
-                    .and_then(|v| sub(v, debt_like))
-                    .and_then(|v| sub(v, non_controlling))
+                // The totals rule (Decision 34): one exact sum of the values shown, rounded
+                // once, so no partial difference is rounded or leaves the decimal range.
+                let v = total([ev, -nfp_subtracted, -debt_like, -non_controlling])
                     .map_err(out.beyond_range(&lines))?;
                 let formula = format!(
                     "{} − {} − {} − {}",
                     text(ev),
-                    text(nfp_subtracted),
-                    text(debt_like),
-                    text(non_controlling)
+                    operand(nfp_subtracted),
+                    operand(debt_like),
+                    operand(non_controlling)
                 );
                 (v, formula)
             }
             None => {
-                let v = add(start, assets)
-                    .and_then(|v| sub(v, debt_like))
-                    .and_then(|v| sub(v, non_controlling))
+                // The line of the equity basis that matches the enterprise value: two totals of
+                // the same values shown, so the equity value of `dcf.fcfe` equals that of
+                // `dcf.fcff` without a net financial position to the last digit (R22 to R24).
+                let added: &[&str] = if self.non_operating_assets.is_empty() {
+                    &[]
+                } else {
+                    &[NON_OPERATING_ASSETS]
+                };
+                let gross = total([start, assets]).map_err(out.beyond_range(added))?;
+                ex.step(
+                    GROSS_EQUITY,
+                    format!("{} + {}", text(start), operand(assets)),
+                    gross,
+                );
+                let v = total([gross, -debt_like, -non_controlling])
                     .map_err(out.beyond_range(&lines))?;
                 let formula = format!(
-                    "{} + {} − {} − {}",
-                    text(start),
-                    text(assets),
-                    text(debt_like),
-                    text(non_controlling)
+                    "{} − {} − {}",
+                    text(gross),
+                    operand(debt_like),
+                    operand(non_controlling)
                 );
                 (v, formula)
             }
@@ -501,11 +538,12 @@ impl GivenLines {
 }
 
 /// R25: each non-operating asset as an explain step, "none given" when there is none, and
-/// their sum; a sum beyond the decimal range names the assets (SPEC-0015 decision D27).
+/// their sum as its own step "Non-operating assets, total", like the total of the claims (audit
+/// N2 of issue #552); a sum beyond the decimal range names the assets (SPEC-0015 decision D27).
 fn non_operating_assets_total(ex: &mut Explain, assets: &[Line]) -> Result<Decimal> {
-    let mut total = Decimal::ZERO;
     if assets.is_empty() {
         ex.convention("non-operating assets: none given");
+        return Ok(Decimal::ZERO);
     }
     for a in assets {
         ex.step(
@@ -513,9 +551,24 @@ fn non_operating_assets_total(ex: &mut Explain, assets: &[Line]) -> Result<Decim
             "as given",
             a.value,
         );
-        total = add(total, a.value).map_err(locate_overflow(NON_OPERATING_ASSETS, &[]))?;
     }
-    Ok(total)
+    let values: Vec<Decimal> = assets.iter().map(|a| a.value).collect();
+    listed_total(ex, &values, NON_OPERATING_ASSETS, "Non-operating assets")
+}
+
+/// The total of a list of the bridge as its own step, `<plural>, total`, with the values
+/// substituted: one exact sum rounded once (Decision 34); a total beyond the decimal range
+/// names `field`, the pointer of the list (SPEC-0015 decision D27).
+fn listed_total(
+    ex: &mut Explain,
+    values: &[Decimal],
+    field: &str,
+    plural: &str,
+) -> Result<Decimal> {
+    let sum = total(values.iter().copied()).map_err(locate_overflow(field, &[]))?;
+    let terms: Vec<String> = values.iter().map(|v| operand(*v)).collect();
+    ex.step(format!("{plural}, total"), terms.join(" + "), sum);
+    Ok(sum)
 }
 
 /// R25: each claim as an explain step labelled with its basis, its stated basis as a
@@ -532,8 +585,6 @@ fn claims_total(
         ex.convention(format!("{}: none given", plural.to_lowercase()));
         return Ok(Decimal::ZERO);
     }
-    let mut total = Decimal::ZERO;
-    let mut terms = Vec::with_capacity(claims.len());
     for c in claims {
         let (basis, meaning) = c.measurement_basis.describe();
         let (in_label, note) = match &c.basis_note {
@@ -550,11 +601,9 @@ fn claims_total(
             singular.to_lowercase(),
             c.label,
         ));
-        total = add(total, c.value).map_err(locate_overflow(field, &[]))?;
-        terms.push(text(c.value).to_string());
     }
-    ex.step(format!("{plural}, total"), terms.join(" + "), total);
-    Ok(total)
+    let values: Vec<Decimal> = claims.iter().map(|c| c.value).collect();
+    listed_total(ex, &values, field, plural)
 }
 
 /// R26: a negative equity value is reported as a warning, never floored at zero and never

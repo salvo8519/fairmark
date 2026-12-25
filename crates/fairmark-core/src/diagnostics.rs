@@ -54,6 +54,11 @@ pub enum ReasonCode {
     /// `inputs_to_change_pointers` lists the inputs given whose change can bring it into the
     /// range.
     OutOfRange,
+    /// Its value fits the decimal range, but its rounding as requested is not exactly
+    /// representable in the decimal type (28 to 29 significant digits), for example a value of
+    /// 28 integer digits rounded to 4 decimal places (SPEC-0012 decision 16, R21). Nothing is
+    /// missing and no input is named: the reason says what does not fit.
+    NotRepresentable,
 }
 
 /// A choice the analyst must make for an output to be computed.
@@ -77,7 +82,8 @@ pub struct NotComputed {
     /// The reason in one sentence, in English; guidance, not contract.
     pub reason: String,
     /// Alternative sets of input pointers, from the root of the input sent: any one set given
-    /// makes the output computable. Empty for `not_defined` and `not_applicable`.
+    /// makes the output computable. Empty for `not_defined`, `not_applicable`, `out_of_range`
+    /// and `not_representable`.
     pub missing_any_of: Vec<Vec<String>>,
     /// The choices to make for `choice_required`; empty otherwise.
     pub permitted: Vec<Permitted>,
@@ -219,7 +225,9 @@ warning_codes! {
     /// No other items of a net financial position given: the default `[]` is applied, so no
     /// other item enters the net financial position
     NoOtherItemsOfNetFinancialPosition = "FM-W013",
-    /// No reserve balance given: the LLCR assumes no reserve account
+    /// No reserve balance given: the LLCR assumes no reserve account; when the LLCR is not
+    /// defined (debt outstanding zero or negative) the message says that the assumption changes
+    /// no number
     NoReserveBalance = "FM-W014",
     /// A non-zero B10 c or B10 d is placed below EBITDA by the default treatment `operating`
     WriteDownBelowEbitdaByDefault = "FM-W015",
@@ -404,6 +412,13 @@ impl NotComputed {
         Self::without_inputs(pointer, ReasonCode::NotDefined, reason)
     }
 
+    /// The entry of an output whose value fits the decimal range but whose rounding as
+    /// requested is not exactly representable in the decimal type, for `reason` (SPEC-0012
+    /// decision 16, R21).
+    pub(crate) fn not_representable(pointer: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::without_inputs(pointer, ReasonCode::NotRepresentable, reason)
+    }
+
     /// The entry of an output that no input supplies in the case given, for `reason`.
     pub(crate) fn not_applicable(pointer: impl Into<String>, reason: impl Into<String>) -> Self {
         Self::without_inputs(pointer, ReasonCode::NotApplicable, reason)
@@ -422,8 +437,8 @@ impl NotComputed {
         }
     }
 
-    /// An entry that names no input: `not_defined`, `not_applicable` and the base of
-    /// `choice_required`.
+    /// An entry that names no input: `not_defined`, `not_applicable`, `not_representable` and
+    /// the base of `choice_required`.
     fn without_inputs(
         pointer: impl Into<String>,
         reason_code: ReasonCode,

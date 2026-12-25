@@ -5,16 +5,29 @@ closing balance sheet in ``closing`` and, for average balances, the opening bala
 ``opening``. Amounts are in currency units; ratios come back as decimal fractions (``0.13`` =
 13%), multiples or days, as each field states.
 
-Every amount is optional (version 2): give what you have. A ratio whose amounts are not all
-given has ``value`` ``None`` and is listed in ``result.not_computed`` (version 3, the
-diagnostics of the envelope) with the JSON pointers of the inputs it lacks; a missing amount is
-never taken as zero. A ratio that is not meaningful (a zero denominator, negative equity) has
-``value`` ``None`` and an entry with ``reason_code`` ``not_defined``, with the reason, in
-``result.not_computed``. The
-other ratios of the group are still computed. Only the method choices are required:
+Every amount is optional: give what you have. A ratio whose amounts are not all given has
+``value`` ``None`` and is listed in ``result.not_computed`` (the diagnostics of the envelope)
+with the JSON pointers of the inputs it lacks; a missing amount is never taken as zero. A ratio
+that is not meaningful has ``value`` ``None`` and an entry with ``reason_code``
+``not_defined``, with the reason, in ``result.not_computed``: a zero denominator; a denominator
+positive by nature given negative (revenue, total assets, invested capital, equity, the debt D
+of the leverage form, fixed assets, current liabilities, cost of sales, purchases, interest,
+EBITDA in NFP / EBITDA, debt service, debt outstanding); or a numerator positive by nature given
+zero or negative (revenue in the turnovers, total assets in the equity multiplier, EBIT and
+EBITDA in the interest covers). Every other numerator, a balance item or an income amount, is
+used with its sign: a balance item that can legitimately be zero (current assets, cash,
+inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the net
+financial position) gives a ratio of 0. A ratio beyond the
+decimal range has an entry with ``reason_code`` ``out_of_range`` naming the inputs to change.
+The other ratios of the group are still computed. Only the method choices are required:
 ``balances``, and ``operating_return_base`` or ``day_basis`` where the group uses them. At
 least one output must have every input it needs: otherwise the engine raises ``FM-E027``,
 whose message lists the sets of inputs that would be enough.
+
+Every helper takes ``number_format``: how the decimal strings of the input are written,
+``"standard"`` (the default: ``"1000.5"``) or ``"it"`` (Italian: ``"1.000,5"``; ``"12.500"`` is
+twelve thousand five hundred). JSON numbers, ``int`` and ``Decimal`` values are read the same
+way in every format; results are always written in the standard format.
 
 ``covenants`` tests covenants on the definitions of the loan agreement, with an explicit
 outcome per covenant.
@@ -61,7 +74,12 @@ def profitability(
     ``leverage`` (optional) enables the leverage form ROE = [ROI + (ROI - i) x D/E] x (1 - t):
     ``debt_basis`` (``"gross_financial_debt"`` or ``"net_financial_position"``),
     ``financial_charges``, ``taxes``, ``pre_tax_income``; D itself is ``debt`` in the balance
-    sheets. Without it the leverage form is not defined.
+    sheets. Without it the outputs of the leverage form are not computed. Its D / equity is
+    ``roe_leverage["debt_basis_to_equity"]``, on the debt basis chosen, distinct from
+    ``debt_to_equity`` of :func:`capital_structure`. The three-factor ROE is the exact product
+    of its factors and equals ROE.
+
+    ``number_format``: ``"standard"`` (the default) or ``"it"``, as in the module docstring.
 
     Examples:
         >>> r = profitability(balances="closing", operating_return_base="invested_capital",
@@ -107,7 +125,7 @@ def capital_structure(
 
     Balance sheets: ``equity``, ``total_assets``, ``fixed_assets``, ``non_current_liabilities``
     and ``net_financial_position`` (``gross_debt``, ``cash``, optional ``other_items``). Every
-    amount is optional.
+    amount is optional. ``number_format``: ``"standard"`` (the default) or ``"it"``.
     """
     return run(
         "ratios.capital_structure",
@@ -126,7 +144,7 @@ def liquidity(
     """Current, quick and cash ratios, net working capital and treasury margin.
 
     Balance sheets: ``current_assets``, ``inventories``, ``cash``, ``current_liabilities``.
-    Every amount is optional.
+    Every amount is optional. ``number_format``: ``"standard"`` (the default) or ``"it"``.
     """
     return run(
         "ratios.liquidity",
@@ -148,7 +166,7 @@ def working_capital(
 
     ``income_statement``: ``revenue``, ``cost_of_sales``, ``purchases``. Balance sheets:
     ``trade_receivables``, ``inventories``, ``trade_payables``. ``day_basis`` is 360 or 365.
-    Every amount is optional.
+    Every amount is optional. ``number_format``: ``"standard"`` (the default) or ``"it"``.
     """
     return run(
         "ratios.working_capital",
@@ -179,10 +197,13 @@ def debt_service(
     ``income_statement``: ``ebitda``, ``ebit``, ``interest``; ``ebitda_definition`` and
     ``interest_definition`` state in words how EBITDA and interest were measured; the ratios on
     EBITDA and the interest covers need them. Every amount is optional. Balance sheets:
-    ``net_financial_position``. ``debt_schedule`` (optional; without it DSCR and LLCR are not
-    defined): ``discount_rate`` (cost of debt per period), ``debt_outstanding`` (at the start of
-    the first period), optional ``reserve_balance`` (added undiscounted to the LLCR numerator)
-    and ``periods``, a list of ``{"cfads": ..., "debt_service": ...}`` up to the final maturity.
+    ``net_financial_position``. ``debt_schedule`` (optional; when it is not given, DSCR is empty
+    and the LLCR is not computed): ``discount_rate`` (cost of debt per period),
+    ``debt_outstanding`` (at the valuation date, the start of the first period), optional
+    ``reserve_balance`` (at the valuation date, added undiscounted to the LLCR numerator) and
+    ``periods``, a list of ``{"cfads": ..., "debt_service": ...}`` up to the final maturity, at
+    least one.
+    ``number_format``: ``"standard"`` (the default) or ``"it"``.
     """
     return run(
         "ratios.debt_service",
@@ -218,12 +239,21 @@ def covenants(
     Each result has ``outcome`` (``"passed"``, ``"breached"`` or ``"not_tested"``), decided
     exactly, ``outcome_basis`` (``"tested_value"`` or ``"if_denominator_not_positive"``),
     ``value`` (the value compared, rounded only when ``rounding`` is given),
-    ``value_unrounded`` (with ``rounding``), ``headroom`` (positive on the compliant side,
-    negative on the breach side), ``headroom_relative`` (headroom / threshold),
-    ``not_tested_code`` (``"denominator_not_positive"``, ``"overflow"`` or
-    ``"missing_input"``) and ``not_tested_reason``. An ``amount`` may be omitted: the covenant is
+    ``value_unrounded`` (with ``rounding``; also given with ``"not_representable"``, because
+    the quotient fits), ``headroom`` (the tested value as shown against the threshold, positive
+    on the compliant side, negative on the breach side), ``headroom_relative`` (headroom /
+    threshold),
+    ``not_tested_code`` (``"denominator_not_positive"``, ``"overflow"`` for a tested value or
+    headroom beyond the decimal range, ``"not_representable"`` for a tested value rounded as the
+    agreement states that the decimal type cannot hold exactly, or ``"missing_input"``) and
+    ``not_tested_reason``. An ``amount`` may be omitted: the covenant is
     then not tested (``"missing_input"``) and listed in ``result.not_computed``, unless a
-    denominator given zero or negative decides it by its rule.
+    denominator given zero or negative decides it by its rule. Every null ``value``,
+    ``value_unrounded`` (with ``rounding``), ``headroom`` and ``headroom_relative`` is listed in
+    ``result.not_computed`` with its reason: ``reason_code`` ``"out_of_range"`` for a value
+    beyond the decimal range, ``"not_representable"`` for a covenant not tested with that code.
+    ``number_format``: ``"standard"`` (the default) or
+    ``"it"``.
 
     Examples:
         >>> r = covenants(covenants=[{"name": "net leverage", "test_date": "2026-12-31",

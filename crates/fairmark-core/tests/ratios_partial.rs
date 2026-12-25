@@ -150,7 +150,7 @@ const PROFITABILITY: &[(&str, Kind)] = &[
     ("/roe_three_factor/roe", Kind::Ratio),
     ("/roe_leverage/roi", Kind::Ratio),
     ("/roe_leverage/cost_of_debt", Kind::Ratio),
-    ("/roe_leverage/debt_to_equity", Kind::Ratio),
+    ("/roe_leverage/debt_basis_to_equity", Kind::Ratio),
     ("/roe_leverage/leverage_effect", Kind::Ratio),
     ("/roe_leverage/pre_tax_roe", Kind::Ratio),
     ("/roe_leverage/tax_rate", Kind::Ratio),
@@ -160,7 +160,7 @@ const PROFITABILITY: &[(&str, Kind)] = &[
 const LEVERAGE_ALL: &[&str] = &[
     "/roe_leverage/roi",
     "/roe_leverage/cost_of_debt",
-    "/roe_leverage/debt_to_equity",
+    "/roe_leverage/debt_basis_to_equity",
     "/roe_leverage/leverage_effect",
     "/roe_leverage/pre_tax_roe",
     "/roe_leverage/tax_rate",
@@ -205,13 +205,16 @@ fn profitability_rows() {
         "/roe",
         "/roe_three_factor/equity_multiplier",
         "/roe_three_factor/roe",
-        "/roe_leverage/debt_to_equity",
+        "/roe_leverage/debt_basis_to_equity",
         "/roe_leverage/leverage_effect",
         "/roe_leverage/pre_tax_roe",
         "/roe_leverage/roe",
     ];
     let invested = with_tail(&["/roi", "/capital_turnover", "/roe_leverage/roi"]);
-    let debt = with_tail(&["/roe_leverage/cost_of_debt", "/roe_leverage/debt_to_equity"]);
+    let debt = with_tail(&[
+        "/roe_leverage/cost_of_debt",
+        "/roe_leverage/debt_basis_to_equity",
+    ]);
     let charges = with_tail(&["/roe_leverage/cost_of_debt"]);
     let taxes: &[&str] = &["/roe_leverage/tax_rate", "/roe_leverage/roe"];
     let revenue: &[&str] = &[
@@ -727,13 +730,12 @@ fn covenant_rows() {
     assert!(missing_outputs(&out).is_empty());
 }
 
-/// The version of each `ratios.*` method: 4 since SPEC-0012, and 5 for `ratios.debt_service`,
-/// whose present value of CFADS is the division of the shared function since SPEC-0015 (task
-/// T11).
+/// The version of each `ratios.*` method: 5 since the amendment of 2026-12-24 of SPEC-0007
+/// (issue #552), and 6 for `ratios.debt_service`, one version ahead since SPEC-0015 (task T11).
 fn version_of(id: &str) -> &'static str {
     match id {
-        "ratios.debt_service" => "5",
-        _ => "4",
+        "ratios.debt_service" => "6",
+        _ => "5",
     }
 }
 

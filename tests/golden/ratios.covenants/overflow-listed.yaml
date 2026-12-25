@@ -1,0 +1,74 @@
+method: ratios.covenants
+description: 'SPEC-0007 R19 (review S1): a covenant whose tested value overflows lists value, headroom and
+  relative headroom out_of_range; a covenant decided by its rule lists value and headroom not_defined'
+source: 'Derived by hand, independently of the engine. Covenant 1: 79228162514264337593543950000 /
+  10^-28 is about 7.9 × 10^56, beyond the largest decimal (about 7.9 × 10^28): not tested, overflow; its
+  three outputs out_of_range, the headroom and the relative headroom also naming the threshold. Covenant
+  2: denominator 0 and the rule breached: breached, value and headroom null and not_defined with the
+  reason of the denominator, relative headroom not_defined. Covenant 3: 3 / 1 = 3 at most 3.5: passed,
+  headroom 0.5, relative headroom 0.5 / 3.5 = 1/7 = 0.1428571428571428571428571429.'
+input:
+  covenants:
+  - name: net leverage, overflow
+    test_date: '2026-12-31'
+    numerator:
+      definition: net financial debt
+      amount: '79228162514264337593543950000'
+    denominator:
+      definition: EBITDA, 12 months
+      amount: '0.0000000000000000000000000001'
+    operator: at_most
+    threshold: '3.5'
+    if_denominator_not_positive: breached
+  - name: net leverage, zero EBITDA
+    test_date: '2026-12-31'
+    numerator:
+      definition: net financial debt
+      amount: '100'
+    denominator:
+      definition: EBITDA, 12 months
+      amount: '0'
+    operator: at_most
+    threshold: '3.5'
+    if_denominator_not_positive: breached
+  - name: net leverage
+    test_date: '2026-12-31'
+    numerator:
+      definition: net financial debt
+      amount: '3'
+    denominator:
+      definition: EBITDA, 12 months
+      amount: '1'
+    operator: at_most
+    threshold: '3.5'
+    if_denominator_not_positive: breached
+expect:
+  /covenants/0/outcome: not_tested
+  /covenants/0/not_tested_code: overflow
+  /covenants/0/value: 'null'
+  /covenants/1/outcome: breached
+  /covenants/1/value: 'null'
+  /covenants/2/outcome: passed
+  /covenants/2/value: '3'
+  /covenants/2/headroom: '0.5'
+  /covenants/2/headroom_relative/value: '0.1428571428571428571428571429'
+tolerance: '0'
+expect_counts:
+  not_computed: '6'
+expect_not_computed:
+  /value/covenants/0/value:
+    /reason_code: out_of_range
+    /inputs_to_change_pointers/0: /covenants/0/numerator/amount
+    /inputs_to_change_pointers/1: /covenants/0/denominator/amount
+  /value/covenants/0/headroom:
+    /reason_code: out_of_range
+    /inputs_to_change_pointers/2: /covenants/0/threshold
+  /value/covenants/0/headroom_relative:
+    /reason_code: out_of_range
+    /inputs_to_change_pointers/2: /covenants/0/threshold
+  /value/covenants/1/value:
+    /reason_code: not_defined
+  /value/covenants/1/headroom:
+    /reason_code: not_defined
+  /value/covenants/1/headroom_relative:
+    /reason_code: not_defined

@@ -1106,8 +1106,10 @@ fn r19_versions_and_status() {
         assert_eq!(format!("{:?}", m.status).to_lowercase(), "preview", "{id}");
     }
     // Moved since by SPEC-0001, amendment of 2026-12-23 (issue #539).
-    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "6");
-    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "4");
+    // Moved again by SPEC-0001 Decision 33 (issue #552): the exact net financial position.
+    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "7");
+    // Moved again by SPEC-0001 Decision 34 (issue #552): the totals rule.
+    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "5");
 }
 
 // ---------------------------------------------------------------- code review of #496

@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-profitability.md
-source_hash: dec0631d9207
+source_hash: 271cda8a2e84
 ---
 # Indici di redditività (`ratios.profitability`)
 
@@ -10,10 +10,15 @@ del ROE in tre fattori e nella forma con leva finanziaria, ciascuno con la formu
 calcolo (audit trail). Un indice che non si può calcolare è riportato come non definito con il
 motivo, e gli altri indici sono comunque calcolati.
 
-Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 5. La versione 5 corregge i rilievi della revisione e dell'audit per la
+promozione: un denominatore positivo per natura (ricavi, totale attivo, capitale investito,
+capitale proprio, D) fornito pari a zero o negativo rende non definito il suo indice, e così un
+numeratore positivo per natura (ricavi nelle rotazioni, totale attivo nell'equity multiplier); il
+rapporto D / capitale proprio della forma con leva finanziaria è `debt_basis_to_equity`; i
+prodotti delle due scomposizioni sono esatti, quindi il ROE in tre fattori coincide con il ROE;
+un indice oltre l'intervallo dei decimali è elencato `out_of_range` e gli altri sono restituiti.
+Vedi le
+[note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
 
 ## Formula
 
@@ -61,9 +66,17 @@ $$
 
 dove $D$ sono i debiti finanziari lordi oppure la posizione finanziaria netta, secondo la scelta
 in `leverage.debt_basis`, $E$ il capitale proprio e $t$ l'aliquota fiscale effettiva.
-$(\text{ROI} - i) \times D/E$ è l'effetto leva. La forma coincide con il ROE quando la base del
-rendimento operativo è il capitale investito e il capitale investito è pari a $E + D$;
-altrimenti la differenza mostra l'effetto delle componenti non operative.
+$(\text{ROI} - i) \times D/E$ è l'effetto leva; $D/E$ è restituito come `debt_basis_to_equity`,
+distinto da `debt_to_equity` di [`ratios.capital_structure`](ratios-capital-structure.md), che è
+sempre sui debiti lordi. La forma coincide esattamente con il ROE quando valgono insieme tre
+condizioni: la base del rendimento operativo è pari a $E + D$ (una base di capitale investito
+formata da capitale proprio e D), il risultato ante imposte è pari a EBIT − oneri finanziari, e
+l'utile netto è pari al risultato ante imposte − imposte, con ogni saldo sulla stessa
+convenzione (chiusura, oppure media tra apertura e chiusura, che è lineare). Allora
+$\text{ROI} + (\text{ROI} - i)\,D/E = (\text{EBIT} - \text{oneri finanziari})/E$ e il fattore
+$(1 - t)$ lo trasforma in utile netto / $E$. Altrimenti la differenza mostra l'effetto delle voci
+fuori da queste identità (proventi non operativi, componenti straordinarie, una base di capitale
+diversa da $E + D$).
 
 La base del rendimento operativo è il capitale investito operativo oppure il totale attivo,
 secondo la scelta in `operating_return_base`. Gli importi di stato patrimoniale sono i saldi di
@@ -130,7 +143,7 @@ assert lev.roe_leverage["roe"]["value"] == Decimal("0.13")  # 0,2 × (1 − 0,35
 | `income_statement` | `revenue`, `ebitda`, `ebit`, `net_income` del periodo, in unità monetarie | ogni importo facoltativo |
 | `closing` | `equity`, `total_assets`; con base capitale investito, `invested_capital`; con `leverage`, `debt` (D sulla base scelta); in unità monetarie | ogni importo facoltativo |
 | `opening` | Gli stessi campi all'inizio del periodo | usato con saldi medi, non usato altrimenti; ogni importo facoltativo |
-| `leverage` | `debt_basis` (`gross_financial_debt` o `net_financial_position`, senza default, obbligatorio nel blocco), `financial_charges`, `taxes`, `pre_tax_income` del periodo, in unità monetarie | facoltativo: senza di esso la forma con leva finanziaria non è definita; ogni importo facoltativo |
+| `leverage` | `debt_basis` (`gross_financial_debt` o `net_financial_position`, senza default, obbligatorio nel blocco), `financial_charges`, `taxes`, `pre_tax_income` del periodo, in unità monetarie | facoltativo: senza di esso gli output della forma con leva finanziaria non sono calcolati (elencati con `/leverage`); ogni importo facoltativo |
 
 ## Output
 
@@ -146,9 +159,9 @@ non è definito, e la sua voce in `diagnostics.not_computed` (`reason_code` `not
 | `ebitda_margin` | EBITDA / ricavi, frazione decimale |
 | `ebit_margin` | EBIT / ricavi, frazione decimale |
 | `capital_turnover` | Ricavi / base del rendimento operativo, volte nel periodo |
-| `roe_three_factor` | `net_margin`, `asset_turnover`, `equity_multiplier` e il loro prodotto `roe` |
-| `roe_leverage` | `roi`, `cost_of_debt` (i), `debt_to_equity` (D/E), `leverage_effect` (effetto leva), `pre_tax_roe`, `tax_rate` (t) e `roe` |
-| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; vuoto quando ogni output è calcolato e definito |
+| `roe_three_factor` | `net_margin`, `asset_turnover`, `equity_multiplier` e il loro prodotto `roe`, calcolato dai fattori esatti e arrotondato una sola volta, quindi uguale a `roe` ogni volta che entrambi sono calcolati |
+| `roe_leverage` | `roi`, `cost_of_debt` (i), `debt_basis_to_equity` (D / capitale proprio, D secondo `leverage.debt_basis`), `leverage_effect` (effetto leva), `pre_tax_roe`, `tax_rate` (t) e `roe`, ogni prodotto calcolato dalle parti esatte e arrotondato una sola volta |
+| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; `out_of_range` indica in `inputs_to_change_pointers` gli input di un indice oltre l'intervallo dei decimali; vuoto quando ogni output è calcolato e definito |
 
 ## Input parziale
 
@@ -198,7 +211,9 @@ assert roa["missing_any_of"] == [["/closing/total_assets", "/income_statement/eb
 | Forma con leva finanziaria | D secondo `debt_basis`; i = oneri finanziari / D; t = imposte / risultato ante imposte (aliquota effettiva); ROI sulla base del rendimento operativo; `debt` fornito senza `leverage` è segnalato come non usato | `debt_basis` obbligatorio quando `leverage` è fornito |
 | ROE in tre fattori | sul totale attivo (rotazione dell'attivo ed equity multiplier), qualunque sia la base del rendimento operativo | fissa |
 | Saldi | applicati a ogni importo di stato patrimoniale, al numeratore o al denominatore, D compreso | fissa |
-| Non definito | denominatore nullo; capitale proprio nullo o negativo per ROE, equity multiplier e D/E; capitale investito nullo o negativo per il ROI su base capitale investito; input di `leverage` assenti per la forma con leva finanziaria | fissa |
+| Non definito | un denominatore nullo; un denominatore positivo per natura fornito negativo: ricavi (ROS, EBITDA margin ed EBIT margin, margine netto), totale attivo (ROA, rotazione dell'attivo e, su base totale attivo, ROI e rotazione del capitale investito), capitale investito (ROI e rotazione del capitale investito), capitale proprio (ROE, equity multiplier, D / capitale proprio) e D (il costo del debito i: una posizione di cassa netta non dà alcun i); un numeratore positivo per natura nullo o negativo: ricavi (rotazione del capitale investito e rotazione dell'attivo) e totale attivo (equity multiplier); un indice costruito su un indice non definito. Ogni altro numeratore (utile netto, EBIT, EBITDA, D in D / capitale proprio) è usato con il suo segno; il risultato ante imposte, denominatore di t, può essere una perdita ed è usato con il suo segno, e lo zero rende t non definito. Senza `leverage` la forma con leva finanziaria non è calcolata | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti, debiti, debiti finanziari lordi, capitale proprio come numeratore, D in D / capitale proprio, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
+| Aritmetica | ogni indice è un'unica frazione esatta arrotondata una sola volta; il ROE in tre fattori e i prodotti della forma con leva finanziaria sono calcolati dai valori esatti delle loro parti e arrotondati una sola volta | fissa |
 
 Il ROS è l'EBIT sui ricavi, quindi coincide con l'EBIT margin; sono restituiti entrambi perché
 la catena ROI = ROS × rotazione del capitale investito si legga direttamente.
@@ -209,13 +224,21 @@ la catena ROI = ROS × rotazione del capitale investito si legga direttamente.
 | --- | --- |
 | `FM-E001` | `balances` o `operating_return_base` mancante; `debt_basis` mancante in un blocco `leverage`; `ebitda_definition` vuoto o composto solo da spazi; un campo sconosciuto; un importo che non è un decimale |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 
 ## Precisione
 
-Ogni indice è una divisione decimale, esatta fino alle 28 cifre significative del tipo
-decimale. Il ROE in tre fattori è il prodotto dei tre fattori arrotondati e può differire dal
-ROE diretto alla ventottesima cifra.
+Un valore oltre l'intervallo dei decimali qui non è mai un errore: ogni indice è un'unica frazione
+esatta e la media di due saldi rientra sempre nell'intervallo, quindi un indice oltre l'intervallo è
+`null` ed elencato `out_of_range` con i suoi input. Ogni indice è il valore correttamente
+arrotondato della sua frazione esatta: al più mezza unità dell'ultima cifra, con fino a 28 cifre
+decimali (meno quando la parte intera lascia meno spazio nella mantissa a 96 bit del tipo decimale),
+con i casi di parità alla cifra pari. La media di due saldi è calcolata in modo esatto e ogni indice
+da quel valore esatto, non dalla media mostrata, che è arrotondata una sola volta; un passaggio
+scrive un operando il cui valore non è esatto come la sua espressione con gli importi sostituiti,
+così che ricalcolarlo dia il valore mostrato. Il ROE in tre fattori e i prodotti della forma con
+leva finanziaria sono calcolati dai fattori esatti e arrotondati una sola volta, quindi il ROE in
+tre fattori coincide con il ROE diretto cifra per cifra; un fattore oltre l'intervallo dei decimali
+entra con il suo valore esatto, e solo un prodotto il cui valore supera l'intervallo è `null`.
 
 ## Verificato con
 
@@ -224,7 +247,11 @@ ROE diretto alla ventottesima cifra.
   investito negativo, ricavi nulli, forma con leva finanziaria su entrambe le basi di D e con
   risultato ante imposte nullo), i cui valori attesi provengono da
   `scripts/reference_ratios.py` (decimal di Python a 50 cifre), con la forma chiusa scritta in
-  ciascun file.
+  ciascun file; confermati dal riferimento indipendente dell'audit per la promozione del
+  2026-12-24.
+- Casi di riferimento della modifica del 2026-12-24, ricavati a mano in ciascun file: totale
+  attivo negativo, una posizione di cassa netta nella forma con leva finanziaria, il ROE esatto in
+  tre fattori (tolleranza 0) e un indice oltre l'intervallo dei decimali.
 - Casi di riferimento con input parziale (solo ROE, EBITDA senza la sua definizione, capitale
   investito, D o stato patrimoniale di apertura non forniti) e un confronto casuale con seme
   fisso su input parziali, rispetto a `scripts/reference_ratios_partial.py`.

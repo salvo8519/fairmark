@@ -76,7 +76,8 @@ def profitability(rng: random.Random) -> dict[str, Any]:
     if rng.random() < 0.8:
         data["ebitda_definition"] = "reported EBITDA"
     keys = ("equity", "total_assets", "invested_capital", "debt")
-    balances(rng, data, lambda: sparse(rng, {k: amount(rng, signed=k == "equity") for k in keys}))
+    # Every denominator signed, so the rules of R15 (amendment of 2026-12-24) are reached.
+    balances(rng, data, lambda: sparse(rng, {k: amount(rng, signed=True) for k in keys}))
     if rng.random() < 0.7:
         lev = {"debt_basis": rng.choice(["gross_financial_debt", "net_financial_position"])}
         lev |= sparse(
@@ -101,7 +102,7 @@ def capital_structure(rng: random.Random) -> dict[str, Any]:
 
     def sheet() -> dict[str, Any]:
         keys = ("equity", "total_assets", "fixed_assets", "non_current_liabilities")
-        out = sparse(rng, {k: amount(rng, signed=k == "equity") for k in keys})
+        out = sparse(rng, {k: amount(rng, signed=k != "non_current_liabilities") for k in keys})
         if rng.random() < 0.85:
             out["net_financial_position"] = nfp_block(rng)
         return out
@@ -113,7 +114,11 @@ def capital_structure(rng: random.Random) -> dict[str, Any]:
 def liquidity(rng: random.Random) -> dict[str, Any]:
     data: dict[str, Any] = {}
     keys = ("current_assets", "inventories", "cash", "current_liabilities")
-    balances(rng, data, lambda: sparse(rng, {k: amount(rng) for k in keys}))
+    balances(
+        rng,
+        data,
+        lambda: sparse(rng, {k: amount(rng, signed=k == "current_liabilities") for k in keys}),
+    )
     return data
 
 
@@ -121,7 +126,7 @@ def working_capital(rng: random.Random) -> dict[str, Any]:
     data: dict[str, Any] = {
         "day_basis": rng.choice(["360", "365"]),
         "income_statement": sparse(
-            rng, {k: amount(rng) for k in ("revenue", "cost_of_sales", "purchases")}
+            rng, {k: amount(rng, signed=True) for k in ("revenue", "cost_of_sales", "purchases")}
         ),
     }
     keys = ("trade_receivables", "inventories", "trade_payables")
@@ -249,5 +254,14 @@ def test_engine_matches_the_reference_on_random_partial_inputs(method: str) -> N
             if e["reason_code"] == "missing_input"
         ]
         assert listed == sorted(expected["not_computed"], key=lambda e: pointer_key(e[0])), context
+        # SPEC-0007 R15: the ratios that a given term makes not defined, denominators positive
+        # by nature included, are the `not_defined` entries.
+        if method != "ratios.covenants":
+            undefined = [
+                e["pointer"].removeprefix("/value")
+                for e in out["diagnostics"]["not_computed"]
+                if e["reason_code"] == "not_defined"
+            ]
+            assert undefined == sorted(expected["not_defined"], key=pointer_key), context
     # The generators reach both sides of the floor.
     assert 0 < refused < CASES, f"{method}: {refused} inputs below the floor"

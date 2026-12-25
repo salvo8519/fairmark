@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: 915b081bf7ba
+source_hash: c8de407ba80a
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -13,20 +13,31 @@ finanziamenti al netto dei rimborsi), quindi non si sottrae alcuna posizione fin
 Ogni scelta che modifica il valore è un input esplicito, come in [`dcf.fcff`](dcf-fcff.md), che
 usa lo stesso motore.
 
-Versione del metodo: 4. La versione 4 recepisce le modifiche di `dcf.fcff` versione 6 (vedi la
-[guida alla migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)); una posizione finanziaria netta è rifiutata insieme agli altri
-rifiuti dell'input. La versione 3 recepisce le modifiche del motore di [`dcf.fcff`](dcf-fcff.md)
-versione 5: ogni valore attuale e ogni fattore di sconto riportato è calcolato dal fattore di
-capitalizzazione esatto e arrotondato una sola volta, quindi i risultati possono variare nelle
-ultime cifre, verso il valore esatto; con un tasso per periodo l'explain è una catena di crescite
-cumulate; un fattore di sconto oltre l'intervallo dei decimali è `null` invece di un errore, e un
-valore oltre l'intervallo indica gli input da modificare. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input, lo schema di input pubblica i valori predefiniti e contrassegna i campi di importo con
-`x-fairmark-unit`. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
-Dalla Decision 24 di SPEC-0001 (issue #197) sono
-obbligatori soltanto i flussi e il costo del capitale proprio: una modifica additiva, ogni input
-precedente dà lo stesso risultato.
+Versione del metodo: 5. La versione 5 calcola i totali della regola dei totali (il valore attuale
+dei flussi espliciti, il valore attuale dei FCFE espliciti e del valore terminale, il totale delle
+attività non operative, lo stesso più le attività non operative, i totali dei debt-like items e
+delle partecipazioni di minoranza, l'equity value e i totali di una costruzione dei flussi) ciascuno
+come un'unica somma esatta dei valori mostrati, arrotondata una sola volta: differisce dalla
+versione 4 solo quando gli importi di un totale insieme vanno oltre le cifre significative del tipo
+decimale, da 28 a 29 (vedi la [guida alla
+migrazione](../reference/migration.md#la-regola-dei-totali)). I totali di una tecnica di valore
+terminale annidata nel metodo (per esempio il totale delle attività di `tv.liquidation`) e le
+formule di `tv.gordon` e `tv.h_model` seguono il metodo proprio della tecnica, non la regola dei
+totali, finché una pull request separata non la estende. La versione 4 recepisce le modifiche di
+`dcf.fcff` versione 6 (vedi la [guida alla
+migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)); una posizione
+finanziaria netta è rifiutata insieme agli altri rifiuti dell'input. La versione 3 recepisce le
+modifiche del motore di [`dcf.fcff`](dcf-fcff.md) versione 5: ogni valore attuale e ogni fattore di
+sconto riportato è calcolato dal fattore di capitalizzazione esatto e arrotondato una sola volta,
+quindi i risultati possono variare nelle ultime cifre, verso il valore esatto; con un tasso per
+periodo l'explain è una catena di crescite cumulate; un fattore di sconto oltre l'intervallo dei
+decimali è `null` invece di un errore, e un valore oltre l'intervallo indica gli input da
+modificare. La versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito, le
+stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di input, lo schema di
+input pubblica i valori predefiniti e contrassegna i campi di importo con `x-fairmark-unit`. Vedi la
+[migrazione dalla 0.1.0-alpha.1](../reference/migration.md). Dalla Decision 24 di SPEC-0001 (issue
+#197) sono obbligatori soltanto i flussi e il costo del capitale proprio: una modifica additiva,
+ogni input precedente dà lo stesso risultato.
 
 ## Input minimo
 
@@ -397,7 +408,7 @@ con `zero` emette `FM-W020`, salvo che il costo del capitale proprio sia fornito
 | `FM-E019` | È fornita una `net_financial_position` (riportata con ogni altro rifiuto dell'input); oppure la tecnica del valore terminale segue l'approccio asset side: un multiplo di uscita su `ebitda`, `ebit` o `revenue`, un reddito normalizzato o una liquidazione con `basis` enterprise, oppure `tv.value_driver`, il cui NOPAT e il cui RONIC sono grandezze a livello d'impresa (Decision 23) |
 | `FM-E024` | `cash_flow_terms` e `discount_rate_terms` sono diversi e non è fornita l'inflazione attesa; il messaggio indica quando uno dei due ha assunto il valore predefinito |
 | `FM-E025` | Un conteggio non corrisponde agli stage: flussi o voci, costi del capitale proprio o inflazione per periodo, oppure un base flow fuori posto, riportato con ogni altro rifiuto |
-| `FM-E027` | Nessun costo del capitale proprio: né `cost_of_equity` né `cost_of_equity_per_period`; `missing_any_of` elenca `["/cost_of_equity"]` e `["/cost_of_equity_per_period"]`, con `/terminal_cost_of_equity` nel secondo insieme quando il valore terminale usa un tasso terminale |
+| `FM-E027` | Nessun costo del capitale proprio: né `cost_of_equity` né `cost_of_equity_per_period`; `missing_any_of` elenca `["/cost_of_equity"]` e `["/cost_of_equity_per_period"]`, con `/terminal_cost_of_equity` nel secondo insieme quando il valore terminale usa un tasso terminale; il messaggio termina con "the inputs given compute no output" (SPEC-0007 R21) |
 | `FM-E001` | `entry_price` pari a zero o negativo (`reason` `range`), o `entry_price_basis` senza `entry_price` (`reason` `requires`) |
 | `FM-E019` | `entry_price_basis` è `enterprise`: `dcf.fcfe` valuta solo l'equity |
 
@@ -409,11 +420,19 @@ durante la lettura dell'input: un campo mancante o sconosciuto
 
 ## Precisione
 
-Il motore è quello di `dcf.fcff`: ogni valore attuale e ogni fattore di sconto riportato è il
-valore correttamente arrotondato della sua formula, al massimo mezza unità della sua ultima cifra
-dal valore esatto, a fine periodo e a metà periodo
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). I casi di riferimento derivati dal calcolo indipendente sono verificati entro
-$10^{-20}$.
+Il motore è quello di `dcf.fcff`: ogni valore attuale e ogni fattore di sconto riportato è il valore
+correttamente arrotondato della sua formula, al massimo mezza unità della sua ultima cifra dal
+valore esatto, a fine periodo e a metà periodo ([precisione dei valori
+calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Il valore attuale dei
+flussi espliciti, il valore attuale dei FCFE espliciti e del valore terminale, il totale delle
+attività non operative, lo stesso più le attività non operative, i totali dei debt-like items e
+delle partecipazioni di minoranza e l'equity value sono ciascuno la somma esatta dei valori mostrati
+nelle loro righe, arrotondata una sola volta (la regola dei totali); i totali di una tecnica di
+valore terminale annidata seguono il metodo proprio della tecnica. Il passaggio che precede la
+sottrazione dei debt-like items e delle partecipazioni di minoranza è lo stesso totale
+dell'enterprise value di `dcf.fcff`, quindi i due metodi coincidono fino all'ultima cifra sugli
+stessi flussi senza debito. I casi di riferimento derivati dal calcolo indipendente sono verificati
+entro $10^{-20}$.
 
 ## Verificato con
 

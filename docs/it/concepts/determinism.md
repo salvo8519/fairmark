@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 53d9d905dd70
+source_hash: eb372bf90622
 ---
 # Il contratto di determinismo
 
@@ -47,10 +47,12 @@ metodo. Questo documento è il contratto; la CI lo verifica a ogni commit.
    zero fornito è un dato, ed entra in ogni verifica di cui fa parte.
 6. **Impronta dell'input.** `meta.input_hash` è lo SHA-256 dell'input canonico, con i valori
    predefiniti documentati già assegnati: un input che omette un campo e lo stesso input con il
-   valore predefinito scritto per esteso hanno lo stesso hash e lo stesso valore. Un valore
-   predefinito è riportato ma non scritto nell'input: la posizione finanziaria netta di
-   `dcf.fcff` (zero, con un'avvertenza), perché una posizione finanziaria netta fornita pari a
-   zero non comporta avvertenze.
+   valore predefinito scritto per esteso hanno lo stesso hash e lo stesso valore. Due valori
+   predefiniti sono riportati ma non scritti nell'input: la posizione finanziaria netta di
+   `dcf.fcff` (zero, con l'avvertenza `FM-W012`) e il `reserve_balance` del piano di rimborso di
+   `ratios.debt_service` (zero, con l'avvertenza `FM-W014`), perché un valore fornito pari a zero
+   non comporta avvertenze; un input che fornisce l'uno o l'altro pari a zero ha quindi un altro
+   hash.
    `fairmark verify` riesegue un risultato salvato e ne confronta hash e valore; i decimali del
    valore salvato sono confrontati nel loro
    [testo canonico](audit-trail.md#un-solo-testo-per-un-decimale), quindi un risultato salvato
@@ -91,13 +93,29 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   volta, con le metà alla cifra pari, ad al massimo 28 cifre decimali; con Actual/Actual (ISDA) a
   cavallo di più anni le due frazioni e gli anni interi sono sommati in modo esatto prima di
   quell'unico arrotondamento.
-- **Totali.** Una somma di valori attuali (un valore attuale netto, il value of operations) è
-  la somma dei valori mostrati, eseguita in aritmetica decimale. Non è un unico arrotondamento
-  del totale esatto, quindi può differirne di qualche unità dell'ultima cifra. Ricalcolarla dai
-  valori mostrati dà le stesse cifre solo sommandoli uno alla volta in aritmetica decimale (da
-  28 a 29 cifre significative, ogni addizione arrotondata una sola volta) nell'ordine dei
-  flussi; in un DCF, i valori attuali dei periodi in ordine, poi il valore attuale del valore
-  terminale. Una somma esatta, o un altro ordine, può differire nell'ultima cifra.
+- **Totali.** I totali che l'explain mostra riga per riga in `dcf.fcff` (versione 7), `dcf.fcfe`
+  (versione 5), `dcf.free_cash_flows` (versione 5) e nei metodi `ratios.*` (`ratios.debt_service`
+  versione 6, gli altri versione 5), e solo questi, sono la somma esatta dei valori mostrati nelle
+  loro righe, arrotondata una sola volta, con le metà alla cifra pari (la regola dei totali,
+  decisione del maintainer del 2026-12-25). Chi somma in modo esatto le righe mostrate e arrotonda
+  una sola volta ottiene le stesse cifre; nessuna somma parziale è arrotondata, e nessuna può uscire
+  dall'intervallo dei decimali quando il totale vi rientra. In un DCF questi totali sono il valore
+  attuale dei flussi espliciti, il value of operations, il totale delle attività non operative,
+  l'enterprise value, la posizione finanziaria netta, i totali dei debt-like items e delle
+  partecipazioni di minoranza e l'equity value, e in ogni periodo l'EBIT dopo le imposte, le
+  rettifiche, il FCFF, gli interessi dopo le imposte e il FCFE (SPEC-0001 R56); nei metodi degli
+  indici i margini, la somma di capitale proprio e passività non correnti, la posizione finanziaria
+  netta, il valore attuale dei CFADS e l'headroom di un covenant, il valore verificato come mostrato
+  meno la soglia o il contrario (SPEC-0007 R17). I totali di una tecnica di valore terminale
+  annidata in un DCF (per esempio il totale delle attività di `tv.liquidation`) e le formule di
+  `tv.gordon` e `tv.h_model` seguono il metodo proprio della tecnica, non questa regola, finché una
+  pull request separata non la estende. Ogni totale è un passaggio: il valore attuale dei flussi
+  espliciti è la somma esatta dei valori attuali dei periodi mostrati, e il value of operations la
+  somma esatta di quel valore e del valore attuale del valore terminale, come li scrive il suo
+  passaggio. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` e il valore attuale netto degli indicatori
+  di capital budgeting sommano ancora i valori mostrati uno alla volta in aritmetica decimale (da 28
+  a 29 cifre significative, ogni addizione arrotondata una sola volta) nell'ordine dei flussi,
+  quindi una somma esatta dei loro valori può differire dal loro totale nell'ultima cifra.
 - **Segni decisi in modo esatto.** Dove un risultato dipende dal segno di un totale, non dal suo
   valore, il segno è quello del totale esatto, che la funzione del valore attuale tiene come
   numero razionale: il recupero di `tvm.payback` è deciso sul valore attuale cumulato esatto,

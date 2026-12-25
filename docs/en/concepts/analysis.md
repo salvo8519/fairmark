@@ -64,8 +64,9 @@ and whole lists are out of scope.
 When the analysis sets a variable, it writes the decimal as a JSON string at the pointer and
 leaves every other member of `base_input` unchanged. Strings keep the value exact: no binary
 floating point is involved. A base input that gives a value as the number `0.1` or as the
-string `"0.1"` produces an identical `value`; `meta.input_hash` differs, because the hash
-covers the request as written.
+string `"0.1"` produces an identical `value` and the same `meta.input_hash`: the hash covers
+the parsed input, in which both are the same decimal. The decimal keeps the digits written, so
+`"2500.00"` and `"2500"` give the same `value` but different hashes.
 
 ## Bounded cost
 

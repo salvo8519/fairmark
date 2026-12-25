@@ -102,15 +102,17 @@ conventions:
   expect:
   - tested value = numerator / denominator, each as defined by the loan agreement and given as an amount; no standard ratio is substituted
   - the amounts of each covenant refer to the period ending on its test date
-  - 'the outcome is decided exactly: on the exact tested value, or on the value rounded as the agreement states when rounding is given; value and headroom are shown to the 28 significant digits of the decimal type, and are rounded to the decimals of the agreement only when rounding is given'
+  - 'the outcome is decided exactly: on the exact tested value, or on the value rounded as the agreement states when rounding is given; the tested value is shown to the precision of the decimal type (up to 28 decimal places within its 96-bit mantissa), and rounded to the decimals of the agreement only when rounding is given; the headroom is computed from the tested value as shown'
   - 'exact decision without rounding: the sign of numerator − threshold × denominator, computed in integer arithmetic on the decimal mantissas, with a positive denominator; with rounding: the rounded value, computed from the exact quotient, compared with the threshold'
   - a zero or negative denominator gives the outcome set by if_denominator_not_positive; value and headroom are then null
   - a negative numerator is compared as computed
-  - 'outcome_basis of each covenant: tested_value when the tested value decides the outcome, if_denominator_not_positive when the input rule does; null on overflow'
+  - 'outcome_basis of each covenant: tested_value when the tested value decides the outcome, if_denominator_not_positive when the input rule does; null when a value does not fit the decimal type (overflow or not_representable)'
   - covenants are numbered from 1 in the audit trail; error messages name the zero-based position, covenants[i]
   - 'headroom positive on the compliant side and negative on the breach side: threshold − tested value for a maximum, tested value − threshold for a minimum'
   - relative headroom = headroom / threshold, a decimal fraction; not defined when the threshold is zero or negative
-  - a covenant whose tested value, rounded value or headroom exceeds the range of the decimal type is not tested, never breached; the other covenants are tested
+  - 'tested value before any contractual rounding (numerator / denominator) and relative headroom (headroom as shown / threshold): each result is computed exactly and rounded once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the even last digit'
+  - 'totals rule: the headroom of each covenant (its lines: the threshold and the tested value as shown, rounded when rounding is given, with the signs of its formula), each the exact sum of the values shown on its lines, rounded once: each result is computed exactly and rounded once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the even last digit'
+  - a covenant whose tested value or headroom exceeds the range of the decimal type, or whose tested value rounded as the agreement states is not exactly representable in the decimal type (28 to 29 significant digits), is not tested, never breached; the other covenants are tested
   - 'covenant 1, net leverage (2026-12-31): passes when the tested value ≤ 3.5 (maximum, inclusive)'
   - 'covenant 1, net leverage (2026-12-31): a zero or negative denominator gives the outcome not tested (input if_denominator_not_positive)'
   - 'covenant 1, net leverage (2026-12-31): tested value not rounded (no rounding given); outcome decided on the exact value'
@@ -173,4 +175,4 @@ conventions:
       threshold: '0'
       if_denominator_not_positive: not_tested
   expect:
-  - 'covenant 1, interest cover (2026-12-31): displayed headroom rounds to 0 at 28 significant digits; the exact comparison decides passed'
+  - 'covenant 1, interest cover (2026-12-31): displayed headroom is exactly 0: it is the difference of the tested value as shown and the threshold, and the tested value is shown at the precision of the decimal type; the exact comparison decides passed'
