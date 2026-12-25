@@ -143,7 +143,7 @@
         },
         {
           "const": "overflow",
-          "description": "The tested value, the rounded value or the headroom exceeds the range of the decimal\ntype.",
+          "description": "The tested value or the headroom exceeds the range of the decimal type, or the tested\nvalue rounded as the agreement states is not exactly representable in the decimal type\n(28 to 29 significant digits).",
           "type": "string"
         },
         {

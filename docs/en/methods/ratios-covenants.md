@@ -59,7 +59,7 @@ side, whatever the direction of the covenant. At the threshold it is zero: an in
 **Precision.** The outcome is decided exactly. Without `rounding`, it is the sign of
 numerator − threshold × denominator, computed exactly in integer arithmetic (the denominator is
 positive at that point), so a tested value that rounds to the threshold in the decimal type is
-still classified on its exact value; value and headroom are shown to the precision of the decimal type (up to 28 decimal places within its 96-bit mantissa), not rounded to the decimals of the agreement. With `rounding`, the tested value is
+still classified on its exact value; value and headroom are shown to the precision of the decimal type (up to 28 decimal places within its 96-bit mantissa), each computed exactly and rounded once, half to even, not rounded to the decimals of the agreement; the headroom is the exact difference of the threshold and the tested value shown. With `rounding`, the tested value is
 rounded as the agreement states, computed from the exact quotient (no intermediate rounding),
 and the outcome is the exact comparison of that rounded value with the threshold; `value` is
 the rounded value and `value_unrounded` the value before rounding. When the displayed headroom
@@ -176,7 +176,7 @@ assert r.summary == {"passed": 2, "breached": 1, "not_tested": 1}
 | `covenants[].not_tested_code` | `denominator_not_positive`, `overflow` or `missing_input`; null when the outcome is `passed` or `breached` |
 | `covenants[].not_tested_reason` | Why the covenant was not tested, in words; null when the outcome is `passed` or `breached` |
 | `summary` | `passed`, `breached`, `not_tested`: how many covenants have each outcome |
-| `diagnostics.not_computed` | In the envelope, not in `value` (SPEC-0012): every `null` output of a covenant, `value`, `value_unrounded` (with `rounding`), `headroom` and `headroom_relative`. A covenant not tested because an amount is missing: `missing_input`, the amounts it lacks in `missing_any_of`. A covenant decided by `if_denominator_not_positive`, or not tested on it: `value` and `headroom` (and `value_unrounded`) `not_defined` with the reason of the denominator, `headroom_relative` `not_defined` ("no tested value: ..."). A covenant not tested on an overflow: `out_of_range`, with the two amounts in `inputs_to_change_pointers`, and the threshold too for the headroom and the relative headroom, and for every output when the headroom is what exceeds the range; a rounded value that does not fit the decimal type at the decimal places of the agreement is said so, without a magnitude. A relative headroom not defined (threshold zero or negative) or beyond the decimal range (`out_of_range`). `pointer` from the envelope root (`/value/covenants/0/value`); ordered by pointer; empty otherwise |
+| `diagnostics.not_computed` | In the envelope, not in `value` (SPEC-0012): every `null` output of a covenant, `value`, `value_unrounded` (with `rounding`), `headroom` and `headroom_relative`. A covenant not tested because an amount is missing: `missing_input`, the amounts it lacks in `missing_any_of`. A covenant decided by `if_denominator_not_positive`, or not tested on it: `value` and `headroom` (and `value_unrounded`) `not_defined` with the reason of the denominator, `headroom_relative` `not_defined` ("no tested value: ..."). A covenant not tested on an overflow: `out_of_range`, with the two amounts in `inputs_to_change_pointers`, and the threshold too for the headroom and the relative headroom, and for every output when the headroom is what exceeds the range; a tested value rounded as the agreement states that is not exactly representable in the decimal type (28 to 29 significant digits) is said so, without a magnitude. A relative headroom not defined (threshold zero or negative) or beyond the decimal range (`out_of_range`). `pointer` from the envelope root (`/value/covenants/0/value`); ordered by pointer; empty otherwise |
 
 ## Partial input
 
@@ -222,7 +222,7 @@ assert r.covenants[1]["outcome"] == "passed"  # 1000 / 200 = 5, at least 4
 | Negative numerator | compared as computed | fixed |
 | Headroom sign | positive on the compliant side, negative on the breach side | fixed |
 | Relative headroom | headroom / threshold; not defined when the threshold is zero or negative, or when there is no tested value; beyond the decimal range: `null`, listed `out_of_range` | fixed |
-| Overflow | the value, the rounded value or the headroom exceeds the range of the decimal type: not tested (`overflow`), never breached, and the other covenants are tested | fixed |
+| Overflow | the value or the headroom exceeds the range of the decimal type, or the tested value rounded as the agreement states is not exactly representable in the decimal type (28 to 29 significant digits): not tested (`overflow`), never breached, and the other covenants are tested | fixed |
 | Missing amount | not tested (`missing_input`), never breached, unless a denominator given zero or negative decides by its rule; listed in `diagnostics.not_computed` | fixed |
 
 Covenants are numbered from 1 in the audit trail. Each covenant adds its own test rule

@@ -110,7 +110,7 @@ conventions:
   - covenants are numbered from 1 in the audit trail; error messages name the zero-based position, covenants[i]
   - 'headroom positive on the compliant side and negative on the breach side: threshold − tested value for a maximum, tested value − threshold for a minimum'
   - relative headroom = headroom / threshold, a decimal fraction; not defined when the threshold is zero or negative
-  - a covenant whose tested value, rounded value or headroom exceeds the range of the decimal type is not tested, never breached; the other covenants are tested
+  - a covenant whose tested value or headroom exceeds the range of the decimal type, or whose tested value rounded as the agreement states is not exactly representable in the decimal type (28 to 29 significant digits), is not tested, never breached; the other covenants are tested
   - 'covenant 1, net leverage (2026-12-31): passes when the tested value ≤ 3.5 (maximum, inclusive)'
   - 'covenant 1, net leverage (2026-12-31): a zero or negative denominator gives the outcome not tested (input if_denominator_not_positive)'
   - 'covenant 1, net leverage (2026-12-31): tested value not rounded (no rounding given); outcome decided on the exact value'

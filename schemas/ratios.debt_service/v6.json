@@ -74,7 +74,7 @@
         },
         "reserve_balance": {
           "default": "0",
-          "description": "Balance of the debt service reserve account at the valuation date, the start of the\nfirst period, in currency units, added undiscounted to the LLCR numerator, with its\nsign. Default:\nzero, no reserve account, reported in `meta.defaults_applied` with a warning (`FM-W014`)\nwhen the discount rate, every CFADS and the debt outstanding are given.",
+          "description": "Balance of the debt service reserve account at the valuation date, the start of the\nfirst period, in currency units, added undiscounted to the LLCR numerator, with its\nsign. Default: zero, no reserve account, reported in `meta.defaults_applied` with a\nwarning (`FM-W014`) when the discount rate, every CFADS and the debt outstanding are\ngiven.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",

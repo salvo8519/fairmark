@@ -487,7 +487,10 @@ fn leverage_form(
         &parts,
         |e, v| (effect(e), format!("({} − {}) × {}", v[0], v[1], v[2])),
     )?;
-    let shown_effect = super::shown(leverage_effect.value);
+    // The leverage effect as an operand: exact, or its expression (audit finding D3).
+    let shown_effect = leverage_effect
+        .operand()
+        .unwrap_or_else(|| super::shown(leverage_effect.value));
     let pre_tax_roe = composite(
         ex,
         "Pre-tax ROE, leverage form",

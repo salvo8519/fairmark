@@ -6,7 +6,8 @@ cash ratios, the net working capital and the treasury margin.
 Method version: 5. Version 5 fixes the findings of the promotion review and audit: current
 liabilities given zero or negative make the three ratios not defined (version 4 divided by a
 negative amount); a ratio beyond the decimal range is listed `out_of_range` and the others are
-returned; an average of two balances is exact. See the
+returned; an average of two balances is computed exactly, and every ratio from that exact
+value, rounded once; a step writes an average that is not exact as its expression. See the
 [migration notes](../reference/migration.md#ratio-methods-ready-for-promotion).
 
 ## Formula

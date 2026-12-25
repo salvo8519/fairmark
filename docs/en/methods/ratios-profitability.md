@@ -221,7 +221,10 @@ A value beyond the decimal range is never an error here: every ratio is one exac
 average of two balances always fits, so a ratio beyond the range is `null` and listed
 `out_of_range` with its inputs. Each ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
 digit, with up to 28 decimal places (fewer when the integer part leaves less room in the 96-bit
-mantissa of the decimal type), ties to the even digit. Averages are exact. The three-factor ROE
+mantissa of the decimal type), ties to the even digit. An average of two balances is computed
+exactly and every ratio from that exact value, not from the average shown, which is rounded
+once; a step writes an operand whose value is not exact as its expression with the amounts
+substituted, so recomputing it gives the value shown. The three-factor ROE
 and the products of the leverage form are computed from the exact factors and rounded once, so
 the three-factor ROE equals the direct ROE digit for digit; a factor beyond the decimal range
 enters with its exact value, and only a product whose own value exceeds the range is `null`.

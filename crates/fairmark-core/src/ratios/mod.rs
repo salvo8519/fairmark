@@ -32,7 +32,7 @@ pub mod liquidity;
 pub mod profitability;
 pub mod working_capital;
 
-use crate::num::text;
+use crate::num::{operand, text};
 use std::collections::BTreeSet;
 
 use rust_decimal::Decimal;
@@ -111,6 +111,11 @@ pub struct RatioValue {
     #[serde(skip)]
     #[schemars(skip)]
     pub(crate) beyond: Option<String>,
+    /// The expression of the exact value with the amounts substituted, written where the ratio
+    /// is an operand of another and its rounded value is not exact ([`written`]).
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) expression: Option<String>,
 }
 
 impl RatioValue {
@@ -123,7 +128,23 @@ impl RatioValue {
             exact: None,
             inputs: Vec::new(),
             beyond: None,
+            expression: None,
         }
+    }
+
+    /// The ratio with the expression of its exact value.
+    pub(crate) fn expressed(self, expression: String) -> Self {
+        Self {
+            expression: Some(expression),
+            ..self
+        }
+    }
+
+    /// The ratio as an operand of a formula ([`written`]); `None` when it is not computed.
+    pub(crate) fn operand(&self) -> Option<String> {
+        self.exact
+            .as_ref()
+            .map(|e| written(self.value, e, self.expression.as_deref()))
     }
 
     /// A value given as is, with no exact value to build on (a test, a covenant headroom).
@@ -259,6 +280,10 @@ pub(crate) struct Term {
     /// The message of the `FM-E008` of this amount when it is an output beyond the decimal
     /// range (R18), naming it.
     pub overflow: &'static str,
+    /// The expression of the exact value with the amounts substituted, for example
+    /// "(1E-28 + 0) / 2", written where the term is an operand and its rounded value is not its
+    /// exact value ([`Term::operand`]); `None` for an amount given.
+    pub expression: Option<String>,
 }
 
 /// A term, or the input pointers it lacks (R7).
@@ -274,7 +299,38 @@ impl Term {
     fn is_negative(&self) -> bool {
         self.exact.is_negative()
     }
+
+    /// The term as an operand of a formula (audit finding D3 of issue #552): its value when
+    /// the value is exact, so that a reader who recomputes the step gets the value it shows;
+    /// otherwise its expression with the amounts substituted, between parentheses.
+    pub(crate) fn operand(&self) -> String {
+        written(self.value, &self.exact, self.expression.as_deref())
+    }
+
+    /// The term with the expression of its exact value.
+    pub(crate) fn expressed(self, expression: String) -> Self {
+        Self {
+            expression: Some(expression),
+            ..self
+        }
+    }
 }
+
+/// An operand of a formula whose exact value is `exact` and rounded value `value`: the value
+/// when it is exact (negative between parentheses), otherwise `expression` between parentheses;
+/// the words of a value beyond the decimal range when there is no expression.
+pub(crate) fn written(value: Option<Decimal>, exact: &Exact, expression: Option<&str>) -> String {
+    match (value, expression) {
+        (Some(v), _) if Exact::of(v) == *exact => operand(v),
+        (_, Some(e)) => format!("({e})"),
+        (v, None) => shown(v),
+    }
+}
+
+/// Convention of every `ratios.*` method (audit finding D3 of issue #552).
+pub(crate) const OPERAND_CONVENTION: &str = "an operand written in a step is its value when \
+     that value is exact, otherwise its expression with the amounts substituted, between \
+     parentheses: recomputing a step from what it writes gives the value it shows";
 
 /// A rounded value as the audit trail writes it; `None` is a value beyond the decimal range.
 pub(crate) fn shown(value: Option<Decimal>) -> String {
@@ -298,6 +354,7 @@ pub(crate) fn exact_term(
         value,
         inputs,
         overflow,
+        expression: None,
     }
 }
 
@@ -310,6 +367,7 @@ pub(crate) fn given(name: &'static str, value: Option<Decimal>, pointer: &str) -
             value: Some(value),
             inputs: vec![pointer.to_owned()],
             overflow: "an amount given",
+            expression: None,
         })
         .ok_or_else(|| BTreeSet::from([pointer.to_owned()]))
 }
@@ -358,15 +416,15 @@ pub(crate) fn combine<const N: usize>(
     }
     let exact: Vec<Exact> = terms.iter().map(|t| t.exact.clone()).collect();
     let inputs = joined(terms.iter().map(|t| t.inputs.as_slice()));
-    let amount = exact_term(name, f(&exact), inputs, overflow);
-    if let Some(value) = amount.value {
-        let mut substituted = String::new();
-        for (op, t) in operators.iter().zip(&terms) {
-            if !op.is_empty() {
-                substituted.push_str(&format!(" {op} "));
-            }
-            substituted.push_str(&t.shown());
+    let mut substituted = String::new();
+    for (op, t) in operators.iter().zip(&terms) {
+        if !op.is_empty() {
+            substituted.push_str(&format!(" {op} "));
         }
+        substituted.push_str(&t.operand());
+    }
+    let amount = exact_term(name, f(&exact), inputs, overflow).expressed(substituted.clone());
+    if let Some(value) = amount.value {
         ex.step(label, format!("{words} = {substituted}"), value);
     }
     Ok(Ok(amount))
@@ -436,10 +494,18 @@ pub(crate) trait Ratio {
         }
         let (n, d) = (known(n)?, known(d)?);
         let (top, substituted) = match self.days() {
-            None => (n.exact.clone(), format!("{} / {}", n.shown(), d.shown())),
+            None => (
+                n.exact.clone(),
+                format!("{} / {}", n.operand(), d.operand()),
+            ),
             Some(days) => (
                 n.exact.mul(&Exact::of(days)),
-                format!("{} × {days} / {}", n.shown(), d.shown(), days = text(days)),
+                format!(
+                    "{} × {days} / {}",
+                    n.operand(),
+                    d.operand(),
+                    days = text(days)
+                ),
             ),
         };
         let exact = top
@@ -448,7 +514,8 @@ pub(crate) trait Ratio {
         let inputs = joined([n.inputs.as_slice(), d.inputs.as_slice()]);
         let ratio = RatioValue::rounded(exact, inputs, || {
             error::ratio_not_computed_reason(self.label())
-        });
+        })
+        .expressed(substituted.clone());
         if let Some(value) = ratio.value {
             ex.step(
                 self.label(),
@@ -617,11 +684,15 @@ pub(crate) fn ratio_conventions(ex: &mut Explain, denominators: &[&str], numerat
             in_words(numerators)
         ));
     }
-    ex.convention("every other numerator, a balance item or an income amount, is used with its sign: a zero numerator gives a ratio of 0");
+    ex.convention(
+        "every other numerator, a balance item or an income amount, is used with its sign: a \
+         zero numerator gives a ratio of 0",
+    );
     ex.convention(format!(
         "every ratio, average, sum and margin is one exact fraction of the amounts given: {}",
         crate::wide::ROUNDING_CONVENTION
     ));
+    ex.convention(OPERAND_CONVENTION);
 }
 
 /// "a, b and c".
@@ -681,11 +752,16 @@ pub(crate) fn composite(
     let inputs = || joined(of.iter().map(|(_, r)| r.inputs.as_slice()));
     Ok(match parts(of)? {
         Parts::Values(exact, values) => {
-            let shown: Vec<String> = values.into_iter().map(shown).collect();
-            let (value, substituted) = compute(&exact, &shown);
+            let operands: Vec<String> = of
+                .iter()
+                .zip(values.into_iter().zip(&exact))
+                .map(|((_, r), (v, e))| written(v, e, r.expression.as_deref()))
+                .collect();
+            let (value, substituted) = compute(&exact, &operands);
             let ratio = RatioValue::rounded(value, inputs(), || {
                 error::composite_not_computed_reason(label)
-            });
+            })
+            .expressed(substituted.clone());
             if let Some(v) = ratio.value {
                 ex.step(label, format!("{formula} = {substituted}"), v);
             }
@@ -953,15 +1029,16 @@ impl BalanceBasis {
             .div(&Exact::of(Decimal::TWO))
             .ok_or(FairmarkError::Internal("the average of two amounts"))?;
         let inputs = joined([c.inputs.as_slice(), o.inputs.as_slice()]);
-        let average = exact_term(name, avg, inputs, c.overflow);
+        let substituted = format!(
+            "({open} + {close}) / 2",
+            open = o.operand(),
+            close = c.operand()
+        );
+        let average = exact_term(name, avg, inputs, c.overflow).expressed(substituted.clone());
         if let Some(value) = average.value {
             ex.step(
                 format!("Average {name}"),
-                format!(
-                    "(opening + closing) / 2 = ({open} + {close}) / 2",
-                    open = o.shown(),
-                    close = c.shown()
-                ),
+                format!("(opening + closing) / 2 = {substituted}"),
                 value,
             );
         }
@@ -1196,19 +1273,19 @@ impl NfpComposition {
             inputs.push(format!("{at}/cash"));
             inputs.extend((0..items.len()).map(|i| format!("{at}/other_items/{i}/amount")));
         }
-        // The exact sum, rounded once (R17).
-        let mut total = Exact::of(gross).sub(&Exact::of(cash));
-        let mut formula = format!(
-            "gross debt − cash + other items = {gross} − {cash}",
-            gross = text(gross),
-            cash = text(cash)
+        // The exact sum, rounded once (R17; the totals rule, SPEC-0001 Decision 34).
+        let amounts: Vec<Decimal> = items.iter().filter_map(|i| i.amount).collect();
+        let total = Exact::sum([gross, -cash].into_iter().chain(amounts.iter().copied()));
+        let mut substituted = format!(
+            "{gross} − {cash}",
+            gross = operand(gross),
+            cash = operand(cash)
         );
-        for amount in items.iter().filter_map(|i| i.amount) {
-            total = total.add(&Exact::of(amount));
+        for &amount in &amounts {
             if amount.is_sign_negative() && !amount.is_zero() {
-                formula.push_str(&format!(" − {}", text(amount.abs())));
+                substituted.push_str(&format!(" − {}", text(amount.abs())));
             } else {
-                formula.push_str(&format!(" + {amount}", amount = text(amount)));
+                substituted.push_str(&format!(" + {amount}", amount = text(amount)));
             }
         }
         let position = exact_term(
@@ -1216,9 +1293,14 @@ impl NfpComposition {
             total,
             inputs,
             error::amount_beyond!("net financial position"),
-        );
+        )
+        .expressed(substituted.clone());
         if let Some(value) = position.value {
-            ex.step(format!("Net financial position ({when})"), formula, value);
+            ex.step(
+                format!("Net financial position ({when})"),
+                format!("gross debt − cash + other items = {substituted}"),
+                value,
+            );
         }
         Ok(Ok(position))
     }

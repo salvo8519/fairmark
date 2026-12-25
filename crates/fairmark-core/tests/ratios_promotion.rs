@@ -943,6 +943,139 @@ fn ac20_a_rounded_value_that_does_not_fit_says_so() {
     let e = entry(&out, "/value/covenants/0/value");
     assert_eq!(e["reason_code"], "out_of_range", "{e}");
     let reason = e["reason"].as_str().unwrap();
-    assert!(reason.contains("does not fit the decimal type"), "{reason}");
+    assert!(reason.contains(NOT_REPRESENTABLE), "{reason}");
     assert!(!reason.contains("7.9 × 10^28"), "{reason}");
+}
+
+/// The one wording of a rounded value the decimal type cannot hold (audit finding D2 of issue
+/// #552).
+const NOT_REPRESENTABLE: &str = "the tested value rounded as the agreement states is not \
+                                 exactly representable in the decimal type (28 to 29 significant \
+                                 digits)";
+
+/// Audit finding D2, first counter-example: −8697957 / 10^-21 at 6 decimal places is
+/// −8697957 × 10^21 exactly (Python `decimal`, 60 digits), a whole number of 28 digits that the
+/// decimal type holds, so the covenant is tested although 6 decimal places of it would need 34
+/// digits: what decides is whether the rounded value is representable, not the places asked.
+#[test]
+fn d2_a_rounded_value_held_with_fewer_places_is_tested() {
+    let mut c = covenant(Some("-8697957"), Some("0.000000000000000000001"), "0");
+    c["rounding"] = json!({"decimal_places": 6, "mode": "half_up"});
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    let r = &out["value"]["covenants"][0];
+    assert_eq!(r["value"], "-8697957000000000000000000000", "{r}");
+    assert_eq!(r["outcome"], "passed", "{r}");
+}
+
+/// Audit finding D2, second counter-example: 36309784262977815190705004147 /
+/// 5.1945299370536863180842049705 is 6990003850776256989461337740.9368… (Python `decimal`, 60
+/// digits), inside the decimal range; at 2 decimal places it is
+/// 6990003850776256989461337740.94, 30 significant digits, which the decimal type cannot hold.
+/// The covenant is not tested (code `overflow`), and no text says the value exceeds the range.
+#[test]
+fn d2_a_rounded_value_inside_the_range_is_not_representable() {
+    let mut c = covenant(
+        Some("36309784262977815190705004147"),
+        Some("5.1945299370536863180842049705"),
+        "2905154",
+    );
+    c["rounding"] = json!({"decimal_places": 2, "mode": "half_up"});
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    let r = &out["value"]["covenants"][0];
+    assert_eq!(r["outcome"], "not_tested", "{r}");
+    assert_eq!(r["not_tested_code"], "overflow", "{r}");
+    assert_eq!(r["not_tested_reason"], NOT_REPRESENTABLE, "{r}");
+    let e = entry(&out, "/value/covenants/0/value");
+    assert_eq!(
+        e["reason"],
+        format!("{NOT_REPRESENTABLE}: the covenant is not tested"),
+        "{e}"
+    );
+    let all = conventions(&out);
+    assert!(all.contains(NOT_REPRESENTABLE), "{all}");
+    assert!(!all.contains("rounded tested value exceeds"), "{all}");
+}
+
+/// Code review C4 of issue #552: the conventions of `ratios.covenants` state the one rounding
+/// of the exact fraction.
+#[test]
+fn c4_covenants_state_the_one_rounding() {
+    let c = covenant(Some("10"), Some("3"), "4");
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    assert!(conventions(&out).contains(
+        "tested value, headroom and relative headroom: each result is computed exactly and \
+         rounded once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the \
+         even last digit"
+    ));
+}
+
+/// The formula of the step `label` of a result.
+fn formula_of(out: &Value, label: &str) -> String {
+    out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["label"] == label)
+        .unwrap_or_else(|| panic!("no step {label}: {:#}", out["explain"]["steps"]))["formula"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Audit finding D3 of issue #552: with average balances, equity closing 10^-28 and opening 0
+/// average 5 × 10^-29, which the step "Average equity" shows rounded to 0. The ROE, 1 / (5 ×
+/// 10^-29) = 2 × 10^28 (exact, by hand), writes the average as its expression, so recomputing
+/// the step from what it writes gives the value it shows; it never writes "1 / 0".
+#[test]
+fn d3_a_ratio_on_a_rounded_average_writes_its_exact_operand() {
+    let input = json!({
+        "balances": "average",
+        "operating_return_base": "total_assets",
+        "ebitda_definition": "reported EBITDA, no adjustments",
+        "income_statement": {"net_income": "1"},
+        "closing": {"equity": "0.0000000000000000000000000001"},
+        "opening": {"equity": "0"}
+    });
+    let out = result("ratios.profitability", &input);
+    assert_eq!(
+        out["value"]["roe"]["value"],
+        "20000000000000000000000000000"
+    );
+    assert_eq!(
+        formula_of(&out, "Average equity"),
+        "(opening + closing) / 2 = (0 + 0.0000000000000000000000000001) / 2"
+    );
+    let roe = formula_of(&out, "ROE");
+    assert!(
+        roe.ends_with("= 1 / ((0 + 0.0000000000000000000000000001) / 2)"),
+        "{roe}"
+    );
+    assert!(conventions(&out).contains(
+        "an operand written in a step is its value when that value is exact, otherwise its \
+         expression with the amounts substituted, between parentheses"
+    ));
+}
+
+/// Audit nit of issue #552: a negative term after a minus is written between parentheses,
+/// never as a double sign.
+#[test]
+fn a_negative_operand_after_a_minus_is_written_in_parentheses() {
+    let input = json!({
+        "balances": "closing",
+        "closing": {
+            "current_assets": "79228162514264337593543950335",
+            "inventories": "-1",
+            "current_liabilities": "1"
+        }
+    });
+    let out = result("ratios.liquidity", &input);
+    assert_eq!(
+        formula_of(&out, "Treasury margin"),
+        "current assets − inventories − current liabilities = \
+         79228162514264337593543950335 − (-1) − 1"
+    );
+    assert_eq!(
+        out["value"]["treasury_margin"],
+        "79228162514264337593543950335"
+    );
 }

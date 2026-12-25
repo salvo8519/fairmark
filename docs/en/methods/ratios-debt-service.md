@@ -154,15 +154,16 @@ Without a debt schedule `dscr` is empty and `pv_cfads` and `llcr` are listed wit
 | `FM-E002` | A debt schedule is given with no periods; the message names `/debt_schedule/periods` |
 | `FM-E003` | Discount rate at or below −100% per period; the message names `/debt_schedule/discount_rate` |
 | `FM-E027` | Below the minimum input: no output has every input it needs; the message lists the alternative sets of inputs (any one is enough) |
-| `FM-E008` | An amount beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: a present value of CFADS at its period, with `/debt_schedule/discount_rate` in `pointers`; the present value of CFADS, their exact sum, at `/debt_schedule/periods`; the net financial position at its gross debt, cash and other items, the message naming it. The sum with the reserve is not an output: it enters the LLCR exactly. A discount rate whose base $1 + r$ exceeds the decimal range at `/debt_schedule/discount_rate`. A ratio beyond the range is not an error: it is `null`, listed in `diagnostics.not_computed` with `out_of_range` |
+| `FM-E008` | An amount beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: a present value of CFADS at its period, with `/debt_schedule/discount_rate` in `pointers`; the present value of CFADS, the exact sum of the present values shown, at `/debt_schedule/periods`; the net financial position at its gross debt, cash and other items, the message naming it. The sum with the reserve is not an output: it enters the LLCR exactly. A discount rate whose base $1 + r$ exceeds the decimal range at `/debt_schedule/discount_rate`. A ratio beyond the range is not an error: it is `null`, listed in `diagnostics.not_computed` with `out_of_range` |
 
 ## Accuracy
 
 Each present value of CFADS is the correctly rounded value of $\text{CFADS}_t / (1 + r)^t$, at
 most half a unit of its last digit from the exact value
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)); the
-present value of CFADS is the exact sum of the exact present values, rounded once, so it can
-differ in its last digit from the sum of the values shown. The net financial position and its
+present value of CFADS is the exact sum of the present values shown, rounded once (the totals
+rule, [precision of computed values](../concepts/determinism.md#precision-of-computed-values)),
+so adding the values shown exactly and rounding once gives its digits. The net financial position and its
 average are exact sums rounded once. Each ratio is the correctly rounded value of its exact
 fraction of the exact amounts: at most half a unit of its last digit, with up to 28 decimal places
 (fewer when the integer part leaves less room in the 96-bit mantissa of the decimal type), ties

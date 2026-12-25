@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-profitability.md
-source_hash: 26bdad5b0161
+source_hash: 15613f59103e
 ---
 # Indici di redditività (`ratios.profitability`)
 
@@ -230,8 +230,11 @@ Un valore oltre l'intervallo dei decimali qui non è mai un errore: ogni indice 
 esatta e la media di due saldi rientra sempre nell'intervallo, quindi un indice oltre l'intervallo
 è `null` ed elencato `out_of_range` con i suoi input. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
 dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio
-nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari. Le medie sono
-esatte. Il ROE in tre fattori e i prodotti della forma con leva finanziaria sono calcolati dai
+nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari. La media di
+due saldi è calcolata in modo esatto e ogni indice da quel valore esatto, non dalla media
+mostrata, che è arrotondata una sola volta; un passaggio scrive un operando il cui valore non è
+esatto come la sua espressione con gli importi sostituiti, così che ricalcolarlo dia il valore
+mostrato. Il ROE in tre fattori e i prodotti della forma con leva finanziaria sono calcolati dai
 fattori esatti e arrotondati una sola volta, quindi il ROE in tre fattori coincide con il ROE
 diretto cifra per cifra; un fattore oltre l'intervallo dei decimali entra con il suo valore
 esatto, e solo un prodotto il cui valore supera l'intervallo è `null`.

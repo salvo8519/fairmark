@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-liquidity.md
-source_hash: 4a86a5037931
+source_hash: fbadd682d857
 ---
 # Indici di liquidità (`ratios.liquidity`)
 
@@ -12,7 +12,9 @@ e il margine di tesoreria.
 Versione del metodo: 5. La versione 5 corregge i rilievi della revisione e dell'audit per la
 promozione: passività correnti fornite pari a zero o negative rendono non definiti i tre indici
 (la versione 4 divideva per un importo negativo); un indice oltre l'intervallo dei decimali è
-elencato `out_of_range` e gli altri sono restituiti; la media di due saldi è esatta. Vedi le
+elencato `out_of_range` e gli altri sono restituiti; la media di due saldi è calcolata in
+modo esatto, e ogni indice da quel valore esatto, arrotondato una sola volta; un passaggio
+scrive una media non esatta come la sua espressione. Vedi le
 [note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
 
 ## Formula

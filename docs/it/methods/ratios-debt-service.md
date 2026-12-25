@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-debt-service.md
-source_hash: 447349fa2d07
+source_hash: ef110fba0b15
 ---
 # Indici di servizio del debito (`ratios.debt_service`)
 
@@ -163,15 +163,17 @@ Senza piano di rimborso `dscr` è vuoto e `pv_cfads` e `llcr` sono elencati con
 | `FM-E002` | È fornito un piano di rimborso senza periodi; il messaggio nomina `/debt_schedule/periods` |
 | `FM-E003` | Tasso di attualizzazione pari o inferiore a −100% per periodo; il messaggio indica `/debt_schedule/discount_rate` |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Un importo oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: un valore attuale dei CFADS sul suo periodo, con `/debt_schedule/discount_rate` in `pointers`; il valore attuale dei CFADS, la loro somma esatta, su `/debt_schedule/periods`; la posizione finanziaria netta sui suoi debiti finanziari lordi, disponibilità liquide e altre voci, con un messaggio che la nomina. La somma con la riserva non è un output: entra in modo esatto nell'LLCR. Un tasso di attualizzazione la cui base $1 + r$ supera l'intervallo dei decimali, su `/debt_schedule/discount_rate`. Un indice oltre l'intervallo non è un errore: è `null`, elencato in `diagnostics.not_computed` con `out_of_range` |
+| `FM-E008` | Un importo oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: un valore attuale dei CFADS sul suo periodo, con `/debt_schedule/discount_rate` in `pointers`; il valore attuale dei CFADS, la somma esatta dei valori attuali mostrati, su `/debt_schedule/periods`; la posizione finanziaria netta sui suoi debiti finanziari lordi, disponibilità liquide e altre voci, con un messaggio che la nomina. La somma con la riserva non è un output: entra in modo esatto nell'LLCR. Un tasso di attualizzazione la cui base $1 + r$ supera l'intervallo dei decimali, su `/debt_schedule/discount_rate`. Un indice oltre l'intervallo non è un errore: è `null`, elencato in `diagnostics.not_computed` con `out_of_range` |
 
 ## Precisione
 
 Ogni valore attuale dei CFADS è il valore correttamente arrotondato di
 $\text{CFADS}_t / (1 + r)^t$, al massimo mezza unità della sua ultima cifra dal valore esatto
 ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)); il
-valore attuale dei CFADS è la somma esatta dei valori attuali esatti, arrotondata una sola volta,
-quindi può differire nell'ultima cifra dalla somma dei valori mostrati. La posizione finanziaria
+valore attuale dei CFADS è la somma esatta dei valori attuali mostrati, arrotondata una sola
+volta (la regola dei totali,
+[precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)),
+quindi sommare in modo esatto i valori mostrati e arrotondare una sola volta ne dà le cifre. La posizione finanziaria
 netta e la sua media sono somme esatte arrotondate una sola volta. Ogni indice è il valore
 correttamente arrotondato della sua frazione esatta degli importi esatti: al più mezza unità dell'ultima cifra, con fino a 28 cifre
 decimali (meno quando la parte intera lascia meno spazio nella mantissa a 96 bit del tipo

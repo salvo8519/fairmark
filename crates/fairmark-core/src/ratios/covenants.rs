@@ -235,8 +235,9 @@ pub enum OutcomeBasis {
 pub enum NotTestedCode {
     /// The denominator is zero or negative and `if_denominator_not_positive` is `not_tested`.
     DenominatorNotPositive,
-    /// The tested value, the rounded value or the headroom exceeds the range of the decimal
-    /// type.
+    /// The tested value or the headroom exceeds the range of the decimal type, or the tested
+    /// value rounded as the agreement states is not exactly representable in the decimal type
+    /// (28 to 29 significant digits).
     Overflow,
     /// An amount the test needs is not given: the denominator, or the numerator with a
     /// positive denominator. The outputs are listed in `not_computed`.
@@ -426,8 +427,8 @@ fn not_tested_missing(
 
 const OVERFLOW_VALUE: &str =
     "the tested value exceeds the range of the decimal type (28-29 significant digits)";
-const OVERFLOW_ROUNDED: &str =
-    "the rounded tested value exceeds the range of the decimal type (28-29 significant digits)";
+const OVERFLOW_ROUNDED: &str = "the tested value rounded as the agreement states is not exactly \
+     representable in the decimal type (28 to 29 significant digits)";
 const OVERFLOW_HEADROOM: &str =
     "the headroom exceeds the range of the decimal type (28-29 significant digits)";
 
@@ -586,7 +587,9 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
     let beyond = |what: &str| {
         format!("{what} exceeds the decimal range ({DECIMAL_RANGE}): the covenant is not tested")
     };
-    let Ok(unrounded) = num::div(n, d) else {
+    // Each value is computed exactly and rounded once (`wide::ROUNDING_CONVENTION`).
+    let exact_value = Exact::of(n).div(&Exact::of(d));
+    let Some(unrounded) = exact_value.as_ref().and_then(|v| v.round().value()) else {
         return overflow(
             ex,
             result,
@@ -608,12 +611,9 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         None => (unrounded, None),
         Some(r) => {
             let Some(rounded) = round_exact(n, d, r) else {
-                // Places of the agreement and digits of the value need more than the 96-bit
-                // mantissa: a question of digits, not only of magnitude.
-                let entry = "the rounded tested value does not fit the decimal type (a 96-bit \
-                             mantissa at the decimal places of the agreement): the covenant is not \
-                             tested"
-                    .to_owned();
+                // The rounded value needs more significant digits than the decimal type holds
+                // (audit finding D2 of issue #552): a question of digits, not of magnitude.
+                let entry = format!("{OVERFLOW_ROUNDED}: the covenant is not tested");
                 return overflow(ex, result, OVERFLOW_ROUNDED, entry, false);
             };
             ex.step(
@@ -632,22 +632,24 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
             (rounded, Some(unrounded))
         }
     };
+    // The totals rule (SPEC-0001 Decision 34): the exact difference of the values shown,
+    // rounded once.
     let (headroom, formula) = if op.is_maximum() {
         (
-            num::sub(threshold, value),
+            num::total([threshold, -value]),
             format!(
                 "threshold − tested value = {threshold} − {value}",
                 threshold = text(threshold),
-                value = text(value)
+                value = num::operand(value)
             ),
         )
     } else {
         (
-            num::sub(value, threshold),
+            num::total([value, -threshold]),
             format!(
                 "tested value − threshold = {value} − {threshold}",
                 value = text(value),
-                threshold = text(threshold)
+                threshold = num::operand(threshold)
             ),
         )
     };
@@ -669,7 +671,10 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
                 threshold = text(threshold)
             ),
         )
-    } else if let Ok(relative) = num::div(headroom, threshold) {
+    } else if let Some(relative) = Exact::of(headroom)
+        .div(&Exact::of(threshold))
+        .and_then(|r| r.round().value())
+    {
         ex.step(
             relative_label,
             format!(
@@ -795,9 +800,15 @@ pub fn covenants(input: &CovenantsInput) -> Result<(CovenantsOutput, Explain)> {
          outcome, if_denominator_not_positive when the input rule does; null on overflow",
     );
     ex.convention(
-        "a covenant whose tested value, rounded value or headroom exceeds the range of the \
-         decimal type is not tested, never breached; the other covenants are tested",
+        "a covenant whose tested value or headroom exceeds the range of the decimal type, or \
+         whose tested value rounded as the agreement states is not exactly representable in the \
+         decimal type (28 to 29 significant digits), is not tested, never breached; the other \
+         covenants are tested",
     );
+    ex.convention(format!(
+        "tested value, headroom and relative headroom: {}",
+        crate::wide::ROUNDING_CONVENTION
+    ));
     ex.convention(MISSING_CONVENTION);
     ex.convention(
         "a covenant whose denominator amount, or whose numerator amount with a positive \

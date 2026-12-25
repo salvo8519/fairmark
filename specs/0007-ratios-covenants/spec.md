@@ -387,7 +387,8 @@ across the modules.
 - **R15** (D1; amends R3) — WHEN a denominator of the table below is given zero or negative,
   THE ENGINE SHALL report that ratio as not defined, with the reason "`<amount>` is zero" or
   "`<amount>` is negative (`<value>`)", and SHALL compute the other ratios of the group. A
-  numerator is used with its sign. A ratio built from a ratio not defined is not defined (R10).
+  numerator is used with its sign, except the numerators positive by nature listed in the table
+  (decision (b)). A ratio built from a ratio not defined is not defined (R10).
 
   | Method | Ratio | Denominator | Sign rule of the denominator |
   | --- | --- | --- | --- |
@@ -419,6 +420,8 @@ across the modules.
   nature follows the rule of a denominator (revenue in the two turnovers, total assets in the
   equity multiplier, EBIT and EBITDA in the interest covers). Income numerators (net income,
   EBIT, EBITDA, profit before taxes, CFADS) keep their sign outside the interest covers.
+  Confirmed by the maintainer on 2026-12-25: the interest covers stay not defined with EBIT or
+  EBITDA zero or negative.
   Decision (c) of 2026-12-25, the one rule: a ratio is not defined only when an amount of this
   table breaks its sign rule (a denominator that is zero, or negative where the rule says
   positive, or a numerator the table requires positive that is zero or negative); every other
@@ -435,9 +438,15 @@ across the modules.
   the leverage form, the cash conversion cycle) from the exact values of its parts, with the
   exact arithmetic of `wide.rs` and its one rounding (half to even, ADR 0019 P1, class 1). The
   average of an opening and a closing balance, the margins, the sum of equity and non-current
-  liabilities, the net financial position and the sum of the present values of CFADS (with the
-  reserve balance) are exact sums of the exact amounts, rounded once; every later result is
-  computed from the exact value, not from the value shown (final audit of 2026-12-25). A part
+  liabilities, the net financial position and the present value of CFADS with the reserve
+  balance are exact sums of the exact amounts, rounded once; every later result is computed
+  from the exact value, not from the value shown (final audit of 2026-12-25). The present value
+  of CFADS is the exact sum of the present values of the periods shown, rounded once, and the
+  headroom of a covenant the exact difference of the threshold and the tested value shown (the
+  totals rule, SPEC-0001 Decision 34). An operand written in a step is its value when that value
+  is exact, otherwise its expression with the amounts substituted, between parentheses, so that
+  recomputing a step from what it writes gives the value it shows (final audit of 2026-12-25,
+  finding D3). A part
   beyond the decimal range enters its composite with its exact value. A value
   whose exact quotient is nearer to zero than half of 10^-28 is 0, as the division of `Decimal`
   gives it.
@@ -552,6 +561,20 @@ mutation budget documented; the threshold among the inputs of a headroom overflo
 changes needed, approved by name before they are made: `ratios.profitability/zero-revenue.yaml`
 (`/capital_turnover/value` and `/roe_three_factor/asset_turnover/value` `0` → `null`, decision
 (b)) and `ratios.debt_service/no-debt-schedule.yaml` (description and source: "not computed").
+
+Second round of 2026-12-25, maintainer decision and findings of the review and the audit of pull
+request #555. (e) The totals rule (SPEC-0001 Decision 34): every total that the explain shows
+line by line is the exact sum of the values shown on its lines, rounded once; in this spec it
+sets the present value of CFADS (the present values of the periods shown) and the headroom of a
+covenant, computed with the one exact sum of the exact fraction, and no exact value leaves the
+present value building block. (f) The interest covers stay not defined with EBIT or EBITDA zero
+or negative (confirmed). Findings fixed: a ratio step writes an operand that is not exact as
+its expression, so it never shows "1 / 0" for an average that rounds to 0 (D3); a covenant whose
+tested value rounded as the agreement states is not exactly representable in the decimal type
+(28 to 29 significant digits) is not tested, with one wording in its reason, its entry, the
+conventions and the methodology page (D2); the conventions of `ratios.covenants` state the one
+rounding (`wide::ROUNDING_CONVENTION`); a negative operand after an operator is written between
+parentheses. No golden file changes.
 
 ### Golden cases on `main`
 The changes needed, to be approved by the maintainer by name before they are made (AGENTS.md,

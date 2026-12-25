@@ -1,6 +1,6 @@
 //! `ratios.debt_service`: can the company service its debt? (SPEC-0007)
 
-use crate::num::text;
+use crate::num::{operand, text, totals_convention};
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -93,9 +93,9 @@ pub struct DebtSchedule {
     pub debt_outstanding: Option<Decimal>,
     /// Balance of the debt service reserve account at the valuation date, the start of the
     /// first period, in currency units, added undiscounted to the LLCR numerator, with its
-    /// sign. Default:
-    /// zero, no reserve account, reported in `meta.defaults_applied` with a warning (`FM-W014`)
-    /// when the discount rate, every CFADS and the debt outstanding are given.
+    /// sign. Default: zero, no reserve account, reported in `meta.defaults_applied` with a
+    /// warning (`FM-W014`) when the discount rate, every CFADS and the debt outstanding are
+    /// given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"), default = "no_reserve")]
     pub reserve_balance: Option<Decimal>,
@@ -394,8 +394,8 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     }
 
     let mut dscr = Vec::with_capacity(n);
-    let mut pv = Exact::of(Decimal::ZERO);
-    let mut present_values = Vec::with_capacity(n);
+    // The present values shown, one a period, for their total (Decision 34 of SPEC-0001).
+    let mut present_values: Vec<Decimal> = Vec::with_capacity(n);
     for (i, p) in schedule.periods.iter().enumerate() {
         let t = i + 1;
         let label = format!("DSCR, period {t}");
@@ -430,32 +430,29 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
                 ..pv_t.clone()
             },
         );
-        // The sum adds the exact present values and is rounded once (R17); a whole number of
-        // periods gives a factor of class 1, which has its exact value.
-        let exact_t =
-            factor
-                .exact()
-                .and_then(|f| Exact::of(flow).div(&f))
-                .ok_or(FairmarkError::Internal(
-                    "a periodic factor without its exact value",
-                ))?;
-        pv = pv.add(&exact_t);
-        present_values.push(text(pv_t.value).to_string());
+        present_values.push(pv_t.value);
     }
     let pv_inputs = vec![PERIODS_POINTER.to_owned(), RATE_POINTER.to_owned()];
     let pv_cfads: Given = if pv_missing.is_empty() {
+        // The totals rule (SPEC-0001 Decision 34): the exact sum of the present values shown,
+        // rounded once, so that adding the lines of the step gives its value.
+        ex.convention(totals_convention(
+            "the present value of CFADS, the sum of the present values of the periods",
+        ));
+        let lines: Vec<String> = present_values.iter().map(|v| operand(*v)).collect();
         let sum = exact_term(
             "present value of CFADS",
-            pv,
+            Exact::sum(present_values.iter().copied()),
             pv_inputs.clone(),
             amount_beyond!("present value of CFADS"),
-        );
+        )
+        .expressed(lines.join(" + "));
         if let Some(value) = sum.value {
             ex.step(
                 "Present value of CFADS",
                 format!(
-                    "Σ PV CFADS_t = {} (the exact present values added, rounded once)",
-                    present_values.join(" + ")
+                    "Σ PV CFADS_t = {} (the present values shown added exactly, rounded once)",
+                    lines.join(" + ")
                 ),
                 value,
             );
@@ -468,20 +465,18 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         (Some(reserve), Ok(pv)) => {
             let mut inputs = pv_inputs;
             inputs.push(RESERVE_POINTER.to_owned());
+            let substituted = format!("{} + {}", pv.operand(), operand(reserve));
             let total = exact_term(
                 "present value of CFADS and reserve balance",
                 pv.exact.add(&Exact::of(reserve)),
                 inputs,
                 amount_beyond!("present value of CFADS and reserve balance"),
-            );
+            )
+            .expressed(substituted.clone());
             if let Some(value) = total.value {
                 ex.step(
                     "Present value of CFADS and reserve balance",
-                    format!(
-                        "present value of CFADS + reserve balance = {} + {reserve}",
-                        pv.shown(),
-                        reserve = text(reserve)
-                    ),
+                    format!("present value of CFADS + reserve balance = {substituted}"),
                     value,
                 );
             }
@@ -653,7 +648,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             sum.formula,
-            "Σ PV CFADS_t = 96 + 96 (the exact present values added, rounded once)"
+            "Σ PV CFADS_t = 96 + 96 (the present values shown added exactly, rounded once)"
         );
     }
 
