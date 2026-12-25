@@ -1,33 +1,34 @@
 //! `ratios.liquidity`: can the company pay in the short term? (SPEC-0007)
 
-use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    amounts_given, combine, denominator_conventions, over_positive, BalanceBasis, Balances,
+    amounts_given, combine, over_positive, ratio_conventions, BalanceBasis, Balances,
     NotComputedList, Ratio, RatioValue, MISSING_CONVENTION,
 };
-use crate::error::Result;
+use crate::error::{amount_beyond, Result};
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num;
 
 /// Balance-sheet amounts at one date, in currency units. Every amount is optional: absent or
 /// null means not given, and the outputs that need it are not computed (never taken as zero).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct LiquidityBalances {
-    /// Current assets, inventories and cash included, in currency units.
+    /// Current assets, inventories and cash included, in currency units. Used as given, with its
+    /// sign: zero gives a current ratio of 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub current_assets: Option<Decimal>,
-    /// Inventories (part of current assets), in currency units.
+    /// Inventories (part of current assets), in currency units. Used as given, with its sign,
+    /// subtracted from current assets in the quick ratio and the treasury margin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
-    /// Cash and cash equivalents (part of current assets), in currency units.
+    /// Cash and cash equivalents (part of current assets), in currency units. Used as given,
+    /// with its sign: zero gives a cash ratio of 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cash: Option<Decimal>,
@@ -79,7 +80,7 @@ pub fn liquidity(input: &LiquidityInput) -> Result<(LiquidityOutput, Explain)> {
          assets − inventories − current liabilities",
     );
     let basis = BalanceBasis::new(input.balances, input.opening.is_some(), &mut ex);
-    denominator_conventions(&mut ex, &["current liabilities"]);
+    ratio_conventions(&mut ex, &["current liabilities"], &[]);
     ex.convention(MISSING_CONVENTION);
 
     let empty = LiquidityBalances::default();
@@ -103,19 +104,19 @@ pub fn liquidity(input: &LiquidityInput) -> Result<(LiquidityOutput, Explain)> {
         &cl,
     )
     .evaluate(&mut ex)?;
-    let quick_assets = combine("quick assets", [&ca, &inv], |[a, i]| {
-        let quick = num::sub(a, i)?;
-        ex.step(
+    // Exact sums, rounded once (R17).
+    let quick_assets = combine(
+        &mut ex,
+        (
+            "quick assets",
             "Quick assets",
-            format!(
-                "current assets − inventories = {a} − {i}",
-                a = text(a),
-                i = text(i)
-            ),
-            quick,
-        );
-        Ok(quick)
-    })?;
+            "current assets − inventories",
+        ),
+        [&ca, &inv],
+        ["", "−"],
+        |x| x[0].sub(&x[1]),
+        amount_beyond!("quick assets"),
+    )?;
     let quick_ratio = over_positive(
         "Quick ratio",
         "(current assets − inventories) / current liabilities",
@@ -125,40 +126,38 @@ pub fn liquidity(input: &LiquidityInput) -> Result<(LiquidityOutput, Explain)> {
     .evaluate(&mut ex)?;
     let cash_ratio =
         over_positive("Cash ratio", "cash / current liabilities", &cash, &cl).evaluate(&mut ex)?;
-    let nwc = combine("net working capital", [&ca, &cl], |[a, l]| {
-        let nwc = num::sub(a, l)?;
-        ex.step(
+    let nwc = combine(
+        &mut ex,
+        (
+            "net working capital",
             "Net working capital",
-            format!(
-                "current assets − current liabilities = {a} − {l}",
-                a = text(a),
-                l = text(l)
-            ),
-            nwc,
-        );
-        Ok(nwc)
-    })?;
-    let treasury = combine("treasury margin", [&quick_assets, &cl], |[q, l]| {
-        let margin = num::sub(q, l)?;
-        ex.step(
+            "current assets − current liabilities",
+        ),
+        [&ca, &cl],
+        ["", "−"],
+        |x| x[0].sub(&x[1]),
+        amount_beyond!("net working capital"),
+    )?;
+    let treasury = combine(
+        &mut ex,
+        (
+            "treasury margin",
             "Treasury margin",
-            format!(
-                "(current assets − inventories) − current liabilities = {q} − {l}",
-                q = text(q),
-                l = text(l)
-            ),
-            margin,
-        );
-        Ok(margin)
-    })?;
+            "current assets − inventories − current liabilities",
+        ),
+        [&ca, &inv, &cl],
+        ["", "−", "−"],
+        |x| x[0].sub(&x[1]).sub(&x[2]),
+        amount_beyond!("treasury margin"),
+    )?;
 
     let mut nc = NotComputedList::default();
     let output = LiquidityOutput {
         current_ratio: nc.ratio("/current_ratio", current_ratio),
         quick_ratio: nc.ratio("/quick_ratio", quick_ratio),
         cash_ratio: nc.ratio("/cash_ratio", cash_ratio),
-        net_working_capital: nc.amount("/net_working_capital", &nwc),
-        treasury_margin: nc.amount("/treasury_margin", &treasury),
+        net_working_capital: nc.amount("/net_working_capital", &nwc)?,
+        treasury_margin: nc.amount("/treasury_margin", &treasury)?,
     };
     nc.report(&mut ex, Liquidity::ID, amounts_given(input))?;
     Ok((output, ex))

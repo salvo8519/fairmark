@@ -314,14 +314,19 @@ audit. The results of realistic inputs do not change, except the last digits of 
 ROE and the ratios on a denominator that is positive by nature and is given zero or negative.
 The methods stay `preview`; their promotion is a separate decision of the maintainer.
 
-- **Denominators positive by nature (numerical).** Revenue, total assets, invested capital,
-  equity, D of the leverage form, fixed assets, current liabilities, cost of sales, purchases,
-  interest, debt service and debt outstanding are positive by nature: given zero or negative,
-  the ratio they divide is `null` with a `not_defined` entry, for example "revenue is negative
-  (-1000)"; version 4 returned, for instance, a DSO of −438 days on a revenue of −1000. A
-  numerator keeps its sign. The table of SPEC-0007 R15 lists every ratio; each field states its
-  rule in its schema description. What to change: read such a ratio from
-  `diagnostics.not_computed`, not as a negative number.
+- **Amounts positive by nature (numerical).** A ratio whose denominator or numerator is
+  positive by nature and is given zero or negative is `null` with a `not_defined` entry, for
+  example "revenue is negative (-1000)". New in these versions: the denominators revenue, total
+  assets, invested capital in the capital turnover, D of the leverage form (the cost of debt),
+  fixed assets, current liabilities, cost of sales and purchases, which version 4 divided with
+  their sign (a DSO of −438 days on a revenue of −1000); and the numerators revenue in the
+  capital turnover and the asset turnover and total assets in the equity multiplier, which
+  version 4 used with their sign (a zero revenue gave a turnover of 0). Unchanged: equity,
+  invested capital in ROI, interest, EBITDA in NFP / EBITDA, debt service and debt outstanding
+  as denominators, and EBIT and EBITDA as numerators of the interest covers. Every other
+  numerator, an income amount included, keeps its sign. The table of SPEC-0007 R15 lists every
+  ratio; each field states its rule in its schema description. What to change: read such a ratio
+  from `diagnostics.not_computed`, not as a number.
 - **`roe_leverage.debt_basis_to_equity` (breaking).** The D / equity of the leverage form of
   `ratios.profitability` was `roe_leverage.debt_to_equity`; it is now
   `roe_leverage.debt_basis_to_equity`, because D is on the basis of `leverage.debt_basis` and
@@ -333,26 +338,36 @@ The methods stay `preview`; their promotion is a separate decision of the mainta
   form equals it when the operating return base is equity + D, the pre-tax income is EBIT −
   financial charges and the net income is the pre-tax income − taxes. Every ratio is one exact
   fraction rounded once, as the division of a decimal gives it; a day ratio n × days / d no
-  longer overflows when n × days does and the ratio fits.
+  longer overflows when n × days does and the ratio fits. Averages, margins, the net financial
+  position, the cash conversion cycle and the present value of CFADS are exact sums rounded
+  once: their last digit can differ from the sum of the values shown, and from version 4.
 - **A ratio beyond the decimal range.** In the five ratio groups, a ratio beyond the decimal
   range is `null` with an `out_of_range` entry whose `inputs_to_change_pointers` lists its
   inputs, and the other ratios are returned (as in `ratios.debt_service` since version 5); a
   margin or a sum beyond the range is `FM-E008` with its fields. Version 4 refused the whole
-  input with an `FM-E008` that named no field. What to change: read the entry in place of the
-  error.
+  input with an `FM-E008` that named no field. A ratio built on a ratio beyond the range is
+  computed from its exact value and is `null` only when it exceeds the range itself. The
+  `FM-E008` of the net financial position names it and its gross debt, cash and other items.
+  What to change: read the entry in place of the error.
 - **Covenants: every null output listed.** `value`, `headroom` and `headroom_relative`, and
   `value_unrounded` with `rounding`, are listed in `diagnostics.not_computed` whenever they are
   `null`: `not_defined` with the reason of the denominator for a covenant decided by
   `if_denominator_not_positive`, `out_of_range` with the amounts (and the threshold for the
-  headroom) for a covenant not tested on overflow. A relative headroom beyond the range is
+  headroom, and for every output when the headroom overflows) for a covenant not tested on
+  overflow. A relative headroom beyond the range is
   `out_of_range`, no longer `not_defined`.
 - **Messages.** `FM-E027` ends with "the inputs given compute no output" when the input gives
   amounts, and with "the method choices alone compute nothing" otherwise (also in `dcf.fcff`
   and `dcf.fcfe`); an empty `debt_schedule.periods` is still `FM-E002`, with a message that
   names the periods; a covenant rounding with too many decimal places has a fix; `FM-W014`
   says when the LLCR is not defined that the assumption changes no number.
+- **Net financial position of `dcf.fcff` and `dcf.fcfe`.** It shares the exact sum of the ratio
+  methods: gross debt − cash + other items is computed exactly and rounded once. Its value
+  changes only where the earlier sum, one decimal addition at a time, rounded: amounts with more
+  than 28 significant digits together. No realistic input and no golden case changes.
 - **Descriptions.** The schema descriptions name no version, state the sign rule of each
-  amount, say when an input is refused for lack of the opening balance sheet, and use one term,
+  amount, say "not computed" for an absent debt schedule or leverage block, say when an input
+  is refused for lack of the opening balance sheet, and use one term,
   the valuation date (the start of the first period), for `pv_cfads`, `reserve_balance` and
   `debt_outstanding`.
 

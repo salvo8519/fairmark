@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-working-capital.md
-source_hash: 39a0d2e60c79
+source_hash: cdb12c4d18df
 ---
 # Indici del capitale circolante (`ratios.working_capital`)
 
@@ -124,7 +124,8 @@ l'intervallo è `null` ed elencato `out_of_range` con i suoi input. Ogni indice 
 al più mezza unità dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera
 lascia meno spazio nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra
 pari. Il ciclo di conversione della cassa è calcolato dagli indici in giorni esatti e arrotondato
-una sola volta.
+una sola volta, quindi la sua ultima cifra può differire dalla somma degli indici in giorni
+mostrati.
 
 ## Verificato con
 

@@ -6,7 +6,8 @@ period of a loan schedule and the loan life cover ratio (LLCR).
 
 Method version: 6. Version 6 fixes the findings of the promotion review and audit: each ratio
 is one exact fraction rounded once, as the division of a decimal gives it; the average of two
-net financial positions is exact; one term, the valuation date, names the date of the present
+net financial positions, the net financial position and the sum of the present values of
+CFADS are exact sums rounded once; one term, the valuation date, names the date of the present
 value of CFADS, of the reserve balance and of the debt outstanding; an empty schedule is
 `FM-E002` with a message that names the periods; the warning on a reserve not given says when
 the LLCR is not defined. Version 5 divides each CFADS by its compounding factor $(1 + r)^t$,
@@ -86,7 +87,7 @@ assert s.interest_cover_ebitda["value"] == Decimal("8")
 | `income_statement` | `ebitda`, `ebit`, `interest` of the period, currency units | each amount optional |
 | `closing` | `net_financial_position` with `gross_debt`, `cash` and `other_items` | each amount optional |
 | `opening` | Same field at the start of the period | used with average balances, not used otherwise; each amount optional |
-| `debt_schedule` | `discount_rate`: the cost of debt per period chosen by the analyst (decimal fraction); `debt_outstanding` at the valuation date (the start of the first period); optional `reserve_balance` (debt service reserve account at the valuation date); `periods`: a list of `{"cfads", "debt_service"}` up to the final maturity, at least one | optional: when it is not given, DSCR and LLCR are not defined; every amount in it optional |
+| `debt_schedule` | `discount_rate`: the cost of debt per period chosen by the analyst (decimal fraction); `debt_outstanding` at the valuation date (the start of the first period); optional `reserve_balance` (debt service reserve account at the valuation date); `periods`: a list of `{"cfads", "debt_service"}` up to the final maturity, at least one | optional: when it is not given, DSCR is empty and the present value of CFADS and the LLCR are not computed; every amount in it optional |
 
 ## Outputs
 
@@ -152,15 +153,17 @@ Without a debt schedule `dscr` is empty and `pv_cfads` and `llcr` are listed wit
 | `FM-E002` | A debt schedule is given with no periods; the message names `/debt_schedule/periods` |
 | `FM-E003` | Discount rate at or below −100% per period; the message names `/debt_schedule/discount_rate` |
 | `FM-E027` | Below the minimum input: no output has every input it needs; the message lists the alternative sets of inputs (any one is enough) |
-| `FM-E008` | An amount beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: a present value of CFADS at its period, with `/debt_schedule/discount_rate` in `pointers`; their sum at `/debt_schedule/periods`; the sum with the reserve at `/debt_schedule/reserve_balance`; the net financial position at its balance sheet. A discount rate whose base $1 + r$ exceeds the decimal range at `/debt_schedule/discount_rate`. A ratio beyond the range is not an error: it is `null`, listed in `diagnostics.not_computed` with `out_of_range` |
+| `FM-E008` | An amount beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: a present value of CFADS at its period, with `/debt_schedule/discount_rate` in `pointers`; the present value of CFADS, their exact sum, at `/debt_schedule/periods`; the net financial position at its gross debt, cash and other items, the message naming it. The sum with the reserve is not an output: it enters the LLCR exactly. A discount rate whose base $1 + r$ exceeds the decimal range at `/debt_schedule/discount_rate`. A ratio beyond the range is not an error: it is `null`, listed in `diagnostics.not_computed` with `out_of_range` |
 
 ## Accuracy
 
 Each present value of CFADS is the correctly rounded value of $\text{CFADS}_t / (1 + r)^t$, at
 most half a unit of its last digit from the exact value
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)); the
-present value of CFADS is their sum. Each ratio is the correctly rounded value of its exact
-fraction of the values shown: at most half a unit of its last digit, with up to 28 decimal places
+present value of CFADS is the exact sum of the exact present values, rounded once, so it can
+differ in its last digit from the sum of the values shown. The net financial position and its
+average are exact sums rounded once. Each ratio is the correctly rounded value of its exact
+fraction of the exact amounts: at most half a unit of its last digit, with up to 28 decimal places
 (fewer when the integer part leaves less room in the 96-bit mantissa of the decimal type), ties
 to the even digit.
 

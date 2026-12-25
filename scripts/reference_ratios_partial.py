@@ -1,8 +1,8 @@
 """Independent reference for SPEC-0007 R7 to R11 (ratios from partial input), Python `decimal`.
 
 Written from the formulas and the computability tables of `specs/0007-ratios-covenants/spec.md`
-(amendment of 2026-11-09) and the table of denominators positive by nature of R15 (amendment of
-2026-12-24), sharing no code with the Rust engine or with
+(amendment of 2026-11-09) and the table of denominators and numerators positive by nature of R15
+(amendments of 2026-12-24 and 2026-12-25), sharing no code with the Rust engine or with
 `scripts/reference_ratios.py`. Each function takes a method input as JSON-like data (amounts as
 strings, absent keys meaning "not given") and returns the expected outputs, keyed by their JSON
 pointer in the result value, and the list `not_computed` of `(output, missing)` pairs:
@@ -219,8 +219,10 @@ def profitability(data: dict[str, Any]) -> dict[str, Any]:
         # R15: revenue, total assets, invested capital, equity and D are positive by nature.
         roi = ratio(ebit, base, positive_den=True)
         net_margin = ratio(ni, revenue, positive_den=True)
-        asset_turnover = ratio(revenue, assets, positive_den=True)
-        multiplier = ratio(assets, equity, positive_den=True)
+        # Decision (b) of 2026-12-25: revenue and total assets are positive by nature also as
+        # numerators.
+        asset_turnover = ratio(revenue, assets, positive_den=True, positive_num=True)
+        multiplier = ratio(assets, equity, positive_den=True, positive_num=True)
         out = {
             "/roe": ratio(ni, equity, positive_den=True),
             "/roi": roi,
@@ -228,7 +230,7 @@ def profitability(data: dict[str, Any]) -> dict[str, Any]:
             "/ros": ratio(ebit, revenue, positive_den=True),
             "/ebitda_margin": ratio(ebitda, revenue, positive_den=True),
             "/ebit_margin": ratio(ebit, revenue, positive_den=True),
-            "/capital_turnover": ratio(revenue, base, positive_den=True),
+            "/capital_turnover": ratio(revenue, base, positive_den=True, positive_num=True),
             "/roe_three_factor/net_margin": net_margin,
             "/roe_three_factor/asset_turnover": asset_turnover,
             "/roe_three_factor/equity_multiplier": multiplier,

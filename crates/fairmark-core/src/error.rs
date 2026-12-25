@@ -649,12 +649,43 @@ macro_rules! decimal_range {
 
 pub(crate) use {decimal_range, largest_decimal};
 
-/// The decimal range as the reports of a rate state it, for `format!`.
-const DECIMAL_RANGE: &str = decimal_range!();
+/// The decimal range as every report and reason states it, for `format!`.
+pub(crate) const DECIMAL_RANGE: &str = decimal_range!();
 
-/// The decimal range in words, for a reason written outside this module.
-pub(crate) fn decimal_range_text() -> &'static str {
-    DECIMAL_RANGE
+/// The message of the `FM-E008` of an amount of a `ratios.*` method beyond the decimal range
+/// (SPEC-0007 R18): it names the amount and the range.
+macro_rules! amount_beyond {
+    ($name:literal) => {
+        concat!(
+            "the ",
+            $name,
+            ": it exceeds the decimal range, ",
+            $crate::error::decimal_range!()
+        )
+    };
+}
+
+pub(crate) use amount_beyond;
+
+/// The `FM-E008` of an amount beyond the decimal range (SPEC-0007 R18): `message` names it
+/// ([`amount_beyond`]), `pointer` is the field to correct and `others` the other inputs of the
+/// amount; `expected` and the fix name the range and every field.
+pub(crate) fn amount_beyond_range(
+    message: &'static str,
+    pointer: &str,
+    others: &[&str],
+) -> FairmarkError {
+    range_report(
+        message,
+        concat!(
+            "an amount of at most ",
+            decimal_range!(),
+            " in absolute value"
+        ),
+        "the amount",
+        pointer,
+        others,
+    )
 }
 
 /// The rate whose growth over one year is the largest decimal, as a formula: the bound of
@@ -1084,8 +1115,8 @@ pub(crate) fn ratio_not_computed_reason(label: &str) -> String {
 /// range (SPEC-0007 R18): a part, or the value built from them, exceeds it.
 pub(crate) fn composite_not_computed_reason(label: &str) -> String {
     format!(
-        "{label} exceeds the decimal range ({DECIMAL_RANGE}), or a ratio it is built from does: \
-         the ratios it is built from are too large; the other outputs are returned"
+        "{label} exceeds the decimal range ({DECIMAL_RANGE}): computed exactly from the ratios it \
+         is built from, it is too large; the other outputs are returned"
     )
 }
 

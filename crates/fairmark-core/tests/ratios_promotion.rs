@@ -216,8 +216,8 @@ fn ac14_a_net_cash_position_leaves_the_cost_of_debt_not_defined() {
 }
 
 /// The review: a negative total assets gave a ROA. ROA, ROI on total assets, the asset
-/// turnover and the capital turnover are now not defined; the equity multiplier keeps the sign
-/// of its numerator: −6000 / 2000 = −3; ROS = 500 / 5000 = 0.1.
+/// turnover, the capital turnover and the equity multiplier, whose numerator total assets is
+/// positive by nature (decision (b) of 2026-12-25), are not defined; ROS = 500 / 5000 = 0.1.
 #[test]
 fn ac14_a_negative_total_assets_leaves_its_ratios_not_defined() {
     let mut input = profitability();
@@ -230,19 +230,17 @@ fn ac14_a_negative_total_assets_leaves_its_ratios_not_defined() {
         "/roi",
         "/capital_turnover",
         "/roe_three_factor/asset_turnover",
+        "/roe_three_factor/equity_multiplier",
     ] {
         assert_not_defined(&out, ratio, reason);
     }
-    assert_eq!(
-        value_of(&out, "/roe_three_factor/equity_multiplier"),
-        &json!("-3")
-    );
     assert_eq!(value_of(&out, "/ros"), &json!("0.1"));
     assert!(conventions(&out).contains("revenue, total assets"));
 }
 
-/// Revenue is the denominator of four ratios; a negative revenue makes each not defined, and
-/// the capital turnover, where revenue is the numerator, is −1000 / 4000 = −0.25.
+/// Revenue is the denominator of four ratios and the numerator of the two turnovers, positive
+/// by nature in both places (decision (b) of 2026-12-25): a negative revenue makes the six not
+/// defined.
 #[test]
 fn ac14_a_negative_revenue_leaves_the_margins_not_defined() {
     let mut input = profitability();
@@ -256,7 +254,12 @@ fn ac14_a_negative_revenue_leaves_the_margins_not_defined() {
     ] {
         assert_not_defined(&out, ratio, "revenue is negative (-1000)");
     }
-    assert_eq!(value_of(&out, "/capital_turnover"), &json!("-0.25"));
+    assert_not_defined(&out, "/capital_turnover", "revenue is negative (-1000)");
+    assert_not_defined(
+        &out,
+        "/roe_three_factor/asset_turnover",
+        "revenue is negative (-1000)",
+    );
     assert_not_defined(&out, "/roe_three_factor/roe", "net margin is not defined");
 }
 
@@ -321,6 +324,40 @@ fn ac14_numerators_keep_their_sign() {
     assert_eq!(value_of(&out, "/roe"), &json!("-0.13"));
     assert_eq!(value_of(&out, "/ros"), &json!("-0.1"));
     assert_eq!(value_of(&out, "/roe_leverage/tax_rate"), &json!("-0.35"));
+}
+
+/// Decision (b) of 2026-12-25: a zero revenue gives no turnover (it was 0) and a zero total
+/// assets no equity multiplier.
+#[test]
+fn ac14_a_zero_numerator_positive_by_nature_leaves_its_ratio_not_defined() {
+    let mut input = profitability();
+    input["income_statement"]["revenue"] = json!("0");
+    let out = result("ratios.profitability", &input);
+    for ratio in ["/capital_turnover", "/roe_three_factor/asset_turnover"] {
+        assert_not_defined(&out, ratio, "revenue is zero");
+    }
+    let mut input = profitability();
+    input["closing"]["total_assets"] = json!("0");
+    let out = result("ratios.profitability", &input);
+    assert_not_defined(
+        &out,
+        "/roe_three_factor/equity_multiplier",
+        "total assets is zero",
+    );
+    assert!(conventions(&out).contains("numerators positive by nature"));
+}
+
+/// The leverage effect built on a D / equity not defined names that ratio by its own name.
+#[test]
+fn ac14_a_part_not_defined_is_named_by_its_name() {
+    let mut input = profitability();
+    input["closing"]["equity"] = json!("-1");
+    let out = result("ratios.profitability", &input);
+    assert_not_defined(
+        &out,
+        "/roe_leverage/leverage_effect",
+        "D / equity (debt basis) is not defined",
+    );
 }
 
 // ------------------------------------------------------------------ R16, AC16
@@ -419,6 +456,55 @@ fn ac18_a_day_ratio_is_one_exact_fraction() {
     input["closing"]["trade_receivables"] = json!(big);
     let out = result("ratios.working_capital", &input);
     assert_eq!(value_of(&out, "/days_sales_outstanding"), &json!("365"));
+}
+
+/// The final audit: a part beyond the decimal range enters its composite with its exact value.
+/// Asset turnover = 10^10 / 10^-20 = 10^30 is beyond the range, yet the three-factor ROE
+/// (100 / 10^10) × 10^30 × (10^-20 / 1) = 100 equals ROE = 100 / 1.
+#[test]
+fn ac17_a_composite_is_computed_when_a_part_is_beyond_the_range() {
+    let input = json!({
+        "balances": "closing", "operating_return_base": "total_assets",
+        "income_statement": {"revenue": "10000000000", "net_income": "100"},
+        "closing": {"equity": "1", "total_assets": "0.00000000000000000001"}
+    });
+    let out = result("ratios.profitability", &input);
+    assert_eq!(
+        value_of(&out, "/roe_three_factor/asset_turnover"),
+        &Value::Null
+    );
+    assert_eq!(value_of(&out, "/roe"), &json!("100"));
+    assert_eq!(
+        value_of(&out, "/roe_three_factor/roe"),
+        &json!("100"),
+        "{out:#}"
+    );
+    assert!(!has_entry(&out, "/value/roe_three_factor/roe"));
+}
+
+/// The final audit: margins are exact sums of the exact averages, rounded once. Average
+/// current assets 333675833656668058.451605, inventories 0.0000000027163804819326785 and
+/// current liabilities 4.7631606908378: the exact treasury margin rounds to ...30645, where
+/// subtracting the rounded quick assets first gives ...30644 (Python fractions, by hand from
+/// the inputs).
+#[test]
+fn ac17_margins_are_exact_sums_rounded_once() {
+    let input = json!({
+        "balances": "average",
+        "closing": {"current_assets": "667351667313336116.90321",
+                    "inventories": "5.807460963865357E-9", "current_liabilities": "9.4950"},
+        "opening": {"current_assets": "0", "inventories": "-3.747E-10",
+                    "current_liabilities": "0.0313213816756"}
+    });
+    let out = result("ratios.liquidity", &input);
+    assert_eq!(
+        out["value"]["net_working_capital"],
+        json!("333675833656668053.68844430916")
+    );
+    assert_eq!(
+        out["value"]["treasury_margin"],
+        json!("333675833656668053.68844430645")
+    );
 }
 
 /// The average of two balances near the largest decimal is computed exactly: their sum would
@@ -546,6 +632,34 @@ fn ac19_a_margin_beyond_the_range_names_its_inputs() {
     let r = report("ratios.liquidity", &input);
     assert_eq!(r["code"], "FM-E008", "{r:#}");
     assert_eq!(r["pointer"], "/closing/current_assets", "{r:#}");
+    assert!(r["message"]
+        .as_str()
+        .unwrap()
+        .contains("net working capital: it exceeds the decimal range"));
+}
+
+/// The net financial position beyond the range names its amounts and itself (review S5).
+#[test]
+fn ac19_a_net_financial_position_beyond_the_range_names_its_amounts() {
+    let mut input = capital_structure();
+    let nfp = &mut input["closing"]["net_financial_position"];
+    nfp["gross_debt"] = json!(NEAR_MAX);
+    nfp["cash"] = json!(format!("-{NEAR_MAX}"));
+    nfp["other_items"] = json!([{"name": "leases", "amount": "1"}]);
+    let r = report("ratios.capital_structure", &input);
+    assert_eq!(r["code"], "FM-E008", "{r:#}");
+    assert_eq!(
+        r["pointers"],
+        json!([
+            "/closing/net_financial_position/gross_debt",
+            "/closing/net_financial_position/cash",
+            "/closing/net_financial_position/other_items/0/amount"
+        ])
+    );
+    assert!(r["message"]
+        .as_str()
+        .unwrap()
+        .contains("the net financial position"));
 }
 
 // ------------------------------------------------------------------ R19, AC20
@@ -743,4 +857,37 @@ fn ac24_steps_of_sums_write_the_words_of_their_formula() {
         formula("Net financial position (closing)"),
         "gross debt − cash + other items = 2200 − 300"
     );
+}
+
+/// Review S10: a headroom beyond the range is set by the threshold too, so every entry of the
+/// covenant names it. Tested value 79228162514264337593543950000 at most −79228162514264337593543950000:
+/// the headroom, threshold − value, is about −1.6 × 10^29.
+#[test]
+fn ac20_a_headroom_beyond_the_range_names_the_threshold_everywhere() {
+    let c = covenant(Some(NEAR_MAX), Some("1"), &format!("-{NEAR_MAX}"));
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    let with_threshold = json!([
+        "/covenants/0/numerator/amount",
+        "/covenants/0/denominator/amount",
+        "/covenants/0/threshold"
+    ]);
+    for (_, inputs) in out_of_range(&out) {
+        assert_eq!(inputs, with_threshold);
+    }
+    assert_eq!(out_of_range(&out).len(), 3);
+}
+
+/// Audit (4): a rounded value that does not fit the decimal type is a question of digits:
+/// (10^24 + 1) / 3 at 6 decimal places needs 30 digits.
+#[test]
+fn ac20_a_rounded_value_that_does_not_fit_says_so() {
+    let mut c = covenant(Some("1000000000000000000000001"), Some("3"), "3.5");
+    c["rounding"] = json!({"decimal_places": 6, "mode": "half_up"});
+    let out = result("ratios.covenants", &json!({"covenants": [c]}));
+    assert_eq!(out["value"]["covenants"][0]["not_tested_code"], "overflow");
+    let e = entry(&out, "/value/covenants/0/value");
+    assert_eq!(e["reason_code"], "out_of_range", "{e}");
+    let reason = e["reason"].as_str().unwrap();
+    assert!(reason.contains("does not fit the decimal type"), "{reason}");
+    assert!(!reason.contains("7.9 × 10^28"), "{reason}");
 }

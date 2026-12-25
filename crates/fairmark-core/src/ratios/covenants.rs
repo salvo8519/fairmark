@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Missing, NotComputedList, RatioValue, MISSING_CONVENTION};
 use crate::dates::Date;
-use crate::error::decimal_range_text;
+use crate::error::DECIMAL_RANGE;
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::method::Method;
@@ -438,8 +438,10 @@ enum Nulls {
     /// Decided by `if_denominator_not_positive`, or not tested on it: no tested value, for the
     /// reason of the denominator.
     NotDefined(String),
-    /// Not tested because a value exceeds the decimal range, for the reason given.
-    OutOfRange(String),
+    /// Not tested because a value does not fit the decimal type, for the reason given; `true`
+    /// when the value that does not fit is the headroom, which the threshold also sets, so
+    /// every entry names the threshold among the inputs to change (R19).
+    OutOfRange(String, bool),
 }
 
 /// Tests the covenant at position `i` (numbered from 1 in the audit trail); also returns why
@@ -571,7 +573,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         let r = not_tested_missing(ex, &label, result, &missing);
         return (r, Some(Nulls::Missing(missing)));
     };
-    let overflow = |ex: &mut Explain, result, reason: &str, what: &str| {
+    let overflow = |ex: &mut Explain, result, reason: &str, entry: String, headroom: bool| {
         let r = not_tested(
             ex,
             &label,
@@ -579,14 +581,19 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
             NotTestedCode::Overflow,
             reason.to_owned(),
         );
-        let entry = format!(
-            "{what} exceeds the decimal range ({}): the covenant is not tested",
-            decimal_range_text()
-        );
-        (r, Some(Nulls::OutOfRange(entry)))
+        (r, Some(Nulls::OutOfRange(entry, headroom)))
+    };
+    let beyond = |what: &str| {
+        format!("{what} exceeds the decimal range ({DECIMAL_RANGE}): the covenant is not tested")
     };
     let Ok(unrounded) = num::div(n, d) else {
-        return overflow(ex, result, OVERFLOW_VALUE, "the tested value");
+        return overflow(
+            ex,
+            result,
+            OVERFLOW_VALUE,
+            beyond("the tested value"),
+            false,
+        );
     };
     ex.step(
         format!("{label}: tested value"),
@@ -601,7 +608,13 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         None => (unrounded, None),
         Some(r) => {
             let Some(rounded) = round_exact(n, d, r) else {
-                return overflow(ex, result, OVERFLOW_ROUNDED, "the rounded tested value");
+                // Places of the agreement and digits of the value need more than the 96-bit
+                // mantissa: a question of digits, not only of magnitude.
+                let entry = "the rounded tested value does not fit the decimal type (a 96-bit \
+                             mantissa at the decimal places of the agreement): the covenant is not \
+                             tested"
+                    .to_owned();
+                return overflow(ex, result, OVERFLOW_ROUNDED, entry, false);
             };
             ex.step(
                 format!("{label}: rounded tested value"),
@@ -639,7 +652,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         )
     };
     let Ok(headroom) = headroom else {
-        return overflow(ex, result, OVERFLOW_HEADROOM, "the headroom");
+        return overflow(ex, result, OVERFLOW_HEADROOM, beyond("the headroom"), true);
     };
     ex.step(format!("{label}: headroom"), formula, headroom);
 
@@ -671,7 +684,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         // Beyond the decimal range (R19): listed `out_of_range` with the inputs to change.
         let reason = format!(
             "the relative headroom, headroom / threshold, exceeds the decimal range ({})",
-            decimal_range_text()
+            DECIMAL_RANGE
         );
         ex.convention(format!("{relative_label} not computed: {reason}"));
         RatioValue::beyond_range(reason, Vec::new())
@@ -877,9 +890,10 @@ fn list_nulls(
                 nc.not_defined(at(output), &reason);
             }
         }
-        Some(Nulls::OutOfRange(reason)) => {
+        Some(Nulls::OutOfRange(reason, headroom)) => {
+            let of_values: &[String] = if headroom { &with_threshold } else { &amounts };
             for output in &values {
-                nc.out_of_range(at(output), &reason, &amounts);
+                nc.out_of_range(at(output), &reason, of_values);
             }
             for output in ["headroom", "headroom_relative"] {
                 nc.out_of_range(at(output), &reason, &with_threshold);

@@ -6,8 +6,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    amounts_given, composite, denominator_conventions, given, BalanceBasis, Balances, DayBasis,
-    DayRatio, NotComputedList, Ratio, RatioValue, MISSING_CONVENTION,
+    amounts_given, composite, given, ratio_conventions, BalanceBasis, Balances, DayBasis, DayRatio,
+    NotComputedList, Ratio, RatioValue, MISSING_CONVENTION,
 };
 use crate::error::Result;
 use crate::explain::Explain;
@@ -41,15 +41,18 @@ pub struct WorkingCapitalIncome {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WorkingCapitalBalances {
-    /// Trade receivables, in currency units.
+    /// Trade receivables, in currency units. Used as given, with its sign: zero gives a DSO of
+    /// 0 days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade_receivables: Option<Decimal>,
-    /// Inventories, in currency units.
+    /// Inventories, in currency units. Used as given, with its sign: zero gives a DIO of 0
+    /// days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
-    /// Trade payables, in currency units.
+    /// Trade payables, in currency units. Used as given, with its sign: zero gives a DPO of 0
+    /// days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade_payables: Option<Decimal>,
@@ -82,9 +85,9 @@ pub struct WorkingCapitalInput {
 pub struct WorkingCapitalOutput {
     /// Trade receivables × days / revenue, days, one exact fraction rounded once.
     pub days_sales_outstanding: RatioValue,
-    /// Inventories × days / cost of sales, days.
+    /// Inventories × days / cost of sales, days, one exact fraction rounded once.
     pub days_inventory_outstanding: RatioValue,
-    /// Trade payables × days / purchases, days.
+    /// Trade payables × days / purchases, days, one exact fraction rounded once.
     pub days_payable_outstanding: RatioValue,
     /// DSO + DIO − DPO, days.
     pub cash_conversion_cycle: RatioValue,
@@ -106,10 +109,10 @@ pub fn working_capital(input: &WorkingCapitalInput) -> Result<(WorkingCapitalOut
          on the same VAT basis, and trade payables and purchases likewise",
     );
     ex.convention(
-        "a day ratio is one exact fraction, balance × days / flow, rounded once; the cash \
-         conversion cycle is computed from the exact day ratios and rounded once",
+        "a day ratio is the one fraction balance × days / flow; the cash conversion cycle is \
+         computed from the exact day ratios",
     );
-    denominator_conventions(&mut ex, &["revenue", "cost of sales", "purchases"]);
+    ratio_conventions(&mut ex, &["revenue", "cost of sales", "purchases"], &[]);
     ex.convention(MISSING_CONVENTION);
 
     let empty = WorkingCapitalBalances::default();
@@ -164,10 +167,10 @@ pub fn working_capital(input: &WorkingCapitalInput) -> Result<(WorkingCapitalOut
         |e, v| {
             (
                 e[0].add(&e[1]).sub(&e[2]),
-                format!("{} + {} − {}", text(v[0]), text(v[1]), text(v[2])),
+                format!("{} + {} − {}", v[0], v[1], v[2]),
             )
         },
-    );
+    )?;
 
     let mut nc = NotComputedList::default();
     let output = WorkingCapitalOutput {

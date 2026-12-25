@@ -9,10 +9,13 @@ Every amount is optional: give what you have. A ratio whose amounts are not all 
 ``value`` ``None`` and is listed in ``result.not_computed`` (the diagnostics of the envelope)
 with the JSON pointers of the inputs it lacks; a missing amount is never taken as zero. A ratio
 that is not meaningful has ``value`` ``None`` and an entry with ``reason_code``
-``not_defined``, with the reason, in ``result.not_computed``: a zero denominator, or a
-denominator positive by nature (revenue, total assets, equity, current liabilities, cost of
-sales, purchases, interest, debt service...) given negative; a numerator (net income, EBIT,
-EBITDA) is used with its sign. A ratio beyond the decimal range has an entry with
+``not_defined``, with the reason, in ``result.not_computed``: a zero denominator; a denominator
+positive by nature given negative (revenue, total assets, invested capital, equity, the debt D
+of the leverage form, fixed assets, current liabilities, cost of sales, purchases, interest,
+EBITDA in NFP / EBITDA, debt service, debt outstanding); or a numerator positive by nature given
+zero or negative (revenue in the turnovers, total assets in the equity multiplier, EBIT and
+EBITDA in the interest covers). Every other numerator, net income, EBIT, EBITDA and profit
+before taxes included, is used with its sign. A ratio beyond the decimal range has an entry with
 ``reason_code`` ``out_of_range`` naming the inputs to change. The other ratios of the group are
 still computed. Only the method choices are required:
 ``balances``, and ``operating_return_base`` or ``day_basis`` where the group uses them. At
@@ -69,7 +72,7 @@ def profitability(
     ``leverage`` (optional) enables the leverage form ROE = [ROI + (ROI - i) x D/E] x (1 - t):
     ``debt_basis`` (``"gross_financial_debt"`` or ``"net_financial_position"``),
     ``financial_charges``, ``taxes``, ``pre_tax_income``; D itself is ``debt`` in the balance
-    sheets. Without it the leverage form is not defined. Its D / equity is
+    sheets. Without it the outputs of the leverage form are not computed. Its D / equity is
     ``roe_leverage["debt_basis_to_equity"]``, on the debt basis chosen, distinct from
     ``debt_to_equity`` of :func:`capital_structure`. The three-factor ROE is the exact product
     of its factors and equals ROE.
@@ -192,11 +195,12 @@ def debt_service(
     ``income_statement``: ``ebitda``, ``ebit``, ``interest``; ``ebitda_definition`` and
     ``interest_definition`` state in words how EBITDA and interest were measured; the ratios on
     EBITDA and the interest covers need them. Every amount is optional. Balance sheets:
-    ``net_financial_position``. ``debt_schedule`` (optional; when it is not given, DSCR and
-    LLCR are not defined): ``discount_rate`` (cost of debt per period), ``debt_outstanding`` (at
-    the valuation date, the start of the first period), optional ``reserve_balance`` (at the
-    valuation date, added undiscounted to the LLCR numerator) and ``periods``, a list of
-    ``{"cfads": ..., "debt_service": ...}`` up to the final maturity, at least one.
+    ``net_financial_position``. ``debt_schedule`` (optional; when it is not given, DSCR is empty
+    and the LLCR is not computed): ``discount_rate`` (cost of debt per period),
+    ``debt_outstanding`` (at the valuation date, the start of the first period), optional
+    ``reserve_balance`` (at the valuation date, added undiscounted to the LLCR numerator) and
+    ``periods``, a list of ``{"cfads": ..., "debt_service": ...}`` up to the final maturity, at
+    least one.
     ``number_format``: ``"standard"`` (the default) or ``"it"``.
     """
     return run(

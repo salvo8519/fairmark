@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-capital-structure.md
-source_hash: 4c286044a4cf
+source_hash: 36fae9e58bef
 ---
 # Indici di struttura finanziaria (`ratios.capital_structure`)
 
@@ -151,11 +151,13 @@ non è elencato.
 | --- | --- |
 | `FM-E001` | `balances` mancante o diverso da `closing` e `average`; un campo sconosciuto; un'altra voce senza `name`; un importo che non è un decimale |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Una posizione finanziaria netta o un margine oltre l'intervallo dei decimali (input molto al di fuori di un intervallo realistico), localizzati nei loro campi; un indice oltre l'intervallo non è un errore: è `null` ed elencato `out_of_range` |
+| `FM-E008` | Una posizione finanziaria netta o un margine oltre l'intervallo dei decimali (input molto al di fuori di un intervallo realistico): il messaggio li nomina, `pointer` e `pointers` indicano i loro importi di input (per la posizione finanziaria netta, debiti finanziari lordi, disponibilità liquide e altre voci); un indice oltre l'intervallo non è un errore: è `null` ed elencato `out_of_range` |
 
 ## Precisione
 
-I margini sono differenze esatte. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
+La posizione finanziaria netta, i margini e la somma di capitale proprio e passività non correnti
+sono somme esatte degli importi esatti, medie comprese, arrotondate una sola volta; ogni indice è
+calcolato da questi valori esatti, non dai valori mostrati. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
 dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio
 nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari.
 

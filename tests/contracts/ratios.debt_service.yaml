@@ -82,9 +82,11 @@ conventions:
     closing:
       net_financial_position: {gross_debt: '2200', cash: '300', other_items: []}
   expect:
-  - 'DSCR and LLCR not defined: no debt schedule given'
-  - an interest cover is also not defined when its numerator (EBIT or EBITDA) is zero or negative
-  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: interest, EBITDA, debt service and debt outstanding; a numerator is used with its sign'
+  - 'DSCR and LLCR not computed: debt schedule not given'
+  - 'a ratio is not defined when its numerator, positive by nature, is zero or negative; numerators positive by nature: EBIT and EBITDA (interest covers)'
+  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: interest, EBITDA, debt service and debt outstanding'
+  - every other numerator, an income amount included, is used with its sign
+  - 'every ratio, average, sum and margin is one exact fraction of the amounts given: each result is computed exactly and rounded once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the even last digit'
 - input:
     balances: closing
     ebitda_definition: reported EBITDA, no adjustments

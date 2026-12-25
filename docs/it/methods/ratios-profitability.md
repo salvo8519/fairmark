@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-profitability.md
-source_hash: 04b366225f22
+source_hash: 9147ffddf172
 ---
 # Indici di redditività (`ratios.profitability`)
 
@@ -12,7 +12,8 @@ motivo, e gli altri indici sono comunque calcolati.
 
 Versione del metodo: 5. La versione 5 corregge i rilievi della revisione e dell'audit per la
 promozione: un denominatore positivo per natura (ricavi, totale attivo, capitale investito,
-capitale proprio, D) fornito pari a zero o negativo rende non definito il suo indice; il
+capitale proprio, D) fornito pari a zero o negativo rende non definito il suo indice, e così un
+numeratore positivo per natura (ricavi nelle rotazioni, totale attivo nell'equity multiplier); il
 rapporto D / capitale proprio della forma con leva finanziaria è `debt_basis_to_equity`; i
 prodotti delle due scomposizioni sono esatti, quindi il ROE in tre fattori coincide con il ROE;
 un indice oltre l'intervallo dei decimali è elencato `out_of_range` e gli altri sono restituiti.
@@ -141,7 +142,7 @@ assert lev.roe_leverage["roe"]["value"] == Decimal("0.13")  # 0,2 × (1 − 0,35
 | `income_statement` | `revenue`, `ebitda`, `ebit`, `net_income` del periodo, in unità monetarie | ogni importo facoltativo |
 | `closing` | `equity`, `total_assets`; con base capitale investito, `invested_capital`; con `leverage`, `debt` (D sulla base scelta); in unità monetarie | ogni importo facoltativo |
 | `opening` | Gli stessi campi all'inizio del periodo | usato con saldi medi, non usato altrimenti; ogni importo facoltativo |
-| `leverage` | `debt_basis` (`gross_financial_debt` o `net_financial_position`, senza default, obbligatorio nel blocco), `financial_charges`, `taxes`, `pre_tax_income` del periodo, in unità monetarie | facoltativo: senza di esso la forma con leva finanziaria non è definita; ogni importo facoltativo |
+| `leverage` | `debt_basis` (`gross_financial_debt` o `net_financial_position`, senza default, obbligatorio nel blocco), `financial_charges`, `taxes`, `pre_tax_income` del periodo, in unità monetarie | facoltativo: senza di esso gli output della forma con leva finanziaria non sono calcolati (elencati con `/leverage`); ogni importo facoltativo |
 
 ## Output
 
@@ -209,7 +210,7 @@ assert roa["missing_any_of"] == [["/closing/total_assets", "/income_statement/eb
 | Forma con leva finanziaria | D secondo `debt_basis`; i = oneri finanziari / D; t = imposte / risultato ante imposte (aliquota effettiva); ROI sulla base del rendimento operativo; `debt` fornito senza `leverage` è segnalato come non usato | `debt_basis` obbligatorio quando `leverage` è fornito |
 | ROE in tre fattori | sul totale attivo (rotazione dell'attivo ed equity multiplier), qualunque sia la base del rendimento operativo | fissa |
 | Saldi | applicati a ogni importo di stato patrimoniale, al numeratore o al denominatore, D compreso | fissa |
-| Non definito | un denominatore nullo; un denominatore positivo per natura fornito negativo: ricavi (ROS, EBITDA margin ed EBIT margin, margine netto), totale attivo (ROA, rotazione dell'attivo e, su base totale attivo, ROI e rotazione del capitale investito), capitale investito (ROI e rotazione del capitale investito), capitale proprio (ROE, equity multiplier, D / capitale proprio) e D (il costo del debito i: una posizione di cassa netta non dà alcun i); un indice costruito su un indice non definito; input di `leverage` assenti per la forma con leva finanziaria. Un numeratore (utile netto, EBIT, EBITDA, ricavi nelle rotazioni, D in D / capitale proprio) è usato con il suo segno; il risultato ante imposte, denominatore di t, può essere una perdita ed è usato con il suo segno, e lo zero rende t non definito | fissa |
+| Non definito | un denominatore nullo; un denominatore positivo per natura fornito negativo: ricavi (ROS, EBITDA margin ed EBIT margin, margine netto), totale attivo (ROA, rotazione dell'attivo e, su base totale attivo, ROI e rotazione del capitale investito), capitale investito (ROI e rotazione del capitale investito), capitale proprio (ROE, equity multiplier, D / capitale proprio) e D (il costo del debito i: una posizione di cassa netta non dà alcun i); un numeratore positivo per natura nullo o negativo: ricavi (rotazione del capitale investito e rotazione dell'attivo) e totale attivo (equity multiplier); un indice costruito su un indice non definito. Ogni altro numeratore (utile netto, EBIT, EBITDA, D in D / capitale proprio) è usato con il suo segno; il risultato ante imposte, denominatore di t, può essere una perdita ed è usato con il suo segno, e lo zero rende t non definito. Senza `leverage` la forma con leva finanziaria non è calcolata | fissa |
 | Aritmetica | ogni indice è un'unica frazione esatta arrotondata una sola volta; il ROE in tre fattori e i prodotti della forma con leva finanziaria sono calcolati dai valori esatti delle loro parti e arrotondati una sola volta | fissa |
 
 Il ROS è l'EBIT sui ricavi, quindi coincide con l'EBIT margin; sono restituiti entrambi perché
@@ -228,9 +229,11 @@ Un valore oltre l'intervallo dei decimali qui non è mai un errore: ogni indice 
 esatta e la media di due saldi rientra sempre nell'intervallo, quindi un indice oltre l'intervallo
 è `null` ed elencato `out_of_range` con i suoi input. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
 dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio
-nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari. Il ROE in tre fattori e i prodotti
-della forma con leva finanziaria sono calcolati dai fattori esatti e arrotondati una sola volta,
-quindi il ROE in tre fattori coincide con il ROE diretto cifra per cifra.
+nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari. Le medie sono
+esatte. Il ROE in tre fattori e i prodotti della forma con leva finanziaria sono calcolati dai
+fattori esatti e arrotondati una sola volta, quindi il ROE in tre fattori coincide con il ROE
+diretto cifra per cifra; un fattore oltre l'intervallo dei decimali entra con il suo valore
+esatto, e solo un prodotto il cui valore supera l'intervallo è `null`.
 
 ## Verificato con
 

@@ -1,13 +1,12 @@
 //! `ratios.profitability`: does the company earn enough on what it uses? (SPEC-0007)
 
-use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    amounts_given, composite, defined_amount, denominator_conventions, given, over_positive,
-    quotient, require_definition, BalanceBasis, Balances, Given, NotComputedList, Ratio,
+    amounts_given, both_positive, composite, defined_amount, given, over_positive, quotient,
+    ratio_conventions, require_definition, BalanceBasis, Balances, Given, NotComputedList, Ratio,
     RatioValue, MISSING_CONVENTION,
 };
 use crate::error::Result;
@@ -30,22 +29,25 @@ pub enum OperatingReturnBase {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProfitabilityIncome {
-    /// Revenue of the period, in currency units. Positive by nature: zero or negative leaves
-    /// the ratios over revenue (ROS, EBITDA and EBIT margins, net margin) not defined; it is
-    /// used with its sign as the numerator of the turnovers.
+    /// Revenue of the period, in currency units. Positive by nature, as denominator and as
+    /// numerator: zero or negative leaves the ratios over revenue (ROS, EBITDA and EBIT
+    /// margins, net margin) and the turnovers (capital turnover, asset turnover) not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub revenue: Option<Decimal>,
     /// EBITDA of the period, in currency units, as defined in `ebitda_definition` (the EBITDA
-    /// margin needs both). May be negative.
+    /// margin needs both). An income amount, used with its sign: a negative EBITDA gives a
+    /// negative margin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebitda: Option<Decimal>,
-    /// EBIT (operating result) of the period, in currency units. May be negative.
+    /// EBIT (operating result) of the period, in currency units. An income amount, used with its
+    /// sign in ROI, ROA, ROS and the EBIT margin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub ebit: Option<Decimal>,
-    /// Net income of the period, in currency units. May be negative.
+    /// Net income of the period, in currency units. An income amount, used with its sign in ROE
+    /// and the net margin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub net_income: Option<Decimal>,
@@ -56,14 +58,15 @@ pub struct ProfitabilityIncome {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProfitabilityBalances {
-    /// Shareholders' equity, in currency units. May be negative: zero or negative leaves the
-    /// ratios over equity (ROE, equity multiplier, D / equity) not defined.
+    /// Shareholders' equity, in currency units. May be given negative, but as the denominator of
+    /// ROE, the equity multiplier and D / equity it is positive by nature: zero or negative
+    /// leaves them not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub equity: Option<Decimal>,
-    /// Total assets, in currency units. Positive by nature: zero or negative leaves ROA, the
-    /// asset turnover and, on the total assets base, ROI and the capital turnover not defined;
-    /// it is used with its sign as the numerator of the equity multiplier.
+    /// Total assets, in currency units. Positive by nature, as denominator and as numerator:
+    /// zero or negative leaves ROA, the asset turnover, the equity multiplier and, on the total
+    /// assets base, ROI and the capital turnover not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_assets: Option<Decimal>,
@@ -76,8 +79,8 @@ pub struct ProfitabilityBalances {
     /// Debt D of the leverage form, in currency units, on the basis chosen in
     /// `leverage.debt_basis`. Used when `leverage` is given; not used otherwise. Positive by
     /// nature as the denominator of the cost of debt: zero or negative (a net cash position)
-    /// leaves the cost of debt and the leverage form not defined; used with its sign in
-    /// D / equity.
+    /// leaves the cost of debt and the leverage form not defined; used with its sign as the
+    /// numerator of D / equity (a net cash position gives a negative D / equity).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub debt: Option<Decimal>,
@@ -111,13 +114,13 @@ pub struct LeverageInputs {
     /// Basis of D: `gross_financial_debt` or `net_financial_position`. Required when `leverage`
     /// is given, no default.
     pub debt_basis: DebtBasis,
-    /// Financial charges of the period, in currency units; i = financial charges / D. Absent
-    /// or null: not given.
+    /// Financial charges of the period, in currency units; i = financial charges / D. Used with
+    /// its sign (net financial income gives a negative i). Absent or null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub financial_charges: Option<Decimal>,
-    /// Income taxes of the period, in currency units; t = taxes / pre-tax income. Absent or
-    /// null: not given.
+    /// Income taxes of the period, in currency units; t = taxes / pre-tax income. Used with its
+    /// sign (a tax credit gives a negative t). Absent or null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub taxes: Option<Decimal>,
@@ -154,8 +157,9 @@ pub struct ProfitabilityInput {
     /// not computed, and the input is refused (`FM-E027`) when no other ratio can be computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<ProfitabilityBalances>,
-    /// Inputs of the leverage form of the ROE decomposition. Absent: the leverage form is not
-    /// defined and the other ratios are computed.
+    /// Inputs of the leverage form of the ROE decomposition. Absent or null: not given; the
+    /// outputs of the leverage form are not computed (listed with `/leverage`) and the other
+    /// ratios are computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leverage: Option<LeverageInputs>,
 }
@@ -256,9 +260,8 @@ pub fn profitability(input: &ProfitabilityInput) -> Result<(ProfitabilityOutput,
     );
     ex.convention("ROA = EBIT / total assets");
     ex.convention(
-        "every ratio is one exact fraction rounded once; the products of the two ROE \
-         decompositions are computed from the exact factors and rounded once, so the \
-         three-factor ROE equals ROE",
+        "the products of the two ROE decompositions are computed from the exact factors, so \
+         the three-factor ROE equals ROE",
     );
     let positive: &[&str] = match input.operating_return_base {
         OperatingReturnBase::InvestedCapital => {
@@ -266,7 +269,14 @@ pub fn profitability(input: &ProfitabilityInput) -> Result<(ProfitabilityOutput,
         }
         OperatingReturnBase::TotalAssets => &["revenue", "total assets", "equity", "D"],
     };
-    denominator_conventions(&mut ex, positive);
+    ratio_conventions(
+        &mut ex,
+        positive,
+        &[
+            "revenue (capital turnover, asset turnover)",
+            "total assets (equity multiplier)",
+        ],
+    );
     ex.convention("the tax rate t is not defined when the pre-tax income is zero");
     ex.convention(MISSING_CONVENTION);
     let debt_given = close.debt.is_some() || open.is_some_and(|o| o.debt.is_some());
@@ -327,18 +337,20 @@ pub fn profitability(input: &ProfitabilityInput) -> Result<(ProfitabilityOutput,
     let ebit_margin =
         over_positive("EBIT margin", "EBIT / revenue", &ebit, &revenue).evaluate(&mut ex)?;
     let capital_turnover =
-        over_positive("Capital turnover", turnover_formula, &revenue, &base).evaluate(&mut ex)?;
+        both_positive("Capital turnover", turnover_formula, &revenue, &base).evaluate(&mut ex)?;
 
     let net_margin = over_positive("Net margin", "net income / revenue", &net_income, &revenue)
         .evaluate(&mut ex)?;
-    let asset_turnover = over_positive(
+    // Revenue and total assets are positive by nature also as numerators (decision (b) of
+    // 2026-12-25, R15).
+    let asset_turnover = both_positive(
         "Asset turnover",
         "revenue / total assets",
         &revenue,
         &assets,
     )
     .evaluate(&mut ex)?;
-    let equity_multiplier = over_positive(
+    let equity_multiplier = both_positive(
         "Equity multiplier",
         "total assets / equity",
         &assets,
@@ -358,10 +370,10 @@ pub fn profitability(input: &ProfitabilityInput) -> Result<(ProfitabilityOutput,
         |e, v| {
             (
                 e[0].mul(&e[1]).mul(&e[2]),
-                format!("{} × {} × {}", text(v[0]), text(v[1]), text(v[2])),
+                format!("{} × {} × {}", v[0], v[1], v[2]),
             )
         },
-    );
+    )?;
     let roe_leverage = leverage_form(input, close, &basis, &mut ex, &roi, &equity)?;
 
     let output = ProfitabilityOutput {
@@ -410,7 +422,7 @@ fn leverage_form(
     equity: &Given,
 ) -> Result<RoeLeverage> {
     let Some(lev) = &input.leverage else {
-        ex.convention(format!("ROE, leverage form not defined: {NO_LEVERAGE}"));
+        ex.convention(format!("ROE, leverage form not computed: {NO_LEVERAGE}"));
         // Version 1 reason kept; the block is also listed as missing in `not_computed`.
         let none = || RatioValue::block_not_given(NO_LEVERAGE, "/leverage");
         return Ok(RoeLeverage {
@@ -464,7 +476,7 @@ fn leverage_form(
     let parts = [
         ("ROI", roi),
         ("cost of debt", &cost_of_debt),
-        ("D/E", &debt_basis_to_equity),
+        ("D / equity (debt basis)", &debt_basis_to_equity),
     ];
     // Each product from the exact parts, rounded once (R17).
     let effect = |e: &[Exact]| e[0].sub(&e[1]).mul(&e[2]);
@@ -473,31 +485,16 @@ fn leverage_form(
         "Leverage effect",
         "(ROI − i) × D/E",
         &parts,
-        |e, v| {
-            (
-                effect(e),
-                format!("({} − {}) × {}", text(v[0]), text(v[1]), text(v[2])),
-            )
-        },
-    );
-    let shown_effect = leverage_effect.value;
+        |e, v| (effect(e), format!("({} − {}) × {}", v[0], v[1], v[2])),
+    )?;
+    let shown_effect = super::shown(leverage_effect.value);
     let pre_tax_roe = composite(
         ex,
         "Pre-tax ROE, leverage form",
         "ROI + leverage effect",
         &parts,
-        |e, v| {
-            let effect_text = shown_effect.map(text).map(|t| t.to_string());
-            (
-                e[0].add(&effect(e)),
-                format!(
-                    "{} + {}",
-                    text(v[0]),
-                    effect_text.unwrap_or_else(|| "(ROI − i) × D/E".to_owned())
-                ),
-            )
-        },
-    );
+        |e, v| (e[0].add(&effect(e)), format!("{} + {shown_effect}", v[0])),
+    )?;
     let roe = composite(
         ex,
         "ROE, leverage form",
@@ -506,10 +503,10 @@ fn leverage_form(
         |e, v| {
             (
                 e[0].mul(&Exact::one().sub(&e[1])),
-                format!("{} × (1 − {})", text(v[0]), text(v[1])),
+                format!("{} × (1 − {})", v[0], v[1]),
             )
         },
-    );
+    )?;
     Ok(RoeLeverage {
         roi: roi.clone(),
         cost_of_debt,
@@ -536,9 +533,11 @@ impl Method for Profitability {
         "ROE, ROI, ROA, ROS, EBITDA and EBIT margins, capital turnover and the ROE \
         decomposition in three factors and in the leverage form, on closing or average \
         balances. Every amount is optional: a ratio whose amounts are not all given is null and \
-        listed in diagnostics.not_computed with the inputs it lacks; a ratio whose denominator \
-        (revenue, total assets, invested capital, equity, D) is zero or negative is null, with \
-        the reason in diagnostics.not_computed (not_defined).";
+        listed in diagnostics.not_computed with the inputs it lacks. A ratio whose \
+        denominator (revenue, total assets, invested capital, equity, D) is zero or negative, \
+        a turnover or equity multiplier whose numerator (revenue, total assets) is zero or \
+        negative, and the tax rate when the pre-tax income is zero are null, with the reason in \
+        diagnostics.not_computed (not_defined); income amounts keep their sign.";
     const VERSION: &'static str = "5";
     type Input = ProfitabilityInput;
     type Output = ProfitabilityOutput;
@@ -662,7 +661,7 @@ mod tests {
     }
 
     #[test]
-    fn without_leverage_inputs_the_form_is_not_defined_and_listed() {
+    fn without_leverage_inputs_the_form_is_not_computed_and_listed() {
         let mut i = input();
         i.leverage = None;
         let (out, ex) = profitability(&i).unwrap();

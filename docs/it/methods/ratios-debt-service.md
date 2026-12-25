@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-debt-service.md
-source_hash: c79a46e86b0c
+source_hash: 56d729402b52
 ---
 # Indici di servizio del debito (`ratios.debt_service`)
 
@@ -12,7 +12,9 @@ finanziamento).
 
 Versione del metodo: 6. La versione 6 corregge i rilievi della revisione e dell'audit per la
 promozione: ogni indice è un'unica frazione esatta arrotondata una sola volta, come la dà la
-divisione di un decimale; la media di due posizioni finanziarie nette è esatta; un solo termine,
+divisione di un decimale; la media di due posizioni finanziarie nette, la posizione finanziaria
+netta e la somma dei valori attuali dei CFADS sono somme esatte arrotondate una sola volta; un
+solo termine,
 la data di valutazione, indica la data del valore attuale dei CFADS, della riserva e del debito
 residuo; un piano di rimborso vuoto è `FM-E002` con un messaggio che nomina i periodi;
 l'avvertimento su una riserva non fornita dice quando l'LLCR non è definito. La versione 5
@@ -94,7 +96,7 @@ assert s.interest_cover_ebitda["value"] == Decimal("8")
 | `income_statement` | `ebitda`, `ebit`, `interest` del periodo, in unità monetarie | ogni importo facoltativo |
 | `closing` | `net_financial_position` con `gross_debt`, `cash` e `other_items` | ogni importo facoltativo |
 | `opening` | Lo stesso campo all'inizio del periodo | usato con saldi medi, non usato altrimenti; ogni importo facoltativo |
-| `debt_schedule` | `discount_rate`: il costo del debito per periodo scelto dall'analista (frazione decimale); `debt_outstanding` alla data di valutazione (l'inizio del primo periodo); `reserve_balance` facoltativo (riserva per il servizio del debito alla data di valutazione); `periods`: un elenco di `{"cfads", "debt_service"}` fino alla scadenza finale, almeno uno | facoltativo: quando non è fornito, DSCR e LLCR non sono definiti; ogni importo al suo interno facoltativo |
+| `debt_schedule` | `discount_rate`: il costo del debito per periodo scelto dall'analista (frazione decimale); `debt_outstanding` alla data di valutazione (l'inizio del primo periodo); `reserve_balance` facoltativo (riserva per il servizio del debito alla data di valutazione); `periods`: un elenco di `{"cfads", "debt_service"}` fino alla scadenza finale, almeno uno | facoltativo: quando non è fornito, DSCR è vuoto e il valore attuale dei CFADS e l'LLCR non sono calcolati; ogni importo al suo interno facoltativo |
 
 ## Output
 
@@ -160,15 +162,17 @@ Senza piano di rimborso `dscr` è vuoto e `pv_cfads` e `llcr` sono elencati con
 | `FM-E002` | È fornito un piano di rimborso senza periodi; il messaggio nomina `/debt_schedule/periods` |
 | `FM-E003` | Tasso di attualizzazione pari o inferiore a −100% per periodo; il messaggio indica `/debt_schedule/discount_rate` |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Un importo oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: un valore attuale dei CFADS sul suo periodo, con `/debt_schedule/discount_rate` in `pointers`; la loro somma su `/debt_schedule/periods`; la somma con la riserva su `/debt_schedule/reserve_balance`; la posizione finanziaria netta sul suo stato patrimoniale. Un tasso di attualizzazione la cui base $1 + r$ supera l'intervallo dei decimali, su `/debt_schedule/discount_rate`. Un indice oltre l'intervallo non è un errore: è `null`, elencato in `diagnostics.not_computed` con `out_of_range` |
+| `FM-E008` | Un importo oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: un valore attuale dei CFADS sul suo periodo, con `/debt_schedule/discount_rate` in `pointers`; il valore attuale dei CFADS, la loro somma esatta, su `/debt_schedule/periods`; la posizione finanziaria netta sui suoi debiti finanziari lordi, disponibilità liquide e altre voci, con un messaggio che la nomina. La somma con la riserva non è un output: entra in modo esatto nell'LLCR. Un tasso di attualizzazione la cui base $1 + r$ supera l'intervallo dei decimali, su `/debt_schedule/discount_rate`. Un indice oltre l'intervallo non è un errore: è `null`, elencato in `diagnostics.not_computed` con `out_of_range` |
 
 ## Precisione
 
 Ogni valore attuale dei CFADS è il valore correttamente arrotondato di
 $\text{CFADS}_t / (1 + r)^t$, al massimo mezza unità della sua ultima cifra dal valore esatto
 ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)); il
-valore attuale dei CFADS è la loro somma. Ogni indice è il valore correttamente arrotondato della
-sua frazione esatta dei valori mostrati: al più mezza unità dell'ultima cifra, con fino a 28 cifre
+valore attuale dei CFADS è la somma esatta dei valori attuali esatti, arrotondata una sola volta,
+quindi può differire nell'ultima cifra dalla somma dei valori mostrati. La posizione finanziaria
+netta e la sua media sono somme esatte arrotondate una sola volta. Ogni indice è il valore
+correttamente arrotondato della sua frazione esatta degli importi esatti: al più mezza unità dell'ultima cifra, con fino a 28 cifre
 decimali (meno quando la parte intera lascia meno spazio nella mantissa a 96 bit del tipo
 decimale), con i casi di parità alla cifra pari.
 

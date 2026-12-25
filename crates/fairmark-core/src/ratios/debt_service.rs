@@ -6,18 +6,20 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    amounts_given, both_positive, defined_amount, denominator_conventions, given, nfp_balance,
-    nfp_defaults, over_positive, require_definition, term, union, warn_defaults, BalanceBasis,
+    amounts_given, both_positive, defined_amount, exact_term, given, nfp_balance, nfp_defaults,
+    over_positive, ratio_conventions, require_definition, union, warn_defaults, BalanceBasis,
     Balances, Given, Labelled, Missing, NfpComposition, NotComputedList, Ratio, RatioValue,
     WithNfp, MISSING_CONVENTION, NFP_CONVENTION,
 };
 use crate::diagnostics::WarningCode;
-use crate::error::{locate_overflow, rate_field, FairmarkError, Found, Reason, Result};
+use crate::error::{
+    amount_beyond, locate_overflow, rate_field, FairmarkError, Found, Reason, Result,
+};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
-use crate::num;
 use crate::present_value::{self as shared, CompoundingFactor};
 use crate::rates::{self, Compounding};
+use crate::wide::Exact;
 
 /// Flows of the period, in currency units. Every amount is optional: absent or null means not
 /// given, and the ratios that need it are not computed (never taken as zero).
@@ -47,8 +49,9 @@ pub struct DebtServiceIncome {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DebtServiceBalances {
-    /// Net financial position with its composition, in currency units. Absent or null: not
-    /// given.
+    /// Net financial position with its composition, in currency units; positive for net debt,
+    /// negative for net cash, used with its sign as the numerator of NFP / EBITDA. Absent or
+    /// null: not given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net_financial_position: Option<NfpComposition>,
 }
@@ -57,8 +60,9 @@ pub struct DebtServiceBalances {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DebtPeriod {
-    /// Cash flow available for debt service in the period, in currency units. Absent or null:
-    /// not given; the DSCR of the period, the present value of CFADS and the LLCR are not
+    /// Cash flow available for debt service in the period, in currency units. An income amount,
+    /// used with its sign: a negative CFADS gives a negative DSCR and lowers the LLCR. Absent or
+    /// null: not given; the DSCR of the period, the present value of CFADS and the LLCR are not
     /// computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -88,7 +92,8 @@ pub struct DebtSchedule {
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub debt_outstanding: Option<Decimal>,
     /// Balance of the debt service reserve account at the valuation date, the start of the
-    /// first period, in currency units, added undiscounted to the LLCR numerator. Default:
+    /// first period, in currency units, added undiscounted to the LLCR numerator, with its
+    /// sign. Default:
     /// zero, no reserve account, reported in `meta.defaults_applied` with a warning (`FM-W014`)
     /// when the discount rate, every CFADS and the debt outstanding are given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -129,8 +134,8 @@ pub struct DebtServiceInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<DebtServiceBalances>,
     /// Loan schedule for DSCR and LLCR. Absent or null: not given; `dscr` is empty, the present
-    /// value of CFADS is not computed and the LLCR is not defined, and the other ratios are
-    /// computed.
+    /// value of CFADS and the LLCR are not computed (listed with `/debt_schedule`), and the
+    /// other ratios are computed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_schedule: Option<DebtSchedule>,
 }
@@ -158,7 +163,7 @@ pub struct DebtServiceOutput {
     pub llcr: RatioValue,
 }
 
-pub(crate) const NO_SCHEDULE: &str = "no debt schedule given";
+pub(crate) const NO_SCHEDULE: &str = "debt schedule not given";
 
 /// Zero, the default `reserve_balance` when the LLCR has every other input (R13), declared as
 /// the schema `default` of the field (ADR 0014 G3).
@@ -266,13 +271,10 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     ex.convention(NFP_CONVENTION);
     warn_defaults(&mut ex, &defaults, "/other_items");
     ex.convention("debt service as given");
-    denominator_conventions(
+    ratio_conventions(
         &mut ex,
         &["interest", "EBITDA", "debt service", "debt outstanding"],
-    );
-    ex.convention(
-        "an interest cover is also not defined when its numerator (EBIT or EBITDA) is zero or \
-         negative",
+        &["EBIT and EBITDA (interest covers)"],
     );
     ex.convention(MISSING_CONVENTION);
 
@@ -318,13 +320,13 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     .evaluate(&mut ex)?;
 
     let mut nc = NotComputedList::default();
-    let net_financial_position = nc.amount("/net_financial_position", &nfp);
+    let net_financial_position = nc.amount("/net_financial_position", &nfp)?;
     let interest_cover_ebit = nc.ratio("/interest_cover_ebit", interest_cover_ebit);
     let interest_cover_ebitda = nc.ratio("/interest_cover_ebitda", interest_cover_ebitda);
     let nfp_to_ebitda = nc.ratio("/nfp_to_ebitda", nfp_to_ebitda);
 
     let Some(schedule) = &input.debt_schedule else {
-        ex.convention(format!("DSCR and LLCR not defined: {NO_SCHEDULE}"));
+        ex.convention(format!("DSCR and LLCR not computed: {NO_SCHEDULE}"));
         let no_schedule = Missing::from(["/debt_schedule".to_owned()]);
         nc.push("/pv_cfads", &no_schedule);
         nc.observe(&no_schedule);
@@ -376,7 +378,8 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         schedule.debt_outstanding,
         "/debt_schedule/debt_outstanding",
     );
-    let llcr_not_defined = matches!(&debt_outstanding, Ok(t) if t.value <= Decimal::ZERO);
+    let llcr_not_defined =
+        matches!(&debt_outstanding, Ok(t) if t.value.is_some_and(|v| v <= Decimal::ZERO));
     match schedule.reserve_balance {
         Some(reserve) => ex.convention(format!(
             "reserve balance {reserve} added undiscounted to the LLCR numerator",
@@ -391,7 +394,7 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
     }
 
     let mut dscr = Vec::with_capacity(n);
-    let mut pv = Decimal::ZERO;
+    let mut pv = Exact::of(Decimal::ZERO);
     let mut present_values = Vec::with_capacity(n);
     for (i, p) in schedule.periods.iter().enumerate() {
         let t = i + 1;
@@ -427,40 +430,63 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
                 ..pv_t.clone()
             },
         );
-        let pv_t = pv_t.value;
-        pv = num::add(pv, pv_t).map_err(locate_overflow(PERIODS_POINTER, &[RATE_POINTER]))?;
-        present_values.push(text(pv_t).to_string());
+        // The sum adds the exact present values and is rounded once (R17); a whole number of
+        // periods gives a factor of class 1, which has its exact value.
+        let exact_t =
+            factor
+                .exact()
+                .and_then(|f| Exact::of(flow).div(&f))
+                .ok_or(FairmarkError::Internal(
+                    "a periodic factor without its exact value",
+                ))?;
+        pv = pv.add(&exact_t);
+        present_values.push(text(pv_t.value).to_string());
     }
     let pv_inputs = vec![PERIODS_POINTER.to_owned(), RATE_POINTER.to_owned()];
     let pv_cfads: Given = if pv_missing.is_empty() {
-        ex.step(
-            "Present value of CFADS",
-            format!("Σ PV CFADS_t = {}", present_values.join(" + ")),
+        let sum = exact_term(
+            "present value of CFADS",
             pv,
+            pv_inputs.clone(),
+            amount_beyond!("present value of CFADS"),
         );
-        term("present value of CFADS", pv, pv_inputs.clone())
+        if let Some(value) = sum.value {
+            ex.step(
+                "Present value of CFADS",
+                format!(
+                    "Σ PV CFADS_t = {} (the exact present values added, rounded once)",
+                    present_values.join(" + ")
+                ),
+                value,
+            );
+        }
+        Ok(sum)
     } else {
         Err(pv_missing)
     };
     let (numerator, formula) = match (schedule.reserve_balance, &pv_cfads) {
         (Some(reserve), Ok(pv)) => {
-            let total = num::add(pv.value, reserve).map_err(locate_overflow(
-                RESERVE_POINTER,
-                &[PERIODS_POINTER, RATE_POINTER],
-            ))?;
-            ex.step(
-                "Present value of CFADS and reserve balance",
-                format!(
-                    "present value of CFADS + reserve balance = {} + {reserve}",
-                    text(pv.value),
-                    reserve = text(reserve)
-                ),
-                total,
-            );
             let mut inputs = pv_inputs;
             inputs.push(RESERVE_POINTER.to_owned());
+            let total = exact_term(
+                "present value of CFADS and reserve balance",
+                pv.exact.add(&Exact::of(reserve)),
+                inputs,
+                amount_beyond!("present value of CFADS and reserve balance"),
+            );
+            if let Some(value) = total.value {
+                ex.step(
+                    "Present value of CFADS and reserve balance",
+                    format!(
+                        "present value of CFADS + reserve balance = {} + {reserve}",
+                        pv.shown(),
+                        reserve = text(reserve)
+                    ),
+                    value,
+                );
+            }
             (
-                term("present value of CFADS and reserve balance", total, inputs),
+                Ok(total),
                 "(present value of CFADS + reserve balance) / debt outstanding",
             )
         }
@@ -474,7 +500,7 @@ pub fn debt_service(input: &DebtServiceInput) -> Result<(DebtServiceOutput, Expl
         ),
     };
     let llcr = over_positive("LLCR", formula, &numerator, &debt_outstanding).evaluate(&mut ex)?;
-    let pv_cfads = nc.amount("/pv_cfads", &pv_cfads);
+    let pv_cfads = nc.amount("/pv_cfads", &pv_cfads)?;
     let llcr = nc.ratio("/llcr", llcr);
 
     nc.report(&mut ex, DebtService::ID, amounts_given(input))?;
@@ -625,7 +651,10 @@ mod tests {
             .iter()
             .find(|s| s.label == "Present value of CFADS")
             .unwrap();
-        assert_eq!(sum.formula, "Σ PV CFADS_t = 96 + 96");
+        assert_eq!(
+            sum.formula,
+            "Σ PV CFADS_t = 96 + 96 (the exact present values added, rounded once)"
+        );
     }
 
     #[test]
@@ -636,7 +665,7 @@ mod tests {
     }
 
     #[test]
-    fn without_a_schedule_dscr_and_llcr_are_not_defined() {
+    fn without_a_schedule_dscr_and_llcr_are_not_computed() {
         let mut i = input();
         i.debt_schedule = None;
         let (out, ex) = debt_service(&i).unwrap();
@@ -644,7 +673,7 @@ mod tests {
         assert_eq!(out.pv_cfads, None);
         assert_eq!(
             out.llcr.not_defined.as_deref(),
-            Some("no debt schedule given")
+            Some("debt schedule not given")
         );
         assert!(out.interest_cover_ebit.value.is_some());
         let listed: Vec<_> = ex

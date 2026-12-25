@@ -26,5 +26,7 @@ conventions:
   - DPO on purchases
   - balances and flows are used as given, so trade receivables and revenue must be stated on the same VAT basis
   - a ratio with a zero denominator is not defined
-  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: revenue, cost of sales and purchases; a numerator is used with its sign'
-  - a day ratio is one exact fraction, balance × days / flow, rounded once; the cash conversion cycle is computed from the exact day ratios and rounded once
+  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: revenue, cost of sales and purchases'
+  - every other numerator, an income amount included, is used with its sign
+  - 'every ratio, average, sum and margin is one exact fraction of the amounts given: each result is computed exactly and rounded once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the even last digit'
+  - a day ratio is the one fraction balance × days / flow; the cash conversion cycle is computed from the exact day ratios

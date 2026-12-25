@@ -20,7 +20,7 @@
       "description": "Balance-sheet amounts at one date, in currency units. Every amount is optional: absent or\nnull means not given, and the outputs that need it are not computed (never taken as zero).",
       "properties": {
         "cash": {
-          "description": "Cash and cash equivalents (part of current assets), in currency units.",
+          "description": "Cash and cash equivalents (part of current assets), in currency units. Used as given,\nwith its sign: zero gives a cash ratio of 0.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -30,7 +30,7 @@
           "x-fairmark-unit": "amount"
         },
         "current_assets": {
-          "description": "Current assets, inventories and cash included, in currency units.",
+          "description": "Current assets, inventories and cash included, in currency units. Used as given, with its\nsign: zero gives a current ratio of 0.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -50,7 +50,7 @@
           "x-fairmark-unit": "amount"
         },
         "inventories": {
-          "description": "Inventories (part of current assets), in currency units.",
+          "description": "Inventories (part of current assets), in currency units. Used as given, with its sign,\nsubtracted from current assets in the quick ratio and the treasury margin.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",

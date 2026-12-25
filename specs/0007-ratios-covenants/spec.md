@@ -393,6 +393,8 @@ across the modules.
   | --- | --- | --- | --- |
   | `ratios.profitability` | `roe`, `roe_three_factor/equity_multiplier`, `roe_leverage/debt_basis_to_equity` | equity | positive (unchanged) |
   | | `roi`, `capital_turnover` | operating return base: invested capital or total assets | positive (total assets and the capital turnover: new) |
+  | | `capital_turnover`, `roe_three_factor/asset_turnover` (numerator) | revenue | positive (new, decision (b) of 2026-12-25) |
+  | | `roe_three_factor/equity_multiplier` (numerator) | total assets | positive (new, decision (b) of 2026-12-25) |
   | | `roa`, `roe_three_factor/asset_turnover` | total assets | positive (new) |
   | | `ros`, `ebit_margin`, `ebitda_margin`, `roe_three_factor/net_margin` | revenue | positive (new) |
   | | `roe_leverage/cost_of_debt` | D, on the basis of `leverage.debt_basis` | positive (new): a net cash position (D at or below zero on the net financial position basis) gives no cost of debt |
@@ -404,7 +406,7 @@ across the modules.
   | `ratios.working_capital` | `days_sales_outstanding` | revenue | positive (new) |
   | | `days_inventory_outstanding` | cost of sales | positive (new) |
   | | `days_payable_outstanding` | purchases | positive (new) |
-  | `ratios.debt_service` | `interest_cover_ebit`, `interest_cover_ebitda` | interest | positive, and the numerator positive (unchanged) |
+  | `ratios.debt_service` | `interest_cover_ebit`, `interest_cover_ebitda` | interest; numerator EBIT or EBITDA | both positive (unchanged) |
   | | `nfp_to_ebitda` | EBITDA | positive (unchanged) |
   | | `dscr/t` | debt service of the period | positive (unchanged) |
   | | `llcr` | debt outstanding | positive (unchanged) |
@@ -412,8 +414,14 @@ across the modules.
   | | `headroom_relative` | threshold | positive (unchanged) |
 
   The reasons keep the text of version 1 ("revenue is negative (-1000)"), so every reason
-  already published is unchanged; the conventions of each method list its denominators that
-  are positive by nature.
+  already published is unchanged; the conventions of each method list its denominators and
+  numerators that are positive by nature. Decision (b) of 2026-12-25: a numerator positive by
+  nature follows the rule of a denominator (revenue in the two turnovers, total assets in the
+  equity multiplier, EBIT and EBITDA in the interest covers). Income numerators (net income,
+  EBIT, EBITDA, profit before taxes, CFADS) keep their sign. Balance-sheet numerators that may
+  meaningfully be zero (current assets, cash, inventories, receivables, payables, gross debt,
+  equity in the equity ratio and the coverages, D in D / equity, the net financial position)
+  are used with their sign: a zero gives a ratio of 0.
 - **R16** (D2) — The output `roe_leverage/debt_to_equity` of `ratios.profitability` SHALL be
   named `roe_leverage/debt_basis_to_equity`, with the label "D / equity (debt basis), leverage
   form" in the audit trail; its description states the debt basis and that it differs from
@@ -423,7 +431,11 @@ across the modules.
   from other ratios (the three-factor ROE, the leverage effect, the pre-tax ROE and the ROE of
   the leverage form, the cash conversion cycle) from the exact values of its parts, with the
   exact arithmetic of `wide.rs` and its one rounding (half to even, ADR 0019 P1, class 1). The
-  average of an opening and a closing balance is computed and rounded the same way. A value
+  average of an opening and a closing balance, the margins, the sum of equity and non-current
+  liabilities, the net financial position and the sum of the present values of CFADS (with the
+  reserve balance) are exact sums of the exact amounts, rounded once; every later result is
+  computed from the exact value, not from the value shown (final audit of 2026-12-25). A part
+  beyond the decimal range enters its composite with its exact value. A value
   whose exact quotient is nearer to zero than half of 10^-28 is 0, as the division of `Decimal`
   gives it.
 - **R18** (review B1) — WHEN a ratio of `ratios.profitability`, `ratios.capital_structure`,
@@ -432,18 +444,23 @@ across the modules.
   `out_of_range` whose `inputs_to_change_pointers` lists the inputs of its numerator, then of
   its denominator (for a ratio built from other ratios, those of its parts), and one convention
   counting such ratios, and SHALL return every other output (SPEC-0015 decision D27, extended
-  from `ratios.debt_service` to the five groups; one implementation in `ratios/mod.rs`). WHEN an
-  amount (a margin, a sum of terms, a net financial position) exceeds the decimal range, THE
-  ENGINE SHALL refuse the input with `FM-E008` located at its inputs (`pointer`, `pointers`, a
-  fix that names them), never an `FM-E008` without a field.
+  from `ratios.debt_service` to the five groups; one implementation in `ratios/mod.rs`). A
+  ratio built from other ratios is null only when its own value exceeds the range. WHEN an
+  output amount (a margin, the net financial position, the present value of CFADS) exceeds the
+  decimal range, THE ENGINE SHALL refuse the input with `FM-E008` whose message names the
+  amount, located at its input amounts (`pointer`, `pointers`, a fix that names them; for the
+  net financial position its gross debt, cash and other items), never an `FM-E008` without a
+  field.
 - **R19** (review S1, N6; amends R11) — For each covenant, THE ENGINE SHALL list in
   `diagnostics.not_computed` every one of `value`, `headroom` and `headroom_relative` that is
   null, and `value_unrounded` when `rounding` is given and it is null: `missing_input` with the
   amounts lacking (R11); `not_defined` with the reason of the denominator when the covenant is
   decided by `if_denominator_not_positive`; `out_of_range` with the inputs to change when the
   tested value, the rounded value, the headroom or the relative headroom exceeds the decimal
-  range (the two amounts, and the threshold for the headroom and the relative headroom). A
-  relative headroom beyond the range no longer is `not_defined`.
+  range (the two amounts, and the threshold for the headroom and the relative headroom, and for
+  every output when the headroom is what exceeds the range). A rounded value that does not fit
+  the decimal type is said so, without a magnitude. A relative headroom beyond the range no
+  longer is `not_defined`.
 - **R20** (review S2, S3, S7, N3, N5) — The schema descriptions SHALL state the behaviour of
   the engine and name no method version: the opening balance sheet says that with average
   balances the outputs that need it are not computed and that the input is refused with
@@ -514,6 +531,20 @@ across the modules.
 - **AC27** — Every golden case of the six methods passes; the golden changes the maintainer
   approves are recorded below with their files.
 
+### Final review and audit of 2026-12-25
+Maintainer decisions of 2026-12-25: (a) ADR 0019 is amended in a separate pull request (the
+exact fraction of `wide::Exact` rounded once becomes the third building block); (b) numerators
+positive by nature follow the rule of denominators (R15). Findings fixed: composites from exact
+parts beyond the range (R17, R18); exact margins, net financial position and sum of present
+values (R17); the name of D / equity in reasons; the rounded covenant value that does not fit;
+an absent debt schedule or leverage block is "not computed" everywhere; the sign rule of every
+amount field; release notes and migration separating new from existing rules; the rounding
+convention stated once with its tie rule; the net financial position located at its amounts;
+mutation budget documented; the threshold among the inputs of a headroom overflow. Golden
+changes needed, approved by name before they are made: `ratios.profitability/zero-revenue.yaml`
+(`/capital_turnover/value` and `/roe_three_factor/asset_turnover/value` `0` → `null`, decision
+(b)) and `ratios.debt_service/no-debt-schedule.yaml` (description and source: "not computed").
+
 ### Golden cases on `main`
 The changes needed, to be approved by the maintainer by name before they are made (AGENTS.md,
 "How an approved golden change is made"):
@@ -525,8 +556,10 @@ The changes needed, to be approved by the maintainer by name before they are mad
   note.
 - R19: `ratios.covenants/missing-amounts.yaml`, `expect_counts` `not_computed` `7` becomes `9`
   (covenant 2, decided by its rule, lists `value` and `headroom` `not_defined`).
-No other expected value, error code or count of `tests/golden/` changes; the last digits of the
-three-factor ROE move within the tolerance of 10^-20.
+Approved by the maintainer on 2026-12-24 and made by the orchestrator in commit 7357db1. No other
+expected value, error code or count of `tests/golden/` changes; the last digits of the
+three-factor ROE, the cash conversion cycle and the present value of CFADS move within the
+tolerance of 10^-20.
 
 ### Interfaces (changes)
 - Method versions: `ratios.profitability`, `ratios.capital_structure`, `ratios.liquidity`,
@@ -540,7 +573,9 @@ three-factor ROE move within the tolerance of 10^-20.
 - Warnings: no new code; the text of `FM-W014` when the LLCR is not defined (R24).
 - Exact arithmetic (R17): the ratios use `wide::Exact`, as `ratios.covenants` already does for
   its exact comparison (maintainer decisions D3 and B1 of 2026-12-24); every value that enters
-  or leaves the computation is a `Decimal`.
+  or leaves the computation is a `Decimal`. ADR 0019 is amended separately (decision (a) of
+  2026-12-25). The net financial position of `dcf.*` shares the exact sum: its value changes
+  only where the sequential decimal sum rounded (more than 28 significant digits).
 - Out of scope, proposed to the maintainer as new scope: an `FM-E027` of `ratios.debt_service`
   whose alternative sets propose a debt schedule (today a set that names only the block
   `/debt_schedule` is left out, R12).

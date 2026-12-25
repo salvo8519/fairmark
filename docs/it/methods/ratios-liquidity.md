@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-liquidity.md
-source_hash: c6bd5eee8758
+source_hash: c0895b87eaa1
 ---
 # Indici di liquidità (`ratios.liquidity`)
 
@@ -124,11 +124,13 @@ assert r.not_computed[0] == {
 | --- | --- |
 | `FM-E001` | `balances` mancante o diverso da `closing` e `average`; un campo sconosciuto; un importo che non è un decimale |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Un margine oltre l'intervallo dei decimali (input molto al di fuori di un intervallo realistico), localizzato nei suoi campi; un indice oltre l'intervallo non è un errore: è `null` ed elencato `out_of_range` |
+| `FM-E008` | Un margine oltre l'intervallo dei decimali (input molto al di fuori di un intervallo realistico): il messaggio lo nomina, `pointer` e `pointers` indicano i suoi importi di input; un indice oltre l'intervallo non è un errore: è `null` ed elencato `out_of_range` |
 
 ## Precisione
 
-I margini sono differenze esatte. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
+I margini e le attività prontamente liquidabili (quick assets) sono somme esatte degli importi
+esatti, medie comprese, arrotondate una sola volta; ogni indice è calcolato da questi valori
+esatti, non dai valori mostrati. Ogni indice è il valore correttamente arrotondato della sua frazione esatta: al più mezza unità
 dell'ultima cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio
 nella mantissa a 96 bit del tipo decimale), con i casi di parità alla cifra pari.
 

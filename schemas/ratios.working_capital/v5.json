@@ -35,7 +35,7 @@
       "description": "Balance-sheet amounts at one date, in currency units. Every amount is optional: absent or\nnull means not given.",
       "properties": {
         "inventories": {
-          "description": "Inventories, in currency units.",
+          "description": "Inventories, in currency units. Used as given, with its sign: zero gives a DIO of 0\ndays.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -45,7 +45,7 @@
           "x-fairmark-unit": "amount"
         },
         "trade_payables": {
-          "description": "Trade payables, in currency units.",
+          "description": "Trade payables, in currency units. Used as given, with its sign: zero gives a DPO of 0\ndays.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",
@@ -55,7 +55,7 @@
           "x-fairmark-unit": "amount"
         },
         "trade_receivables": {
-          "description": "Trade receivables, in currency units.",
+          "description": "Trade receivables, in currency units. Used as given, with its sign: zero gives a DSO of\n0 days.",
           "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
           "type": [
             "string",

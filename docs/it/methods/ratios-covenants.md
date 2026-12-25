@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-covenants.md
-source_hash: 728bf9de0dc7
+source_hash: e041d24fbbc4
 ---
 # Verifica dei covenant (`ratios.covenants`)
 
@@ -183,7 +183,7 @@ assert r.summary == {"passed": 2, "breached": 1, "not_tested": 1}
 | `covenants[].not_tested_code` | `denominator_not_positive`, `overflow` o `missing_input`; null se l'esito è `passed` o `breached` |
 | `covenants[].not_tested_reason` | Perché il covenant non è stato verificato, a parole; null se l'esito è `passed` o `breached` |
 | `summary` | `passed`, `breached`, `not_tested`: quanti covenant hanno ciascun esito |
-| `diagnostics.not_computed` | Nell'envelope, non in `value` (SPEC-0012): ogni output `null` di un covenant, `value`, `value_unrounded` (con `rounding`), `headroom` e `headroom_relative`. Un covenant non verificato perché manca un importo: `missing_input`, gli importi mancanti in `missing_any_of`. Un covenant deciso da `if_denominator_not_positive`, o non verificato in base a esso: `value` e `headroom` (e `value_unrounded`) `not_defined` con il motivo del denominatore, `headroom_relative` `not_defined` ("no tested value: ..."). Un covenant non verificato per overflow: `out_of_range`, con i due importi in `inputs_to_change_pointers`, e anche la soglia per l'headroom e l'headroom relativo. Un headroom relativo non definito (soglia nulla o negativa) o oltre l'intervallo dei decimali (`out_of_range`). `pointer` dalla radice dell'envelope (`/value/covenants/0/value`); in ordine di pointer; vuoto altrimenti |
+| `diagnostics.not_computed` | Nell'envelope, non in `value` (SPEC-0012): ogni output `null` di un covenant, `value`, `value_unrounded` (con `rounding`), `headroom` e `headroom_relative`. Un covenant non verificato perché manca un importo: `missing_input`, gli importi mancanti in `missing_any_of`. Un covenant deciso da `if_denominator_not_positive`, o non verificato in base a esso: `value` e `headroom` (e `value_unrounded`) `not_defined` con il motivo del denominatore, `headroom_relative` `not_defined` ("no tested value: ..."). Un covenant non verificato per overflow: `out_of_range`, con i due importi in `inputs_to_change_pointers`, e anche la soglia per l'headroom e l'headroom relativo, e per ogni output quando è l'headroom a superare l'intervallo; un valore arrotondato che non entra nel tipo decimale alle cifre decimali del contratto è indicato come tale, senza una grandezza. Un headroom relativo non definito (soglia nulla o negativa) o oltre l'intervallo dei decimali (`out_of_range`). `pointer` dalla radice dell'envelope (`/value/covenants/0/value`); in ordine di pointer; vuoto altrimenti |
 
 ## Input parziale
 

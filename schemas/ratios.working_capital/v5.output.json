@@ -28,11 +28,11 @@
     },
     "days_inventory_outstanding": {
       "$ref": "#/$defs/RatioValue",
-      "description": "Inventories × days / cost of sales, days."
+      "description": "Inventories × days / cost of sales, days, one exact fraction rounded once."
     },
     "days_payable_outstanding": {
       "$ref": "#/$defs/RatioValue",
-      "description": "Trade payables × days / purchases, days."
+      "description": "Trade payables × days / purchases, days, one exact fraction rounded once."
     },
     "days_sales_outstanding": {
       "$ref": "#/$defs/RatioValue",

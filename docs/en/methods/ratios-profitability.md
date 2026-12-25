@@ -7,7 +7,8 @@ computed is reported as not defined with the reason, and the other ratios are st
 
 Method version: 5. Version 5 fixes the findings of the promotion review and audit: a
 denominator positive by nature (revenue, total assets, invested capital, equity, D) given zero
-or negative makes its ratio not defined; the D / equity of the leverage form is
+or negative makes its ratio not defined, and so does a numerator positive by nature (revenue in
+the turnovers, total assets in the equity multiplier); the D / equity of the leverage form is
 `debt_basis_to_equity`; the products of the two decompositions are exact, so the three-factor
 ROE equals ROE; a ratio beyond the decimal range is listed `out_of_range` and the others are
 returned. See the [migration notes](../reference/migration.md#ratio-methods-ready-for-promotion).
@@ -132,7 +133,7 @@ assert lev.roe_leverage["roe"]["value"] == Decimal("0.13")  # 0.2 × (1 − 0.35
 | `income_statement` | `revenue`, `ebitda`, `ebit`, `net_income` of the period, currency units | each amount optional |
 | `closing` | `equity`, `total_assets`; with an invested capital base, `invested_capital`; with `leverage`, `debt` (D on the chosen basis); currency units | each amount optional |
 | `opening` | Same fields at the start of the period | used with average balances, not used otherwise; each amount optional |
-| `leverage` | `debt_basis` (`gross_financial_debt` or `net_financial_position`, no default, required in the block), `financial_charges`, `taxes`, `pre_tax_income` of the period, currency units | optional: without it the leverage form is not defined; each amount optional |
+| `leverage` | `debt_basis` (`gross_financial_debt` or `net_financial_position`, no default, required in the block), `financial_charges`, `taxes`, `pre_tax_income` of the period, currency units | optional: without it the outputs of the leverage form are not computed (listed with `/leverage`); each amount optional |
 
 ## Outputs
 
@@ -200,7 +201,7 @@ assert roa["missing_any_of"] == [["/closing/total_assets", "/income_statement/eb
 | Leverage form | D on `debt_basis`; i = financial charges / D; t = taxes / pre-tax income (effective); ROI on the operating return base; `debt` given without `leverage` is reported as not used | `debt_basis` required when `leverage` is given |
 | Three-factor ROE | on total assets (asset turnover and equity multiplier), whatever the operating return base | fixed |
 | Balances | applied to every balance-sheet amount, numerator or denominator, D included | fixed |
-| Not defined | a zero denominator; a denominator positive by nature given negative: revenue (ROS, the EBITDA and EBIT margins, the net margin), total assets (ROA, the asset turnover, and ROI and the capital turnover on a total-assets base), invested capital (ROI and the capital turnover), equity (ROE, the equity multiplier, D / equity) and D (the cost of debt i: a net cash position gives no i); a ratio built on a ratio not defined; no `leverage` inputs for the leverage form. A numerator (net income, EBIT, EBITDA, revenue in the turnovers, D in D / equity) is used with its sign; the pre-tax income, denominator of t, may be a loss and is used with its sign, zero making t not defined | fixed |
+| Not defined | a zero denominator; a denominator positive by nature given negative: revenue (ROS, the EBITDA and EBIT margins, the net margin), total assets (ROA, the asset turnover, and ROI and the capital turnover on a total-assets base), invested capital (ROI and the capital turnover), equity (ROE, the equity multiplier, D / equity) and D (the cost of debt i: a net cash position gives no i); a numerator positive by nature zero or negative: revenue (the capital turnover and the asset turnover) and total assets (the equity multiplier); a ratio built on a ratio not defined. Every other numerator (net income, EBIT, EBITDA, D in D / equity) is used with its sign; the pre-tax income, denominator of t, may be a loss and is used with its sign, zero making t not defined. Without `leverage` the leverage form is not computed | fixed |
 | Arithmetic | every ratio is one exact fraction rounded once; the three-factor ROE and the products of the leverage form are computed from the exact values of their parts and rounded once | fixed |
 
 ROS is EBIT over revenue, so it equals the EBIT margin; both are returned so that the chain ROI
@@ -219,9 +220,10 @@ A value beyond the decimal range is never an error here: every ratio is one exac
 average of two balances always fits, so a ratio beyond the range is `null` and listed
 `out_of_range` with its inputs. Each ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
 digit, with up to 28 decimal places (fewer when the integer part leaves less room in the 96-bit
-mantissa of the decimal type), ties to the even digit. The three-factor ROE and the products of
-the leverage form are computed from the exact factors and rounded once, so the three-factor ROE
-equals the direct ROE digit for digit.
+mantissa of the decimal type), ties to the even digit. Averages are exact. The three-factor ROE
+and the products of the leverage form are computed from the exact factors and rounded once, so
+the three-factor ROE equals the direct ROE digit for digit; a factor beyond the decimal range
+enters with its exact value, and only a product whose own value exceeds the range is `null`.
 
 ## Verified against
 

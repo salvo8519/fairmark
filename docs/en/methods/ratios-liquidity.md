@@ -118,11 +118,13 @@ assert r.not_computed[0] == {
 | --- | --- |
 | `FM-E001` | `balances` missing or not `closing` or `average`; an unknown field; an amount that is not a decimal |
 | `FM-E027` | Below the minimum input: no output has every input it needs; the message lists the alternative sets of inputs (any one is enough) |
-| `FM-E008` | A margin beyond the decimal range (inputs far outside a realistic range), located at its fields; a ratio beyond the range is not an error: it is `null` and listed `out_of_range` |
+| `FM-E008` | A margin beyond the decimal range (inputs far outside a realistic range): the message names it, `pointer` and `pointers` its input amounts; a ratio beyond the range is not an error: it is `null` and listed `out_of_range` |
 
 ## Accuracy
 
-Margins are exact differences. Each ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
+The margins and the quick assets are exact sums of the exact amounts, averages included,
+rounded once; every ratio is computed from these exact values, not from the values shown. Each
+ratio is the correctly rounded value of its exact fraction: at most half a unit of its last
 digit, with up to 28 decimal places (fewer when the integer part leaves less room in the 96-bit
 mantissa of the decimal type), ties to the even digit.
 

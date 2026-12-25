@@ -117,7 +117,8 @@ A value beyond the decimal range is never an error here: a day ratio beyond the 
 and listed `out_of_range` with its inputs. Each day ratio is the exact fraction balance × days / flow, rounded once: at most half a unit
 of its last digit, with up to 28 decimal places (fewer when the integer part leaves less room in
 the 96-bit mantissa of the decimal type), ties to the even digit. The cash conversion cycle is
-computed from the exact day ratios and rounded once.
+computed from the exact day ratios and rounded once, so its last digit can differ from the sum
+of the day ratios shown.
 
 ## Verified against
 

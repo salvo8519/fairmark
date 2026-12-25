@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 4d2514c12509
+source_hash: 8b0b9af80667
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -333,15 +333,21 @@ ROE scomposto e gli indici su un denominatore positivo per natura fornito pari a
 negativo. I metodi restano `preview`; la loro promozione è una decisione separata del
 maintainer.
 
-- **Denominatori positivi per natura (numerica).** Ricavi, totale attivo, capitale investito,
-  capitale proprio, D della forma con leva finanziaria, immobilizzazioni, passività correnti,
-  costo del venduto, acquisti, oneri finanziari, servizio del debito e debito residuo sono
-  positivi per natura: forniti pari a zero o negativi, l'indice che dividono è `null` con una
-  voce `not_defined`, per esempio "revenue is negative (-1000)"; la versione 4 restituiva, per
-  esempio, un DSO di −438 giorni su ricavi di −1000. Un numeratore mantiene il suo segno. La
+- **Importi positivi per natura (numerica).** Un indice il cui denominatore o numeratore è
+  positivo per natura ed è fornito pari a zero o negativo è `null` con una voce `not_defined`, per
+  esempio "revenue is negative (-1000)". Novità di queste versioni: i denominatori ricavi, totale
+  attivo, capitale investito nella rotazione del capitale investito, D della forma con leva
+  finanziaria (il costo del debito), immobilizzazioni, passività correnti, costo del venduto e
+  acquisti, che la versione 4 divideva con il loro segno (un DSO di −438 giorni su ricavi di
+  −1000); e i numeratori ricavi nella rotazione del capitale investito e nella rotazione
+  dell'attivo e totale attivo nell'equity multiplier, che la versione 4 usava con il loro segno
+  (ricavi pari a zero davano una rotazione pari a 0). Invariati: capitale proprio, capitale
+  investito nel ROI, oneri finanziari, EBITDA in PFN / EBITDA, servizio del debito e debito
+  residuo come denominatori, ed EBIT ed EBITDA come numeratori delle coperture degli oneri
+  finanziari. Ogni altro numeratore, un importo di reddito compreso, mantiene il suo segno. La
   tabella di SPEC-0007 R15 elenca ogni indice; ogni campo indica la sua regola nella descrizione
-  dello schema. Cosa cambiare: leggere un indice di questo tipo da `diagnostics.not_computed`,
-  non come numero negativo.
+  dello schema. Cosa cambiare: leggere un indice di questo tipo da `diagnostics.not_computed`, non
+  come numero.
 - **`roe_leverage.debt_basis_to_equity` (incompatibile).** Il rapporto D / capitale proprio della
   forma con leva finanziaria di `ratios.profitability` era `roe_leverage.debt_to_equity`; ora è
   `roe_leverage.debt_basis_to_equity`, perché D è sulla base di `leverage.debt_basis` e differisce
@@ -354,18 +360,25 @@ maintainer.
   capitale proprio + D, il risultato ante imposte è EBIT − oneri finanziari e l'utile netto è il
   risultato ante imposte − imposte. Ogni indice è un'unica frazione esatta arrotondata una sola
   volta, come la dà la divisione di un decimale; un indice in giorni n × giorni / d non va più in
-  overflow quando n × giorni lo farebbe e l'indice rientra nell'intervallo.
+  overflow quando n × giorni lo farebbe e l'indice rientra nell'intervallo. Medie, margini,
+  posizione finanziaria netta, ciclo di conversione della cassa e valore attuale dei CFADS sono
+  somme esatte arrotondate una sola volta: la loro ultima cifra può differire dalla somma dei
+  valori mostrati, e dalla versione 4.
 - **Un indice oltre l'intervallo dei decimali.** Nei cinque gruppi di indici, un indice oltre
   l'intervallo dei decimali è `null` con una voce `out_of_range` il cui
   `inputs_to_change_pointers` elenca i suoi input, e gli altri indici sono restituiti (come in
   `ratios.debt_service` dalla versione 5); un margine o una somma oltre l'intervallo è `FM-E008`
   con i suoi campi. La versione 4 rifiutava l'intero input con un `FM-E008` che non indicava
-  alcun campo. Cosa cambiare: leggere la voce al posto dell'errore.
+  alcun campo. Un indice costruito su un indice oltre l'intervallo è calcolato dal suo valore
+  esatto ed è `null` solo quando supera l'intervallo esso stesso. L'`FM-E008` della posizione
+  finanziaria netta la nomina e indica i suoi debiti finanziari lordi, disponibilità liquide e
+  altre voci. Cosa cambiare: leggere la voce al posto dell'errore.
 - **Covenant: ogni output null elencato.** `value`, `headroom` e `headroom_relative`, e
   `value_unrounded` con `rounding`, sono elencati in `diagnostics.not_computed` ogni volta che
   sono `null`: `not_defined` con il motivo del denominatore per un covenant deciso da
-  `if_denominator_not_positive`, `out_of_range` con gli importi (e la soglia per l'headroom) per
-  un covenant non verificato per overflow. Un headroom relativo oltre l'intervallo è
+  `if_denominator_not_positive`, `out_of_range` con gli importi (e la soglia per l'headroom, e per
+  ogni output quando è l'headroom a superare l'intervallo) per un covenant non verificato per
+  overflow. Un headroom relativo oltre l'intervallo è
   `out_of_range`, non più `not_defined`.
 - **Messaggi.** `FM-E027` termina con "the inputs given compute no output" quando l'input
   fornisce importi, e con "the method choices alone compute nothing" altrimenti (anche in
@@ -373,8 +386,14 @@ maintainer.
   che nomina i periodi; un arrotondamento di un covenant con troppe cifre decimali ha una
   correzione indicata (fix); `FM-W014` dice, quando l'LLCR non è definito, che l'ipotesi non
   cambia alcun numero.
+- **Posizione finanziaria netta di `dcf.fcff` e `dcf.fcfe`.** Condivide la somma esatta dei metodi
+  degli indici: debiti finanziari lordi − disponibilità liquide + altre voci è calcolato in modo
+  esatto e arrotondato una sola volta. Il suo valore cambia solo dove la somma precedente, un'addizione
+  decimale alla volta, arrotondava: importi con più di 28 cifre significative nel complesso. Nessun
+  input realistico e nessun caso di riferimento cambia.
 - **Descrizioni.** Le descrizioni degli schemi non nominano versioni, indicano la regola di segno
-  di ogni importo, dicono quando un input è rifiutato in mancanza dello stato patrimoniale di
+  di ogni importo, dicono "non calcolato" per un piano di rimborso o un blocco `leverage` assenti,
+  dicono quando un input è rifiutato in mancanza dello stato patrimoniale di
   apertura e usano un solo termine, la data di valutazione (l'inizio del primo periodo), per
   `pv_cfads`, `reserve_balance` e `debt_outstanding`.
 
