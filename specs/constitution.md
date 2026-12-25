@@ -5,7 +5,8 @@ Changing one requires an ADR and the maintainer's approval.
 
 ## I. Deterministic by construction
 - All calculations use exact decimal or integer arithmetic (`rust_decimal`, and exact integers
-  inside a building block (ADR 0019: the present value function and the powers of rates));
+  inside a building block (ADR 0019: the present value function, the powers of rates and the
+  exact fraction));
   every value that enters or leaves a building block is a `Decimal`. No `f32`/`f64` in any
   calculation path, in any language.
 - Iterative algorithms have a fixed method, starting point, tolerance and iteration cap, and

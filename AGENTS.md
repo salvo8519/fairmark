@@ -49,7 +49,7 @@ changing anything: its principles override convenience.
 
 ## Hard rules
 - `rust_decimal::Decimal` for every value that enters or leaves a building block (ADR 0019: the
-  present value function and the powers of rates); exact integer arithmetic is allowed inside
+  present value function, the powers of rates and the exact fraction); exact integer arithmetic is allowed inside
   one. **Never** `f32`/`f64` in a calculation path; in Python never `float` for money or rates
   (use `Decimal` or strings).
 - Financial logic only in `fairmark-core`. Adapters translate, they never compute.
