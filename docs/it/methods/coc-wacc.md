@@ -1,6 +1,6 @@
 ---
 source: methods/coc-wacc.md
-source_hash: 70fb85018d70
+source_hash: 7610c82d3e93
 ---
 # Costo medio ponderato del capitale (`coc.wacc`)
 
@@ -32,7 +32,7 @@ $$
 Dato il D/E, il motore calcola lo stesso WACC con un'unica espressione esatta,
 $(k_e + D/E \cdot k_d (1 - t)) / (1 + D/E)$, e lo arrotonda una sola volta; dato
 D/(D + E) $= w$, calcola in modo esatto $(1 - w)\, k_e + w\, k_d (1 - t)$ e lo arrotonda una
-sola volta. I pesi riportati sono arrotondati a sé e non entrano nel WACC.
+sola volta. I pesi riportati sono arrotondati ciascuno separatamente e non entrano nel WACC.
 
 dove $V = D + E$, $k_e$ è il costo del capitale proprio (vedi
 [`coc.cost_of_equity`](coc-cost-of-equity.md)), $k_d$ il costo del debito prima delle imposte
@@ -108,7 +108,7 @@ un'approssimazione diffusa e tollerata: va dichiarata quando è rilevante.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Sono forniti entrambi o nessuno tra `debt_to_equity` e `debt_weight`, il rapporto D/E è negativo, il peso del debito non è compreso tra 0 (incluso) e 1 (escluso), il D/E è così elevato che il peso dell'equity si arrotonda a zero, l'aliquota fiscale non è compresa tra 0 (incluso) e 1 (escluso), oppure un campo è mancante o sconosciuto |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
+| `FM-E008` | Dichiarato per ogni metodo; la versione 3 non lo restituisce mai: il WACC è compreso tra il costo del capitale proprio e il costo del debito dopo le imposte, e ogni valore è calcolato in modo esatto entro i limiti del tipo decimale (la versione 2 lo restituiva per un D/E pari al massimo decimale, ora `FM-E001`) |
 
 ## Precisione
 

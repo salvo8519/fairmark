@@ -3102,6 +3102,22 @@ mod tests {
     /// The guess check is a contract change: new method versions (ADR 0009), 4 and 3; the
     /// present values of SPEC-0015 (R3, R10) moved them again, to 5 and 4 (task T10), and the
     /// solver enumeration of SPEC-0002 R14 to 6 and 5 (issue #553).
+    /// SPEC-0002 R14: the name the explain step writes is the serialised value of every
+    /// variant, so the output and `explain` never name one solver two ways.
+    #[test]
+    fn irr_solver_name_is_its_serialised_value() {
+        for solver in [
+            IrrSolver::Newton,
+            IrrSolver::Bisection,
+            IrrSolver::GridExactRoot,
+        ] {
+            assert_eq!(
+                serde_json::to_value(solver).unwrap(),
+                serde_json::Value::from(solver.name())
+            );
+        }
+    }
+
     #[test]
     fn the_guess_check_is_a_new_method_version() {
         assert_eq!((Irr::VERSION, Xirr::VERSION), ("6", "5"));

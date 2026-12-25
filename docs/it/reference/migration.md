@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: d7166c089fee
+source_hash: 2533afce0d58
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -344,7 +344,10 @@ non cambiano.
   passaggio del WACC, scritto sostituendo gli input, con la convenzione di arrotondamento. Cosa
   cambiare: nulla; un client che arrotondava `debt_to_equity` per confrontarlo con il rapporto
   fornito può confrontarlo direttamente. I risultati salvati con la versione 2 il cui
-  `debt_to_equity` o `wacc` cambia non superano `fairmark verify` con la versione 3.
+  `debt_to_equity` o `wacc` cambia non superano `fairmark verify` con la versione 3. Un D/E
+  pari al massimo decimale, che la versione 2 rifiutava con `FM-E008` (1 + D/E andava in
+  overflow), è rifiutato con `FM-E001` come ogni D/E il cui peso del capitale proprio si
+  arrotonda a zero.
 - **`tvm.irr` e `tvm.xirr`: l'algoritmo ha lo stesso nome ovunque.** `solver` è un elenco
   chiuso di valori, `newton`, `bisection` e `grid_exact_root`, il tipo che `acquisition.solver`
   di `dcf.fcff` e `dcf.fcfe` usa già, pubblicato nello schema di output; le versioni 5 e 4
@@ -352,7 +355,10 @@ non cambiano.
   della griglia. Il passaggio "Internal rate of return" scrive lo stesso valore. Nessun numero
   cambia. Cosa cambiare: un client che confronta il testo dell'algoritmo legge
   `grid_exact_root`; `newton` e `bisection` non cambiano. Anche il passaggio del TIR di
-  un'acquisizione in `dcf.fcff` e `dcf.fcfe` scrive `grid_exact_root`.
+  un'acquisizione in `dcf.fcff` e `dcf.fcfe` scrive `grid_exact_root`. Un risultato salvato con
+  la versione 5 di `tvm.irr` o la versione 4 di `tvm.xirr` il cui `solver` riporta
+  "grid (exact root)" non supera `fairmark verify` con la nuova versione: verificalo con la
+  release che lo ha prodotto.
 - **Analisi.** `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e
   `analysis.tornado` mantengono le loro versioni; quando valutano uno di questi metodi, la
   convenzione "inner method ... version ..." indica la nuova versione.

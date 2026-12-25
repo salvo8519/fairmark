@@ -325,14 +325,19 @@ are unchanged.
   the WACC step, written with the inputs substituted, change in `explain`, with the rounding
   convention. What to change: nothing; a client that rounded `debt_to_equity` to compare it
   with the ratio given can compare it directly. Results saved with version 2 whose
-  `debt_to_equity` or `wacc` changes do not pass `fairmark verify` against version 3.
+  `debt_to_equity` or `wacc` changes do not pass `fairmark verify` against version 3. A D/E
+  at the largest decimal, which version 2 refused with `FM-E008` (1 + D/E overflowed), is
+  refused with `FM-E001` like any D/E whose equity weight rounds to zero.
 - **`tvm.irr` and `tvm.xirr`: the solver is named the same way everywhere.** `solver` is a
   fixed list of values, `newton`, `bisection` and `grid_exact_root`, the type `acquisition.solver`
   of `dcf.fcff` and `dcf.fcfe` already uses, published in the output schema; versions 5 and 4
   wrote the free text "grid (exact root)" for a root exactly on a grid point. The step "Internal
   rate of return" writes the same value. No number changes. What to change: a client comparing
   the solver text reads `grid_exact_root`; `newton` and `bisection` are unchanged. The step of
-  the IRR of an acquisition in `dcf.fcff` and `dcf.fcfe` writes `grid_exact_root` too.
+  the IRR of an acquisition in `dcf.fcff` and `dcf.fcfe` writes `grid_exact_root` too. A
+  result saved with version 5 of `tvm.irr` or version 4 of `tvm.xirr` whose `solver` reads
+  "grid (exact root)" does not pass `fairmark verify` against the new version: verify it with
+  the release that produced it.
 - **Analyses.** `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and
   `analysis.tornado` keep their versions; when they evaluate one of these methods, the
   convention "inner method ... version ..." names the new version.

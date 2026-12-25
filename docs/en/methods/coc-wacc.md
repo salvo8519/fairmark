@@ -26,7 +26,7 @@ $$
 Given D/E, the engine computes the same WACC in one exact expression,
 $(k_e + D/E \cdot k_d (1 - t)) / (1 + D/E)$, and rounds it once; given D/(D + E) $= w$, it
 computes $(1 - w)\, k_e + w\, k_d (1 - t)$ exactly and rounds it once. The weights it reports
-are rounded on their own and do not enter the WACC.
+are each rounded separately and do not enter the WACC.
 
 where $V = D + E$, $k_e$ is the cost of equity (see
 [`coc.cost_of_equity`](coc-cost-of-equity.md)), $k_d$ the pre-tax cost of debt (see
@@ -101,7 +101,7 @@ Hamada beta with target weights is a common, tolerated approximation; state it w
 | Code | When |
 | --- | --- |
 | `FM-E001` | Both or neither of `debt_to_equity` and `debt_weight` are given, D/E is negative, the debt weight is outside 0 to below 1, D/E is so large that the equity weight rounds to zero, the tax rate is outside 0 to below 1, or a field is missing or unknown |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
+| `FM-E008` | Declared for every method; version 3 never raises it: the WACC lies between the cost of equity and the after-tax cost of debt, and every value is computed exactly within the decimal range (version 2 raised it for a D/E at the largest decimal, now `FM-E001`) |
 
 ## Accuracy
 

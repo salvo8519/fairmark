@@ -120,7 +120,8 @@ fn formula_conventions(ex: &mut Explain, formula: BetaFormula) {
 }
 
 /// Cost of equity by CAPM with additive premia: rf + β × ERP + CRP × λ + size + specific.
-/// Building block for other methods (for example the DCF of SPEC-0001).
+/// A helper of the Rust API, kept as public surface: no method of the registry calls it, and
+/// `coc.cost_of_equity` reports the same sum with its steps.
 pub fn capm(
     rf: Decimal,
     beta: Decimal,
@@ -135,9 +136,10 @@ pub fn capm(
     )
 }
 
-/// WACC from the cost of equity, pre-tax cost of debt, tax rate and debt weight D/V, computed
-/// exactly and rounded once (SPEC-0003 R9). Building block for other methods (for example the
-/// DCF of SPEC-0001).
+/// WACC from the cost of equity, pre-tax cost of debt, tax rate and debt weight D/V:
+/// (1 − D/V) × ke + D/V × kd × (1 − t), computed exactly and rounded once, the value of
+/// `coc.wacc` for the same inputs (SPEC-0003 R9). A helper of the Rust API, kept as public
+/// surface: no method of the registry calls it.
 pub fn wacc_rate(ke: Decimal, kd: Decimal, t: Decimal, debt_weight: Decimal) -> Result<Decimal> {
     once(
         &exact_wacc(ke, kd, t, &WeightsForm::DebtWeight(debt_weight))?,
@@ -943,8 +945,13 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
     let (we, wd, de, wacc_formula) = match form {
         WeightsForm::DebtToEquity(de) => {
             ex.convention(format!("target weights from D/E {de}", de = text(de)));
-            // E/V = 1 / (1 + D/E) keeps full precision for large ratios.
-            let we = div(Decimal::ONE, add(Decimal::ONE, de)?)?;
+            // R9: E/V = 1 / (1 + D/E), computed exactly and rounded once.
+            let we = once(
+                &Exact::one()
+                    .div(&Exact::one().add(&Exact::of(de)))
+                    .ok_or(FairmarkError::Internal("1 + D/E is zero after the checks"))?,
+                "the equity weight",
+            )?;
             if we.is_zero() {
                 return Err(FairmarkError::invalid(format!(
                     "debt_to_equity {de} is too large: the equity weight rounds to zero",
@@ -964,7 +971,7 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
             // weights.
             ex.step("Debt-to-equity ratio", "given", de);
             let formula = format!(
-                "({ke} + {de} × {kd} × (1 − {t})) / (1 + {de})",
+                "(ke + D/E × kd × (1 − t)) / (1 + D/E) = ({ke} + {de} × {kd} × (1 − {t})) / (1 + {de})",
                 ke = text(ke),
                 de = text(de),
                 kd = text(kd),
@@ -990,7 +997,7 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
                 de,
             );
             let formula = format!(
-                "(1 − {w}) × {ke} + {w} × {kd} × (1 − {t})",
+                "(1 − D/V) × ke + D/V × kd × (1 − t) = (1 − {w}) × {ke} + {w} × {kd} × (1 − {t})",
                 w = text(w),
                 ke = text(ke),
                 kd = text(kd),
@@ -1287,7 +1294,10 @@ mod tests {
         assert_eq!(out.wacc, d("0.0744705882352941176470588235"));
         assert_eq!(out.after_tax_cost_of_debt, d("0.038"));
         let step = ex.steps.iter().find(|s| s.label == "WACC").unwrap();
-        assert_eq!(step.formula, "(0.1 + 0.7 × 0.05 × (1 − 0.24)) / (1 + 0.7)");
+        assert_eq!(
+            step.formula,
+            "(ke + D/E × kd × (1 − t)) / (1 + D/E) = (0.1 + 0.7 × 0.05 × (1 − 0.24)) / (1 + 0.7)"
+        );
         assert_eq!(step.value, out.wacc);
         assert!(ex
             .conventions
@@ -1296,7 +1306,42 @@ mod tests {
         let (out, ex) = wacc_at(None, Some("0.3"));
         assert_eq!(out.wacc, d("0.0814"));
         let step = ex.steps.iter().find(|s| s.label == "WACC").unwrap();
-        assert_eq!(step.formula, "(1 − 0.3) × 0.1 + 0.3 × 0.05 × (1 − 0.24)");
+        assert_eq!(
+            step.formula,
+            "(1 − D/V) × ke + D/V × kd × (1 − t) = (1 − 0.3) × 0.1 + 0.3 × 0.05 × (1 − 0.24)"
+        );
+    }
+
+    /// `wacc_rate` against the closed form: 0.7 × 0.1 + 0.3 × 0.05 × 0.76 = 0.07 + 0.0114 =
+    /// 0.0814 exactly, the value of `coc.wacc` for the same inputs.
+    #[test]
+    fn wacc_rate_is_the_closed_form() {
+        assert_eq!(
+            wacc_rate(d("0.1"), d("0.05"), d("0.24"), d("0.3")).unwrap(),
+            d("0.0814")
+        );
+        assert_eq!(wacc_at(None, Some("0.3")).0.wacc, d("0.0814"));
+    }
+
+    /// SPEC-0003 AC6 on the input of `tests/golden/coc.wacc/target-debt-to-equity.yaml`, whose
+    /// tolerance of 2e-28 does not prove exactness. Exact fraction, derived by hand:
+    /// (0.0852 + 0.5 × 0.055 × 0.76) / 1.5 = 0.1061 / 1.5 = 1061 / 15000 = 0.07073 + 1 / 300000,
+    /// and 1 / 300000 = 0.00000333... with the 3 repeating; rounded once to 28 decimal places the
+    /// next digit is 3, so nothing rounds up: 0.0707333333333333333333333333.
+    #[test]
+    fn wacc_of_the_golden_debt_to_equity_case_is_exact() {
+        let (out, _) = wacc(&WaccInput {
+            cost_of_equity: d("0.0852"),
+            pre_tax_cost_of_debt: d("0.055"),
+            tax_rate: d("0.24"),
+            debt_to_equity: Some(d("0.5")),
+            debt_weight: None,
+        })
+        .unwrap();
+        assert_eq!(out.wacc, d("0.0707333333333333333333333333"));
+        assert_eq!(out.equity_weight, d("0.6666666666666666666666666667"));
+        assert_eq!(out.debt_weight, d("0.3333333333333333333333333333"));
+        assert_eq!(out.debt_to_equity, d("0.5"));
     }
 
     #[test]

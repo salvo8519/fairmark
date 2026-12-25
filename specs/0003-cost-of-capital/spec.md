@@ -83,9 +83,14 @@ first, `D/V ÷ E/V`. When the input gives the ratio, the output does not repeat 
 WACC itself is computed from the same rounded weights, `E/V × ke + D/V × kd × (1 − t)` with each
 product rounded: on 150 inputs drawn with the seed 553 (ke from 0.05 to 0.20, kd from 0.01 to
 0.09, t from 0 to 0.40, D/E from 0 to 3, each at four or two decimal places), 36 results differ
-from the closed form rounded once by one unit of the 28th decimal place, which AC1 does not
-allow. The golden case `target-debt-to-equity.yaml` passed only through its tolerance of
-2 × 10^-28.
+from the closed form rounded once by one unit of their last decimal place, the 28th, which AC1
+does not allow. The golden case `target-debt-to-equity.yaml` passed only through its tolerance
+of 2 × 10^-28.
+
+One term. A decimal holds at most 28 decimal places, so a WACC below 0.1 has at most 27
+significant digits and "to the 28th significant digit" of AC1 cannot be read literally for it.
+This amendment reads AC1 as "equal to the closed form rounded once to a decimal (at most 28
+decimal places)" and counts digits in decimal places only.
 
 ### Requirements (EARS)
 - **R8** (R5) — WHEN the input gives `debt_to_equity`, THE ENGINE SHALL report in the output field
@@ -96,7 +101,8 @@ allow. The golden case `target-debt-to-equity.yaml` passed only through its tole
   after-tax cost of debt already rounded: with D/E given,
   WACC = (ke + D/E × kd × (1 − t)) / (1 + D/E); with w = D/(D + E) given,
   WACC = (1 − w) × ke + w × kd × (1 − t). The after-tax cost of debt is kd × (1 − t) rounded
-  once. The reported weights are unchanged: E/V = 1 / (1 + D/E) rounded once and D/V = 1 − E/V
+  once. The reported weights are unchanged: E/V = 1 / (1 + D/E) computed exactly and rounded
+  once (`wide::Exact`, as the WACC) and D/V = 1 − E/V
   (which equals D/E / (1 + D/E) rounded once, ties included, since the two exact values sum to 1
   on the same grid of 28 decimal places), or w and 1 − w as given. The rounding is listed in
   `explain.conventions`, and the WACC step writes the formula with the inputs substituted.
@@ -109,8 +115,10 @@ allow. The golden case `target-debt-to-equity.yaml` passed only through its tole
 - **AC6** (R9) — Unit test: ke 0.1, kd 0.05, t 0.24, D/E 0.7 gives
   0.0744705882352941176470588235, the closed form 0.1266 / 1.7 rounded once (version 2 gave
   ...236). The seeded comparison of AC5 finds every WACC equal to the closed form computed with
-  Python `fractions` and rounded once half to even; `target-debt-to-equity.yaml` matches its
-  expected value exactly.
+  Python `fractions` and rounded once half to even. A unit test on the input of
+  `target-debt-to-equity.yaml`, whose tolerance of 2 × 10^-28 does not prove exactness, asserts
+  0.0707333333333333333333333333 with no tolerance (1061 / 15000 rounded once, derivation in the
+  test); `wacc_rate` gives exactly 0.0814 for ke 0.1, kd 0.05, t 0.24, D/(D + E) 0.3.
 
 ### Golden cases on `main`
 No golden file changes. `target-debt-to-equity.yaml` expects 0.0707333333333333333333333333,
@@ -122,5 +130,10 @@ evaluates `coc.wacc`.
 - `coc.wacc` 2 → 3: an output value changes (R8, R9: a numerical change). Input and output
   schemas keep their fields and types; the description of `debt_to_equity` states R8. The
   version 2 snapshots are not edited.
+- Errors: no new code. With every value exact, `coc.wacc` can no longer reach `FM-E008` (the
+  WACC lies between ke and kd × (1 − t), the weights in [0, 1], the implied D/E of a weight below 1
+  at most 10^28); a D/E at the largest decimal, which version 2 refused with `FM-E008` when
+  1 + D/E overflowed, gets the `FM-E001` of R6 (the equity weight rounds to zero). The catalogue
+  records the reason (`codes.rs`, `unobserved`).
 - The analyses that evaluate `coc.wacc` report its version in their conventions
   ("inner method coc.wacc version 3"); their own versions do not change.
