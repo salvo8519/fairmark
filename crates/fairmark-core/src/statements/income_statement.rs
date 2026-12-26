@@ -2303,15 +2303,18 @@ fn statutory_identity(
     leases: &[LeaseLines],
 ) -> Result<()> {
     let (is, base) = (&y.is, y.base.as_str());
-    let mut effect = Partial::ZERO;
-    for l in leases {
-        effect = Partial::sum(&[
-            (Plus, &effect),
-            (Plus, &l.payments),
-            (Minus, &l.depreciation),
-            (Minus, &l.interest),
-        ])?;
-    }
+    // The effect of every lease restatement, one exact sum rounded once (the totals rule).
+    let terms: Vec<(Sign, &Partial)> = leases
+        .iter()
+        .flat_map(|l| {
+            [
+                (Plus, &l.payments),
+                (Minus, &l.depreciation),
+                (Minus, &l.interest),
+            ]
+        })
+        .collect();
+    let effect = Partial::sum(&terms)?;
     let leaf = |v: Option<Decimal>, k: &str| Partial::of(v, || format!("{base}/{k}"));
     let c = match is.financial_income_and_charges {
         Some(v) => Partial::Known(v),

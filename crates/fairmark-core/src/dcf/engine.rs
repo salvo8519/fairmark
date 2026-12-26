@@ -1265,7 +1265,10 @@ fn resolve_schedule(
     match (r.single, r.per_period) {
         (Some(one), None) => resolved(vec![one; n.unwrap_or(1)], Some(one), true),
         (None, Some(list)) => resolved(list.to_vec(), r.terminal, false),
-        (None, None) if minimum.is_none() => Some(None),
+        // An optional schedule not given. With `minimum` given (the discount rate), no form is
+        // the refusal of Decision 30 pushed above, so the function has returned before: the
+        // guard `minimum.is_none()` held here always (nightly mutation run of 2026-12-26).
+        (None, None) => Some(None),
         _ => None,
     }
 }
