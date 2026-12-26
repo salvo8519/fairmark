@@ -33,12 +33,17 @@ parallel; tick a task only when `just check` passes.
 - [x] T19 `uv run just check` green
 
 ## Verification
-- [ ] T20 `numerical-auditor` review, `code-reviewer` review, AC ticked in spec.md by the
-  maintainer. Promotion numerical audit by `numerical-auditor` and promotion review by
+- [x] T20 `numerical-auditor` review, `code-reviewer` review, AC ticked in spec.md by the
+  maintainer. Done: promotion numerical audit by `numerical-auditor` and promotion review by
   `code-reviewer` of 2026-12-24 on 8acb85f: the expected values of every golden case of the six
   methods are confirmed by the independent reference of the audit (no golden file edited);
-  every finding fixed by the amendment of 2026-12-24 (issue #552, T48 to T60). Ticked after the
-  final audit and review of pull request #555
+  every finding fixed by the amendment of 2026-12-24 (issue #552, T48 to T60). Final
+  `numerical-auditor` audit and `code-reviewer` review of pull request #555 on 2026-12-25
+  (T61, T62); second round of the `numerical-auditor` audit and the `code-reviewer` review of
+  2026-12-25 on the totals rule (T63) and its third round (T64). Every finding of every round
+  fixed in pull request #555 (merged as 9587088). The acceptance criteria of spec.md are a
+  list, not checkboxes, so nothing is left to tick there; their tests pass on main at 9587088
+  and in the gates of the promotion (issue #568)
 
 ## Maintainer decisions of 2026-11-08 (spec.md)
 - [x] T21 Leverage form of the ROE decomposition, optional `leverage` block, `debt` in the
@@ -134,3 +139,9 @@ Test first across tasks: T48 to T50 fail by design until T51 to T56 (maintainer 
   (SPEC-0012 decision 16); audit S1, S2, N1 to N3 and review 1 to 5 with the nits; tests with
   independent expected values (Python `fractions` and `decimal`, by hand) [R15, R17, R19,
   AC28, AC29, AC30]
+
+## Promotion (issue #568)
+- [x] T65 Promotion of `ratios.profitability`, `ratios.capital_structure`, `ratios.liquidity`,
+  `ratios.working_capital`, `ratios.covenants` (version 5) and `ratios.debt_service` (version
+  6) to available (ADR 0012), maintainer decision of 2026-12-26 on the evidence of T20: one
+  line each in `AVAILABLE` of `crates/fairmark-core/src/registry.rs`, issue #568
