@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 7817ff180011
+source_hash: f4aa23b9d2b9
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -23,7 +23,8 @@ con A − B. Tra esercizi consecutivi restituisce le variazioni esatte degli imp
 patrimoniale (`changes`, si veda [Variazioni tra esercizi](#variazioni-tra-esercizi)).
 
 Versione del metodo: 6. La versione 6 calcola ogni aggregato, subtotale e lato di un controllo con
-la regola dei totali, e ciò che resta di una fonte dopo le rettifiche come differenza esatta,
+la regola dei totali, e ciò che resta di una fonte dopo le rettifiche come differenza esatta, e
+verifica le identità con A − B su valori esatti, così che un bilancio coerente non le violi mai,
 ciascuno in modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
 versione 4, mai rilasciata, aggiunge `changes` al risultato, la relazione di ogni coppia di esercizi

@@ -477,3 +477,6 @@ audit's reference and the hand derivations of the golden files.
 - [x] T104 `Partial::sum` and the sums of the checks with `num::total`, the exact residuals of
   the adjustments, the convention; version 6; `uv run just generate` [R63]
 - [x] T105 Methodology page, migration guide and release notes in English and Italian [R63]
+- [x] T106 Maintainer decision of 2026-12-26: the identities with A − B on exact values (the exact
+  value beside each sum, `Partial::Summed`), tests AC60 and the unit test of the statutory
+  identity, the methodology page and the migration guide [R64, AC60]

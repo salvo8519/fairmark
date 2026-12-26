@@ -17,7 +17,8 @@ with A − B. Between consecutive years it returns the exact changes of the bala
 (`changes`, see [Changes between years](#changes-between-years)).
 
 Method version: 6. Version 6 computes every aggregate, subtotal and side of a check with the totals
-rule, and what remains of a source after the adjustments as the exact difference, each exactly and
+rule, and what remains of a source after the adjustments as the exact difference, and checks the
+identities with A − B on exact values, so a consistent statement never fails them, each exactly and
 rounded once (issue #561; see the [migration
 guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4, never
 released, adds `changes` to the result, the relation of each pair of years to `diagnostics.checks`

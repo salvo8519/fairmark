@@ -339,7 +339,7 @@ impl Reader {
             return Ok(Partial::Known(t));
         }
         if let (Some(g), Some(a)) = (n.gross, n.accumulated) {
-            return Ok(Partial::Known(crate::num::sub(g, a)?));
+            return Partial::difference(g, a);
         }
         // The net amount given, or gross and accumulated (SPEC-0014 audit N1).
         let parts = Partial::sum(&[
@@ -2448,10 +2448,13 @@ fn take(
         .ok_or(FairmarkError::Internal(
             "statements: unknown adjustment source",
         ))?;
-    let Some(left) = rem.value() else {
+    let (Some(left), Some(left_exact)) = (rem.value(), rem.exact()) else {
         return Ok(rem);
     };
-    if amount > left && !amount.is_zero() {
+    // What remains is held exactly after each adjustment and compared exactly (issue #561); its
+    // value shown in a refusal is rounded once.
+    let amount_exact = crate::wide::Exact::of(amount);
+    if amount_exact.compare(&left_exact).is_gt() && !amount.is_zero() {
         // R36: C.III holding hedging derivative assets moves at most C.III less them, and the
         // error names both (review finding S4).
         let (name, pointers) = if source == Source::CurrentFinancialAssets && r.hedging {
@@ -2475,7 +2478,7 @@ fn take(
              listed before it (R10): lower the amount or check the source",
         )?);
     }
-    remaining.insert(source, Partial::Known(crate::num::sub(left, amount)?));
+    remaining.insert(source, Partial::from_exact(left_exact.sub(&amount_exact))?);
     Ok(Partial::Known(amount))
 }
 

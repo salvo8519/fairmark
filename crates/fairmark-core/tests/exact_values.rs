@@ -518,3 +518,36 @@ fn statements_sums_follow_the_totals_rule() {
     assert_eq!(version(&out), "6");
     states_the_rounding(&out, "totals rule: every aggregate");
 }
+
+/// SPEC-0005 R64 (maintainer decision of 2026-12-26): the identities with A − B compare exact
+/// values. Revenue 1856333561263430792547905616 with costs and financial items of a few units
+/// with decimals: the layers, each rounded once as shown, and A − B ± C ± D summed in one go
+/// differ in the last digit, and version 5 (as `main` before it) failed with the internal error
+/// `FM-E012`. The exact profit before tax, A − B ± C ± D of the inputs, rounded once, is
+/// 1856333561263430792547831622 (Python `fractions`); the reorganised one, rounded layer by
+/// layer as its steps show, is within one unit of its last place of it.
+#[test]
+fn statements_identities_compare_exact_values() {
+    let input = json!({"years": [{"label": "2024", "date": "2024-12-31", "statutory": {
+        "layout": "ordinary", "income_statement": {
+            "revenue": "1856333561263430792547905616", "change_in_product_inventories": "2.141",
+            "own_work_capitalised": "7.76", "other_revenue_and_income": "3.7",
+            "purchases": "0.69", "services": "0.743", "use_of_third_party_assets": "9.5",
+            "personnel_costs": "0.0",
+            "depreciation_and_write_downs": {"depreciation_and_amortisation": "70000",
+                                             "write_downs_of_fixed_assets": "0",
+                                             "write_downs_of_receivables": "4000"},
+            "change_in_raw_material_inventories": "8.6", "provisions_for_risks": "3.08",
+            "other_provisions": "3.78", "other_operating_expenses": "3.33",
+            "income_from_equity_investments": "7.06", "other_financial_income": "8.124",
+            "interest_and_other_financial_charges": "1.586", "exchange_gains_and_losses": "8.344",
+            "revaluations_of_financial_assets": "9.86", "write_downs_of_financial_assets": "9.7",
+            "income_taxes": "3.662"}}}]});
+    let out = ok("statements.reorganise", &input);
+    assert_eq!(version(&out), "6");
+    let pbt = at(&out, "/value/years/0/income_statement/profit_before_tax");
+    assert!(
+        (pbt - d("1856333561263430792547831622")).abs() <= d("0.1"),
+        "{pbt}"
+    );
+}

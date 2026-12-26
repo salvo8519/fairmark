@@ -2837,12 +2837,29 @@ adjustment at a time, so the amount named in a refusal could differ from the exa
   the amounts taken, rounded once where it is shown and compared on its exact value. The
   conventions name the rule.
 
+- **R64** (amends R19, R32; maintainer decision of 2026-12-26) — THE ENGINE SHALL check the
+  identities of the income statement with A − B (the statutory identity of R19 and the
+  reconciliations of R19 and R32, including the ESMA reconciliation) on exact values, never on
+  the rounded values shown: every sum keeps, beside the amount it shows (the totals rule), the
+  exact value of the sum of its exact terms, and what remains of a source after the adjustments
+  is held exactly. A consistent statement never fails an identity, whatever the number of digits
+  its amounts need together; a difference is a defect (`FM-E012`). The defect existed on `main`.
+
 ### Acceptance criteria (continued)
 - **AC59** (R63) — `crates/fairmark-core/tests/exact_values.rs`: financial debt 10^28, cash 0.4
   and current financial assets 0.4 give a net financial position of
   9999999999999999999999999999, the exact 10^28 − 0.8 rounded once (Python `fractions`), and
   version 6 (version 5: `FM-E012`). A unit test of the residual: 10^27 less 0.04 twice is
   999999999999999999999999999.9 (one subtraction at a time: 10^27).
+
+- **AC60** (R64) — `crates/fairmark-core/tests/exact_values.rs`: revenue
+  1856333561263430792547905616 with costs and financial items of a few units with decimals is
+  reorganised (version 5: `FM-E012`), with a profit before tax within one unit of the last place
+  of the exact A − B ± C ± D rounded once, 1856333561263430792547831622 (Python `fractions`); the
+  unit test `the_statutory_identity_compares_exact_values` refuses a profit before tax off by
+  10^-25 or a net income off by 1 and accepts a sum shown rounded whose exact value is the
+  statutory one (it kills the mutant `statutory_identity -> Ok(())` of the nightly run of
+  2026-12-26).
 
 ### Interfaces (changes)
 `statements.reorganise` 5 → 6. No input or output field changes. No golden case changes.

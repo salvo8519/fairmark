@@ -457,7 +457,7 @@ versions. Recomputing any step from what it writes now gives its value.
 | `loans.amortisation_schedule` | 5 | each closing balance, P less the principal portions so far; the totals and the final adjustment |
 | `coc.cost_of_equity` | 3 | the cost of equity, one exact sum |
 | `coc.beta_relever`, `coc.beta_peers` | 3 | the leverage factor, the levered and unlevered betas, the median and the sum of the betas |
-| `statements.reorganise` | 6 | every aggregate, subtotal and side of a check; what remains of a source after the adjustments |
+| `statements.reorganise` | 6 | every aggregate, subtotal and side of a check; what remains of a source after the adjustments; the identities with A − B checked on exact values |
 
 - **Values.** A value changes in its last digit where the earlier versions rounded inside a formula
   or a partial sum. For example a Gordon terminal value with a flow of

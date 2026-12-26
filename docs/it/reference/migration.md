@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: d5b19ac87534
+source_hash: 9fe92f8bc2ed
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -487,7 +487,7 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
 | `loans.amortisation_schedule` | 5 | ogni debito residuo, P meno le quote capitale fin lì; i totali e l'aggiustamento finale |
 | `coc.cost_of_equity` | 3 | il costo del capitale proprio, una sola somma esatta |
 | `coc.beta_relever`, `coc.beta_peers` | 3 | il fattore di leva, i beta levered e unlevered, la mediana e la somma dei beta |
-| `statements.reorganise` | 6 | ogni aggregato, subtotale e lato di un controllo; ciò che resta di una fonte dopo le rettifiche |
+| `statements.reorganise` | 6 | ogni aggregato, subtotale e lato di un controllo; ciò che resta di una fonte dopo le rettifiche; le identità con A − B verificate su valori esatti |
 
 - **Valori.** Un valore cambia nell'ultima cifra dove le versioni precedenti arrotondavano dentro
   una formula o una somma parziale. Per esempio un valore terminale di Gordon con un flusso di

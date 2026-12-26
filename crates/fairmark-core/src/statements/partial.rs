@@ -11,14 +11,32 @@ use rust_decimal::Decimal;
 use crate::error::Result;
 use crate::explain::Explain;
 use crate::num;
+use crate::wide::Exact;
 
 /// An amount in currency units, or the JSON pointers of the inputs it needs and lacks: a list
 /// of alternatives, never empty, each a set of pointers that together let it be computed, in
 /// the order they are offered (a total given before its parts).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub(crate) enum Partial {
+    /// An amount as given, or as the engine shows it.
     Known(Decimal),
+    /// A sum ([`Partial::sum`]): the amount shown, the exact sum of the values shown on its
+    /// lines rounded once (the totals rule), and the exact value of the sum of the exact terms,
+    /// with no rounding of any amount before it, which an identity compares (SPEC-0005 R64).
+    Summed(Decimal, Exact),
     Missing(Vec<BTreeSet<String>>),
+}
+
+/// Two amounts are equal when they show the same value and have the same exact value, whether
+/// given or summed; two missing amounts when they lack the same inputs.
+impl PartialEq for Partial {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Missing(a), Self::Missing(b)) => a == b,
+            (Self::Missing(_), _) | (_, Self::Missing(_)) => false,
+            _ => self.value() == other.value() && self.exact() == other.exact(),
+        }
+    }
 }
 
 /// The sign of a term in a sum.
@@ -46,8 +64,8 @@ impl Partial {
     /// then the ways to derive it from its parts (`derived`), when they are missing too.
     pub(crate) fn or_derived(given: &Partial, derived: &Partial) -> Partial {
         match (given, derived) {
-            (Self::Known(_), _) => given.clone(),
-            (_, Self::Known(_)) => derived.clone(),
+            (Self::Known(_) | Self::Summed(..), _) => given.clone(),
+            (_, Self::Known(_) | Self::Summed(..)) => derived.clone(),
             (Self::Missing(a), Self::Missing(b)) => {
                 Self::Missing(minimal(a.iter().chain(b).cloned()))
             }
@@ -63,20 +81,40 @@ impl Partial {
 
     pub(crate) fn value(&self) -> Option<Decimal> {
         match self {
-            Self::Known(v) => Some(*v),
+            Self::Known(v) | Self::Summed(v, _) => Some(*v),
             Self::Missing(_) => None,
         }
     }
 
+    /// The exact value: the amount itself, or the exact sum that was rounded once to show it;
+    /// none when it is missing.
+    pub(crate) fn exact(&self) -> Option<Exact> {
+        match self {
+            Self::Known(v) => Some(Exact::of(*v)),
+            Self::Summed(_, exact) => Some(exact.clone()),
+            Self::Missing(_) => None,
+        }
+    }
+
+    /// A known amount from its exact value, rounded once; `FM-E008` beyond the decimal range.
+    pub(crate) fn from_exact(exact: Exact) -> Result<Partial> {
+        Ok(Self::Summed(num::once(&exact, "addition")?, exact))
+    }
+
+    /// `a − b` of two amounts, rounded once, with its exact value.
+    pub(crate) fn difference(a: Decimal, b: Decimal) -> Result<Partial> {
+        Self::from_exact(Exact::of(a).sub(&Exact::of(b)))
+    }
+
     pub(crate) fn is_known(&self) -> bool {
-        matches!(self, Self::Known(_))
+        matches!(self, Self::Known(_) | Self::Summed(..))
     }
 
     /// The ways to complete the missing inputs, each a set of pointers; empty for a known
     /// amount.
     pub(crate) fn missing(&self) -> Vec<BTreeSet<String>> {
         match self {
-            Self::Known(_) => Vec::new(),
+            Self::Known(_) | Self::Summed(..) => Vec::new(),
             Self::Missing(m) => m.clone(),
         }
     }
@@ -88,7 +126,10 @@ impl Partial {
     pub(crate) fn sum(terms: &[(Sign, &Partial)]) -> Result<Partial> {
         let mut missing: Vec<BTreeSet<String>> = vec![BTreeSet::new()];
         let mut any_missing = false;
-        let mut known = Vec::with_capacity(terms.len());
+        // The values shown, for the amount shown (the totals rule), and the exact values, for
+        // the identities (SPEC-0005 R64).
+        let mut shown = Vec::with_capacity(terms.len());
+        let mut exact = Exact::sum([]);
         for (sign, term) in terms {
             match term {
                 Self::Missing(m) => {
@@ -103,16 +144,30 @@ impl Partial {
                             .collect::<Vec<_>>(),
                     );
                 }
-                Self::Known(v) if !any_missing => known.push(match sign {
-                    Sign::Plus => *v,
-                    Sign::Minus => -*v,
-                }),
-                Self::Known(_) => {}
+                Self::Known(_) | Self::Summed(..) if !any_missing => {
+                    let (v, e) = (
+                        term.value().unwrap_or_default(),
+                        term.exact().unwrap_or_else(|| Exact::sum([])),
+                    );
+                    match sign {
+                        Sign::Plus => {
+                            shown.push(v);
+                            exact = exact.add(&e);
+                        }
+                        Sign::Minus => {
+                            shown.push(-v);
+                            exact = exact.sub(&e);
+                        }
+                    }
+                }
+                Self::Known(_) | Self::Summed(..) => {}
             }
         }
         Ok(if !any_missing {
-            // The exact sum of the terms, rounded once (the totals rule, `num::total`).
-            Self::Known(num::total(known)?)
+            // The amount shown is the exact sum of the values shown, rounded once (the totals
+            // rule); beside it the exact value of the sum of the exact terms, which carries no
+            // rounding of the amounts before it (SPEC-0005 R64).
+            Self::Summed(num::total(shown)?, exact)
         } else {
             Self::Missing(missing)
         })
@@ -184,7 +239,7 @@ pub(crate) fn total(
 ) -> Result<Partial> {
     let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
     let result = Partial::sum(&signed)?;
-    if let Partial::Known(value) = result {
+    if let Some(value) = result.value() {
         let mut formula = String::new();
         for (k, (sign, name, term)) in terms.iter().enumerate() {
             let v = term.value().unwrap_or_default();
@@ -215,10 +270,13 @@ pub(crate) fn reconcile(
     defect: &'static str,
 ) -> Result<Option<Decimal>> {
     let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
-    let (Some(sum), Some(e)) = (Partial::sum(&signed)?.value(), end.value()) else {
+    let sum = Partial::sum(&signed)?;
+    let (Some(sum), Some(exact_end), Some(e)) = (sum.exact(), end.exact(), end.value()) else {
         return Ok(None);
     };
-    if sum != e {
+    // The identity compares exact values, never the rounded ones shown (maintainer decision of
+    // 2026-12-26, SPEC-0005 R64): a consistent statement never fails it.
+    if !sum.compare(&exact_end).is_eq() {
         return Err(crate::error::FairmarkError::Internal(defect));
     }
     total(ex, label, terms)?;
