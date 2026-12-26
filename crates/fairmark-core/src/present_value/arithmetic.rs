@@ -831,12 +831,6 @@ impl ValueSum {
         });
     }
 
-    /// Whether the sum holds a term of class 2 or 3: its rounding is then within one unit of the
-    /// last digit, not the correctly rounded value.
-    pub(crate) fn is_series(&self) -> bool {
-        self.series.is_some()
-    }
-
     /// The exact sum of the terms of class 1.
     fn exact(&self) -> Exact {
         exact_sum_of(&self.terms)

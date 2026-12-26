@@ -227,7 +227,6 @@ fn r38_a_sum_at_a_halfway_point_takes_the_exact_route() {
         crate::wide::Rounded::Value(dec("-0.0000000000000000000000000002"))
     );
     assert_eq!(route, crate::wide::Route::Exact);
-    assert!(!sum.is_series());
     // A sum that the bound decides stays on the fixed width: 55 + 60 = 115 at 10%.
     let mut sum = ValueSum::default();
     for (amount, t) in [("50", 1), ("60", 0)] {
