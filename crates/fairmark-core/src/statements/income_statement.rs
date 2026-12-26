@@ -1126,7 +1126,11 @@ fn adjustments(
     notes: &mut Notes,
 ) -> Result<Moves> {
     let mut checks = Checks::new(y.name);
-    let mut exchange = exchange_of_year(&mut checks, y, ex)?;
+    let mut exchange = exchange_of_year(&mut checks, y, ex)?
+        .map(|(gains, losses)| (Residual::of(gains), Residual::of(losses)));
+    // What remains in each source after the adjustments taken from it: the amount given less
+    // the amounts taken, exact and rounded once (the totals rule).
+    let mut taken: BTreeMap<Agg, Residual> = BTreeMap::new();
     let mut mv = Moves {
         remaining: Agg::ALL.iter().map(|a| (*a, y.given(*a))).collect(),
         investing: Vec::new(),
@@ -1185,9 +1189,14 @@ fn adjustments(
         // are checked by `signed_part`; a part zero or more without the parts is the rule of
         // R10, which R28 equals for it, so an existing refusal keeps its words (R34).
         if adj.signed_amount() && (exchange.is_some() || amount.is_sign_negative()) {
-            signed_part(&checks, k, adj, amount, left, &mut exchange, y)?;
+            let source = left.map(|l| taken.get(&agg).cloned().unwrap_or_else(|| Residual::of(l)));
+            signed_part(&checks, k, adj, amount, source, &mut exchange, y)?;
         } else if let Some(left) = left {
-            if amount > left && !amount.is_zero() {
+            let exceeds = match taken.get(&agg) {
+                Some(rest) => rest.is_exceeded_by(amount),
+                None => amount > left,
+            };
+            if exceeds && !amount.is_zero() {
                 return Err(checks.error(
                     &Side::new(
                         format!("adjustment {k} '{}'", adj.label()),
@@ -1209,8 +1218,9 @@ fn adjustments(
         let took = if left.is_some() || interest_cost {
             match left {
                 Some(left) => {
-                    mv.remaining
-                        .insert(agg, Partial::Known(crate::num::sub(left, amount)?));
+                    let rest = taken.entry(agg).or_insert_with(|| Residual::of(left));
+                    rest.take(amount);
+                    mv.remaining.insert(agg, Partial::Known(rest.value()?));
                 }
                 None => notes.convention(format!(
                     "adjustment {k} '{}' ({}): interest cost moved to the financing result; \
@@ -1404,8 +1414,8 @@ fn signed_part(
     k: usize,
     adj: &Adjustment,
     amount: Decimal,
-    left: Option<Decimal>,
-    exchange: &mut Option<(Decimal, Decimal)>,
+    source: Option<Residual>,
+    exchange: &mut Option<(Residual, Residual)>,
     y: &Year,
 ) -> Result<()> {
     let at = format!("/adjustments/{k}/amount");
@@ -1429,25 +1439,34 @@ fn signed_part(
             )
         };
         let size = amount.abs();
-        if size > *rest {
+        let remains = rest.value()?;
+        if rest.is_exceeded_by(size) {
             return Err(checks.error(
                 &part,
                 size,
-                &Side::new(name, vec![y.p(field)], Some(*rest)),
-                *rest,
+                &Side::new(name, vec![y.p(field)], Some(remains)),
+                remains,
                 "a non-recurring part of C17-bis moves at most what remains of the exchange \
                  gains (positive) or losses (negative) after the entries listed before it (R35): \
                  lower the amount or check the part",
             )?);
         }
-        *rest = crate::num::sub(*rest, size)?;
+        rest.take(size);
         return Ok(());
     }
-    let Some(left) = left else {
+    let Some(source) = source else {
         return Ok(());
     };
-    let same_sign = left.is_sign_negative() == amount.is_sign_negative() && !left.is_zero();
-    if !amount.is_zero() && (!same_sign || amount.abs() > left.abs()) {
+    // The sign and the size of what remains are decided on its exact value.
+    let left = source.value()?;
+    let remains = crate::wide::Exact::sum(source.terms());
+    let same_sign = !remains.is_zero() && remains.is_negative() == amount.is_sign_negative();
+    let larger = crate::wide::Exact::of(amount.abs()).compare(&if remains.is_negative() {
+        remains.neg()
+    } else {
+        remains
+    });
+    if !amount.is_zero() && (!same_sign || larger.is_gt()) {
         return Err(checks.error(
             &part,
             amount,
@@ -1462,6 +1481,44 @@ fn signed_part(
         )?);
     }
     Ok(())
+}
+
+/// What remains of an amount after the amounts taken from it, one at a time in the order of
+/// the adjustments: the exact amount less the exact sum of the amounts taken, rounded once
+/// where it is shown or compared (the totals rule, `num::total`), so that no partial
+/// difference is rounded.
+#[derive(Debug, Clone)]
+struct Residual {
+    given: Decimal,
+    taken: Vec<Decimal>,
+}
+
+impl Residual {
+    fn of(given: Decimal) -> Self {
+        Self {
+            given,
+            taken: Vec::new(),
+        }
+    }
+
+    fn take(&mut self, amount: Decimal) {
+        self.taken.push(amount);
+    }
+
+    fn terms(&self) -> impl Iterator<Item = Decimal> + '_ {
+        std::iter::once(self.given).chain(self.taken.iter().map(|a| -*a))
+    }
+
+    fn value(&self) -> Result<Decimal> {
+        crate::num::total(self.terms())
+    }
+
+    /// True when `amount` exceeds what remains, decided on the exact value.
+    fn is_exceeded_by(&self, amount: Decimal) -> bool {
+        crate::wide::Exact::sum(self.terms())
+            .compare(&crate::wide::Exact::of(amount))
+            .is_lt()
+    }
 }
 
 /// A term of a step, owned.
@@ -2552,4 +2609,26 @@ pub(crate) fn reclassified(
         checks: checks.map,
         not_computed: out.finish().income_statement,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::str::FromStr;
+
+    /// Issue #561 (maintainer decision of 2026-12-26): what remains of a source after the
+    /// amounts taken from it is the exact difference, rounded once. 10^27 − 0.04 − 0.04 is
+    /// 999999999999999999999999999.92 exactly (Python `fractions`), rounded once to
+    /// 999999999999999999999999999.9; one subtraction at a time gave 10^27 − 0.04 = 10^27 and
+    /// again 10^27. The comparison is decided on the exact value.
+    #[test]
+    fn a_residual_is_exact_and_rounded_once() {
+        let d = |s: &str| Decimal::from_str(s).unwrap();
+        let mut rest = Residual::of(d("1000000000000000000000000000"));
+        rest.take(d("0.04"));
+        rest.take(d("0.04"));
+        assert_eq!(rest.value().unwrap(), d("999999999999999999999999999.9"));
+        assert!(rest.is_exceeded_by(d("1000000000000000000000000000")));
+        assert!(!rest.is_exceeded_by(d("999999999999999999999999999.9")));
+    }
 }

@@ -490,3 +490,23 @@ fn statements_sums_follow_the_totals_rule() {
     assert_eq!(version(&out), "6");
     states_the_rounding(&out, "totals rule: every aggregate");
 }
+
+/// The flows of one date are netted exactly before the sign changes are counted (maintainer
+/// decision of 2026-12-26): 10^28 + 0.4 − 10^28 is 0.4, a positive net amount, so the flows
+/// change sign. Version 5 added one flow at a time (10^28 + 0.4 = 10^28, then 0) and refused
+/// the request with `FM-E006` after netting.
+#[test]
+fn xirr_nets_the_flows_of_one_date_exactly() {
+    let input = json!({"cash_flows": [
+        {"date": "2024-01-01", "amount": "-1"},
+        {"date": "2025-01-01", "amount": "10000000000000000000000000000"},
+        {"date": "2025-01-01", "amount": "0.4"},
+        {"date": "2025-01-01", "amount": "-10000000000000000000000000000"}]});
+    match run("tvm.xirr", &input.to_string()) {
+        Ok(out) => {
+            assert_eq!(version(&out), "6");
+            states_the_rounding(&out, "netted exactly");
+        }
+        Err(e) => assert_ne!(e.code(), "FM-E006", "{e}"),
+    }
+}
