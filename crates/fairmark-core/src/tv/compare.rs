@@ -577,7 +577,7 @@ impl Method for Compare {
     // Version 2 (SPEC-0006 Decision of 2026-11-08, issue #199): a key repeated within one
     // technique entry is refused instead of keeping its last value. Version 4 (SPEC-0015
     // decision D5): it runs `tv.limited_horizon`, which moves to version 3.
-    const VERSION: &'static str = "4";
+    const VERSION: &'static str = "5";
     type Input = CompareInput;
     type Output = CompareOutput;
 
@@ -639,14 +639,14 @@ mod tests {
         assert_eq!(
             versions,
             [
-                ("tv.gordon", "2"),
-                ("tv.value_driver", "2"),
-                ("tv.h_model", "2"),
+                ("tv.gordon", "3"),
+                ("tv.value_driver", "3"),
+                ("tv.h_model", "3"),
                 ("tv.exit_multiple", "2"),
                 ("tv.limited_horizon", "3"),
-                ("tv.normalised_income", "2"),
-                ("tv.liquidation", "2"),
-                ("tv.compare", "4"),
+                ("tv.normalised_income", "3"),
+                ("tv.liquidation", "3"),
+                ("tv.compare", "5"),
             ]
         );
     }

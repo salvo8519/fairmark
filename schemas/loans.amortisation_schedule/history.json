@@ -1,5 +1,5 @@
 {
-  "current": "4",
+  "current": "5",
   "format": 1,
   "versions": {
     "1": {
@@ -29,6 +29,13 @@
       "output_file": "loans.amortisation_schedule/v4.output.json",
       "output_sha256": "d1d1c128677ea8a9b58584ba02efed92dde50b02d476b522777e304b50144e53",
       "sha256": "6ccbf54823be12cd2623116c0511f46b6000673207c63e38a8b606faf75670b6"
+    },
+    "5": {
+      "file": "loans.amortisation_schedule/v5.json",
+      "introduced_in": "unreleased",
+      "output_file": "loans.amortisation_schedule/v5.output.json",
+      "output_sha256": "d265cf94947b1afd6232f8bc3a1f6be44b395ff038792acd910bdcad6e360af0",
+      "sha256": "6703309507e8ed34c929b06ad514ea92664dddd6e59627cc41ace74fc42de53d"
     }
   }
 }

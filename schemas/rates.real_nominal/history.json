@@ -1,5 +1,5 @@
 {
-  "current": "2",
+  "current": "3",
   "format": 1,
   "versions": {
     "1": {
@@ -15,6 +15,13 @@
       "output_file": "rates.real_nominal/v2.output.json",
       "output_sha256": "15594c58a869f357e55c283d57845a154a0ac511e1686f38ed5f714e0c4c9989",
       "sha256": "3bfd51590894cf3bf376d828c20948fb3a84a75d691e7aca9a7b35883c7ca8c1"
+    },
+    "3": {
+      "file": "rates.real_nominal/v3.json",
+      "introduced_in": "unreleased",
+      "output_file": "rates.real_nominal/v3.output.json",
+      "output_sha256": "80127496a727871979171241b15877f70c12c5b02a2891b2dbb50d5354a88815",
+      "sha256": "cff04e295a42870cf88abe16fa16b9f05eee7953b2d69034ab50f8fb5f46d8a5"
     }
   }
 }

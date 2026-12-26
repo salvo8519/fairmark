@@ -145,52 +145,74 @@ impl BuildingBlocks {
     }
 }
 
-/// `base^n` for a whole `n`, or its reciprocal: one rational expression, rounded once.
+/// `(1 + rate)^n` for a whole `n`, or its reciprocal, less 1 when `minus_one`: one rational
+/// expression, rounded once.
 struct WholePower {
-    base: Decimal,
+    rate: Decimal,
     n: u32,
     reciprocal: bool,
+    minus_one: bool,
 }
 
 impl Expression for WholePower {
     fn value<T: Rational>(&self) -> Option<T> {
         // The power of the rational arithmetic of `wide.rs`, named by its trait.
-        let power = Rational::powi(&T::of(self.base), self.n);
-        if self.reciprocal {
-            T::of(Decimal::ONE).div(&power)
+        let one = T::of(Decimal::ONE);
+        let power = Rational::powi(&one.add(&T::of(self.rate)), self.n);
+        let power = if self.reciprocal {
+            one.div(&power)?
         } else {
-            Some(power)
-        }
+            power
+        };
+        Some(if self.minus_one {
+            power.sub(&one)
+        } else {
+            power
+        })
     }
 }
 
-/// `base^exp`, rounded once (SPEC-0015 decision D13): the one entry of the core for a power.
+/// `(1 + rate)^exp`, less 1 when `minus_one`, rounded once (SPEC-0015 decision D13; ADR 0019
+/// decision 8): the one entry of the core for a power of a rate. The base `1 + rate` is held
+/// exactly, never rounded first, and so is the power before the subtraction: a growth over
+/// `n` periods, `(1 + g)^n − 1`, is `pow(g, n, true)`.
 ///
 /// A whole exponent is class 1: the exact power, or its reciprocal for an exponent below
-/// zero, rounded once to the nearest decimal, a tie to the even last digit. It is computed
-/// at the fixed working width with a proven error bound and again in exact arithmetic only
-/// when that bound cannot decide the rounding (`wide::round_once`), so the result is the one
-/// of the exact power at every size. An exponent beyond 2^32 − 1 in absolute value is
-/// `FM-E008`.
+/// zero, less 1 when asked, rounded once to the nearest decimal, a tie to the even last digit.
+/// It is computed at the fixed working width with a proven error bound and again in exact
+/// arithmetic only when that bound cannot decide the rounding (`wide::round_once`), so the
+/// result is the one of the exact value at every size. An exponent beyond 2^32 − 1 in
+/// absolute value is `FM-E008`.
 ///
-/// Any other exponent is class 3: `exp(exp × ln base)` of `wide::pow`, within one unit of
-/// the last representable digit; the base must be above zero.
+/// Any other exponent is class 3: `exp(exp × ln(1 + rate))` of `wide::pow`, within one unit
+/// of the last representable digit; the base must be above zero. No caller subtracts 1 from a
+/// fractional power, and the bound of class 3 is stated for the power alone: `minus_one` with
+/// an exponent that is not whole is an internal error.
 ///
 /// A result below the decimal precision is 0, its limit; one beyond the range is `FM-E008`.
-pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
+pub(crate) fn pow(rate: Decimal, exp: Decimal, minus_one: bool) -> Result<Decimal> {
     let exponent = Exact::of(exp);
     let rounded = match exponent.to_whole() {
         Some(whole) => {
             let n = u32::try_from(whole.unsigned_abs())
                 .map_err(|_| FairmarkError::Overflow("exponent"))?;
             let power = WholePower {
-                base,
+                rate,
                 n,
                 reciprocal: whole < 0,
+                minus_one,
             };
             wide::round_once(&power).map(|(rounded, _)| rounded)
         }
-        None => wide::pow(&Exact::of(base), &exponent).map(|power| power.round()),
+        None if !minus_one => {
+            let base = Exact::one().add(&Exact::of(rate));
+            wide::pow(&base, &exponent).map(|power| power.round())
+        }
+        None => {
+            return Err(FairmarkError::Internal(
+                "a fractional power less 1 is not a building block",
+            ))
+        }
     };
     rounded
         .and_then(|rounded| rounded.value())
@@ -784,22 +806,23 @@ fn check_real_nominal(input: &RealNominalInput) -> Result<()> {
 }
 
 pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Explain)> {
-    let one = Decimal::ONE;
     check_real_nominal(input)?;
     let mut ex = Explain::new("(1 + nominal) = (1 + real) × (1 + inflation)");
     ex.convention("exact Fisher relation (not the additive approximation)");
     // A rate beyond the decimal range names the rate, then the inflation (SPEC-0015 decision
     // D27).
     let beyond = error::locate_overflow("/rate", &["/inflation"]);
+    ex.convention(num::formulas_convention("the converted rate"));
+    // (1 + r) / (1 + i) − 1 and (1 + r) × (1 + i) − 1, each one rational expression of the two
+    // inputs computed exactly and rounded once: no 1 + r, 1 + i or quotient is rounded first
+    // (ADR 0019 decision 8).
     let (one_r, one_i) = (
-        num::one_plus(input.rate).map_err(&beyond)?,
-        num::one_plus(input.inflation).map_err(&beyond)?,
+        Exact::one().add(&Exact::of(input.rate)),
+        Exact::one().add(&Exact::of(input.inflation)),
     );
     let (rate, formula) = match input.direction {
         FisherDirection::ToReal => (
-            num::div(one_r, one_i)
-                .and_then(|g| num::sub(g, one))
-                .map_err(&beyond)?,
+            num::quotient(&one_r.sub(&one_i), &one_i, "division").map_err(&beyond)?,
             format!(
                 "(1 + {}) / (1 + {}) − 1",
                 text(input.rate),
@@ -807,9 +830,7 @@ pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Expl
             ),
         ),
         FisherDirection::ToNominal => (
-            num::mul(one_r, one_i)
-                .and_then(|g| num::sub(g, one))
-                .map_err(&beyond)?,
+            num::once(&one_r.mul(&one_i).sub(&Exact::one()), "multiplication").map_err(&beyond)?,
             format!(
                 "(1 + {}) × (1 + {}) − 1",
                 text(input.rate),
@@ -857,7 +878,7 @@ impl Method for RealNominal {
     const TITLE: &'static str = "Real and nominal rates (Fisher)";
     const DESCRIPTION: &'static str =
         "Converts a nominal rate to a real rate, or the reverse, with the exact Fisher relation.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = RealNominalInput;
     type Output = RealNominalOutput;
 
@@ -1167,7 +1188,7 @@ mod tests {
             if base - Decimal::ONE != d(rate) {
                 continue;
             }
-            let got = pow(base, d(n));
+            let got = pow(d(rate), d(n), false);
             match rounded(expected) {
                 Some(value) => assert_eq!(got.unwrap(), value, "{base}^{n}"),
                 None => assert_eq!(got.unwrap_err().code(), "FM-E008", "{base}^{n}"),
@@ -1175,7 +1196,7 @@ mod tests {
             // A negative exponent is the reciprocal of the exact power, rounded once.
             let reciprocal = Exact::one().div(&Exact::of(base).powi(n.parse().unwrap()));
             if let Some(Rounded::Value(value)) = reciprocal.map(|r| r.round()) {
-                assert_eq!(pow(base, -d(n)).unwrap(), value, "{base}^-{n}");
+                assert_eq!(pow(d(rate), -d(n), false).unwrap(), value, "{base}^-{n}");
             }
             checked += 1;
         }
@@ -1199,7 +1220,12 @@ mod tests {
                 continue;
             }
             let what = format!("{base}^({numerator}/{denominator})");
-            assert_within_one_unit(&what, pow(d(base), exponent), toward, away);
+            assert_within_one_unit(
+                &what,
+                pow(d(base) - Decimal::ONE, exponent, false),
+                toward,
+                away,
+            );
             checked += 1;
         }
         assert!(checked >= 30, "only {checked} powers checked");

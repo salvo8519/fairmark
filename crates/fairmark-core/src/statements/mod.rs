@@ -925,6 +925,9 @@ fn request_conventions(input: &ReorganiseInput, order: &[usize], ex: &mut Explai
         "checks are exact, with no tolerance, listed in `diagnostics.checks`; a relation with a \
          side missing is reported as `not_checked` (R7, Decision 2)",
     );
+    ex.convention(crate::num::totals_convention(
+        "every aggregate, subtotal and change computed from amounts, and every side of a check",
+    ));
     if statutory {
         ex.convention("amounts as presented in the statutory layouts (R3, Decision 3)");
     }
@@ -1215,7 +1218,7 @@ impl Method for Reorganise {
         the balance sheet amounts between consecutive years; best effort: each output is computed when its inputs are given, otherwise null and listed in \
         `diagnostics.not_computed` with the missing input pointers; totals are checked exactly \
         (FM-E026), every relation listed in `diagnostics.checks`.";
-    const VERSION: &'static str = "5";
+    const VERSION: &'static str = "6";
 
     type Input = ReorganiseInput;
     type Output = ReorganiseOutput;

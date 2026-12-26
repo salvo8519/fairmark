@@ -111,10 +111,7 @@ fn shares_of(
         Choice::Whole(d) => vec![share(d, value)],
         Choice::Split(parts) => {
             let split_pointer = format!("{pointer}/split");
-            let mut sum = Decimal::ZERO;
-            for part in &parts {
-                sum = crate::num::add(sum, part.amount)?;
-            }
+            let sum = crate::num::total(parts.iter().map(|part| part.amount))?;
             match value.value() {
                 Some(v) => checks.equal(
                     relation,
@@ -174,7 +171,7 @@ fn split_maturities(
     // R60 item 4 (nit N10): the `beyond_one_year` of each `financial_debt` part that does not
     // give it, named while the relation is not checked.
     let mut to_give = Vec::new();
-    let mut sum = Decimal::ZERO;
+    let mut beyond_parts = Vec::new();
     let mut complete = true;
     for (j, part) in parts.iter().enumerate() {
         if part.destination != Sl::FinancialDebt {
@@ -197,9 +194,11 @@ fn split_maturities(
             ),
             "the amount beyond one year of a part cannot exceed the part: correct one of them",
         )?;
-        sum = crate::num::add(sum, beyond)?;
+        beyond_parts.push(beyond);
         given.push(at);
     }
+    // The exact sum of the parts given, rounded once (`num::total`).
+    let sum = crate::num::total(beyond_parts)?;
     let every_part = complete && !given.is_empty();
     if every_part {
         checks.map.insert(

@@ -214,6 +214,7 @@ fn fcff_with_defaults(
         "the present value of the explicit flows, the value of operations, {}",
         lines.totals()
     )));
+    ex.convention(engine::formulas_convention());
     let bridged = lines.apply(&mut ex, value_of_operations, &out)?;
     let enterprise_value =
         bridged
@@ -293,7 +294,7 @@ impl Method for Fcff {
     // Version 7 (SPEC-0001 amendment of 2026-12-25, issue #552): the net financial position
     // (Decision 33) and every total shown line by line (Decision 34) are one exact sum rounded
     // once, so a result can change in its last digit.
-    const VERSION: &'static str = "7";
+    const VERSION: &'static str = "8";
     type Input = DcfFcffInput;
     type Output = DcfFcffOutput;
 

@@ -12,7 +12,8 @@ use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::input_checks::check_growth;
 use crate::method::Method;
-use crate::num::{div, mul, one_plus, sub, text};
+use crate::num::{formulas_convention, grown, quotient, text};
+use crate::wide::Exact;
 
 /// Input of `tv.gordon`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -135,7 +136,7 @@ pub fn gordon(input: &GordonInput) -> Result<(GordonOutput, Explain)> {
         }
         (None, Some(last)) => {
             ex.convention("flow at N + 1 is the last flow grown by g: CF_N × (1 + g)");
-            let next = mul(last, one_plus(g)?)?;
+            let next = grown(last, g)?;
             ex.step(
                 "Flow at N + 1",
                 format!("{last} × (1 + {g})", last = text(last), g = text(g)),
@@ -146,7 +147,17 @@ pub fn gordon(input: &GordonInput) -> Result<(GordonOutput, Explain)> {
         (next, _) => return Err(flow_form_error(next.is_some())),
     };
     rate_convention(&mut ex, r);
-    let tv = div(next, sub(r, g)?)?;
+    ex.convention(formulas_convention(match basis {
+        FlowBasis::NextFlowGiven => "the terminal value",
+        FlowBasis::LastFlowGrown => "the flow at N + 1 and the terminal value",
+    }));
+    // TV_N = CF_{N+1} / (r − g) from the flow at N + 1 as its step shows it: r − g is not
+    // rounded first (ADR 0019 decision 8).
+    let tv = quotient(
+        &Exact::of(next),
+        &Exact::of(r).sub(&Exact::of(g)),
+        "division",
+    )?;
     ex.step(
         "Terminal value at N",
         format!(
@@ -178,7 +189,7 @@ impl Method for Gordon {
     const DESCRIPTION: &'static str =
         "Terminal value at the horizon N of a flow growing at g forever, CF_{N+1} / (r − g), \
         from the next flow or the last flow grown by g; not discounted.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = GordonInput;
     type Output = GordonOutput;
 

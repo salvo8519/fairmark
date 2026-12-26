@@ -82,11 +82,13 @@ impl Partial {
     }
 
     /// The signed sum of `terms`: missing when a term is missing, with every way to complete
-    /// the missing terms, one way of each combined (checked arithmetic, `FM-E008` on overflow).
+    /// the missing terms, one way of each combined. A known sum is the exact sum of the terms
+    /// rounded once (the totals rule, `num::total`); `FM-E008` when the sum, not a partial
+    /// sum, exceeds the decimal range.
     pub(crate) fn sum(terms: &[(Sign, &Partial)]) -> Result<Partial> {
         let mut missing: Vec<BTreeSet<String>> = vec![BTreeSet::new()];
         let mut any_missing = false;
-        let mut total = Decimal::ZERO;
+        let mut known = Vec::with_capacity(terms.len());
         for (sign, term) in terms {
             match term {
                 Self::Missing(m) => {
@@ -101,17 +103,16 @@ impl Partial {
                             .collect::<Vec<_>>(),
                     );
                 }
-                Self::Known(v) if !any_missing => {
-                    total = match sign {
-                        Sign::Plus => num::add(total, *v)?,
-                        Sign::Minus => num::sub(total, *v)?,
-                    };
-                }
+                Self::Known(v) if !any_missing => known.push(match sign {
+                    Sign::Plus => *v,
+                    Sign::Minus => -*v,
+                }),
                 Self::Known(_) => {}
             }
         }
         Ok(if !any_missing {
-            Self::Known(total)
+            // The exact sum of the terms, rounded once (the totals rule, `num::total`).
+            Self::Known(num::total(known)?)
         } else {
             Self::Missing(missing)
         })

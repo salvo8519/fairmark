@@ -400,10 +400,7 @@ fn convert(g: Decimal, c: Conversion) -> Result<Reported> {
             format!("{g} / {m}", g = text(g)),
         ),
         Conversion::CompoundPower { k } => (
-            num::sub(
-                rates::pow(num::one_plus(g)?, Decimal::from(k))?,
-                Decimal::ONE,
-            )?,
+            power_minus_one(g, k)?,
             format!("(1 + {g})^{k} − 1", g = text(g)),
         ),
         Conversion::SimpleMultiple { k } => (
@@ -438,13 +435,16 @@ fn below_precision_convention(
     ))
 }
 
-/// (1 + g)^m − 1, the annual growth implied by a rate per period with m periods a year: the
-/// power is the one of `rates::pow`, exact and rounded once (SPEC-0015 decision D13).
+/// (1 + g)^m − 1, the annual growth implied by a rate per period with m periods a year, the
+/// one implementation of [`power_minus_one`].
 fn effective_annual(g: Decimal, m: u32) -> Result<Decimal> {
-    num::sub(
-        rates::pow(num::one_plus(g)?, Decimal::from(m))?,
-        Decimal::ONE,
-    )
+    power_minus_one(g, m)
+}
+
+/// (1 + g)^k − 1 by the one power of a rate of the core, `rates::pow`, rounded once (ADR 0019
+/// decision 8): neither 1 + g nor the power is rounded before the subtraction.
+fn power_minus_one(g: Decimal, k: u32) -> Result<Decimal> {
+    rates::pow(g, Decimal::from(k), true)
 }
 
 /// The building blocks of `wide.rs` a projection uses: the root of a compound conversion to a
@@ -477,15 +477,13 @@ fn stated_rates(rule: &GrowthRule, steps: u32, n: u32, base: BasePeriod) -> Resu
             })
             .collect()),
         GrowthRule::Linear(l) => {
-            let s = Decimal::from(steps);
             let (from, to) = (l.from_growth, l.to_growth);
             (1..=steps)
                 .map(|j| {
                     // The arithmetic of the `linear_decline` stage of `dcf.fcff` (SPEC-0001
                     // Decision 4), so that the two agree bit for bit.
-                    let step = num::div(num::mul(num::sub(to, from)?, Decimal::from(j))?, s)?;
                     Ok(Stated {
-                        rate: num::add(from, step)?,
+                        rate: num::linear_step(from, to, j, steps)?,
                         pointer: "/growth/linear".to_owned(),
                         formula: format!(
                             "{from} + ({to} − {from}) × {j} / {steps}",
@@ -751,12 +749,10 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                 let g = applied[i].value;
                 let previous = v;
                 let pointer = stated[i].pointer.as_str();
-                v = num::one_plus(g)
-                    .and_then(|base| num::mul(v, base))
-                    .map_err(error::locate_overflow(
-                        "/base_value",
-                        &[pointer, "/timeline"],
-                    ))?;
+                v = num::grown(v, g).map_err(error::locate_overflow(
+                    "/base_value",
+                    &[pointer, "/timeline"],
+                ))?;
                 last_value_formula = format!(
                     "{previous} × (1 + {g})",
                     previous = text(previous),
@@ -889,7 +885,10 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
             ),
         );
     }
-    ex.convention("values: computed with 28 to 29 significant digits, not rounded");
+    ex.convention(num::formulas_convention(
+        "the value of each period (the value before it × (1 + growth)), the stated growth of a \
+         linear rule, a growth converted to a longer period and the effective annual growth",
+    ));
     if let Some(s) = &schedule {
         dates::schedule_explain(s, &mut ex)?;
         ex.convention(match input.timing {
@@ -953,7 +952,7 @@ impl Method for Project {
         the period length by a stated basis (compound or proportional). The timeline is a \
         number of periods or a `dates.schedule` definition, whose periods run from and \
         including the start date to but excluding the end date; dated values feed `tvm.xnpv`.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = ProjectInput;
     type Output = ProjectOutput;
 

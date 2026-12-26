@@ -1736,3 +1736,48 @@ fn the_exact_sum_of_decimals_is_the_sum_of_the_exact_terms() {
     let over = Exact::sum([dec("79228162514264337593543950335"), Decimal::ONE]);
     assert_eq!(over.round(), Rounded::BeyondRange);
 }
+
+#[test]
+fn t8b_sums_differences_and_products_of_decimal_are_rounded_once() {
+    // Issue #561: a step of one decimal operation is rounded once. The addition, the
+    // subtraction and the multiplication of `Decimal` give the exact value rounded once, as the
+    // wide arithmetic rounds it, on a seeded sample of operands of 8 to 96 bits and every scale;
+    // only a chain of operations rounds more than once, and the core computes chains exactly.
+    let mut rng = SplitMix64(9001);
+    let decimal = |rng: &mut SplitMix64, bits: u64| -> Decimal {
+        let mantissa = random_integer(rng.below(bits + 1), rng.next());
+        let magnitude = i128::try_from(mantissa.to_u128().unwrap()).unwrap();
+        let signed = if rng.below(2) == 0 {
+            magnitude
+        } else {
+            -magnitude
+        };
+        Decimal::from_i128_with_scale(signed, rng.below(29) as u32)
+    };
+    let mut failures = Vec::new();
+    let mut cases = 0;
+    for round in 0..30_000u64 {
+        let a = decimal(&mut rng, 96);
+        let b = decimal(&mut rng, [8u64, 32, 64, 96][(round % 4) as usize]);
+        cases += 1;
+        let operations = [
+            ("+", a.checked_add(b), Exact::of(a).add(&Exact::of(b))),
+            ("−", a.checked_sub(b), Exact::of(a).sub(&Exact::of(b))),
+            ("×", a.checked_mul(b), Exact::of(a).mul(&Exact::of(b))),
+        ];
+        for (operation, library, exact) in operations {
+            let library = library.map_or("beyond".to_owned(), |v| v.normalize().to_string());
+            let wide = match exact.round() {
+                Rounded::Value(v) => v.normalize().to_string(),
+                Rounded::BelowPrecision => "0".to_owned(),
+                Rounded::BeyondRange => "beyond".to_owned(),
+            };
+            if library != wide {
+                failures.push(format!(
+                    "{a} {operation} {b}: Decimal {library}, wide {wide}"
+                ));
+            }
+        }
+    }
+    assert_none(&failures, cases);
+}

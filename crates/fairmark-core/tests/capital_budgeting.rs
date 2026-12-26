@@ -1107,9 +1107,10 @@ fn r19_versions_and_status() {
     }
     // Moved since by SPEC-0001, amendment of 2026-12-23 (issue #539).
     // Moved again by SPEC-0001 Decision 33 (issue #552): the exact net financial position.
-    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "7");
-    // Moved again by SPEC-0001 Decision 34 (issue #552): the totals rule.
-    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "5");
+    // Moved again by the amendment of 2026-12-26 (issue #561): every closed formula exact.
+    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "8");
+    // Moved again by SPEC-0001 Decision 34 (issue #552): the totals rule; and by issue #561.
+    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "6");
 }
 
 // ---------------------------------------------------------------- code review of #496

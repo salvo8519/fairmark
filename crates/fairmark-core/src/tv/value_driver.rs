@@ -12,7 +12,8 @@ use crate::error::Result;
 use crate::explain::Explain;
 use crate::input_checks::check_growth;
 use crate::method::Method;
-use crate::num::{div, mul, sub, text};
+use crate::num::{div, formulas_convention, once, quotient, text};
+use crate::wide::Exact;
 
 /// Input of `tv.value_driver`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -135,7 +136,14 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
             (RONIC below the growth)",
         );
     }
-    let fcf = mul(nopat, sub(Decimal::ONE, rr)?)?;
+    ex.convention(formulas_convention(
+        "the free cash flow at N + 1 and the terminal value",
+    ));
+    // NOPAT_{N+1} × (1 − rr) from the reinvestment rate as its step shows it.
+    let fcf = once(
+        &Exact::of(nopat).mul(&Exact::one().sub(&Exact::of(rr))),
+        "multiplication",
+    )?;
     ex.step(
         "Free cash flow at N + 1",
         format!("{nopat} × (1 − {rr})", nopat = text(nopat), rr = text(rr)),
@@ -169,7 +177,12 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
             "return on new invested capital {ronic} {verb}",
             ronic = text(ronic)
         ));
-        let tv = div(fcf, sub(r, g)?)?;
+        // FCF_{N+1} / (r − g): r − g is not rounded first (ADR 0019 decision 8).
+        let tv = quotient(
+            &Exact::of(fcf),
+            &Exact::of(r).sub(&Exact::of(g)),
+            "division",
+        )?;
         ex.step(
             "Terminal value at N",
             format!(
@@ -205,7 +218,7 @@ impl Method for ValueDriver {
         "Terminal value at the horizon N with growth earned by reinvesting g / RONIC of NOPAT: \
         NOPAT_{N+1} × (1 − g / RONIC) / (r − g); reports the reinvestment rate and whether \
         growth creates value.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = ValueDriverInput;
     type Output = ValueDriverOutput;
 

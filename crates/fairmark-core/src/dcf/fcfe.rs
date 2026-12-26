@@ -231,6 +231,7 @@ fn fcfe_with_defaults(
          the terminal value, {}",
         lines.totals()
     )));
+    ex.convention(engine::formulas_convention());
     let bridged = lines.apply(&mut ex, start, &out)?;
     let weight = engine::terminal_weight(
         &mut ex,
@@ -301,7 +302,7 @@ impl Method for Fcfe {
     // Version 5 (SPEC-0001 amendment of 2026-12-25, issue #552): every total shown line by
     // line is one exact sum rounded once (Decision 34), so a result can change in its last
     // digit.
-    const VERSION: &'static str = "5";
+    const VERSION: &'static str = "6";
     type Input = DcfFcfeInput;
     type Output = DcfFcfeOutput;
 

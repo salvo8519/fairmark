@@ -13,7 +13,8 @@ use crate::error::Result;
 use crate::explain::Explain;
 use crate::input_checks::check_growth;
 use crate::method::Method;
-use crate::num::{div, sub, text};
+use crate::num::{div, formulas_convention, quotient, text};
+use crate::wide::Exact;
 
 /// Input of `tv.normalised_income`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -140,7 +141,13 @@ pub fn normalised_income(
                 "income grows by {g} per period (given): R / (i − g)",
                 g = text(g)
             ));
-            let tv = div(income, sub(i, g)?)?;
+            ex.convention(formulas_convention("the terminal value"));
+            // R / (i − g): i − g is not rounded first (ADR 0019 decision 8).
+            let tv = quotient(
+                &Exact::of(income),
+                &Exact::of(i).sub(&Exact::of(g)),
+                "division",
+            )?;
             ex.step(
                 "Terminal value at N",
                 format!(
@@ -174,7 +181,7 @@ impl Method for NormalisedIncome {
     const DESCRIPTION: &'static str =
         "Terminal value at the horizon N as a normalised income capitalised at a rate i, R / i, \
         or R / (i − g) with growth (Italian practice).";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = NormalisedIncomeInput;
     type Output = NormalisedIncomeOutput;
 

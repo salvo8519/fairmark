@@ -1012,11 +1012,12 @@ fn acquisition_convention_names_the_rate_field_given() {
 // ---------------------------------------------------------------- versions
 
 /// AC42: the three versions move by one; `dcf.fcff` moves once more by Decision 33 (AC50),
-/// `dcf.fcfe` and `dcf.free_cash_flows` once more by Decision 34 (AC51).
+/// `dcf.fcfe` and `dcf.free_cash_flows` once more by Decision 34 (AC51); `dcf.fcff` and
+/// `dcf.fcfe` once more by the amendment of 2026-12-26 (issue #561, AC53).
 #[test]
 fn versions_of_the_promotion() {
-    assert_eq!(method("dcf.fcff").unwrap().version, "7");
-    assert_eq!(method("dcf.fcfe").unwrap().version, "5");
+    assert_eq!(method("dcf.fcff").unwrap().version, "8");
+    assert_eq!(method("dcf.fcfe").unwrap().version, "6");
     assert_eq!(method("dcf.free_cash_flows").unwrap().version, "5");
 }
 
@@ -1333,7 +1334,8 @@ fn the_net_financial_position_is_one_exact_sum() {
         "9999999999999999999.999999999"
     );
     assert_eq!(value["equity_value"], "-9999999999999999899.999999999");
-    assert_eq!(out["meta"]["method_version"], "7");
+    // Version 8 since issue #561 (AC53), with the same value.
+    assert_eq!(out["meta"]["method_version"], "8");
     // Constitution II (code review C3 of issue #552): the convention states that the net
     // financial position is one exact sum rounded once, with the rounding of the exact fraction.
     let rounding = "each result is computed exactly and rounded once to a decimal (at most 28 \
@@ -1449,7 +1451,8 @@ fn the_equity_value_of_fcfe_is_one_exact_sum() {
         step(&out, "Equity value").unwrap()["formula"],
         "10000000000000000000000000000 − 0.4 − 0.4"
     );
-    assert_eq!(out["meta"]["method_version"], "5");
+    // Version 6 since issue #561 (AC53), with the same value.
+    assert_eq!(out["meta"]["method_version"], "6");
     assert!(conventions(&out)
         .iter()
         .any(|c| c.starts_with("totals rule:") && c.contains("the equity value")));

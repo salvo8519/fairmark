@@ -15,7 +15,8 @@ use crate::error::Result;
 use crate::explain::Explain;
 use crate::input_checks::check_growth;
 use crate::method::Method;
-use crate::num::{add, div, mul, one_plus, sub, text};
+use crate::num::{formulas_convention, mul, operand, quotient, text, total, totals_convention};
+use crate::wide::Exact;
 
 /// Input of `tv.h_model`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -136,8 +137,19 @@ pub fn h_model(input: &HModelInput) -> Result<(HModelOutput, Explain)> {
         two_h = text(two_h)
     ));
     rate_convention(&mut ex, r);
-    let spread = sub(r, gl)?;
-    let stable = div(mul(cf, one_plus(gl)?)?, spread)?;
+    ex.convention(formulas_convention(
+        "the value at stable growth and the value of the extra growth",
+    ));
+    ex.convention(totals_convention("the terminal value"));
+    // Each value is one closed formula of the inputs, computed exactly and rounded once: no
+    // 1 + g_l, g_s − g_l or r − g_l is rounded first (ADR 0019 decision 8).
+    let (cf_exact, gl_exact) = (Exact::of(cf), Exact::of(gl));
+    let spread = Exact::of(r).sub(&gl_exact);
+    let stable = quotient(
+        &cf_exact.mul(&Exact::one().add(&gl_exact)),
+        &spread,
+        "division",
+    )?;
     ex.step(
         "Value at stable growth",
         format!(
@@ -148,7 +160,13 @@ pub fn h_model(input: &HModelInput) -> Result<(HModelOutput, Explain)> {
         ),
         stable,
     );
-    let extra = div(mul(mul(cf, h)?, sub(gs, gl)?)?, spread)?;
+    let extra = quotient(
+        &cf_exact
+            .mul(&Exact::of(h))
+            .mul(&Exact::of(gs).sub(&gl_exact)),
+        &spread,
+        "division",
+    )?;
     ex.step(
         "Value of the extra growth",
         format!(
@@ -161,13 +179,13 @@ pub fn h_model(input: &HModelInput) -> Result<(HModelOutput, Explain)> {
         ),
         extra,
     );
-    let tv = add(stable, extra)?;
+    let tv = total([stable, extra])?;
     ex.step(
         "Terminal value at N",
         format!(
             "{stable} + {extra}",
             stable = text(stable),
-            extra = text(extra)
+            extra = operand(extra)
         ),
         tv,
     );
@@ -192,7 +210,7 @@ impl Method for HModel {
     const DESCRIPTION: &'static str =
         "Terminal value at the horizon N when growth declines linearly from g_s to g_l over 2H \
         periods: CF_N × [(1 + g_l) + H × (g_s − g_l)] / (r − g_l), an approximation.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = HModelInput;
     type Output = HModelOutput;
 

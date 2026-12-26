@@ -19,7 +19,7 @@ use crate::error::{self, locate_overflow, FairmarkError, Found, MinimumInput, Re
 use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_converted_rate, check_growth, check_rate, MAX_PERIODS};
 use crate::method::Method;
-use crate::num::{add, div, mul, one_plus, sub, text, total};
+use crate::num::{div, text, total};
 use crate::present_value as shared;
 use crate::rates::BuildingBlocks;
 use crate::rates::{real_nominal, FisherDirection, RealNominal, RealNominalInput};
@@ -1748,11 +1748,7 @@ fn project(
                 StageKind::ConstantGrowth(g) => Some(g),
                 StageKind::LinearDecline { from, to } => {
                     let m = Decimal::from(s.periods);
-                    let g = sub(to, from)
-                        .and_then(|d| mul(d, Decimal::from(j)))
-                        .and_then(|d| div(d, m))
-                        .and_then(|step| add(from, step))
-                        .map_err(&beyond)?;
+                    let g = crate::num::linear_step(from, to, j, s.periods).map_err(&beyond)?;
                     ex.step(
                         format!("Period {k}: growth"),
                         format!(
@@ -1797,9 +1793,7 @@ fn project(
                             ),
                         );
                     }
-                    let flow = one_plus(g)
-                        .and_then(|base| mul(prev, base))
-                        .map_err(&beyond)?;
+                    let flow = crate::num::grown(prev, g).map_err(&beyond)?;
                     ex.step(
                         format!("Period {k}: flow"),
                         format!("{prev} × (1 + {g})", prev = text(prev), g = text(g)),
@@ -1844,7 +1838,12 @@ fn implied_last_growth(ex: &mut Explain, projected: &[Projected]) {
             "the previous flow F_(N−1) = {} is zero or below",
             text(p)
         )),
-        Some(p) => match div(last.flow, p).and_then(|q| sub(q, Decimal::ONE)) {
+        // F_N / F_(N−1) − 1, computed exactly as (F_N − F_(N−1)) / F_(N−1) and rounded once.
+        Some(p) => match crate::num::quotient(
+            &crate::wide::Exact::sum([last.flow, -p]),
+            &crate::wide::Exact::of(p),
+            "division",
+        ) {
             Ok(g) => {
                 ex.step(
                     "Implied growth of the last given period",
@@ -2177,6 +2176,15 @@ fn period_timing(t: Timing) -> PeriodTiming {
 /// `found` holds the refusals of the caller's own checks (the bridge lines). The checks of the
 /// input go on after a refusal and every refusal is reported (ADR 0014 G5), in the order of
 /// the checks; a check that needs a refused input is skipped.
+/// The convention of the closed formulas of the projection (ADR 0019 decision 8, SPEC-0001
+/// R57), written by `dcf.fcff` and `dcf.fcfe`.
+pub(crate) fn formulas_convention() -> String {
+    crate::num::formulas_convention(
+        "the growth of a linear_decline period, a flow grown from the flow before it and the \
+         implied growth of the last given period",
+    )
+}
+
 pub(crate) fn run(input: &EngineInput<'_>, ex: &mut Explain, found: Found) -> Result<EngineOutput> {
     run_pass(input, ex, found, Pass::Compute)?.ok_or(FairmarkError::Internal(
         "the compute pass stopped after the checks",

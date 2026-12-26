@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "loans.number_of_instalments/v3.output.json",
       "output_sha256": "66df43e144a96cf1a30f2f120355b4ed56654720389e05dc85e8986ca8291d61",
       "sha256": "62d51f836ff880a6057585aa69493324fbc236d2be86d57df7bf3a6e326c27b2"
+    },
+    "4": {
+      "file": "loans.number_of_instalments/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "loans.number_of_instalments/v4.output.json",
+      "output_sha256": "e534507e2f47a9eceb62117780b74be4d42d0ff46a8c4c7e26565dd5eaa986ea",
+      "sha256": "ca77a1e3d52a471bb1a8c0e2e02276861ebc7fb21ed92824ce9104c696c666f8"
     }
   }
 }

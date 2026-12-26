@@ -222,8 +222,11 @@ impl Flows {
 fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> Result<Flows> {
     const AT_ZERO: &str = "the flow at t = 0 of the acquisition (the price paid plus the bridge \
         lines)";
-    let at_zero = num::sub(compared, dcf.discounted)
-        .and_then(|lines| num::add(-price, lines))
+    // A total of the values its step writes, the totals rule (`num::total`).
+    ex.convention(num::totals_convention(
+        "the flow at t = 0 of the acquisition",
+    ));
+    let at_zero = num::total([-price, compared, -dcf.discounted])
         .map_err(|_| FairmarkError::Overflow(AT_ZERO))?;
     ex.step(
         "Acquisition: flow at t = 0",

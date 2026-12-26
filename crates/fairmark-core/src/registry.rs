@@ -4075,10 +4075,12 @@ mod tests {
         // Versions published after SPEC-0015 by a later spec: the method is current at that
         // version, and SPEC-0015's version stays in its history.
         let later = [
-            // SPEC-0009 Amendment A (issue #498): `rounding.applies_to`.
-            ("loans.amortisation_schedule", "4"),
-            // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient.
-            ("loans.instalment", "4"),
+            // SPEC-0009 Amendment A (issue #498): `rounding.applies_to`; issue #561, the totals
+            // rule, 4 → 5.
+            ("loans.amortisation_schedule", "5"),
+            // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient;
+            // issue #561, the total paid exact, 4 → 5.
+            ("loans.instalment", "5"),
             // SPEC-0008 Amendment A (issue #200): the pointers of an error of the evaluated
             // method at a value the analysis wrote, and the fields of a recorded error.
             ("analysis.goal_seek", "4"),
@@ -4087,9 +4089,17 @@ mod tests {
             ("analysis.tornado", "4"),
             // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
             // SPEC-0001 Decision 33 (issue #552): the exact net financial position, 6 → 7.
-            ("dcf.fcff", "7"),
-            // SPEC-0001 Decision 34 (issue #552): the totals rule, 4 → 5.
-            ("dcf.fcfe", "5"),
+            // SPEC-0001 amendment of 2026-12-26 (issue #561): closed formulas exact, 7 → 8.
+            ("dcf.fcff", "8"),
+            // SPEC-0001 Decision 34 (issue #552): the totals rule, 4 → 5; issue #561, 5 → 6.
+            ("dcf.fcfe", "6"),
+            // Issue #561, maintainer decisions of 2026-12-25: every closed formula exact and
+            // rounded once, every total shown line by line the exact sum rounded once.
+            ("tv.compare", "5"),
+            ("loans.number_of_instalments", "4"),
+            ("series.project", "4"),
+            ("tvm.perpetuity", "3"),
+            ("rates.real_nominal", "3"),
             // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
             ("ratios.debt_service", "6"),
             // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.

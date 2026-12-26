@@ -227,29 +227,19 @@ fn quoted(pointers: &[String]) -> String {
 }
 
 /// The sum of the values given, `None` when a term is missing.
+/// A sum is exact, rounded once (the totals rule, `num::total`).
 pub(crate) fn sum_all(values: &[Option<Decimal>]) -> Result<Option<Decimal>> {
-    let mut total = Decimal::ZERO;
-    for v in values {
-        match v {
-            Some(v) => total = num::add(total, *v)?,
-            None => return Ok(None),
-        }
-    }
-    Ok(Some(total))
+    let terms: Option<Vec<Decimal>> = values.iter().copied().collect();
+    terms.map(num::total).transpose()
 }
 
-/// `Σ sign × value`, `None` when a term is missing.
+/// `Σ sign × value`, `None` when a term is missing; exact, rounded once (`num::total`).
 pub(crate) fn signed_sum(terms: &[(i8, Option<Decimal>)]) -> Result<Option<Decimal>> {
-    let mut total = Decimal::ZERO;
-    for (sign, v) in terms {
-        let Some(v) = v else { return Ok(None) };
-        total = if *sign < 0 {
-            num::sub(total, *v)?
-        } else {
-            num::add(total, *v)?
-        };
-    }
-    Ok(Some(total))
+    let signed: Option<Vec<Decimal>> = terms
+        .iter()
+        .map(|(sign, v)| v.map(|v| if *sign < 0 { -v } else { v }))
+        .collect();
+    signed.map(num::total).transpose()
 }
 
 /// An amount read from items the user gave, with the pointers of those items. A side of a
@@ -296,14 +286,20 @@ impl Read {
 /// The sum of the "of which" parts given, with their pointers; `None` when none is given
 /// (nothing to check).
 fn given_parts(parts: &[(String, Option<Decimal>)]) -> Result<Read> {
-    let mut total = None;
+    let mut given = Vec::new();
     let mut pointers = Vec::new();
     for (pointer, v) in parts {
         if let Some(v) = v {
-            total = Some(num::add(total.unwrap_or(Decimal::ZERO), *v)?);
+            given.push(*v);
             pointers.push(pointer.clone());
         }
     }
+    // The exact sum of the parts given, rounded once (`num::total`).
+    let total = if given.is_empty() {
+        None
+    } else {
+        Some(num::total(given)?)
+    };
     if pointers.is_empty() {
         pointers = parts.iter().map(|(p, _)| p.clone()).collect();
     }
@@ -720,10 +716,7 @@ fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> Strin
     // The lines are distinct items of D (art. 2424), so their sum is within the total too
     // (R25 as amended on 2026-12-19).
     if let (Some(t), [_, _, ..]) = (payables.total, lines.as_slice()) {
-        let mut sum = Decimal::ZERO;
-        for (_, v) in &lines {
-            sum = num::add(sum, *v)?;
-        }
+        let sum = num::total(lines.iter().map(|(_, v)| *v))?;
         if sum > t {
             let side = Side::new(
                 "the payables to group companies D.9 to D.11-bis",
