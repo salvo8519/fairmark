@@ -471,3 +471,9 @@ audit's reference and the hand derivations of the golden files.
 - [x] T102 Promotion of `statements.reorganise` (version 5) to available (ADR 0012), maintainer
   decision of 2026-12-24 on the evidence of T41: one line in `AVAILABLE` of
   `crates/fairmark-core/src/registry.rs`, issue #550
+
+## Amendment of 2026-12-26 (issue #561)
+- [x] T103 Tests first: AC59 [AC59]
+- [x] T104 `Partial::sum` and the sums of the checks with `num::total`, the exact residuals of
+  the adjustments, the convention; version 6; `uv run just generate` [R63]
+- [x] T105 Methodology page, migration guide and release notes in English and Italian [R63]

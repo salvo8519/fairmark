@@ -5,14 +5,18 @@ whole number of instalments and the amount of the last instalment that brings th
 outstanding balance exactly to zero. Use it when the borrower can afford a given instalment
 and the question is how long the loan lasts.
 
-Method version: 3. Version 3 computes each ratio $\ln(1 + x)/x$ with the logarithm of the
-engine's one implementation, at 256 bits and rounded once, instead of a series on decimals,
-and in advance divides the principal by $1 + i$ exactly, rounded once: the exact number of
-periods can move in its last digits, towards the exact value. A rate of form (a) that cannot be
-converted names the rate, and the principal one period before the first instalment beyond the
-decimal range names the inputs to change. Version 2 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 4. Version 4 computes the exact number of periods from the values its step writes
+and every amount owed of the balance recurrence, so the final instalment is the exact amount owed
+rounded once, each exactly and rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 3 computes each
+ratio $\ln(1 + x)/x$ with the logarithm of the engine's one implementation, at 256 bits and rounded
+once, instead of a series on decimals, and in advance divides the principal by $1 + i$ exactly,
+rounded once: the exact number of periods can move in its last digits, towards the exact value. A
+rate of form (a) that cannot be converted names the rate, and the principal one period before the
+first instalment beyond the decimal range names the inputs to change. Version 2 changes the
+contract, not the numbers: `null` is read as not given, decimal strings follow the number grammar
+published in the input schema and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -94,6 +98,7 @@ A balloon amount is not accepted by this method version.
 | Whole number of periods | an $n^*$ within $10^{-20}$ of an integer is taken as that integer; $N$ is then confirmed by the balance recurrence: the first instalment whose amount owed exceeds $A$ by at most $10^{-20}$ of the principal | fixed |
 | Final instalment | amount owed on its payment date, balance exactly zero: lower than $A$ when $n^*$ is not whole, above $A$ by at most $10^{-20}$ of the principal when $n^*$ is taken as a whole number | fixed |
 | Rate zero | $n^* = P / A$, shown as a separate step | applied when $i = 0$ |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 The tolerance on whole numbers and the recurrence exist so that an instalment computed to full
 precision by [`loans.instalment`](loans-instalment.md) gives back its number of instalments,
@@ -125,17 +130,14 @@ $(1 + i)^{n^*}$. For 829,357.22 at 0.69% in advance with an instalment of 5,683.
 $(1 + i)^{n^*}$ is about $1.9 \times 10^{7}$ and $n^*$ differs by about
 $3.3 \times 10^{-19}$. `python/tests/test_reference_loans.py` asserts these figures. The
 number of instalments and the final instalment do not depend on that accuracy: $N$ is
-confirmed by the balance recurrence, which uses only multiplication and subtraction. Each step
-of the recurrence is rounded to the 28 to 29 significant digits of a decimal, so the final
-instalment carries the rounding of every period, not of its last step only. On 400 seeded
-loans (seed 20261218: up to 10,000 instalments with $(1 + i)^N$ at most 100, periodic rates
-from −2.99% to 2.99%, zero, and $\pm 10^{-9}$ and $\pm 10^{-11}$, both timings) it differs
-from the recurrence at 50 digits by at most $8.7 \times 10^{-25}$ of the principal, and by at
-most $7.5 \times 10^{-28}$ of the principal per instalment. For 100,000 at $-10^{-11}$ a
-period in advance over 10,000 instalments, the final instalment
-`9.999999500050008328335237976` differs by $1.5 \times 10^{-21}$, about $1.5 \times 10^{6}$
-units of its last digit. The same test file asserts these figures. The golden cases are
-checked to $10^{-20}$.
+confirmed by the balance recurrence, and every amount owed of the recurrence is its exact value
+from $b_1$, in closed form, so the final instalment is the exact amount owed rounded once
+(SPEC-0009 R34). On 400 seeded loans (seed 20261218: up to 10,000 instalments with $(1 + i)^N$ at
+most 100, periodic rates from −2.99% to 2.99%, zero, and $\pm 10^{-9}$ and $\pm 10^{-11}$, both
+timings) it is within half a unit of its last digit of the recurrence at 50 digits; for 100,000
+at $-10^{-11}$ a period in advance over 10,000 instalments it is `9.999999500050008328333749611`,
+where version 3, which rounded every amount owed, gave `9.999999500050008328335237976`. The same
+test file asserts these figures. The golden cases are checked to $10^{-20}$.
 
 ## Verified against
 

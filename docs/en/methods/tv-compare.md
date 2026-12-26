@@ -39,15 +39,19 @@ first when the technique uses it, then the fields the technique names in its own
 under its entry (for example `/techniques/1/tv.limited_horizon/periods`), or else the entry of
 the technique itself (for example `/techniques/0/tv.gordon`).
 
-Method version: 4. Version 4 runs `tv.limited_horizon` version 3, whose outputs are each one
-expression of the inputs computed exactly and rounded once, its residual value divided by its
-compounding factor: the row of `tv.limited_horizon` can move in its last digits, the rows of the
-other techniques are unchanged. Version 3 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
-Version 2 refuses a key repeated within one technique entry
-(`{"tv.gordon": {...}, "tv.gordon": {...}}`) with `FM-E001`; version 1 accepted it and used its
-last value. Results for every other input are unchanged.
+Method version: 5. Version 5 computes the techniques at their versions of the same change
+(`tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.normalised_income` and `tv.liquidation` 3), each
+exactly and rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4 runs
+`tv.limited_horizon` version 3, whose outputs are each one expression of the inputs computed exactly
+and rounded once, its residual value divided by its compounding factor: the row of
+`tv.limited_horizon` can move in its last digits, the rows of the other techniques are unchanged.
+Version 3 changes the contract, not the numbers: `null` is read as not given, decimal strings follow
+the number grammar published in the input schema and it marks the amount fields with
+`x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md). Version 2
+refuses a key repeated within one technique entry (`{"tv.gordon": {...}, "tv.gordon": {...}}`) with
+`FM-E001`; version 1 accepted it and used its last value. Results for every other input are
+unchanged.
 
 Each row records `method_version`, the version of the technique that produced it. A numerical
 change in any `tv.*` method therefore requires a new version of `tv.compare` as well; a test
@@ -115,6 +119,7 @@ except fm.FairmarkError as err:
 | Basis | enterprise or equity, declared once | none: must be given |
 | Rate | one rate for every technique that discounts; the capitalisation rate of `tv.normalised_income` is its own | none: must be given |
 | Growth cap | one value for every growth-based technique, or none | none, reported as absent |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Errors
 

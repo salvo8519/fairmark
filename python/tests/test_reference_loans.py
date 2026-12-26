@@ -676,14 +676,13 @@ FINALS = 400
 
 
 def test_s3_final_instalment_against_the_exact_recurrence() -> None:
-    """The final instalment comes from the balance recurrence in decimal arithmetic: each
-    subtraction and multiplication is rounded to the 28 to 29 significant digits of a decimal,
-    so the error grows with the number of periods. On 400 seeded loans (horizons from half to
-    all of the longest term with (1 + i)^N at most 100, up to 10,000 instalments; periodic
-    rates from -2.99% to 2.99%, zero and ±10^-9 and ±10^-11; both timings; instalments of 28
-    significant digits or rounded up to 10^-6) it differs from the 50-digit recurrence by at
-    most 8.7 × 10^-25 of the principal (asserted: 10^-24), and by at most 7.5 × 10^-28 of the
-    principal per instalment (asserted: 10^-27).
+    """The final instalment is the exact amount owed of the balance recurrence, rounded once
+    (SPEC-0009 R34, issue #561): on 400 seeded loans (horizons from half to all of the longest
+    term with (1 + i)^N at most 100, up to 10,000 instalments; periodic rates from -2.99% to
+    2.99%, zero and ±10^-9 and ±10^-11; both timings; instalments of 28 significant digits or
+    rounded up to 10^-6) it is within half a unit of its last digit of the recurrence at 50
+    digits, whose own error is far below that unit. Version 3 rounded every amount owed and
+    differed by up to 8.7 × 10^-25 of the principal.
     """
     rng = random.Random(FINAL_SEED)
     worst_relative, worst_per_period, longest_seen = D(0), D(0), 0
@@ -724,24 +723,21 @@ def test_s3_final_instalment_against_the_exact_recurrence() -> None:
         expected = ref.number_of_instalments(principal, i, a, timing)
         assert out.number_of_instalments == expected.count, (principal, i, a, timing)
         with localcontext(EIGHTY):
-            relative = abs(out.final_instalment - expected.final) / principal
-            worst_relative = max(worst_relative, relative)
-            worst_per_period = max(worst_per_period, relative / expected.count)
+            unit = D(1).scaleb(out.final_instalment.as_tuple().exponent)
+            error = abs(out.final_instalment - expected.final)
+            assert error <= unit / 2, (principal, i, a, timing, error)
+            worst_relative = max(worst_relative, error / principal)
         longest_seen = max(longest_seen, expected.count)
-    print(
-        f"\nS3 final instalment: {FINALS} loans, worst {worst_relative:.2E} of the principal, "
-        f"{worst_per_period:.2E} per instalment"
-    )
+    print(f"\nS3 final instalment: {FINALS} loans, worst {worst_relative:.2E} of the principal")
     assert longest_seen > 9000, longest_seen
-    assert worst_relative <= D("1e-24"), worst_relative
-    assert worst_per_period <= D("1e-27"), worst_per_period
 
 
 def test_s3_final_instalment_of_10000_periods_at_a_small_negative_rate() -> None:
     """The case of the numerical audit T20 (finding S3): 100,000 at -10^-11 a period in
-    advance, 10,000 instalments. The recurrence accumulates 1.5 × 10^-21 over the periods,
-    about 1.5 × 10^6 units of the last place of the final instalment and 1.5 × 10^-26 of the
-    principal: the final instalment does not hold to the last of its 28 digits."""
+    advance, 10,000 instalments. Version 3 rounded every amount owed and accumulated
+    1.5 × 10^-21 over the periods (final instalment 9.999999500050008328335237976). Version 4
+    holds the recurrence exactly and rounds once: 9.999999500050008328333749611, the exact
+    recurrence of Python `fractions` rounded once (issue #561)."""
     principal, i, a = D("100000"), D("-0.00000000001"), D("9.999999500050008328333750125")
     out = fm.run(
         "loans.number_of_instalments",
@@ -754,8 +750,7 @@ def test_s3_final_instalment_of_10000_periods_at_a_small_negative_rate() -> None
     )
     expected = ref.number_of_instalments(principal, i, a, "due")
     assert out.number_of_instalments == expected.count == 10_000
-    assert out.final_instalment == D("9.999999500050008328335237976")
+    assert out.final_instalment == D("9.999999500050008328333749611")
     with localcontext(EIGHTY):
         error = abs(out.final_instalment - expected.final)
-        assert f"{error:.1E}" == "1.5E-21", error
-        assert f"{error / principal:.1E}" == "1.5E-26", error
+        assert error <= D("1e-27"), error

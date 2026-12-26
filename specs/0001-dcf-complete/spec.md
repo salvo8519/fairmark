@@ -1592,3 +1592,48 @@ the FCFF, the interest after taxes and the FCFE were also added one decimal oper
 ### Golden cases on `main`
 None changes. No golden case pins the versions of the three methods, and none has amounts that
 need more than the 28 to 29 significant digits of the decimal type together.
+
+## Amendment of 2026-12-26 — Exact closed formulas of the projection (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `dcf`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+The DCF nests the terminal techniques of SPEC-0006, whose closed formulas this amendment makes
+exact (SPEC-0006 R11, R12). The engine of the DCF also rounded inside three formulas of its
+own: the growth of a `linear_decline` period, from + (to − from) × j / m, rounded after each
+operation; a flow grown from the one before it, F × (1 + g), with 1 + g rounded first; the
+implied growth of the last given period, F_N / F_(N−1) − 1, with the quotient rounded first.
+The flow at t = 0 of an acquisition, −price + (value compared − value discounted), added two
+differences one at a time.
+
+### Requirements (EARS)
+- **R57** (amends R4, R40 and R15 of the acquisition) — THE ENGINE SHALL compute in `dcf.fcff`
+  and `dcf.fcfe`, each exactly from the values its step writes and rounded once, the growth of
+  a `linear_decline` period (the same function, `num::linear_step`, as the linear rule of
+  `series.project`), a flow grown from the flow before it (`num::grown`) and the implied growth
+  of the last given period, computed as (F_N − F_(N−1)) / F_(N−1); the flow at t = 0 of an
+  acquisition is a total of the totals rule. The terminal value of a nested technique follows
+  SPEC-0006 R11 and R12. The closed formulas and the total are named in `explain.conventions`.
+
+### Acceptance criteria (continued)
+- **AC53** (R57) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+  `fractions`: the growth of period 3 of a `linear_decline` stage from
+  0.2664038783778396328781321449 to 0.6 over 4 periods is 0.4332019391889198164390660724
+  (version 7: …725); the implied growth of 315.0032526665 after 39.19515986208721 is
+  7.0367895876653156838209940254 (version 7: 7.036789587665315683820994025); the reproducer of
+  SPEC-0006 AC7 gives the terminal value 7752.5284079444444444444444461 in `dcf.fcfe`;
+  `meta.method_version` is 8 for `dcf.fcff` and 6 for `dcf.fcfe`.
+
+### Interfaces (changes)
+`dcf.fcff` 7 → 8, `dcf.fcfe` 5 → 6; `dcf.free_cash_flows` does not change. No input or output
+field changes. No golden case changes.

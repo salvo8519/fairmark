@@ -29,33 +29,33 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `analysis.scenarios` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | changed (code constraint) |
 | `analysis.sensitivity` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | changed (code constraint) |
 | `analysis.tornado` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | unchanged |
-| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 | changed | unchanged |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 (3 for `coc.beta_peers`, `coc.beta_relever` and `coc.cost_of_equity` with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | `coc.wacc` | 1 | 2 (3 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
-| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule)) | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position and the totals rule](#the-totals-rule)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule); 6 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position and the totals rule](#the-totals-rule); 8 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule)) | changed | unchanged |
-| `loans.amortisation_schedule` | 1 | 4 | changed | unchanged (descriptions corrected) |
-| `loans.instalment` | 1 | 4 | changed | unchanged |
-| `loans.number_of_instalments` | 1 | 3 | changed | unchanged |
+| `loans.amortisation_schedule` | 1 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged (descriptions corrected) |
+| `loans.instalment` | 1 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
+| `loans.number_of_instalments` | 1 | 3 (4 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | `rates.convert` | 1 | 3 | changed | changed (`annual_growth_factor` nullable) |
-| `rates.real_nominal` | 1 | 2 | changed | unchanged |
+| `rates.real_nominal` | 1 | 2 (3 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 after 0.1.0-alpha.2, [below](#ratio-methods-ready-for-promotion)) | changed | unchanged |
 | `ratios.debt_service` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#ratio-methods-ready-for-promotion)) | changed | unchanged |
-| `series.project` | 1 | 3 | changed | unchanged |
-| `statements.reorganise` | 2 | 3 (5 after 0.1.0-alpha.2, [below](#statementsreorganise-version-5); 4 never released) | changed (breaking) | changed (breaking) |
-| `tv.compare` | 2 | 4 | changed | unchanged |
-| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | changed | unchanged |
+| `series.project` | 1 | 3 (4 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
+| `statements.reorganise` | 2 | 3 (5 after 0.1.0-alpha.2, [below](#statementsreorganise-version-5); 4 never released; 6 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed (breaking) | changed (breaking) |
+| `tv.compare` | 2 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
+| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 (3 except `tv.exit_multiple`, with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | `tv.limited_horizon` | 1 | 3 | changed | unchanged |
 | `tvm.annuity` | 1 | 3 | changed | changed (`future_value` nullable) |
 | `tvm.future_value`, `tvm.mirr` | 1 | 3 | changed | unchanged |
-| `tvm.perpetuity` | 1 | 2 | changed | unchanged |
+| `tvm.perpetuity` | 1 | 2 (3 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | `tvm.present_value` | 1 | 3 | changed | changed (items of `discount_factors` nullable) |
 | `tvm.xnpv` | 1 | 3 | changed | changed (`discount_factor` of a flow nullable) |
 | `tvm.irr` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | `tvm.npv` | 2 | 4 | changed | unchanged |
-| `tvm.xirr` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
+| `tvm.xirr` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver); 6 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | Result envelope | 1 | 2 | not applicable | changed |
 | Code catalogue schema, `schemas/codes/v1.json` | none | 1 | not applicable | new |
 
@@ -411,10 +411,8 @@ of the non-controlling interests, the equity value and, in each period of a buil
 after taxes, the adjustments, the FCFF, the interest after taxes and the FCFE (SPEC-0001 R56);
 and the ratio totals of [the ratio methods](#ratio-methods-ready-for-promotion) (SPEC-0007:
 the margins, the sum of equity and non-current liabilities, the net financial position, the
-present value of CFADS and the headroom of a covenant). The totals of a terminal technique
-nested in a DCF (for example the total assets of `tv.liquidation`) and the formulas of
-`tv.gordon` and `tv.h_model` follow their technique's own method, not this rule, until a
-separate pull request extends it.
+present value of CFADS and the headroom of a covenant). The rule was extended to every method
+by [the next change](#every-shown-value-exact-and-rounded-once).
 
 - **Values.** A reader who adds the lines shown exactly and rounds once gets the same digits.
   A value changes only where the earlier versions rounded a partial sum: amounts that together
@@ -432,6 +430,58 @@ separate pull request extends it.
   items − the non-controlling interests.
 - **What to change.** Nothing; a result of an earlier version is verified with the release
   that produced it.
+
+## Every shown value exact and rounded once
+
+Issue #561, maintainer decisions of 2026-12-25 and 2026-12-26 (numerical, last digits;
+SPEC-0001, SPEC-0002, SPEC-0003, SPEC-0005, SPEC-0006, SPEC-0009 and SPEC-0010, amendments of
+2026-12-26). The [totals rule](#the-totals-rule) now holds for every method, with one more
+rule beside it: a closed formula is computed exactly from the values its step writes and
+rounded once. A step of one operation was already rounded once; a step of several operations,
+such as CF_{N+1} / (r − g) or (1 + r) / (1 + i) − 1, rounded each operation in the earlier
+versions. Recomputing any step from what it writes now gives its value.
+
+| Method | Version | What is now exact |
+| --- | --- | --- |
+| `tv.gordon`, `tv.value_driver`, `tv.normalised_income` | 3 | the flow at N + 1 and the terminal value, r − g or i − g not rounded first |
+| `tv.h_model` | 3 | the value at stable growth and the value of the extra growth; their sum with the totals rule |
+| `tv.liquidation` | 3 | the totals of the lines and the net liquidation value, with the totals rule |
+| `tv.compare` | 5 | runs the techniques above |
+| `dcf.fcff`, `dcf.fcfe` | 8, 6 | the nested terminal value, the growth of a `linear_decline` period, a flow grown from the one before it, the implied growth of the last given period, the flow at t = 0 of an acquisition |
+| `tvm.perpetuity` | 3 | P / (r − g) and PV × (1 + r) |
+| `tvm.xirr` | 6 | the flows of one time netted exactly; their sign decides the sign changes |
+| `rates.real_nominal` | 3 | (1 + r) / (1 + i) − 1 and (1 + r) × (1 + i) − 1 |
+| `series.project` | 4 | the value of each period, the stated growth of a linear rule, a converted growth and the effective annual growth |
+| `loans.instalment` | 5 | the total paid n × A + B |
+| `loans.number_of_instalments` | 4 | the exact number of periods and the final instalment |
+| `loans.amortisation_schedule` | 5 | the totals and the final adjustment |
+| `coc.cost_of_equity` | 3 | the cost of equity, one exact sum |
+| `coc.beta_relever`, `coc.beta_peers` | 3 | the leverage factor, the levered and unlevered betas, the median and the sum of the betas |
+| `statements.reorganise` | 6 | every aggregate, subtotal and side of a check; what remains of a source after the adjustments |
+
+- **Values.** A value changes in its last digit where the earlier versions rounded inside a
+  formula or a partial sum. For example a Gordon terminal value with a flow of
+  69772.755671500000000000000007, a rate of 9 and a growth of 10^-28 is
+  7752.5284079444444444444444461, where version 2 gave 7752.528407944444444444444446; a monthly
+  growth of 0.198 has the effective annual growth 7.7394040104568885961612677274, where version
+  3 gave 7.739404010456888596161267727. One method changes earlier than the last digit:
+  `loans.number_of_instalments` rounded every amount owed of its balance recurrence, so its
+  final instalment could differ from the exact one from about the 20th significant digit
+  (48310.1 at 0.001739192908556241331787973 repaid by 212.2480531: 2.6896843895113554987789211189,
+  where version 3 gave 2.6896843895113554987789155555). `statements.reorganise` no longer fails
+  with `FM-E012` when its net financial position and the sum of its composition were rounded
+  differently, and `tvm.xirr` no longer refuses with `FM-E006` flows whose net amount at one date
+  rounded to zero although it is not zero. A partial result beyond the decimal range no longer
+  raises `FM-E008` when the value fits. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`,
+  `tv.limited_horizon`, `rates.convert` and `dcf.free_cash_flows` do not change. One golden case
+  pins a version and moves with it; no expected value changes. The contracts are unchanged.
+- **Explain.** Each method names its closed formulas and totals in `explain.conventions`, with
+  the rounding of the exact fraction. `series.project` replaces the convention "values: computed
+  with 28 to 29 significant digits, not rounded" with that line. A negative value written after
+  an operator in a total is written between parentheses.
+- **What to change.** Nothing; a result of an earlier version is verified with the release
+  that produced it. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the capital budgeting
+  indicators follow the totals rule in their own pull request.
 
 ## The ratio given and one name per solver
 

@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 683c39499585
+source_hash: a1d52c44cabc
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -11,16 +11,20 @@ un preammortamento iniziale facoltativo e un balloon facoltativo. Si usa per ins
 interessi di ogni anno e il debito residuo in un business plan e nella posizione finanziaria
 netta, o per riconciliare un piano con quello della banca.
 
-Versione del metodo: 4. La versione 4 aggiunge `rounding.applies_to`: con `every_amount` anche
-la quota interessi di ogni periodo è arrotondata, così un piano può essere confrontato al
-centesimo con uno che arrotonda ogni importo ([sotto](#confronto-con-un-piano-arrotondato-al-centesimo)).
-Con l'arrotondamento, anche senza `applies_to`, rifiuta una rata o una quota capitale
-arrotondata che non rimborsa capitale prima dell'ultimo periodo (`FM-E023`), che la versione 3
-restituiva come un piano rimborsato dall'ultima rata, oppure come `FM-E008` quando il debito
-residuo cresceva oltre l'intervallo dei decimali. Ogni altro input della versione 3 dà lo
-stesso `value`, salvo le ultime cifre di una rata alla francese e delle righe che ne derivano,
-ora calcolata in modo esatto (vedi la modifica numerica della versione 4); quando `rounding` è
-fornito senza `applies_to`, `meta.defaults_applied` riporta il default `constant_amount`, che entra anche in `meta.input_hash`
+Versione del metodo: 5. La versione 5 calcola i totali delle righe e l'aggiustamento finale con la
+regola dei totali, ciascuno in modo esatto e arrotondato una sola volta (issue #561; vedi la [guida
+alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 4 aggiunge `rounding.applies_to`: con `every_amount` anche la quota interessi di ogni
+periodo è arrotondata, così un piano può essere confrontato al centesimo con uno che arrotonda ogni
+importo ([sotto](#confronto-con-un-piano-arrotondato-al-centesimo)). Con l'arrotondamento, anche
+senza `applies_to`, rifiuta una rata o una quota capitale arrotondata che non rimborsa capitale
+prima dell'ultimo periodo (`FM-E023`), che la versione 3 restituiva come un piano rimborsato
+dall'ultima rata, oppure come `FM-E008` quando il debito residuo cresceva oltre l'intervallo dei
+decimali. Ogni altro input della versione 3 dà lo stesso `value`, salvo le ultime cifre di una rata
+alla francese e delle righe che ne derivano, ora calcolata in modo esatto (vedi la modifica numerica
+della versione 4); quando `rounding` è fornito senza `applies_to`, `meta.defaults_applied` riporta
+il default `constant_amount`, che entra anche in `meta.input_hash`
 ([migrazione](../reference/migration.md#loansamortisation_schedule-versione-4)).
 
 La versione 3 recepisce la rata di [`loans.instalment`](loans-instalment.md)
@@ -232,6 +236,7 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 | Interessi di un periodo | tasso periodico × debito residuo iniziale (regime di interesse composto); non arrotondati, oppure con `every_amount` arrotondati una sola volta dal prodotto esatto (il quoziente esatto $r / m$ nella forma (a) quando la capitalizzazione coincide con la periodicità della rata) | fissa, riportata |
 | Rettifica dell'ultima rata | ultima quota capitale = debito residuo iniziale dell'ultimo periodo | sempre applicata, riportata |
 | Aritmetica | la rata costante di `french` è un unico razionale esatto arrotondato una sola volta; con un tasso diverso da zero il fattore di rendita e il valore attuale del balloon mostrati (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 La tracciabilità del calcolo (audit trail) ha un numero fisso di passaggi qualunque sia la
 durata: il tasso periodico, l'importo ordinario e il suo arrotondamento, la ricorrenza

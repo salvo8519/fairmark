@@ -1,6 +1,6 @@
 ---
 source: methods/coc-beta-peers.md
-source_hash: 2146f1113a6c
+source_hash: 17403336a83b
 ---
 # Beta da società comparabili (`coc.beta_peers`)
 
@@ -10,9 +10,13 @@ finanziaria e alla sua aliquota fiscale, calcola la media o la mediana dei beta 
 applica il relevering alla statistica scelta in base alla struttura finanziaria obiettivo della società oggetto di valutazione. Le
 formule di unlevering e relevering sono quelle di [`coc.beta_relever`](coc-beta-relever.md).
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola i fattori di leva, i beta unlevered, la mediana e il
+beta relevered, e somma i beta unlevered con la regola dei totali, ciascuno in modo esatto e
+arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito e le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -91,6 +95,7 @@ leva.
 | Formula | Hamada, Harris-Pringle | nessuno: va scelta |
 | Statistica | media, mediana (media dei due valori centrali con un numero pari di comparabili) | nessuno: va scelta |
 | Beta del debito | qualsiasi valore | 0, debito privo di rischio |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 
@@ -101,8 +106,10 @@ leva.
 
 ## Precisione
 
-Le formule sono razionali: i risultati sono esatti fino alle 28 cifre significative del tipo
-decimale. Il caso di riferimento è verificato entro $3 \times 10^{-28}$.
+Ogni fattore di leva e beta unlevered, la media, la mediana e il beta relevered sono calcolati
+ciascuno in modo esatto dai valori che i loro passaggi scrivono e arrotondati una sola volta, con le
+metà alla cifra pari; la somma dei beta unlevered segue la regola dei totali. Il caso di riferimento
+è verificato entro $3 \times 10^{-28}$.
 
 ## Verificato con
 

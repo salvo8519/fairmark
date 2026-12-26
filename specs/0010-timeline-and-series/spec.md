@@ -513,3 +513,38 @@ read during implementation and recorded in the golden files and methodology page
       new code.
 - [x] **8. Order with #197.** Resolved: no default is introduced (R23), so this spec is
       implemented independently of #197.
+
+## Amendment of 2026-12-26 — Exact growths and values of a projection (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `series`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+`series.project` rounded inside four formulas: the stated growth of a linear rule,
+from + (to − from) × j / steps; a growth converted to a longer period and the effective annual
+growth, (1 + g)^k − 1 with the power rounded before the subtraction (a monthly growth of 0.198
+gave an effective annual growth of 7.739404010456888596161267727 for the exact
+7.73940401045688859616126772740…); and the value of a period, V × (1 + g), with 1 + g rounded
+first.
+
+### Requirements (EARS)
+- **R25** — THE ENGINE SHALL compute the stated growth of a linear rule (`num::linear_step`, the
+  function of the `linear_decline` stage of the DCF), a growth converted to a longer period and
+  the effective annual growth ((1 + g)^k − 1 by `rates::pow`, the power less 1 rounded once) and
+  the value of each period (`num::grown`) exactly and round each once; the conventions name them.
+
+### Acceptance criteria (continued)
+- **AC16** (R25) — `crates/fairmark-core/tests/exact_values.rs`: a monthly growth of 0.198 has
+  the effective annual growth 7.7394040104568885961612677274 (Python `fractions`), version 4.
+
+### Interfaces (changes)
+`series.project` 3 → 4. No input or output field changes. No golden case changes.

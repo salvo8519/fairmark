@@ -6,9 +6,11 @@ approximation $r \approx n - \pi$, which overstates the real rate by about $r \c
 becomes material when inflation is high. Use it to keep cash flows and discount rates
 consistent: real flows with a real rate, nominal flows with a nominal rate.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
-and decimal strings follow the number grammar published in the input schema. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes (1 + r) / (1 + i) − 1 or (1 + r) × (1 + i) − 1 as one
+expression, nothing rounded first, each exactly and rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 2 changes the
+contract, not the numbers: `null` is read as not given and decimal strings follow the number grammar
+published in the input schema. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -64,6 +66,7 @@ assert nominal.rate == Decimal("0.0506")
 | --- | --- | --- |
 | Relation | exact Fisher relation, not the additive approximation | fixed |
 | Period | rate and inflation for the same period and compounding | required of the input |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 If the rate and the inflation do not refer to the same period, convert one of them first with
 [`rates.convert`](rates-convert.md).
@@ -77,9 +80,8 @@ If the rate and the inflation do not refer to the same period, convert one of th
 
 ## Accuracy
 
-The relation uses only multiplication, division and subtraction. `to_nominal` is exact;
-`to_real` rounds once, in the final division. Measured against an independent 60-digit
-computation, results agree to about $10^{-24}$ relative or better. The golden cases are
+The relation is one rational expression of the two inputs, computed exactly and rounded once,
+half to even: the correctly rounded value, in both directions. The golden cases are
 checked to $10^{-19}$.
 
 ## Verified against

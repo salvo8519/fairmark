@@ -27,3 +27,10 @@
 - [x] T17 Tests first: AC12, failing on `tvm.irr` version 5
 - [x] T18 `IrrSolver` moved beside the rate solver; `tvm.irr` version 6, `tvm.xirr` version 5 (R14);
       schemas, migration and release notes
+
+## Amendment of 2026-12-26 (issue #561)
+- [x] T19 Tests first: AC13 and AC14 in `crates/fairmark-core/tests/exact_values.rs` [AC13, AC14]
+- [x] T20 The exact perpetuity and Fisher relation, the exact netting of `tvm.xirr`, the
+  conventions; `tvm.perpetuity` 3, `rates.real_nominal` 3, `tvm.xirr` 6;
+  `uv run just generate` [R15, R16]
+- [x] T21 Methodology pages, migration guide and release notes in English and Italian [R15, R16]

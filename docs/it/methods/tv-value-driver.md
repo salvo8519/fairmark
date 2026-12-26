@@ -1,6 +1,6 @@
 ---
 source: methods/tv-value-driver.md
-source_hash: 46e0b9454b55
+source_hash: 0cd0344c4b36
 ---
 # Valore terminale con la formula dei value driver (`tv.value_driver`)
 
@@ -11,10 +11,14 @@ flusso di cassa disponibile è ciò che resta. Il metodo rende esplicita la crea
 la crescita aggiunge valore solo quando il RONIC supera il tasso, e quando il RONIC è pari al
 tasso il valore terminale non dipende da g.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola il flusso di cassa libero a N + 1 e il valore
+terminale dai valori che i loro passaggi scrivono, senza arrotondare prima r − g, ciascuno in modo
+esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito, le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input e lo schema contrassegna
+i campi di importo con `x-fairmark-unit`. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -84,6 +88,7 @@ assert round(up.reinvestment_rate, 6) == Decimal("0.166667")
 | Tasso di reinvestimento superiore al 100% | riportato in `explain.conventions`, non rifiutato | fisso |
 | Tasso della fase terminale | fornito, può differire da quello della fase esplicita | nessuno: va fornito |
 | Limite alla crescita | valore oppure nessuno | nessuno, riportato come assente |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 
@@ -96,9 +101,10 @@ assert round(up.reinvestment_rate, 6) == Decimal("0.166667")
 
 ## Precisione
 
-Solo operazioni razionali: risultato esatto fino alle 28 cifre significative del tipo
-decimale. Il tasso di reinvestimento è arrotondato alla 28a cifra quando non è un decimale
-finito (ad esempio 1/6).
+Il tasso di reinvestimento, il flusso di cassa libero a N + 1 e il valore terminale sono calcolati
+ciascuno in modo esatto dai valori che i loro passaggi scrivono e arrotondati una sola volta, con le
+metà alla cifra pari. Il tasso di reinvestimento è arrotondato alla 28a cifra quando non è un
+decimale finito (ad esempio 1/6).
 
 ## Verificato con
 

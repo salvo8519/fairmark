@@ -7,16 +7,19 @@ available, with an optional initial interest-only period and an optional balloon
 it to feed the interest of each year and the outstanding debt into a business plan and the net
 financial position, or to reconcile a schedule with the bank's.
 
-Method version: 4. Version 4 adds `rounding.applies_to`: with `every_amount` the interest
-portion of each period is rounded too, so a schedule can be compared cent by cent with one
-that rounds every amount ([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also
-without `applies_to`, it refuses a rounded instalment or principal portion that repays no
-principal before the last period (`FM-E023`), which version 3 returned as a schedule repaid by
-its last instalment, or as `FM-E008` when the balance grew beyond the decimal range. Every
-other input of version 3 gives the same `value`, except the last digits of a French instalment
-and of the rows that follow from it, now computed exactly (see the numerical change of version
-4); when `rounding` is given without `applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which
-also enters `meta.input_hash` ([migration](../reference/migration.md#loansamortisation_schedule-version-4)).
+Method version: 5. Version 5 computes the totals of the rows and the final adjustment with the
+totals rule, each exactly and rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4 adds
+`rounding.applies_to`: with `every_amount` the interest portion of each period is rounded too, so a
+schedule can be compared cent by cent with one that rounds every amount
+([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also without `applies_to`, it
+refuses a rounded instalment or principal portion that repays no principal before the last period
+(`FM-E023`), which version 3 returned as a schedule repaid by its last instalment, or as `FM-E008`
+when the balance grew beyond the decimal range. Every other input of version 3 gives the same
+`value`, except the last digits of a French instalment and of the rows that follow from it, now
+computed exactly (see the numerical change of version 4); when `rounding` is given without
+`applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which also enters
+`meta.input_hash` ([migration](../reference/migration.md#loansamortisation_schedule-version-4)).
 
 Version 3 takes the instalment of [`loans.instalment`](loans-instalment.md)
 version 3: the annuity factor, the present value of the balloon amount and, in form (a), the
@@ -223,6 +226,7 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | Interest of a period | periodic rate × opening balance (compound interest); not rounded, or with `every_amount` rounded once from the exact product (the exact quotient $r / m$ in form (a) when the compounding equals the payment frequency) | fixed, reported |
 | Final-period adjustment | last principal portion = opening balance of the last period | always applied, reported |
 | Arithmetic | the level instalment of `french` is one exact rational rounded once; at a rate other than zero the annuity factor and the present value of the balloon amount shown (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 The audit trail has a fixed number of steps whatever the term: the periodic rate, the regular
 amount and its rounding, the recurrence stated once, the first period (and the first period

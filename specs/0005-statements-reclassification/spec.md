@@ -2806,3 +2806,43 @@ of 2027); the table remains the market reference until then.
 | L | `non_current_financial_indebtedness` | (I + J) + K | |
 | M | `total_financial_indebtedness` | H + L | equals the functional total + the reconciliation lines of R32 |
 | outside | none | B.III treated `financial_asset` (and its derivative assets, B.III.4); `financial_receivable` entries `beyond_one_year`; the declared items placed `excluded`; the part within one year of a loan placed in K; debt-like items not placed | the first two are deducted by the functional view only, and so are the excluded items it counts: reconciling items; debt-like items are in neither view unless placed |
+
+## Amendment of 2026-12-26 — Every sum exact and rounded once (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `statements`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+The aggregates, subtotals and checks of `statements.reorganise` added their amounts one decimal
+operation at a time. With financial debt of 10^28, cash of 0.4 and current financial assets of
+0.4 the net financial position and the sum of its composition were rounded differently, and
+version 5 failed with `FM-E012` (an internal error). What remains of a source, and of the
+exchange gains and losses of C17-bis, after the adjustments taken from it was subtracted one
+adjustment at a time, so the amount named in a refusal could differ from the exact one.
+
+### Requirements (EARS)
+- **R63** — THE ENGINE SHALL compute every aggregate, subtotal and side of a check of
+  `statements.reorganise` as the exact sum of its amounts, each with its sign, rounded once
+  (the totals rule, `num::total`); what remains of a source and of the exchange gains and losses
+  after the adjustments taken from it (R10, R28, R35) is the exact amount less the exact sum of
+  the amounts taken, rounded once where it is shown and compared on its exact value. The
+  conventions name the rule.
+
+### Acceptance criteria (continued)
+- **AC59** (R63) — `crates/fairmark-core/tests/exact_values.rs`: financial debt 10^28, cash 0.4
+  and current financial assets 0.4 give a net financial position of
+  9999999999999999999999999999, the exact 10^28 − 0.8 rounded once (Python `fractions`), and
+  version 6 (version 5: `FM-E012`). A unit test of the residual: 10^27 less 0.04 twice is
+  999999999999999999999999999.9 (one subtraction at a time: 10^27).
+
+### Interfaces (changes)
+`statements.reorganise` 5 → 6. No input or output field changes. No golden case changes.

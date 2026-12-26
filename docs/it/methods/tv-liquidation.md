@@ -1,6 +1,6 @@
 ---
 source: methods/tv-liquidation.md
-source_hash: 0f4b17a7c36a
+source_hash: 6c407bfe1dae
 ---
 # Valore terminale di liquidazione (`tv.liquidation`)
 
@@ -12,10 +12,14 @@ voce per voce. L'approccio è un input obbligatorio: `equity` quando le passivit
 includono il debito finanziario (il valore è un equity value), `enterprise` quando lo escludono
 (un enterprise value); non esiste un default.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola i totali delle righe e il valore netto di liquidazione
+con la regola dei totali, ciascuno somma esatta dei valori mostrati, ciascuno in modo esatto e
+arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito, le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input e lo schema contrassegna
+i campi di importo con `x-fairmark-unit`. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -85,6 +89,7 @@ possono essere vuote.
 | Imposte sulle plusvalenze | fornite come importo | fissa: non calcolate da un'aliquota |
 | Valore netto negativo | restituito così com'è | fissa: nessun minimo a zero |
 | Approccio | enterprise oppure equity, dichiarato; le passività elencate devono essere coerenti | nessuno: va fornito |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 
@@ -96,7 +101,8 @@ possono essere vuote.
 
 ## Precisione
 
-Somme e sottrazioni degli importi forniti: risultato esatto.
+Ogni totale è la somma esatta delle righe mostrate, arrotondata una sola volta, con le metà alla
+cifra pari (la regola dei totali); è esatto ogni volta che un decimale lo contiene.
 
 ## Verificato con
 

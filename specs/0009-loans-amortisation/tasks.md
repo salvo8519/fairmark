@@ -85,3 +85,9 @@ Test first: T24 to T26 were written before the engine change and failed on it.
   (`python/tests/test_reference_loans.py`) [AC24]
 - [x] T29 Methodology page (English and Italian), release notes `changes/498.*.md` and their
   translations [R29, Interfaces]
+
+## Amendment of 2026-12-26 (issue #561)
+- [x] T30 Tests first: AC28 and AC29 in `crates/fairmark-core/tests/exact_values.rs` [AC28, AC29]
+- [x] T31 The exact total paid, totals and final adjustment, the closed form of the recurrence
+  (`Owed`), the conventions; versions 5, 5 and 4; `uv run just generate` [R33, R34]
+- [x] T32 Methodology pages, migration guide and release notes in English and Italian [R33, R34]

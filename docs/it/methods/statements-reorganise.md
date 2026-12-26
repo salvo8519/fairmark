@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 6bbd5be11e10
+source_hash: 7817ff180011
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -22,26 +22,30 @@ utile netto), con la riconciliazione dei suoi due subtotali allineati a IFRS 18
 con A − B. Tra esercizi consecutivi restituisce le variazioni esatte degli importi dello stato
 patrimoniale (`changes`, si veda [Variazioni tra esercizi](#variazioni-tra-esercizi)).
 
-Versione del metodo: 5. La versione 4, mai rilasciata, aggiunge `changes` al risultato, la
-relazione di ogni coppia di esercizi a `diagnostics.checks` e le convenzioni e i passi delle
-variazioni, e dà parti pari a zero a un importo fornito pari a zero senza la sua ripartizione e a
-una parte non fornita all'interno di un aggregato fornito pari a zero (emendamenti J e K). La
-versione 5 la sostituisce prima di ogni rilascio, quindi la 0.1.0 passa dalla versione 3 alla
-versione 5: un prospetto non fornito lascia `null` ogni output di quel prospetto; la C17-bis
-ricavata dagli utili e dalle perdite su cambi entra nel financing result; le quote oltre
-l'esercizio fornite senza il loro totale sono lette; e ogni incongruenza tra totali e parti di
-ogni esercizio è segnalata in una sola chiamata (emendamento L). Entrambe sono modifiche
-numeriche rispetto alla versione 3. Vedi la
+Versione del metodo: 6. La versione 6 calcola ogni aggregato, subtotale e lato di un controllo con
+la regola dei totali, e ciò che resta di una fonte dopo le rettifiche come differenza esatta,
+ciascuno in modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 4, mai rilasciata, aggiunge `changes` al risultato, la relazione di ogni coppia di esercizi
+a `diagnostics.checks` e le convenzioni e i passi delle variazioni, e dà parti pari a zero a un
+importo fornito pari a zero senza la sua ripartizione e a una parte non fornita all'interno di un
+aggregato fornito pari a zero (emendamenti J e K). La versione 5 la sostituisce prima di ogni
+rilascio, quindi la 0.1.0 passa dalla versione 3 alla versione 5: un prospetto non fornito lascia
+`null` ogni output di quel prospetto; la C17-bis ricavata dagli utili e dalle perdite su cambi entra
+nel financing result; le quote oltre l'esercizio fornite senza il loro totale sono lette; e ogni
+incongruenza tra totali e parti di ogni esercizio è segnalata in una sola chiamata (emendamento L).
+Entrambe sono modifiche numeriche rispetto alla versione 3. Vedi la
 [migrazione](../reference/migration.md#statementsreorganise-versione-4) della versione 4 e quella
-della [versione 5](../reference/migration.md#statementsreorganise-versione-5). La versione 3 chiede una data per ogni esercizio quando ce n'è più di
-uno, accetta gli esercizi in qualsiasi ordine e li restituisce in ordine cronologico; le
-rettifiche sono una voce per rettifica ed esercizio, identificata dalla data dell'esercizio; un
-totale può essere scritto come un solo numero; il campo facoltativo `amounts_unit` indica l'unità
-degli importi; e un esercizio riclassificato può fornire il suo blocco degli importi correnti e
-non correnti. Come ogni metodo di questa release, legge inoltre `null` come non fornito, e il suo
-schema di input pubblica la grammatica dei numeri, i valori predefiniti e i contrassegni degli
-importi (`x-fairmark-unit`). Nessun numero cambia per un input valido in entrambe le versioni.
-Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md#statementsreorganise-versione-3).
+della [versione 5](../reference/migration.md#statementsreorganise-versione-5). La versione 3 chiede
+una data per ogni esercizio quando ce n'è più di uno, accetta gli esercizi in qualsiasi ordine e li
+restituisce in ordine cronologico; le rettifiche sono una voce per rettifica ed esercizio,
+identificata dalla data dell'esercizio; un totale può essere scritto come un solo numero; il campo
+facoltativo `amounts_unit` indica l'unità degli importi; e un esercizio riclassificato può fornire
+il suo blocco degli importi correnti e non correnti. Come ogni metodo di questa release, legge
+inoltre `null` come non fornito, e il suo schema di input pubblica la grammatica dei numeri, i
+valori predefiniti e i contrassegni degli importi (`x-fairmark-unit`). Nessun numero cambia per un
+input valido in entrambe le versioni. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md#statementsreorganise-versione-3).
 
 ## Calcolo sui dati disponibili
 
@@ -1062,6 +1066,7 @@ esercizio (decisione L1 del 2026-12-23).
 | Investimenti (capital expenditure) | non stimati dalle variazioni | fisso, indicato |
 | Fondi investiti e fonti tra esercizi | Δ total funds invested = Δ total sources, elencata come relazione; una differenza è un difetto | fisso, indicato |
 | Coppie diverse per forma, schema, override o rettifiche | calcolate dagli importi come restituiti; la differenza indicata per la coppia | fisso, indicato |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Verifiche
 

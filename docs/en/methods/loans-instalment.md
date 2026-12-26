@@ -5,14 +5,16 @@ instalments and the payment timing, with an optional balloon amount repaid with 
 instalment and an optional rounding of the instalment. Use it to put new bank debt into a
 business plan or to check the instalment quoted by a lender.
 
-Method version: 4. Version 4 computes the instalment as one exact rational,
-$(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$ (divided by $1 + i$ when due; $(P - B) / n$ at a rate of
-zero), and rounds it once: to a decimal, and, when `rounding` is given, to the decimal places
-chosen. Version 3 divided the amount financed by the rounded annuity factor, and rounded that
-28-digit quotient again. The instalment can therefore move in its last digit, and a rounded
-instalment by one unit of the last place chosen when its exact value lies next to a half (for
-example 1.0099999999999999999999999999 over 2 instalments at a rate of zero, rounded half up to
-the cent: 0.50, where version 3 gave 0.51).
+Method version: 5. Version 5 computes the total paid n × A + B, from the instalment as returned,
+each exactly and rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4 computes the
+instalment as one exact rational, $(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$ (divided by $1 + i$ when
+due; $(P - B) / n$ at a rate of zero), and rounds it once: to a decimal, and, when `rounding` is
+given, to the decimal places chosen. Version 3 divided the amount financed by the rounded annuity
+factor, and rounded that 28-digit quotient again. The instalment can therefore move in its last
+digit, and a rounded instalment by one unit of the last place chosen when its exact value lies next
+to a half (for example 1.0099999999999999999999999999 over 2 instalments at a rate of zero, rounded
+half up to the cent: 0.50, where version 3 gave 0.51).
 
 Version 3 computes the annuity factor, the present value of the balloon
 amount and, in form (a), the conversion of the rate each exactly and rounded once: the
@@ -128,6 +130,7 @@ assert same.instalment == again.instalment
 | Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit), applied once to the exact instalment | none |
 | Rate zero | limit form $(P - B) / n$, shown as a separate step | applied when $i = 0$ |
 | Arithmetic | the instalment is one exact rational rounded once; the annuity factor and the present value of the balloon amount shown (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 With rounding, the last instalment of a real schedule differs from the others by the
 accumulated rounding: [`loans.amortisation_schedule`](loans-amortisation-schedule.md) computes

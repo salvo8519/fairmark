@@ -7,16 +7,18 @@ instead of computing the row yourself, so that the base period, the conversion o
 rate to the period length and the dating of each value are stated, not assumed. With a dated
 timeline the result feeds [`tvm.xnpv`](tvm-xnpv.md) and [`tvm.xirr`](tvm-xirr.md) directly.
 
-Method version: 3. Version 3 computes the powers and roots of the growth basis
-`annual_compound` and the effective annual growth with the engine's one implementation of a
-power, exactly or at 256 bits, rounded once: values can move in their last digits, towards the
-exact value. An effective annual growth beyond the decimal range is `null` with the reason code
-`out_of_range`, and a value beyond the range names the inputs to change. The `year_fraction` of
-a period under Actual/Actual (ISDA) across a year end is rounded once, as one exact rational,
-as in [`dates.schedule`](dates-schedule.md) version 2. Version 2 changes the
-contract, not the numbers: `null` is read as not given
-and decimal strings follow the number grammar published in the input schema. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 4. Version 4 computes the value of each period, the stated growth of a linear rule,
+a growth converted to a longer period and the effective annual growth, the power not rounded before
+the subtraction, each exactly and rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 3 computes the
+powers and roots of the growth basis `annual_compound` and the effective annual growth with the
+engine's one implementation of a power, exactly or at 256 bits, rounded once: values can move in
+their last digits, towards the exact value. An effective annual growth beyond the decimal range is
+`null` with the reason code `out_of_range`, and a value beyond the range names the inputs to change.
+The `year_fraction` of a period under Actual/Actual (ISDA) across a year end is rounded once, as one
+exact rational, as in [`dates.schedule`](dates-schedule.md) version 2. Version 2 changes the
+contract, not the numbers: `null` is read as not given and decimal strings follow the number grammar
+published in the input schema. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -174,6 +176,7 @@ Under `period_1` the growth fields of period 1 are absent: no growth step leads 
 | Growth basis | `per_period`, `annual_compound`, `annual_simple` | required with periods other than 12 months |
 | Value timing | `end_of_period`, `beginning_of_period` | required with a schedule |
 | Projection | $V_k = V_{k-1}(1 + g_k)$, period by period, no rounding | fixed |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 A negative base value is projected, with warning `FM-W002` at `/base_value` in
 `diagnostics.warnings`: a positive growth makes the values more
@@ -193,15 +196,15 @@ the rows, so the number of steps does not grow with the number of periods.
 
 ## Accuracy
 
-The recurrence uses exact decimal multiplication: with decimal inputs the values are exact until
-the 28 significant digits of the decimal type are used up. The linear rule divides once per
-step. `annual_simple` is one division or multiplication. `annual_compound` with periods of whole
-years is $(1 + g)^k - 1$, the power computed exactly and rounded once; with $m$ periods a year
-it is the equivalent rate of [`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, a root
-computed at 256 bits and rounded once, within one unit of its last digit, divided by $m$. The
-effective annual growth $(1 + g)^m - 1$ is the power computed exactly and rounded once
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
-Twelve monthly periods at 12% reach 1,120 within $10^{-20}$ relative.
+Each value of the recurrence, V × (1 + g), is computed exactly from the value before it as its row
+shows it and rounded once. The stated growth of the linear rule is computed exactly and rounded
+once. `annual_simple` is one division or multiplication. `annual_compound` with periods of whole
+years is $(1 + g)^k - 1$, the power less 1 computed exactly and rounded once; with $m$ periods a
+year it is the equivalent rate of [`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, a
+root computed at 256 bits and rounded once, within one unit of its last digit, divided by $m$. The
+effective annual growth $(1 + g)^m - 1$ is the power less 1 computed exactly and rounded once
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). Twelve
+monthly periods at 12% reach 1,120 within $10^{-20}$ relative.
 
 A nonzero annual growth within about $m \times 10^{-28} / 2$ of zero has a growth per period
 below the decimal precision with $m$ periods a year, for both annual bases: $10^{-28}$ with

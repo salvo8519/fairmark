@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: fe485ed44606
+source_hash: 9d1a60a855f6
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -9,14 +9,17 @@ delle rate e dal momento di pagamento, con un balloon facoltativo rimborsato ins
 rata e un arrotondamento facoltativo della rata. Si usa per inserire un nuovo debito bancario
 in un business plan o per verificare la rata indicata da un finanziatore.
 
-Versione del metodo: 4. La versione 4 calcola la rata come un unico numero razionale esatto,
-$(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$ (diviso per $1 + i$ con rate anticipate; $(P - B) / n$
-con un tasso pari a zero), e la arrotonda una sola volta: a un decimale e, quando `rounding` è
-fornito, ai decimali scelti. La versione 3 divideva il capitale finanziato per il fattore di
-rendita arrotondato, e arrotondava di nuovo quel quoziente a 28 cifre. La rata può quindi
-variare nella sua ultima cifra, e una rata arrotondata di un'unità dell'ultima cifra scelta
-quando il suo valore esatto è vicino a una metà (per esempio 1,0099999999999999999999999999 in 2
-rate a tasso zero, arrotondata half up al centesimo: 0,50, dove la versione 3 dava 0,51).
+Versione del metodo: 5. La versione 5 calcola il totale pagato n × A + B, dalla rata restituita,
+ciascuno in modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 4 calcola la rata come un unico numero razionale esatto, $(P (1 + i)^n - B)\,i / ((1 + i)^n
+- 1)$ (diviso per $1 + i$ con rate anticipate; $(P - B) / n$ con un tasso pari a zero), e la
+arrotonda una sola volta: a un decimale e, quando `rounding` è fornito, ai decimali scelti. La
+versione 3 divideva il capitale finanziato per il fattore di rendita arrotondato, e arrotondava di
+nuovo quel quoziente a 28 cifre. La rata può quindi variare nella sua ultima cifra, e una rata
+arrotondata di un'unità dell'ultima cifra scelta quando il suo valore esatto è vicino a una metà
+(per esempio 1,0099999999999999999999999999 in 2 rate a tasso zero, arrotondata half up al
+centesimo: 0,50, dove la versione 3 dava 0,51).
 
 La versione 3 calcola il fattore di rendita, il valore attuale del balloon
 e, nella forma (a), la conversione del tasso ciascuno in modo esatto e arrotondato una sola
@@ -137,6 +140,7 @@ assert same.instalment == again.instalment
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari), applicato una sola volta alla rata esatta | nessuno |
 | Tasso zero | forma limite $(P - B) / n$, mostrata come passaggio separato | applicata quando $i = 0$ |
 | Aritmetica | la rata è un unico razionale esatto arrotondato una sola volta; il fattore di rendita e il valore attuale del balloon mostrati (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Con l'arrotondamento, l'ultima rata di un piano effettivo differisce dalle altre per
 l'arrotondamento accumulato: [`loans.amortisation_schedule`](loans-amortisation-schedule.md)

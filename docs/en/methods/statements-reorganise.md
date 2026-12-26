@@ -16,23 +16,27 @@ tax, income taxes and net income), with the reconciliation of its two IFRS 18 al
 with A − B. Between consecutive years it returns the exact changes of the balance sheet amounts
 (`changes`, see [Changes between years](#changes-between-years)).
 
-Method version: 5. Version 4, never released, adds `changes` to the result, the relation of
-each pair of years to `diagnostics.checks` and the conventions and steps of the changes, and
-gives zero parts to a zero amount without its split and to a part not given within an aggregate
-given as zero (amendments J and K). Version 5 replaces it before any release, so 0.1.0 goes
-from version 3 to version 5: a statement not given leaves every output of that statement null;
-C17-bis derived from the exchange gains and losses enters the financing result; parts beyond
-one year given without their total are read; and every inconsistency between totals and parts
-of every year is reported in one call (amendment L). Both are numerical changes against
-version 3. See the [migration](../reference/migration.md#statementsreorganise-version-4) of
-version 4 and that of [version 5](../reference/migration.md#statementsreorganise-version-5). Version 3 asks for a date on every year when there is more than one, takes
-the years in any order and returns them in chronological order; adjustments are one entry per
-adjustment and year, keyed by the year's date; a total may be written as one number; the
-optional `amounts_unit` states the unit of the amounts; and a reclassified year may give its
-current and non-current block. Like every method of this release, it also reads `null` as not
-given, and its input schema publishes the number grammar, the defaults and the amount marks
-(`x-fairmark-unit`). No number changes for an input valid in both versions. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md#statementsreorganise-version-3).
+Method version: 6. Version 6 computes every aggregate, subtotal and side of a check with the totals
+rule, and what remains of a source after the adjustments as the exact difference, each exactly and
+rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4, never
+released, adds `changes` to the result, the relation of each pair of years to `diagnostics.checks`
+and the conventions and steps of the changes, and gives zero parts to a zero amount without its
+split and to a part not given within an aggregate given as zero (amendments J and K). Version 5
+replaces it before any release, so 0.1.0 goes from version 3 to version 5: a statement not given
+leaves every output of that statement null; C17-bis derived from the exchange gains and losses
+enters the financing result; parts beyond one year given without their total are read; and every
+inconsistency between totals and parts of every year is reported in one call (amendment L). Both are
+numerical changes against version 3. See the
+[migration](../reference/migration.md#statementsreorganise-version-4) of version 4 and that of
+[version 5](../reference/migration.md#statementsreorganise-version-5). Version 3 asks for a date on
+every year when there is more than one, takes the years in any order and returns them in
+chronological order; adjustments are one entry per adjustment and year, keyed by the year's date; a
+total may be written as one number; the optional `amounts_unit` states the unit of the amounts; and
+a reclassified year may give its current and non-current block. Like every method of this release,
+it also reads `null` as not given, and its input schema publishes the number grammar, the defaults
+and the amount marks (`x-fairmark-unit`). No number changes for an input valid in both versions. See
+the [migration from 0.1.0-alpha.1](../reference/migration.md#statementsreorganise-version-3).
 
 ## Best effort
 
@@ -1010,6 +1014,7 @@ they are not given ([Best effort](#best-effort)): each is stated in a convention
 | Capital expenditure | not estimated from the changes | fixed, stated |
 | Funds invested and sources between years | Δ total funds invested = Δ total sources, listed as a relation; a difference is a defect | fixed, stated |
 | Pairs that differ in form, layout, overrides or adjustments | computed from the amounts as returned; the difference stated for the pair | fixed, stated |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Checks
 

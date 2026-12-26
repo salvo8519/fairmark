@@ -6,9 +6,12 @@ premium is an explicit input, and every premium, given or defaulted, is reported
 trail. The levered beta is either given or relevered inside the method from an unlevered beta,
 as in [`coc.beta_relever`](coc-beta-relever.md).
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
-and decimal strings follow the number grammar published in the input schema. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes the cost of equity as one exact sum of its five terms and,
+with `relever`, the leverage factor and the levered beta, each exactly and rounded once (issue #561;
+see the [migration guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)).
+Version 2 changes the contract, not the numbers: `null` is read as not given and decimal strings
+follow the number grammar published in the input schema. See the [migration from
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -120,6 +123,7 @@ $\beta_L \cdot ERP$, the country risk component $CRP \cdot \lambda$ and the sum.
 | Country risk premium, exposure | any value | 0 and 1 |
 | Size premium | any value | 0 |
 | Specific risk premium | any value, with a written justification when not zero | 0 |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Errors
 
@@ -130,8 +134,9 @@ $\beta_L \cdot ERP$, the country risk component $CRP \cdot \lambda$ and the sum.
 
 ## Accuracy
 
-The formula, relevering included, uses only additions and multiplications: results are exact
-up to the 28 significant digits of the decimal type.
+The cost of equity is the exact sum of its five terms, rounded once (the totals rule); the
+products β × ERP and CRP × λ, the leverage factor and the levered beta are each computed
+exactly from the values their steps write and rounded once, half to even.
 
 ## Verified against
 

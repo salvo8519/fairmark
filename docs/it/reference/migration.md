@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: a09ae1ed48d7
+source_hash: 28d2fd2ab03d
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -35,33 +35,33 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `analysis.scenarios` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.sensitivity` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.tornado` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | invariato |
-| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 | modificato | invariato |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 (3 per `coc.beta_peers`, `coc.beta_relever` e `coc.cost_of_equity` con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `coc.wacc` | 1 | 2 (3 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
-| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#la-regola-dei-totali)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali); 6 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#la-regola-dei-totali); 8 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali)) | modificato | invariato |
-| `loans.amortisation_schedule` | 1 | 4 | modificato | invariato (descrizioni corrette) |
-| `loans.instalment` | 1 | 4 | modificato | invariato |
-| `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
+| `loans.amortisation_schedule` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato (descrizioni corrette) |
+| `loans.instalment` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `loans.number_of_instalments` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `rates.convert` | 1 | 3 | modificato | modificato (`annual_growth_factor` può essere `null`) |
-| `rates.real_nominal` | 1 | 2 | modificato | invariato |
+| `rates.real_nominal` | 1 | 2 (3 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
 | `ratios.debt_service` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
-| `series.project` | 1 | 3 | modificato | invariato |
-| `statements.reorganise` | 2 | 3 (5 dopo la 0.1.0-alpha.2, [sotto](#statementsreorganise-versione-5); 4 mai rilasciata) | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
-| `tv.compare` | 2 | 4 | modificato | invariato |
-| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | modificato | invariato |
+| `series.project` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `statements.reorganise` | 2 | 3 (5 dopo la 0.1.0-alpha.2, [sotto](#statementsreorganise-versione-5); 4 mai rilasciata; 6 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
+| `tv.compare` | 2 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 (3 tranne `tv.exit_multiple`, con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `tv.limited_horizon` | 1 | 3 | modificato | invariato |
 | `tvm.annuity` | 1 | 3 | modificato | modificato (`future_value` può essere `null`) |
 | `tvm.future_value`, `tvm.mirr` | 1 | 3 | modificato | invariato |
-| `tvm.perpetuity` | 1 | 2 | modificato | invariato |
+| `tvm.perpetuity` | 1 | 2 (3 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `tvm.present_value` | 1 | 3 | modificato | modificato (gli elementi di `discount_factors` possono essere `null`) |
 | `tvm.xnpv` | 1 | 3 | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
 | `tvm.irr` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | `tvm.npv` | 2 | 4 | modificato | invariato |
-| `tvm.xirr` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
+| `tvm.xirr` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo); 6 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | Busta (envelope) del risultato | 1 | 2 | non applicabile | modificato |
 | Schema del catalogo dei codici, `schemas/codes/v1.json` | nessuna | 1 | non applicabile | nuovo |
 
@@ -438,10 +438,8 @@ ogni periodo di una costruzione dei flussi, l'EBIT dopo le imposte, le rettifich
 interessi dopo le imposte e il FCFE (SPEC-0001 R56); e i totali dei
 [metodi degli indici](#metodi-degli-indici-pronti-per-la-promozione) (SPEC-0007: i margini, la
 somma di capitale proprio e passività non correnti, la posizione finanziaria netta, il valore
-attuale dei CFADS e l'headroom di un covenant). I totali di una tecnica di valore terminale
-annidata in un DCF (per esempio il totale delle attività di `tv.liquidation`) e le formule di
-`tv.gordon` e `tv.h_model` seguono il metodo proprio della tecnica, non questa regola, finché
-una pull request separata non la estende.
+attuale dei CFADS e l'headroom di un covenant). La regola è stata estesa a ogni metodo dalla
+[modifica successiva](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta).
 
 - **Valori.** Chi somma in modo esatto le righe mostrate e arrotonda una sola volta ottiene le
   stesse cifre. Un valore cambia solo dove le versioni precedenti arrotondavano una somma
@@ -462,6 +460,60 @@ una pull request separata non la estende.
   partecipazioni di minoranza.
 - **Cosa cambiare.** Niente; un risultato di una versione precedente si verifica con la release
   che lo ha prodotto.
+
+## Ogni valore mostrato esatto e arrotondato una sola volta
+
+Issue #561, decisioni del maintainer del 2026-12-25 e del 2026-12-26 (numerica, ultime cifre;
+emendamenti del 2026-12-26 a SPEC-0001, SPEC-0002, SPEC-0003, SPEC-0005, SPEC-0006, SPEC-0009 e
+SPEC-0010). La [regola dei totali](#la-regola-dei-totali) vale ora per ogni metodo, con una
+seconda regola accanto: una formula chiusa è calcolata in modo esatto dai valori che il suo
+passaggio scrive e arrotondata una sola volta. Un passaggio di una sola operazione era già
+arrotondato una sola volta; un passaggio di più operazioni, come CF_{N+1} / (r − g) o
+(1 + r) / (1 + i) − 1, nelle versioni precedenti arrotondava ogni operazione. Ricalcolare
+qualsiasi passaggio da ciò che scrive ne dà ora il valore.
+
+| Metodo | Versione | Che cosa è ora esatto |
+| --- | --- | --- |
+| `tv.gordon`, `tv.value_driver`, `tv.normalised_income` | 3 | il flusso a N + 1 e il valore terminale, senza arrotondare prima r − g o i − g |
+| `tv.h_model` | 3 | il valore a crescita stabile e il valore della crescita aggiuntiva; la loro somma con la regola dei totali |
+| `tv.liquidation` | 3 | i totali delle righe e il valore netto di liquidazione, con la regola dei totali |
+| `tv.compare` | 5 | esegue le tecniche qui sopra |
+| `dcf.fcff`, `dcf.fcfe` | 8, 6 | il valore terminale della tecnica annidata, la crescita di un periodo `linear_decline`, un flusso fatto crescere dal precedente, la crescita implicita dell'ultimo periodo fornito, il flusso a t = 0 di un'acquisizione |
+| `tvm.perpetuity` | 3 | P / (r − g) e PV × (1 + r) |
+| `tvm.xirr` | 6 | i flussi di una stessa data compensati in modo esatto; il loro segno decide i cambi di segno |
+| `rates.real_nominal` | 3 | (1 + r) / (1 + i) − 1 e (1 + r) × (1 + i) − 1 |
+| `series.project` | 4 | il valore di ogni periodo, la crescita dichiarata di una regola lineare, una crescita convertita e la crescita annua effettiva |
+| `loans.instalment` | 5 | il totale pagato n × A + B |
+| `loans.number_of_instalments` | 4 | il numero esatto di periodi e la rata finale |
+| `loans.amortisation_schedule` | 5 | i totali e l'aggiustamento finale |
+| `coc.cost_of_equity` | 3 | il costo del capitale proprio, una sola somma esatta |
+| `coc.beta_relever`, `coc.beta_peers` | 3 | il fattore di leva, i beta levered e unlevered, la mediana e la somma dei beta |
+| `statements.reorganise` | 6 | ogni aggregato, subtotale e lato di un controllo; ciò che resta di una fonte dopo le rettifiche |
+
+- **Valori.** Un valore cambia nell'ultima cifra dove le versioni precedenti arrotondavano
+  dentro una formula o una somma parziale. Per esempio un valore terminale di Gordon con un
+  flusso di 69772.755671500000000000000007, un tasso di 9 e una crescita di 10^-28 è
+  7752.5284079444444444444444461, dove la versione 2 dava 7752.528407944444444444444446; una
+  crescita mensile di 0.198 ha la crescita annua effettiva 7.7394040104568885961612677274, dove
+  la versione 3 dava 7.739404010456888596161267727. Un metodo cambia prima dell'ultima cifra:
+  `loans.number_of_instalments` arrotondava ogni importo dovuto della ricorrenza del debito
+  residuo, quindi la sua rata finale poteva differire da quella esatta da circa la ventesima
+  cifra significativa (48310.1 al tasso 0.001739192908556241331787973 rimborsato con 212.2480531:
+  2.6896843895113554987789211189, dove la versione 3 dava 2.6896843895113554987789155555).
+  `statements.reorganise` non fallisce più con `FM-E012` quando la posizione finanziaria netta
+  e la somma della sua composizione erano arrotondate in modo diverso, e `tvm.xirr` non rifiuta
+  più con `FM-E006` flussi il cui importo netto a una data si arrotondava a zero senza essere
+  zero. Un risultato parziale oltre l'intervallo dei decimali non solleva più `FM-E008` quando
+  il valore vi rientra. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`,
+  `tv.limited_horizon`, `rates.convert` e `dcf.free_cash_flows` non cambiano. Un caso golden
+  fissa una versione e cambia con essa; nessun valore atteso cambia. I contratti sono invariati.
+- **Explain.** Ogni metodo nomina le sue formule chiuse e i suoi totali in
+  `explain.conventions`, con l'arrotondamento della frazione esatta. `series.project` sostituisce
+  la convenzione "values: computed with 28 to 29 significant digits, not rounded" con quella
+  riga. Un valore negativo scritto dopo un operatore in un totale è scritto tra parentesi.
+- **Che cosa modificare.** Nulla; un risultato di una versione precedente si verifica con la
+  release che lo ha prodotto. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` e gli indicatori di
+  capital budgeting seguono la regola dei totali nella loro pull request.
 
 ## Il rapporto fornito e un solo nome per algoritmo
 

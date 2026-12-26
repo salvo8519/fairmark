@@ -6,9 +6,12 @@ its net operating profit after tax (NOPAT). The free cash flow is what remains. 
 makes value creation explicit: growth adds value only when RONIC exceeds the rate, and when
 RONIC equals the rate the terminal value does not depend on g.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes the free cash flow at N + 1 and the terminal value from the
+values their steps write, r − g not rounded first, each exactly and rounded once (issue #561; see
+the [migration guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version
+2 changes the contract, not the numbers: `null` is read as not given, decimal strings follow the
+number grammar published in the input schema and it marks the amount fields with `x-fairmark-unit`.
+See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -77,6 +80,7 @@ assert round(up.reinvestment_rate, 6) == Decimal("0.166667")
 | Reinvestment rate above 100% | reported in `explain.conventions`, not refused | fixed |
 | Rate of the terminal phase | given, may differ from the explicit phase | none: must be given |
 | Growth cap | value or none | none, reported as absent |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Errors
 
@@ -89,7 +93,8 @@ assert round(up.reinvestment_rate, 6) == Decimal("0.166667")
 
 ## Accuracy
 
-Rational operations only: exact up to the 28 significant digits of the decimal type. The
+The reinvestment rate, the free cash flow at N + 1 and the terminal value are each computed
+exactly from the values their steps write and rounded once, half to even. The
 reinvestment rate is rounded at the 28th digit when it is not a finite decimal (such as 1/6).
 
 ## Verified against

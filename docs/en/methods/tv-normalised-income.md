@@ -7,9 +7,12 @@ a perpetual growth. Estimating R and i is outside the method. The basis is a req
 `enterprise` for an operating income capitalised at a rate for all capital providers, `equity`
 for a net income capitalised at a cost of equity; there is no default.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes R / (i − g), i − g not rounded first, each exactly and rounded
+once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 2 changes the
+contract, not the numbers: `null` is read as not given, decimal strings follow the number grammar
+published in the input schema and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -62,6 +65,7 @@ assert grown.growth_cap["status"] == "respected"
 | Capitalisation rate | given | none: must be given |
 | Basis | enterprise or equity | none: must be given |
 | Growth cap | value or none | none, reported as absent |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Errors
 
@@ -74,8 +78,8 @@ assert grown.growth_cap["status"] == "respected"
 
 ## Accuracy
 
-One division (and one subtraction with growth): exact up to the 28 significant digits of the
-decimal type.
+R / i or R / (i − g), computed exactly and rounded once, half to even: the correctly rounded
+value.
 
 ## Verified against
 

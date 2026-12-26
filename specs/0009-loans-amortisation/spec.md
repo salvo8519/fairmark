@@ -800,3 +800,52 @@ multiple of u.
   maintainer at that point; (a) is acceptable because AC16 already re-derives a published
   example and the reference is exact, but the methodology page then does not claim agreement
   with a named bank schedule.
+
+## Amendment of 2026-12-26 — Exact totals and the exact balance recurrence (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `loans`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+`loans.instalment` computed the total paid as n × A rounded, then plus the balloon. The totals
+of `loans.amortisation_schedule` added the rows one at a time: the principal portions of a
+french schedule of 726069002117942170573040437.0 totalled 726069002117942170573040437.01. The
+final instalment of `loans.number_of_instalments` rounded every amount owed of the balance
+recurrence: 48310.1 at 0.001739192908556241331787973 repaid by 212.2480531 gave a final
+instalment of 2.6896843895113554987789155555 for the exact 2.6896843895113554987789211189, a
+difference at the 20th significant digit. Its exact number of periods q × f_ratio / f_i rounded
+the product first.
+
+### Requirements (EARS)
+- **R33** — THE ENGINE SHALL compute the total paid n × A + B, from the instalment as returned,
+  and the exact number of periods q × f_ratio / f_i, from the values its step writes, exactly and
+  rounded once; the totals of `loans.amortisation_schedule` and its final adjustment with the
+  totals rule (in integer units under `every_amount`, as before).
+- **R34** (amends R7; maintainer decision of 2026-12-26) — THE ENGINE SHALL compute every amount
+  owed of the balance recurrence of `loans.number_of_instalments` as the exact value of the
+  recurrence from b_1 as its step writes it, in closed form, b_1 u^(k−1) − A u (u^(k−1) − 1) / i
+  with u = 1 + i (b_1 − (k − 1) A at a rate of zero), decide the number of instalments on those
+  exact values (at the fixed width where its bound decides, exactly otherwise) and round only the
+  final instalment, once. The conventions say so.
+
+### Acceptance criteria (continued)
+- **AC28** (R33) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+  `fractions`: 21 × 28640213345839909793775821.407 + 9297426240867799006.70712 is
+  601444489560064346537091256.25 (version 4: …256.26); the principal portions of the schedule of
+  the problem total 726069002117942170573040437.
+- **AC29** (R34) — The loan of the problem has 291 instalments and a final instalment of
+  2.6896843895113554987789211189; the exact number of periods is the nearest decimal to
+  q × f_ratio / f_i of its step.
+
+### Interfaces (changes)
+`loans.instalment` 4 → 5, `loans.amortisation_schedule` 4 → 5, `loans.number_of_instalments`
+3 → 4. No input or output field changes. No golden case changes.

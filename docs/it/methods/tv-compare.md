@@ -1,6 +1,6 @@
 ---
 source: methods/tv-compare.md
-source_hash: d56991789ed4
+source_hash: 236bf264bd21
 ---
 # Confronto tra tecniche di valore terminale (`tv.compare`)
 
@@ -47,16 +47,19 @@ propria segnalazione, spostati sotto la sua voce (per esempio
 `/techniques/1/tv.limited_horizon/periods`), oppure la voce della tecnica stessa (per esempio
 `/techniques/0/tv.gordon`).
 
-Versione del metodo: 4. La versione 4 esegue `tv.limited_horizon` versione 3, i cui output sono
-ciascuno un'unica espressione degli input calcolata in modo esatto e arrotondata una sola volta,
-il valore residuo diviso per il fattore di capitalizzazione: la riga di `tv.limited_horizon` può
-variare nelle ultime cifre, le righe delle altre tecniche non cambiano. La versione 3 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
-La versione 2 rifiuta una chiave ripetuta nella stessa voce
-(`{"tv.gordon": {...}, "tv.gordon": {...}}`) con `FM-E001`; la versione 1 la accettava e ne
-usava l'ultimo valore. I risultati per ogni altro input non cambiano.
+Versione del metodo: 5. La versione 5 calcola le tecniche alle versioni della stessa modifica
+(`tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.normalised_income` e `tv.liquidation` 3),
+ciascuno in modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 4 esegue `tv.limited_horizon` versione 3, i cui output sono ciascuno un'unica espressione
+degli input calcolata in modo esatto e arrotondata una sola volta, il valore residuo diviso per il
+fattore di capitalizzazione: la riga di `tv.limited_horizon` può variare nelle ultime cifre, le
+righe delle altre tecniche non cambiano. La versione 3 modifica il contratto, non i numeri: `null` è
+letto come non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello
+schema di input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la
+[migrazione dalla 0.1.0-alpha.1](../reference/migration.md). La versione 2 rifiuta una chiave
+ripetuta nella stessa voce (`{"tv.gordon": {...}, "tv.gordon": {...}}`) con `FM-E001`; la versione 1
+la accettava e ne usava l'ultimo valore. I risultati per ogni altro input non cambiano.
 
 Ogni riga riporta `method_version`, la versione della tecnica che l'ha prodotta. Una modifica
 numerica in qualsiasi metodo `tv.*` richiede quindi anche una nuova versione di `tv.compare`;
@@ -124,6 +127,7 @@ except fm.FairmarkError as err:
 | Approccio | enterprise oppure equity, dichiarato una volta | nessuno: va fornito |
 | Tasso | un solo tasso per ogni tecnica che attualizza; il tasso di capitalizzazione di `tv.normalised_income` resta il proprio | nessuno: va fornito |
 | Limite alla crescita | un solo valore per ogni tecnica basata sulla crescita, oppure nessuno | nessuno, riportato come assente |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 

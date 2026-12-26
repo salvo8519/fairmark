@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: 05dee2b12112
+source_hash: 04e076bc03d1
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -13,16 +13,21 @@ conversione di un tasso annuo alla lunghezza del periodo e la data di ogni valor
 dichiarati, non presunti. Con una `timeline` datata il
 risultato alimenta direttamente [`tvm.xnpv`](tvm-xnpv.md) e [`tvm.xirr`](tvm-xirr.md).
 
-Versione del metodo: 3. La versione 3 calcola le potenze e le radici della growth basis
-`annual_compound` e la crescita annua effettiva con l'unica implementazione di una potenza del
-motore, in modo esatto o a 256 bit, arrotondate una sola volta: i valori possono variare nelle
-ultime cifre, verso il valore esatto. Una crescita annua effettiva oltre l'intervallo dei
-decimali è `null` con il codice di motivo `out_of_range`, e un valore oltre l'intervallo indica
-gli input da modificare. La `year_fraction` di un periodo con Actual/Actual (ISDA) a cavallo di
-una fine d'anno è arrotondata una sola volta, come un unico razionale esatto, come in
-[`dates.schedule`](dates-schedule.md) versione 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 4. La versione 4 calcola il valore di ogni periodo, la crescita dichiarata di
+una regola lineare, una crescita convertita a un periodo più lungo e la crescita annua effettiva,
+senza arrotondare la potenza prima della sottrazione, ciascuno in modo esatto e arrotondato una sola
+volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 3 calcola le potenze e le radici della growth basis `annual_compound` e la crescita annua
+effettiva con l'unica implementazione di una potenza del motore, in modo esatto o a 256 bit,
+arrotondate una sola volta: i valori possono variare nelle ultime cifre, verso il valore esatto. Una
+crescita annua effettiva oltre l'intervallo dei decimali è `null` con il codice di motivo
+`out_of_range`, e un valore oltre l'intervallo indica gli input da modificare. La `year_fraction` di
+un periodo con Actual/Actual (ISDA) a cavallo di una fine d'anno è arrotondata una sola volta, come
+un unico razionale esatto, come in [`dates.schedule`](dates-schedule.md) versione 2. La versione 2
+modifica il contratto, non i numeri: `null` è letto come non fornito e le stringhe decimali seguono
+la grammatica dei numeri pubblicata nello schema di input. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -184,6 +189,7 @@ conduce.
 | Growth basis | `per_period`, `annual_compound`, `annual_simple` | obbligatoria con periodi diversi da 12 mesi |
 | Data dei valori | `end_of_period`, `beginning_of_period` | obbligatoria con uno `schedule` |
 | Proiezione | $V_k = V_{k-1}(1 + g_k)$, periodo per periodo, senza arrotondamento | fissa |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Un base value negativo viene proiettato, con l'avvertenza `FM-W002` a `/base_value` in
 `diagnostics.warnings`: una crescita positiva rende i valori
@@ -204,16 +210,17 @@ di periodi.
 
 ## Precisione
 
-La ricorrenza usa la moltiplicazione decimale esatta: con input decimali i valori sono esatti
-finché non si esauriscono le 28 cifre significative del tipo decimale. La regola lineare divide
-una volta per passo. `annual_simple` è una divisione o una moltiplicazione. `annual_compound`
-con periodi di anni interi è $(1 + g)^k - 1$, la potenza calcolata in modo esatto e arrotondata
-una sola volta; con $m$ periodi all'anno è il tasso equivalente di
-[`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, una radice calcolata a 256 bit e
-arrotondata una sola volta, entro un'unità della sua ultima cifra, divisa per $m$. La crescita
-annua effettiva $(1 + g)^m - 1$ è la potenza calcolata in modo esatto e arrotondata una sola
-volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
-Dodici periodi mensili al 12% arrivano a 1.120 entro $10^{-20}$ relativo.
+Ogni valore della ricorrenza, V × (1 + g), è calcolato in modo esatto dal valore precedente come lo
+mostra la sua riga e arrotondato una sola volta. La crescita dichiarata della regola lineare è
+calcolata in modo esatto e arrotondata una sola volta. `annual_simple` è una divisione o una
+moltiplicazione. `annual_compound` con periodi di anni interi è $(1 + g)^k - 1$, la potenza meno 1
+calcolata in modo esatto e arrotondata una sola volta; con $m$ periodi all'anno è il tasso
+equivalente di [`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, una radice calcolata a
+256 bit e arrotondata una sola volta, entro un'unità della sua ultima cifra, divisa per $m$. La
+crescita annua effettiva $(1 + g)^m - 1$ è la potenza meno 1 calcolata in modo esatto e arrotondata
+una sola volta ([precisione dei valori
+calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Dodici periodi mensili al
+12% arrivano a 1.120 entro $10^{-20}$ relativo.
 
 Una crescita annua diversa da zero entro circa $m \times 10^{-28} / 2$ da zero ha una crescita per
 periodo sotto la precisione dei decimali con $m$ periodi all'anno, per entrambe le basi annue:
