@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: a08ced3ffa3b
+source_hash: 57fb99f5f2fb
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -288,29 +288,30 @@ finale dell'ultima riga è sempre esattamente zero, per costruzione: l'ultimo pe
 debito residuo iniziale.
 
 La rata è memorizzata con 28-29 cifre significative. L'ultimo periodo paga il debito residuo
-effettivamente rimasto, quindi la rettifica dell'ultima rata assorbe quell'errore di
-memorizzazione, amplificato di $(1 + i)$ a ogni periodo. Misurata senza arrotondamento su un
-capitale di 150.000: circa $3 \times 10^{-22}$ su 360 periodi mensili allo 0,5%;
-$8 \times 10^{-19}$ su 10000 periodi allo 0,1%; $1{,}3 \times 10^{-14}$ al 25% su 100 periodi.
-Resta sotto $10^{-18}$ del capitale finché $(1 + i)^n \le 10^{10}$ (ad esempio 1200 periodi
-all'1,9%, oppure 470 periodi al 5%); oltre cresce con $(1 + i)^n$, fino a circa 397 al 5% su 1200
-periodi, che è la conseguenza dell'ultima cifra della rata, non della ricorrenza. In pratica: un
-finanziamento trentennale a rate mensili al 15% annuo ha $(1 + i)^n$ pari a circa 88, ben dentro
-l'intervallo. Con l'arrotondamento, la rettifica è dominata dall'arrotondamento stesso.
+effettivamente rimasto, quindi la rettifica dell'ultima rata assorbe quell'errore di memorizzazione,
+amplificato di $(1 + i)$ a ogni periodo. Misurata senza arrotondamento su un capitale di 150.000:
+circa $2{,}8 \times 10^{-23}$ su 360 periodi mensili allo 0,5%; $5{,}4 \times 10^{-20}$ su 10000
+periodi allo 0,1%; $6{,}8 \times 10^{-15}$ al 25% su 100 periodi (la versione 4, che arrotondava
+anche ogni debito residuo dal precedente: $3 \times 10^{-22}$, $8 \times 10^{-19}$ e $1{,}3 \times
+10^{-14}$). Resta sotto $10^{-18}$ del capitale finché $(1 + i)^n \le 10^{10}$ (ad esempio 1200
+periodi all'1,9%, oppure 470 periodi al 5%); oltre cresce con $(1 + i)^n$, fino a circa −11 al 5% su
+1200 periodi (397 nella versione 4), che è la conseguenza dell'ultima cifra della rata, non della
+ricorrenza. In pratica: un finanziamento trentennale a rate mensili al 15% annuo ha $(1 + i)^n$ pari
+a circa 88, ben dentro l'intervallo. Con l'arrotondamento, la rettifica è dominata
+dall'arrotondamento stesso.
 
 Il valore attuale delle rate al tasso periodico, ricalcolato a 80 cifre dalle righe restituite, è
-stato misurato rispetto al capitale su 200 piani con seme fisso senza arrotondamento (seme
-20261219: i tre tipi, preammortamento e balloon, da 1 a 3.000 periodi, tassi periodici da
-−4,99% a 4,99% e di ±$10^{-9}$ fino a ±$10^{-7}$). Con un tasso pari a zero o superiore coincide
-con il capitale entro $5 \times 10^{-26}$ del capitale. Con un tasso negativo ogni fattore di
-sconto $(1 + i)^{-k}$ è maggiore di 1 e amplifica l'ultima cifra memorizzata delle righe: entro
-$10^{-19}$ del capitale finché $(1 + i)^{-n} \le 10^{10}$, e senza un limite utile oltre: un
-ammortamento all'italiana di 150.000 a $-4{,}83\%$ su 2.017 periodi, dove $(1 + i)^{-n}$ è circa
-$2{,}3 \times 10^{43}$, dà circa $1{,}3 \times 10^{13}$ volte il capitale.
+stato misurato rispetto al capitale su 200 piani con seme fisso senza arrotondamento (seme 20261219:
+i tre tipi, preammortamento e balloon, da 1 a 3.000 periodi, tassi periodici da −4,99% a 4,99% e di
+±$10^{-9}$ fino a ±$10^{-7}$). Con un tasso pari a zero o superiore coincide con il capitale entro
+$5 \times 10^{-26}$ del capitale. Con un tasso negativo ogni fattore di sconto $(1 + i)^{-k}$ è
+maggiore di 1 e amplifica l'ultima cifra memorizzata delle righe: entro $10^{-19}$ del capitale
+finché $(1 + i)^{-n} \le 10^{10}$, e senza un limite utile oltre: un ammortamento all'italiana di
+150.000 a $-4{,}83\%$ su 2.017 periodi, dove $(1 + i)^{-n}$ è circa $2{,}3 \times 10^{43}$, dà circa
+$9{,}3 \times 10^{10}$ volte il capitale ($1{,}3 \times 10^{13}$ nella versione 4).
 `python/tests/test_reference_loans.py` verifica questi limiti e questo esempio, il caso a 360
-periodi e le rettifiche dell'ultima rata indicate sopra.
-I casi di riferimento sono verificati a $10^{-20}$, oppure esattamente quando
-tutti i valori sono decimali finiti.
+periodi e le rettifiche dell'ultima rata indicate sopra. I casi di riferimento sono verificati a
+$10^{-20}$, oppure esattamente quando tutti i valori sono decimali finiti.
 
 Con `every_amount` non c'è errore aritmetico da limitare: ogni quota interessi è arrotondata una
 sola volta dal suo valore esatto, e ogni altro importo è una somma o una differenza di multipli

@@ -458,24 +458,28 @@ def present_value_of_instalments(rows: list[dict[str, Any]], i: D) -> tuple[D, D
 
 
 def test_s4_principal_portions_of_the_360_period_case() -> None:
-    """150,000 at 0.5% over 360 periods: the exact sum of the principal portions differs from
-    the principal by 5.6 x 10^-23 in currency units, 3.7 x 10^-28 of the principal."""
+    """150,000 at 0.5% over 360 periods: the exact sum of the principal portions equals the
+    principal (SPEC-0009 R35, issue #561: each closing balance is P less the principal
+    portions so far, exact and rounded once); version 4, which rounded each balance from the
+    one before it, differed by 5.6 x 10^-23."""
     principal = D(150_000)
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": "0.005", "number_of_instalments": 360}
     )
     with localcontext(EIGHTY):
         difference = abs(sum((r["principal_portion"] for r in out.rows), D(0)) - principal)
-        assert f"{difference:.1E}" == "5.6E-23", difference
-        assert f"{difference / principal:.1E}" == "3.7E-28", difference / principal
+        assert difference == 0, difference
 
 
 @pytest.mark.parametrize(
     ("rate", "periods", "stated"),
-    [("0.005", 360, "3E-22"), ("0.001", 10000, "8E-19"), ("0.25", 100, "1.3E-14")],
+    [("0.005", 360, "3E-23"), ("0.001", 10000, "5E-20"), ("0.25", 100, "6.8E-15")],
 )
 def test_s4_final_adjustment_without_rounding(rate: str, periods: int, stated: str) -> None:
-    """The final adjustment of a French schedule of 150,000 without rounding, as stated."""
+    """The final adjustment of a French schedule of 150,000 without rounding, as stated: since
+    version 5 (issue #561) the figures of a simulation in Python `fractions` of the rows, each
+    amount rounded once and each closing balance P less the principal portions so far
+    (2.77E-23, 5.424031E-20, 6.847544973E-15); version 4 gave 3E-22, 8E-19 and 1.3E-14."""
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": rate, "number_of_instalments": periods}
     )
@@ -497,11 +501,13 @@ def test_s4_final_adjustment_below_1e_18_while_the_growth_is_at_most_1e10(
 
 
 def test_s4_final_adjustment_beyond_the_range() -> None:
-    """About 397 at 5% over 1,200 periods, where (1 + i)^n is about 2.7 x 10^25."""
+    """About −11 at 5% over 1,200 periods, where (1 + i)^n is about 2.7 x 10^25: since version 5
+    (issue #561) −11.2829732488066003778435622, the simulation in Python `fractions` of the rows
+    (version 4, which rounded each balance from the one before it: about 397)."""
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": "0.05", "number_of_instalments": 1200}
     )
-    assert round(out.final_adjustment) == 397, out.final_adjustment
+    assert out.final_adjustment == D("-11.2829732488066003778435622"), out.final_adjustment
 
 
 SCHEDULE_SEED = 20261219
@@ -572,7 +578,7 @@ def test_s4_present_value_of_the_rows_equals_the_principal() -> None:
 def test_s4_present_value_of_the_rows_beyond_the_range() -> None:
     """Fixed amortisation of 150,000 at -4.83% over 2,017 periods: (1 + i)^-n is about
     2.3 x 10^43 and the present value of the rows differs from the principal by about
-    1.3 x 10^13 times the principal."""
+    9.3 x 10^10 times the principal (1.3 x 10^13 in version 4, issue #561)."""
     principal, i = D(150_000), D("-0.0483")
     out = schedule_rows(
         {
@@ -586,7 +592,7 @@ def test_s4_present_value_of_the_rows_beyond_the_range() -> None:
     with localcontext(EIGHTY):
         assert f"{factor:.1E}" == "2.3E+43", factor
         relative = abs(total - principal) / principal
-        assert f"{relative:.1E}" == "1.3E+13", relative
+        assert f"{relative:.1E}" == "9.3E+10", relative
 
 
 TERM_SEED = 20261217

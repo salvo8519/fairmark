@@ -276,30 +276,30 @@ the one before it, differed in 246); for 150,000 at 0.5% over 360 periods it is 
 `totals.principal` is the exact sum of the rows rounded once. The closing balance of the last row
 is always exactly zero, by construction: the last period repays the opening balance.
 
-The instalment itself is stored with 28 to 29 significant digits. The last period pays the
-balance actually left, so the final adjustment absorbs that storage error, amplified by
-$(1 + i)$ per period. Measured without rounding on a principal of 150,000: about
-$3 \times 10^{-22}$ on 360 monthly periods at 0.5%; $8 \times 10^{-19}$ at 10000 periods at
-0.1%; $1.3 \times 10^{-14}$ at 25% over 100 periods. It stays below $10^{-18}$ of the principal
-while $(1 + i)^n \le 10^{10}$ (for example 1200 periods at 1.9%, or 470 periods at 5%); beyond
-that it grows with $(1 + i)^n$, to about 397 at 5% over 1200 periods, which is the consequence
-of the last digit of the instalment, not of the recurrence. In practice: a 30-year monthly loan at 15% a year has $(1 + i)^n$ of
-about 88, far inside the range. With rounding, the adjustment is dominated by the rounding
-itself.
+The instalment itself is stored with 28 to 29 significant digits. The last period pays the balance
+actually left, so the final adjustment absorbs that storage error, amplified by $(1 + i)$ per
+period. Measured without rounding on a principal of 150,000: about $2.8 \times 10^{-23}$ on 360
+monthly periods at 0.5%; $5.4 \times 10^{-20}$ at 10000 periods at 0.1%; $6.8 \times 10^{-15}$ at
+25% over 100 periods (version 4, which also rounded each balance from the one before it: $3 \times
+10^{-22}$, $8 \times 10^{-19}$ and $1.3 \times 10^{-14}$). It stays below $10^{-18}$ of the
+principal while $(1 + i)^n \le 10^{10}$ (for example 1200 periods at 1.9%, or 470 periods at 5%);
+beyond that it grows with $(1 + i)^n$, to about −11 at 5% over 1200 periods (397 in version 4),
+which is the consequence of the last digit of the instalment, not of the recurrence. In practice: a
+30-year monthly loan at 15% a year has $(1 + i)^n$ of about 88, far inside the range. With rounding,
+the adjustment is dominated by the rounding itself.
 
-The present value of the instalments at the periodic rate, recomputed at 80 digits from the
-rows as returned, was measured against the principal on 200 seeded schedules without rounding
-(seed 20261219: the three types, grace periods and balloon amounts, 1 to 3,000 periods,
-periodic rates from −4.99% to 4.99% and of ±$10^{-9}$ to ±$10^{-7}$). At a rate of zero or
-above it equals the principal within $5 \times 10^{-26}$ of the principal. At a negative rate
-each discount factor $(1 + i)^{-k}$ is above 1 and amplifies the last stored digit of the
-rows: within $10^{-19}$ of the principal while $(1 + i)^{-n} \le 10^{10}$, and without a
-useful bound beyond: a fixed amortisation schedule of 150,000 at $-4.83\%$ over 2,017
-periods, where $(1 + i)^{-n}$ is about $2.3 \times 10^{43}$, gives about
-$1.3 \times 10^{13}$ times the principal. `python/tests/test_reference_loans.py` asserts
-these bounds and this example, the 360-period case and the final adjustments above.
-The golden cases are checked to $10^{-20}$, or exactly where every value is a
-terminating decimal.
+The present value of the instalments at the periodic rate, recomputed at 80 digits from the rows as
+returned, was measured against the principal on 200 seeded schedules without rounding (seed
+20261219: the three types, grace periods and balloon amounts, 1 to 3,000 periods, periodic rates
+from −4.99% to 4.99% and of ±$10^{-9}$ to ±$10^{-7}$). At a rate of zero or above it equals the
+principal within $5 \times 10^{-26}$ of the principal. At a negative rate each discount factor $(1 +
+i)^{-k}$ is above 1 and amplifies the last stored digit of the rows: within $10^{-19}$ of the
+principal while $(1 + i)^{-n} \le 10^{10}$, and without a useful bound beyond: a fixed amortisation
+schedule of 150,000 at $-4.83\%$ over 2,017 periods, where $(1 + i)^{-n}$ is about $2.3 \times
+10^{43}$, gives about $9.3 \times 10^{10}$ times the principal ($1.3 \times 10^{13}$ in version 4).
+`python/tests/test_reference_loans.py` asserts these bounds and this example, the 360-period case
+and the final adjustments above. The golden cases are checked to $10^{-20}$, or exactly where every
+value is a terminating decimal.
 
 With `every_amount` there is no arithmetic error to bound: every interest portion is rounded
 once from its exact value, and every other amount is a sum or a difference of whole multiples
