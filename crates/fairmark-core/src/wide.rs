@@ -418,6 +418,60 @@ impl PartialEq for Exact {
     }
 }
 
+/// An exact sum of decimals kept as it grows, one term at a time, each with its sign: the
+/// integer of the sum at one scale, so that adding a term costs one pass over a few limbs and
+/// the sum is never rounded ([`Exact::sum`]; the outstanding balance of a loan, SPEC-0009 R35).
+/// The value is read with [`RunningSum::exact`] and rounded once by [`Exact::round`].
+#[derive(Debug, Clone)]
+pub(crate) struct RunningSum {
+    scale: u32,
+    positive: Wide,
+    negative: Wide,
+}
+
+impl RunningSum {
+    /// An empty sum (zero) whose terms have at most `scale` decimal places; a term with more
+    /// places is not exact at it ([`RunningSum::add`]).
+    pub(crate) fn at_scale(scale: u32) -> Self {
+        Self {
+            scale,
+            positive: Wide::default(),
+            negative: Wide::default(),
+        }
+    }
+
+    /// An empty sum for any decimal: at the largest scale of a decimal, 28.
+    pub(crate) fn new() -> Self {
+        Self::at_scale(Decimal::MAX_SCALE)
+    }
+
+    /// Adds `term` exactly. Its scale is at most the scale of the sum (any decimal for
+    /// [`RunningSum::new`]).
+    pub(crate) fn add(&mut self, term: Decimal) {
+        let (is_negative, mantissa, own) = Wide::from_decimal(term);
+        let aligned = mantissa.mul(&pow10(self.scale.saturating_sub(own)));
+        if is_negative {
+            self.negative = self.negative.add(&aligned);
+        } else {
+            self.positive = self.positive.add(&aligned);
+        }
+    }
+
+    /// The exact value of the sum.
+    pub(crate) fn exact(&self) -> Exact {
+        match self.positive.checked_sub(&self.negative) {
+            Some(difference) => Exact::new(false, difference, pow10(self.scale)),
+            None => Exact::new(
+                true,
+                self.negative
+                    .checked_sub(&self.positive)
+                    .unwrap_or_default(),
+                pow10(self.scale),
+            ),
+        }
+    }
+}
+
 /// The result of the one rounding of an exact value to a `Decimal` ([`Exact::round`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Rounded {
@@ -469,24 +523,11 @@ impl Exact {
     pub(crate) fn sum(terms: impl IntoIterator<Item = Decimal>) -> Self {
         let terms: Vec<Decimal> = terms.into_iter().collect();
         let scale = terms.iter().map(|t| t.scale()).max().unwrap_or(0);
-        let (mut positive, mut negative) = (Wide::default(), Wide::default());
-        for t in &terms {
-            let (is_negative, mantissa, own) = Wide::from_decimal(*t);
-            let aligned = mantissa.mul(&pow10(scale - own));
-            if is_negative {
-                negative = negative.add(&aligned);
-            } else {
-                positive = positive.add(&aligned);
-            }
+        let mut sum = RunningSum::at_scale(scale);
+        for t in terms {
+            sum.add(t);
         }
-        match positive.checked_sub(&negative) {
-            Some(difference) => Self::new(false, difference, pow10(scale)),
-            None => Self::new(
-                true,
-                negative.checked_sub(&positive).unwrap_or_default(),
-                pow10(scale),
-            ),
-        }
+        sum.exact()
     }
 
     /// The number 1.

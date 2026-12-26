@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: e0ae81ef4d9c
+source_hash: d5b19ac87534
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -484,7 +484,7 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
 | `series.project` | 4 | il valore di ogni periodo, la crescita dichiarata di una regola lineare, una crescita convertita e la crescita annua effettiva |
 | `loans.instalment` | 5 | il totale pagato n × A + B |
 | `loans.number_of_instalments` | 4 | il numero esatto di periodi e la rata finale |
-| `loans.amortisation_schedule` | 5 | i totali e l'aggiustamento finale |
+| `loans.amortisation_schedule` | 5 | ogni debito residuo, P meno le quote capitale fin lì; i totali e l'aggiustamento finale |
 | `coc.cost_of_equity` | 3 | il costo del capitale proprio, una sola somma esatta |
 | `coc.beta_relever`, `coc.beta_peers` | 3 | il fattore di leva, i beta levered e unlevered, la mediana e la somma dei beta |
 | `statements.reorganise` | 6 | ogni aggregato, subtotale e lato di un controllo; ciò che resta di una fonte dopo le rettifiche |

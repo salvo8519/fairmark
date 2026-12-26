@@ -7,8 +7,9 @@ available, with an optional initial interest-only period and an optional balloon
 it to feed the interest of each year and the outstanding debt into a business plan and the net
 financial position, or to reconcile a schedule with the bank's.
 
-Method version: 5. Version 5 computes the totals of the rows and the final adjustment with the
-totals rule, each exactly and rounded once (issue #561; see the [migration
+Method version: 5. Version 5 computes each closing balance as the principal less the principal
+portions so far, and the totals of the rows and the final adjustment with the totals rule, each
+exactly and rounded once (issue #561; see the [migration
 guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4 adds
 `rounding.applies_to`: with `every_amount` the interest portion of each period is rounded too, so a
 schedule can be compared cent by cent with one that rounds every amount
@@ -261,20 +262,19 @@ alone), and 7 ms, 10 ms and 80 ms for a French schedule (8 ms, 13 ms and 98 ms i
 The cost applies to every evaluation, so it is multiplied by the evaluations of
 `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and `analysis.tornado`.
 
-Each period uses one multiplication and two subtractions, each rounded at most once at the
-engine's 28 significant digits, so every row holds within $10^{-26}$ of the principal: instalment = interest portion + principal portion and
-closing balance = opening balance − principal portion. These identities are not exact: a
-principal portion or a closing balance whose exact value needs more digits than a decimal holds
-is rounded once, and no row repays the residual of a closing balance (345 of the 360 rows of
-150,000 at 0.5% over 360 periods carry one). The
-principal portions therefore add up to the principal within $10^{-26}$ of the principal, and
-not exactly: on 512 seeded schedules (the three types,
-grace periods, balloon amounts and rounding, up to 120 periods) the exact sum of the reported
-principal portions differs from the principal in 246, by at most $2.2 \times 10^{-27}$ of the
-principal (asserted by `crates/fairmark-core/tests/properties.rs`); in the 360-period case, by
-$5.6 \times 10^{-23}$ in currency units, $3.7 \times 10^{-28}$ of the principal.
-`totals.principal` holds to the same bound. The closing balance of the
-last row is always exactly zero, by construction: the last period repays the opening balance.
+Each period uses one multiplication and two subtractions, each rounded at most once: the
+instalment is the interest portion plus the principal portion, and each closing balance is the
+principal less the principal portions so far, P − (principal_1 + … + principal_k), held exactly
+and rounded once (SPEC-0009 R35). Every row holds within $10^{-26}$ of the principal: instalment =
+interest portion + principal portion and closing balance = opening balance − principal portion.
+The principal portions add up to the principal except for the one rounding of the last opening
+balance, which the last principal portion repays: on 512 seeded schedules (the three types, grace
+periods, balloon amounts and rounding, up to 120 periods) the exact sum of the reported principal
+portions differs from the principal in 118, by at most $2.2 \times 10^{-27}$ of the principal
+(asserted by `crates/fairmark-core/tests/properties.rs`; version 4, which rounded each balance from
+the one before it, differed in 246); for 150,000 at 0.5% over 360 periods it is exact.
+`totals.principal` is the exact sum of the rows rounded once. The closing balance of the last row
+is always exactly zero, by construction: the last period repays the opening balance.
 
 The instalment itself is stored with 28 to 29 significant digits. The last period pays the
 balance actually left, so the final adjustment absorbs that storage error, amplified by

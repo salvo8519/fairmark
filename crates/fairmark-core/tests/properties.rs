@@ -1865,11 +1865,13 @@ fn within_ac14(value: i128, principal: i128) -> bool {
 ///   digits, read as in `schedule_properties_hold_on_a_grid` (`loans.rs`): within 10^-26 of
 ///   the principal.
 ///
-/// The sum is not exact in general: a closing balance `opening − principal portion` whose exact
-/// value needs more digits than a decimal holds is rounded, and no row repays that residual
-/// (345 rows of 360 for 150,000 at 0.5% over 360 periods). Measured on this sample and
-/// asserted (code review T19, S4: the figures of `loans-amortisation-schedule.md`): at most
-/// 2.2 × 10^-27 of the principal, in 246 of the 512 loans a difference other than zero.
+/// The sum is not exact in general, by one rounding only since version 5 (SPEC-0009 R35): each
+/// closing balance is P − Σ principal portions so far, exact and rounded once, so the
+/// portions telescope and only the last one, the last opening balance, carries a rounding.
+/// Version 4 rounded each balance from the one before it, and no row repaid that residual.
+/// Measured on this sample and asserted (code review T19, S4: the figures of
+/// `loans-amortisation-schedule.md`): at most 2.2 × 10^-27 of the principal, in 118 of the 512
+/// loans a difference other than zero (246 in version 4).
 #[test]
 fn schedule_principal_portions_sum_to_the_principal() {
     use fairmark_core::loans::{
@@ -1979,7 +1981,7 @@ fn schedule_principal_portions_sum_to_the_principal() {
     let (differing, above_measured) = (differing.into_inner(), above_measured.into_inner());
     assert_eq!(stats.passed, 512, "{stats:?}");
     assert_eq!(
-        differing, 246,
+        differing, 118,
         "loans whose principal portions do not sum to the principal"
     );
     assert_eq!(

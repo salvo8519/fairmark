@@ -1527,13 +1527,13 @@ fn schedule(
         "interest_k = round(i × opening balance_k), rounded once from the exact product; \
          principal_k = instalment − interest_k (french), (P − B) / (n − g) rounded \
          (fixed_amortisation_schedule), 0 before the last period (bullet) and in the grace \
-         periods; closing balance_k = opening balance_k − principal_k; last principal = opening \
-         balance (balloon included)"
+         periods; closing balance_k = P − (principal_1 + … + principal_k), exact and rounded \
+         once; last principal = opening balance (balloon included)"
     } else {
         "interest_k = i × opening balance_k; principal_k = instalment − interest_k (french), \
          (P − B) / (n − g) (fixed_amortisation_schedule), 0 before the last period (bullet) \
-         and in the grace periods; closing balance_k = opening balance_k − principal_k; last \
-         principal = opening balance (balloon included)"
+         and in the grace periods; closing balance_k = P − (principal_1 + … + principal_k), \
+         exact and rounded once; last principal = opening balance (balloon included)"
     });
     ex.convention(timing_convention(input.timing));
     ex.convention(format!("amortisation type: {}", kind.describe()));
@@ -1606,6 +1606,9 @@ fn schedule(
         "the final adjustment, the total instalments, the total interest and the total \
          principal",
     ));
+    ex.convention(num::formulas_convention(
+        "each closing balance, the principal less the principal portions so far",
+    ));
     let rounding = input.rounding.map(|r| r.places_and_mode());
     let amortising = n - g;
     let regular = match kind {
@@ -1640,12 +1643,13 @@ fn schedule(
         match regular {
             Regular::Instalment(a) => format!(
                 "{interest_k}; principal_k = {a} − interest_k (0 in the grace periods); closing \
-                 balance_k = opening balance_k − principal_k",
+                 balance_k = P − (principal_1 + … + principal_k), exact and rounded once",
                 a = text(a)
             ),
             Regular::PrincipalPortion(c) => format!(
                 "{interest_k}; principal_k = {c} (0 in the grace periods); instalment_k = \
-                 principal_k + interest_k; closing balance_k = opening balance_k − principal_k",
+                 principal_k + interest_k; closing balance_k = P − (principal_1 + … + \
+                 principal_k), exact and rounded once",
                 c = text(c)
             ),
             Regular::InterestOnly => format!(
@@ -1666,6 +1670,11 @@ fn schedule(
     };
     let mut rows = Vec::with_capacity(n as usize);
     let mut balance = p;
+    // What is still owed after each period, P − Σ principal portions so far, held exactly
+    // (SPEC-0009 R35): each closing balance is rounded once from it, never from the balance
+    // before it, so the principal portions add up to the principal.
+    let mut owed = wide::RunningSum::new();
+    owed.add(p);
     let mut final_adjustment = Decimal::ZERO;
     // Σ of the opening balances, for the net rounding of interest (R29).
     let mut openings = interest.openings();
@@ -1766,8 +1775,8 @@ fn schedule(
                     return Err(e);
                 }
             }
-            let closing = amounts.sub(opening, principal)?;
-            if rounded && closing < Decimal::ZERO {
+            let (closing, below_zero) = amounts.closing(&mut owed, opening, principal)?;
+            if rounded && below_zero {
                 return Err(FairmarkError::RoundingTooCoarse(format!(
                     "with `rounding` the outstanding balance would become negative ({closing}) in \
                      period {k} of {n}: raise `rounding.decimal_places` (up to \
@@ -2245,6 +2254,29 @@ impl Amounts {
             Self::Exact { places } => {
                 let sum = units(a, places)?.checked_add(units(b, places)?);
                 sum.map_or_else(|| Err(not_held()), |u| from_units(u, places))
+            }
+        }
+    }
+
+    /// The closing balance after `principal` is repaid from `opening`, and whether it is below
+    /// zero. In decimal arithmetic it is P − Σ principal portions so far, `owed`, held exactly
+    /// and rounded once (SPEC-0009 R35), its sign decided on the exact value; under
+    /// `every_amount` the amounts are whole units and `opening − principal` is exact.
+    fn closing(
+        self,
+        owed: &mut wide::RunningSum,
+        opening: Decimal,
+        principal: Decimal,
+    ) -> Result<(Decimal, bool)> {
+        owed.add(-principal);
+        match self {
+            Self::Decimal => {
+                let exact = owed.exact();
+                Ok((num::once(&exact, "subtraction")?, exact.is_negative()))
+            }
+            Self::Exact { .. } => {
+                let closing = self.sub(opening, principal)?;
+                Ok((closing, closing < Decimal::ZERO))
             }
         }
     }

@@ -371,6 +371,34 @@ fn schedule_totals_follow_the_totals_rule() {
     states_the_rounding(&out, "totals rule: the final adjustment");
 }
 
+/// SPEC-0009 R35 (maintainer decision of 2026-12-26, option (b)): each closing balance is
+/// P − Σ principal portions so far, exact and rounded once. 150,000 at 0% over 1,200 periods
+/// with 2 periods of grace: A = 150000 / 1198 = 125.20868113522537562604340568 (rounded once);
+/// the balance after period 600 is 150000 − 598 × A = 75125.208681135225375626043403 and the
+/// last principal portion 150000 − 1197 × A = 125.20868113522537562604340104 (Python
+/// `fractions`), so the principal portions add up to 150000 exactly. Version 4 rounded each
+/// balance from the one before it and its portions added up to the principal only within
+/// 2.6 × 10^-21, outside AC14.
+#[test]
+fn schedule_balances_are_exact_and_portions_add_up_to_the_principal() {
+    let out = ok(
+        "loans.amortisation_schedule",
+        &json!({"principal": "150000", "periodic_rate": "0", "number_of_instalments": 1200,
+                "timing": "ordinary", "amortisation_type": "french",
+                "principal_grace_periods": 2}),
+    );
+    assert_eq!(
+        at(&out, "/value/rows/599/outstanding_balance"),
+        d("75125.208681135225375626043403")
+    );
+    assert_eq!(
+        at(&out, "/value/rows/1199/principal_portion"),
+        d("125.20868113522537562604340104")
+    );
+    assert_eq!(at(&out, "/value/totals/principal"), d("150000"));
+    states_the_rounding(&out, "closed formulas: each closing balance");
+}
+
 /// Total paid n × A + B with the instalment as returned, exact and rounded once: 21 ×
 /// 28640213345839909793775821.407 + 9297426240867799006.70712 =
 /// 601444489560064346537091256.25 (version 4 rounded 21 × A first and gave

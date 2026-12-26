@@ -837,6 +837,15 @@ the product first.
   exact values (at the fixed width where its bound decides, exactly otherwise) and round only the
   final instalment, once. The conventions say so.
 
+- **R35** (amends R22 and AC14; maintainer decision of 2026-12-26, option (b)) — THE ENGINE
+  SHALL compute, in decimal arithmetic, each closing balance of `loans.amortisation_schedule` as
+  P − (principal_1 + … + principal_k) held exactly (`wide::RunningSum`) and rounded once, never
+  from the closing balance before it rounded; the sign of a closing balance is decided on the
+  exact value. Under `every_amount` the amounts are whole units and `opening − principal` is
+  exact, as before. The principal portions then add up to the principal within AC14 at every
+  horizon; the cost stays one pass over a few limbs per period (10,000 periods in about 0.05 s
+  in a release build). The conventions say so.
+
 ### Acceptance criteria (continued)
 - **AC28** (R33) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
   `fractions`: 21 × 28640213345839909793775821.407 + 9297426240867799006.70712 is
@@ -845,6 +854,13 @@ the product first.
 - **AC29** (R34) — The loan of the problem has 291 instalments and a final instalment of
   2.6896843895113554987789211189; the exact number of periods is the nearest decimal to
   q × f_ratio / f_i of its step.
+
+- **AC30** (R35) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+  `fractions`: 150,000 at 0% over 1,200 periods with 2 periods of grace has the closing balance
+  75125.208681135225375626043403 after period 600, a last principal portion of
+  125.20868113522537562604340104 and principal portions that add up to 150000 (version 4: within
+  2.6 × 10^-21, outside AC14); the property grid of AC14 passes
+  (`loans::tests::schedule_properties_hold_on_a_grid`).
 
 ### Interfaces (changes)
 `loans.instalment` 4 → 5, `loans.amortisation_schedule` 4 → 5, `loans.number_of_instalments`

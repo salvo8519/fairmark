@@ -91,3 +91,6 @@ Test first: T24 to T26 were written before the engine change and failed on it.
 - [x] T31 The exact total paid, totals and final adjustment, the closed form of the recurrence
   (`Owed`), the conventions; versions 5, 5 and 4; `uv run just generate` [R33, R34]
 - [x] T32 Methodology pages, migration guide and release notes in English and Italian [R33, R34]
+- [x] T33 Maintainer decision of 2026-12-26 (option (b)): exact closing balances with
+  `wide::RunningSum`, the convention, test AC30, the methodology page and the migration guide
+  [R35, AC30]

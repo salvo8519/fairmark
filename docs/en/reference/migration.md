@@ -454,7 +454,7 @@ versions. Recomputing any step from what it writes now gives its value.
 | `series.project` | 4 | the value of each period, the stated growth of a linear rule, a converted growth and the effective annual growth |
 | `loans.instalment` | 5 | the total paid n × A + B |
 | `loans.number_of_instalments` | 4 | the exact number of periods and the final instalment |
-| `loans.amortisation_schedule` | 5 | the totals and the final adjustment |
+| `loans.amortisation_schedule` | 5 | each closing balance, P less the principal portions so far; the totals and the final adjustment |
 | `coc.cost_of_equity` | 3 | the cost of equity, one exact sum |
 | `coc.beta_relever`, `coc.beta_peers` | 3 | the leverage factor, the levered and unlevered betas, the median and the sum of the betas |
 | `statements.reorganise` | 6 | every aggregate, subtotal and side of a check; what remains of a source after the adjustments |

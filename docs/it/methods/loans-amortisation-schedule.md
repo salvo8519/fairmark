@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: a1d52c44cabc
+source_hash: a08ced3ffa3b
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -11,9 +11,9 @@ un preammortamento iniziale facoltativo e un balloon facoltativo. Si usa per ins
 interessi di ogni anno e il debito residuo in un business plan e nella posizione finanziaria
 netta, o per riconciliare un piano con quello della banca.
 
-Versione del metodo: 5. La versione 5 calcola i totali delle righe e l'aggiustamento finale con la
-regola dei totali, ciascuno in modo esatto e arrotondato una sola volta (issue #561; vedi la [guida
-alla
+Versione del metodo: 5. La versione 5 calcola ogni debito residuo come capitale meno le quote
+capitale fin lì, i totali delle righe e l'aggiustamento finale con la regola dei totali, ciascuno in
+modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
 versione 4 aggiunge `rounding.applies_to`: con `every_amount` anche la quota interessi di ogni
 periodo è arrotondata, così un piano può essere confrontato al centesimo con uno che arrotonda ogni
@@ -272,20 +272,20 @@ solo calcolo esatto), e 7 ms, 10 ms e 80 ms per un piano alla francese (8 ms, 13
 nella versione 3). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
 di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
 
-Ogni periodo usa una moltiplicazione e due sottrazioni, ciascuna arrotondata al massimo una volta
-alle 28 cifre significative del motore, quindi ogni riga è esatta entro $10^{-26}$ del capitale:
-rata = quota interessi + quota capitale e debito residuo finale del periodo = debito residuo
-iniziale − quota capitale. Queste identità non sono esatte: una quota capitale o un debito residuo
-finale il cui valore esatto richiede più cifre di quante un decimale ne contenga è arrotondato una
-sola volta, e nessuna riga rimborsa il residuo di un debito residuo finale (345 delle 360 righe di
-150.000 allo 0,5% su 360 periodi ne hanno uno). Le quote capitale sommano quindi al capitale entro
-$10^{-26}$ del capitale, e non esattamente: su 512 piani con seme fisso (i tre tipi, preammortamento,
-balloon e arrotondamento, fino a 120 periodi) la somma esatta delle quote capitale riportate
-differisce dal capitale in 246 casi, al massimo di $2{,}2 \times 10^{-27}$ del capitale (verificato
-da `crates/fairmark-core/tests/properties.rs`); nel caso a 360 periodi, di $5{,}6 \times 10^{-23}$
-in unità di valuta, $3{,}7 \times 10^{-28}$ del capitale. `totals.principal` rispetta lo stesso
-limite. Il debito residuo finale dell'ultima riga è sempre
-esattamente zero, per costruzione: l'ultimo periodo rimborsa il debito residuo iniziale.
+Ogni periodo usa una moltiplicazione e due sottrazioni, ciascuna arrotondata al massimo una
+volta: la rata è la quota interessi più la quota capitale, e ogni debito residuo finale è il
+capitale meno le quote capitale fin lì, P − (quota_1 + … + quota_k), tenuto in modo esatto e
+arrotondato una sola volta (SPEC-0009 R35). Ogni riga è esatta entro $10^{-26}$ del capitale: rata
+= quota interessi + quota capitale e debito residuo finale = debito residuo iniziale − quota
+capitale. Le quote capitale sommano al capitale salvo l'unico arrotondamento dell'ultimo debito
+residuo iniziale, che l'ultima quota capitale rimborsa: su 512 piani con seme fisso (i tre tipi,
+preammortamento, balloon e arrotondamento, fino a 120 periodi) la somma esatta delle quote capitale
+riportate differisce dal capitale in 118 casi, al massimo di $2{,}2 \times 10^{-27}$ del capitale
+(verificato da `crates/fairmark-core/tests/properties.rs`; la versione 4, che arrotondava ogni
+debito residuo dal precedente, differiva in 246); per 150.000 allo 0,5% su 360 periodi è esatta.
+`totals.principal` è la somma esatta delle righe arrotondata una sola volta. Il debito residuo
+finale dell'ultima riga è sempre esattamente zero, per costruzione: l'ultimo periodo rimborsa il
+debito residuo iniziale.
 
 La rata è memorizzata con 28-29 cifre significative. L'ultimo periodo paga il debito residuo
 effettivamente rimasto, quindi la rettifica dell'ultima rata assorbe quell'errore di
