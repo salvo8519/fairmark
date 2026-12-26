@@ -1205,3 +1205,70 @@ fn a_negative_operand_after_a_minus_is_written_in_parentheses() {
         "79228162514264337593543950335"
     );
 }
+
+// ------------------------------------------------------------------ mutation run of PR #555
+
+/// Audit finding D3 of issue #552: the pre-tax ROE of the leverage form writes the leverage
+/// effect as its expression when its value is not exact. By hand: ROI = 500 / 3000 = 1/6 and
+/// the leverage effect (1/6 − 0.05) × 1 = 7/60 have no exact 28-place decimal; the pre-tax ROE
+/// is 1/6 + 7/60 = 17/60 = 0.2833333333333333333333333333 (rounded to 28 places).
+#[test]
+fn d3_the_leverage_form_writes_the_leverage_effect_as_its_expression() {
+    let mut input = profitability();
+    input["closing"]["invested_capital"] = json!("3000");
+    let out = result("ratios.profitability", &input);
+    assert_eq!(
+        formula_of(&out, "Pre-tax ROE, leverage form"),
+        "ROI + leverage effect = (500 / 3000) + (((500 / 3000) − 0.05) × 1)"
+    );
+    assert_eq!(
+        out["value"]["roe_leverage"]["pre_tax_roe"]["value"],
+        "0.2833333333333333333333333333"
+    );
+}
+
+/// R18: the convention of the ratios beyond the decimal range is stated only when one is.
+#[test]
+fn ac19_no_ratio_beyond_the_range_states_no_range_convention() {
+    let out = result("ratios.profitability", &profitability());
+    assert!(out_of_range(&out).is_empty());
+    assert!(
+        !conventions(&out).contains("not computed (listed in diagnostics.not_computed)"),
+        "{}",
+        conventions(&out)
+    );
+}
+
+/// R21, AC22: an empty list gives no amount, so the message says the choices alone compute
+/// nothing; a list with an item gives something.
+#[test]
+fn ac22_an_empty_list_is_not_an_amount_given() {
+    let empty = json!({"balances": "closing",
+                       "closing": {"net_financial_position": {"other_items": []}}});
+    let err = run("ratios.capital_structure", &empty.to_string()).unwrap_err();
+    assert_eq!(err.code(), "FM-E027");
+    assert!(
+        err.to_string()
+            .ends_with("the method choices alone compute nothing"),
+        "{err}"
+    );
+    let item = json!({"balances": "closing", "closing": {"net_financial_position":
+                      {"other_items": [{"name": "leases"}]}}});
+    let err = run("ratios.capital_structure", &item.to_string()).unwrap_err();
+    assert!(
+        err.to_string()
+            .ends_with("the inputs given compute no output"),
+        "{err}"
+    );
+}
+
+/// AC24: the condition of an empty schedule is a length condition, also before it is located.
+#[test]
+fn ac24_an_empty_schedule_is_a_length_condition() {
+    let e = fairmark_core::FairmarkError::EmptyPeriods("no period");
+    assert_eq!(e.code(), "FM-E002");
+    assert_eq!(
+        e.details().reason,
+        Some(fairmark_core::error::Reason::Length)
+    );
+}

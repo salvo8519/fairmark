@@ -516,16 +516,12 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
         not_tested_code: None,
         not_tested_reason: None,
     };
-    let d = match (c.denominator.amount, missing.is_empty()) {
-        (Some(d), true) => d,
-        (Some(d), false) if d.is_zero() || d.is_sign_negative() => d,
-        _ => {
-            let r = not_tested_missing(ex, &label, result, &missing);
-            return (r, Some(Nulls::Missing(missing)));
-        }
+    let Some(d) = c.denominator.amount else {
+        let r = not_tested_missing(ex, &label, result, &missing);
+        return (r, Some(Nulls::Missing(missing)));
     };
-    // A numerator not given was handled above unless the denominator is not positive, where
-    // the rule decides without it.
+    // A numerator not given is handled after the denominator rule: with a denominator not
+    // positive the rule decides without it.
     let numerator = c.numerator.amount;
 
     if d.is_zero() || d.is_sign_negative() {
@@ -718,7 +714,7 @@ fn test(i: usize, c: &Covenant, ex: &mut Explain) -> (CovenantResult, Option<Nul
             DECIMAL_RANGE
         );
         ex.convention(format!("{relative_label} not computed: {reason}"));
-        RatioValue::beyond_range(reason, Vec::new())
+        RatioValue::beyond_range(reason)
     };
 
     // The decision, exact: on numerator − threshold × denominator (denominator positive), or on

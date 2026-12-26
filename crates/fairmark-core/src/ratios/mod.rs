@@ -240,11 +240,11 @@ impl RatioValue {
         }
     }
 
-    /// Beyond the decimal range (SPEC-0015 decision D27, R18): `null`, every input given, listed
-    /// `out_of_range` with `inputs` and `reason`.
-    pub(crate) fn beyond_range(reason: String, inputs: Vec<String>) -> Self {
+    /// Beyond the decimal range (SPEC-0015 decision D27, R18): `null`, every input given, for
+    /// `reason`. The caller lists it `out_of_range` with the inputs to change (a covenant
+    /// headroom, whose entry names the amounts and the threshold).
+    pub(crate) fn beyond_range(reason: String) -> Self {
         Self {
-            inputs,
             beyond: Some(reason),
             ..Self::empty()
         }
@@ -1528,6 +1528,101 @@ mod tests {
         )
         .unwrap();
         assert_eq!(r.value, Some(Decimal::ONE));
+    }
+
+    /// Mutation run of PR #555 (issue #552, R17, D3): a part whose rounded value is not exact
+    /// enters a composite as its expression. By hand: 1/3 and 2/3 have no exact 28-place
+    /// decimal, so both are written as their fractions.
+    #[test]
+    fn a_composite_writes_a_part_not_exact_as_its_expression() {
+        let mut e = ex();
+        let third = quotient("A", "a / b", &known("a", 1), &known("b", 3))
+            .evaluate(&mut e)
+            .unwrap();
+        let two = quotient("B", "c / d", &known("c", 2), &known("d", 3))
+            .evaluate(&mut e)
+            .unwrap();
+        assert_eq!(third.operand().as_deref(), Some("(1 / 3)"));
+        composite(
+            &mut e,
+            "S",
+            "A + B",
+            &[("a", &third), ("b", &two)],
+            |x, v| (x[0].add(&x[1]), format!("{} + {}", v[0], v[1])),
+        )
+        .unwrap();
+        assert_eq!(e.steps.last().unwrap().formula, "A + B = (1 / 3) + (2 / 3)");
+    }
+
+    /// Mutation run of PR #555 (R17, R18): a part rounded to 0 keeps its inputs, so a composite
+    /// beyond the range built on it names them. By hand: T = 10^-28 / 4 = 2.5 × 10^-29, below
+    /// half of 10^-28, so its value is 0; Q / T = 10 / (2.5 × 10^-29) = 4 × 10^29, above the
+    /// largest decimal (about 7.9 × 10^28).
+    #[test]
+    fn a_part_rounded_to_zero_keeps_its_inputs() {
+        let mut e = ex();
+        let tiny = Exact::of(Decimal::new(1, 28));
+        let t = quotient(
+            "T",
+            "e / f",
+            &Ok(exact_term("e", tiny, vec!["/e".into()], "x")),
+            &known("f", 4),
+        )
+        .evaluate(&mut e)
+        .unwrap();
+        assert_eq!(t.value, Some(Decimal::ZERO));
+        assert_eq!(t.inputs, ["/e", "/f"]);
+        let q = quotient("Q", "a / b", &known("a", 10), &known("b", 1))
+            .evaluate(&mut e)
+            .unwrap();
+        let r = composite(&mut e, "C", "Q / T", &[("q", &q), ("t", &t)], |x, _| {
+            (x[0].div(&x[1]).unwrap(), String::new())
+        })
+        .unwrap();
+        assert_eq!(r.value, None);
+        assert!(r.beyond.is_some());
+        assert_eq!(r.inputs, ["/a", "/b", "/e", "/f"]);
+    }
+
+    /// Mutation run of PR #555 (debt service, R15): a ratio under a run-time label keeps the
+    /// formula, the days and the sign rules of the ratio it labels. By hand: 550 × 360 / 3000
+    /// = 66; -1 / 2 = -0.5.
+    #[test]
+    fn a_labelled_ratio_keeps_the_rules_of_its_ratio() {
+        let mut e = ex();
+        let dio = DayRatio {
+            label: "DIO",
+            formula: "inventories × days / cost of sales",
+            numerator: known("inventories", 550),
+            denominator: known("cost of sales", 3000),
+            basis: DayBasis::Days360,
+        };
+        let r = Labelled("DIO, period 1", &dio).evaluate(&mut e).unwrap();
+        assert_eq!(r.value, Some(Decimal::from(66)));
+        assert_eq!(e.steps[0].label, "DIO, period 1");
+        assert_eq!(
+            e.steps[0].formula,
+            "inventories × days / cost of sales = 550 × 360 / 3000"
+        );
+        let cover = both_positive("C", "a / b", &known("a", -1), &known("b", 2));
+        let r = Labelled("C, period 1", &cover).evaluate(&mut e).unwrap();
+        assert_eq!(r.not_defined.as_deref(), Some("a is negative (-1)"));
+        let signed = over_positive("D", "a / b", &known("a", -1), &known("b", 2));
+        let r = Labelled("D, period 1", &signed).evaluate(&mut e).unwrap();
+        assert_eq!(r.value, Some(Decimal::new(-5, 1)));
+    }
+
+    /// Mutation run of PR #555: with closing balances the amount carries the name the ratios
+    /// use, whatever the name of the closing term.
+    #[test]
+    fn a_closing_amount_takes_the_name_of_the_balance() {
+        let mut e = ex();
+        let b = BalanceBasis::new(Balances::Closing, false, &mut e);
+        let t = b
+            .resolve(&mut e, "equity", known("closing equity", 5), lacking("/o"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(t.name, "equity");
     }
 
     #[test]
