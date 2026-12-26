@@ -26,6 +26,7 @@
 - {method: tv.compare, code: FM-E003, why: a rate of -100% for a limited horizon, input: {rate: '-1', basis: enterprise, techniques: [{tv.limited_horizon: {flow: '100', periods: 10}}]}}
 - {method: tv.compare, code: FM-E004, why: a growth above the rate, input: {rate: '0.10', basis: enterprise, techniques: [{tv.gordon: {growth: '0.12', next_flow: '100'}}]}}
 - {method: tv.compare, code: FM-E018, why: a return on new invested capital of zero, input: {rate: '0.10', basis: enterprise, techniques: [{tv.value_driver: {nopat_next: '100', growth: '0.03', ronic: '0'}}]}}
+- {method: coc.beta_relever, code: FM-E008, why: 'a levered beta beyond the decimal range (issue #561: the extreme unlever of the contract is now exact, MAX)', input: {beta: '79228162514264337593543950335', direction: relever, debt_to_equity: '1', tax_rate: '0', formula: harris_pringle}}
 - {method: tv.gordon, code: FM-E004, why: a growth above the rate, input: {rate: '0.09', growth: '0.10', last_flow: '100'}}
 - {method: tv.h_model, code: FM-E004, why: a long-term growth above the rate, input: {last_flow: '100', short_term_growth: '0.10', long_term_growth: '0.10', half_life: '5', rate: '0.09'}}
 - {method: tv.h_model, code: FM-E018, why: a negative half-life, input: {last_flow: '100', short_term_growth: '0.10', long_term_growth: '0.03', half_life: '-5', rate: '0.09'}}
