@@ -92,6 +92,16 @@ def test_methods_report_their_status() -> None:
         assert status[method_id] == "available", method_id
     # Promoted by the maintainer on 2026-12-24 (issue #550).
     assert status["statements.reorganise"] == "available"
+    # Promoted by the maintainer on 2026-12-26 (issue #568).
+    for method_id in (
+        "ratios.profitability",
+        "ratios.capital_structure",
+        "ratios.liquidity",
+        "ratios.working_capital",
+        "ratios.debt_service",
+        "ratios.covenants",
+    ):
+        assert status[method_id] == "available", method_id
     assert status["tvm.npv"] == "available"
     assert status["tv.gordon"] == "available"
 
