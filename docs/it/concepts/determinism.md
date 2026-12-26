@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: ff89199f3a65
+source_hash: 5a58d6b8d884
 ---
 # Il contratto di determinismo
 
@@ -126,9 +126,15 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   una sola volta: le somme che mostrano `tvm.mirr` (versione 4), `tvm.xmirr` e
   `tvm.profitability_index` (`pv_negative_flows`, `fv_positive_flows`, `pv_future_flows`) e i
   valori cumulati di `tvm.payback`. Ciascuna è arrotondata correttamente quando ogni termine è di
-  classe 1, con il totale esatto calcolato dove il limite a 256 bit non decide l'arrotondamento;
-  può differire nell'ultima cifra dalla somma dei termini arrotondati che il suo passaggio
-  scrive.
+  classe 1, con il totale esatto calcolato dove il limite a 256 bit non decide l'arrotondamento.
+  Il suo passaggio è scritto con i termini arrotondati, ma il suo valore è la somma esatta dei
+  valori esatti arrotondata una sola volta, quindi può differire nell'ultima cifra dalla somma
+  dei termini scritti.
+- **Netti di un istante.** `tvm.xirr` (versione 6) e `tvm.xmirr` compensano i flussi di uno
+  stesso istante secondo la convenzione di calcolo dei giorni come somma esatta dei loro importi,
+  arrotondata una sola volta. Gli importi hanno al più 28 cifre decimali, quindi un netto diverso
+  da zero non si arrotonda mai a 0 e conserva il suo segno: i segni che decidono se un tasso
+  esiste ed è unico sono quelli dei netti esatti.
 - **Segni decisi in modo esatto.** Dove un risultato dipende dal segno di un totale, non dal suo
   valore, il segno è quello del totale esatto: il recupero di `tvm.payback` è deciso sul valore
   attuale cumulato esatto, quindi valori attuali di 1/3 ciascuno che sommano esattamente

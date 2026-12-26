@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-irr.md
-source_hash: cc2f48f68388
+source_hash: de6dbaf4cfb6
 ---
 # Tasso interno di rendimento (`tvm.irr`)
 
@@ -179,6 +179,12 @@ tolleranza di $10^{-18}$ è un criterio di arresto sul passo del tasso, non un l
 all'errore: per una radice semplice il tasso restituito è preciso all'incirca entro quel passo,
 mentre vicino a una radice doppia (due tassi molto vicini tra loro) la precisione è minore. I
 casi di riferimento sono verificati entro $10^{-12}$.
+
+I valori attuali sotto la precisione dei decimali sono 0 (ogni valore attuale è arrotondato una
+sola volta): a scale estreme, per esempio un flusso minimo lontano nel tempo a un tasso di prova
+elevato, appiattiscono la funzione, quindi il tasso restituito è allora una radice del VAN dei
+valori attuali arrotondati, che il VAN esatto può mancare per l'entità dei termini arrotondati
+a 0.
 
 ## Verificato con
 

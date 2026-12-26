@@ -19,9 +19,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     annuity_factor, at_least_two_flows, dated_divisor, discount_series_named, level_factor_steps,
-    modified_rate, net_by_instant, require_sign_change, sum_formula, sum_label, sum_step,
-    time_axis, with_compounding, AnnuityTiming, DatedCashFlow, DEFAULT_COMPOUNDING,
-    DEFAULT_DAY_COUNT, GROWTH_BEFORE_ROUNDING, SUMS_ROUNDED_ONCE,
+    modified_rate, net_by_instant, netted_sign_change, require_sign_change, sum_formula, sum_label,
+    sum_step, time_axis, with_compounding, AnnuityTiming, DatedCashFlow, RootOperands,
+    DEFAULT_COMPOUNDING, DEFAULT_DAY_COUNT, GROWTH_BEFORE_ROUNDING, PRESENT_VALUES_SHOWN,
+    SUMS_ROUNDED_ONCE,
 };
 use crate::dates::{Date, DayCount};
 use crate::diagnostics::{NotComputed, WarningCode};
@@ -230,7 +231,8 @@ fn recovery(
         };
         let formula = match cumulative.last() {
             None => text(values[k]).to_string(),
-            Some(previous) => format!("{} + {}", text(previous.value), text(values[k])),
+            // A negative term as a subtraction (R31, audit N2 of 2026-12-26).
+            Some(previous) => sum_formula(&[previous.value, values[k]]),
         };
         let label = format!("Cumulative {}, t = {k}", m.what);
         let label = if below_precision {
@@ -611,7 +613,7 @@ pub fn profitability_index(
          correctly rounded value (class 1); it can differ in its last digit from the sum of the \
          rounded terms written in its step",
     );
-    ex.convention(num::totals_convention("the NPV"));
+    ex.convention(num::total_convention("the NPV", PRESENT_VALUES_SHOWN));
     ex.convention(NPV_AND_FUTURE_FLOWS);
     let series = discount_series_named(&mut ex, input.rate, &input.cash_flows, true)?;
     let pvs = &series.present_values;
@@ -723,7 +725,7 @@ pub fn equivalent_annual_annuity(
         "life: n = {n} periods, the number of flows after t = 0 given, trailing zero flows \
          included"
     ));
-    ex.convention(num::totals_convention("the NPV"));
+    ex.convention(num::total_convention("the NPV", PRESENT_VALUES_SHOWN));
     let series = discount_series_named(&mut ex, r, &input.cash_flows, true)?;
     let npv = series.total;
     sum_step(&mut ex, "Net present value", &series.present_values, npv);
@@ -895,7 +897,10 @@ struct NettedInstant {
     date: Date,
     /// Every date of the instant, in date order, without repetition.
     dates: Vec<Date>,
+    /// The net amount: the exact sum of `parts` rounded once (R43).
     amount: Decimal,
+    /// The indices in `/cash_flows` of the flows of the instant, in input order.
+    members: Vec<usize>,
     /// The amounts given at the instant, in input order.
     parts: Vec<Decimal>,
     /// The index in `/cash_flows` of the first flow of the instant, in input order.
@@ -944,6 +949,7 @@ fn net_flows(
                 dates,
                 amount: instant.amount,
                 parts: instant.members.iter().map(|&i| flows[i].amount).collect(),
+                members: instant.members.clone(),
                 first,
                 time: (axis.times[at], axis.formulas[at].clone(), axis.ratios[at]),
             }
@@ -977,7 +983,15 @@ fn check_xmirr(input: &XmirrInput, defaults: &[DefaultApplied]) -> Result<XmirrC
         if require_sign_change(nets.iter(), true).is_err() {
             // Say whether the flows lacked a sign as given or only after netting (R11).
             if found.check(require_sign_change(flows.iter().map(|f| &f.amount), false)) {
-                found.check(require_sign_change(nets.iter(), true));
+                // The day count decides which flows are one instant (review 1 of #557).
+                found.push(
+                    netted_sign_change(
+                        flows,
+                        instants.iter().map(|d| d.members.as_slice()),
+                        !defaulted(DAY_COUNT),
+                    )
+                    .reads([DAY_COUNT]),
+                );
             }
         }
         // One instant: the dates span no period, whatever the signs (R26).
@@ -1033,9 +1047,10 @@ fn check_xmirr(input: &XmirrInput, defaults: &[DefaultApplied]) -> Result<XmirrC
     })
 }
 
-/// The divisor of the root of R8 with the numbers substituted.
-fn root_formula(fv: Decimal, pv: Decimal, years: &Time, c: Compounding) -> String {
-    let (fv, pv) = (text(fv), text(-pv));
+/// The root of R8 with the numbers substituted; a sum below the precision is written by its
+/// symbol ([`RootOperands`], R46).
+fn root_formula(root: &RootOperands, years: &Time, c: Compounding) -> String {
+    let (fv, pv) = (&root.fv, &root.pv);
     let t = shared::time_text(years, false);
     match c.per_year() {
         Some(1) => format!("({fv} / {pv})^(1 / ({t})) − 1"),
@@ -1355,10 +1370,11 @@ fn xmirr_with_defaults(
             text(*horizon)
         ))
     })?;
+    let root = RootOperands::new(fv_positive, fv_below, pv_negative, pv_below);
     let label = rate.label("Modified internal rate of return (dated flows)", &mut ex);
     ex.step(
-        label,
-        root_formula(fv_positive, pv_negative, &Time::Ratio(*horizon_ratio), c),
+        format!("{label}{}", root.note),
+        root_formula(&root, &Time::Ratio(*horizon_ratio), c),
         rate.value,
     );
     blocks.report(&mut ex);
@@ -1459,7 +1475,7 @@ impl Method for Xmirr {
     const DESCRIPTION: &'static str =
         "MIRR of dated flows: negative flows discounted to the earliest date at a finance rate, \
         positive flows compounded to the latest date at a reinvestment rate, with the day count \
-        and compounding of tvm.xnpv; the flows of one date are netted first.";
+        and compounding of tvm.xnpv; the flows of one instant under the day count are netted first.";
     const VERSION: &'static str = "1";
     type Input = XmirrInput;
     type Output = XmirrOutput;

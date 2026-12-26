@@ -53,10 +53,15 @@ pub enum FairmarkError {
 
     #[error(
         "`cash_flows` needs at least one positive and one negative amount{}",
-        if *netted { " after flows on the same date are netted" } else { "" }
+        if *netted {
+            " after the flows of one instant under the day count are netted"
+        } else {
+            ""
+        }
     )]
     NoSignChange {
-        /// True when the check is made after netting flows at the same time (XIRR).
+        /// True when the check is made after netting the flows of one instant under the day
+        /// count (`tvm.xirr`, `tvm.xmirr`).
         netted: bool,
     },
 

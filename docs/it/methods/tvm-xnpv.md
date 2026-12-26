@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xnpv.md
-source_hash: cb0cadd1ba87
+source_hash: c2f966b28f1f
 ---
 # Valore attuale netto di flussi datati (`tvm.xnpv`)
 
@@ -147,7 +147,9 @@ decimali è 0, e il suo passaggio lo dichiara: con capitalizzazione continua a u
 flusso dieci anni dopo la data di valutazione vale 0. Il passaggio "Net present value" scrive i
 valori attuali che somma, nell'ordine dei flussi, un pagamento dopo il primo flusso come
 sottrazione: al 10%, −1000 il 1° gennaio 2024, 300 il 1° gennaio 2025, −50 il 1° luglio 2025 e
-800 il 1° gennaio 2026 danno `-1000 + 272.65… − 43.34… + 660.98…`.
+800 il 1° gennaio 2026 danno
+`-1000 + 272.65606644806214710081159459 − 43.344867420469736865782250032 +
+660.98440351045368994136144144`.
 
 ## Precisione
 

@@ -136,7 +136,8 @@ the explain uses the same input as the engine. A present value below the decimal
 the valuation date is worth 0. The step "Net present value" writes the present values it adds,
 in the order of the flows, a payment after the first flow as a subtraction: at 10%, −1000 on
 1 January 2024, 300 on 1 January 2025, −50 on 1 July 2025 and 800 on 1 January 2026 give
-`-1000 + 272.65… − 43.34… + 660.98…`.
+`-1000 + 272.65606644806214710081159459 − 43.344867420469736865782250032 +
+660.98440351045368994136144144`.
 
 ## Accuracy
 

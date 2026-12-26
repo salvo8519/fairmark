@@ -293,6 +293,10 @@ impl Method for Fcff {
     // Version 7 (SPEC-0001 amendment of 2026-12-25, issue #552): the net financial position
     // (Decision 33) and every total shown line by line (Decision 34) are one exact sum rounded
     // once, so a result can change in its last digit.
+    // Version 8 (SPEC-0016 R42, issue #556): the solver of the IRR of an acquisition sets to zero
+    // the NPV of the totals rule (`PresentValueSum::total`), so the IRR and the NPV at the IRR
+    // can change in their last digits; the last flow and the terminal value at one time are
+    // their exact sum rounded once (R44).
     const VERSION: &'static str = "8";
     type Input = DcfFcffInput;
     type Output = DcfFcffOutput;

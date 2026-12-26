@@ -769,7 +769,9 @@ Both follow 0.1.0-alpha.2 and are not yet released. No input field or output fie
   `dcf.fcfe` set to zero is this sum, so `npv_at_irr` stays the `npv` of `tvm.npv` at the rate
   returned.
 - **`tvm.npv` version 5.** The explain step "Net present value" writes the present values it
-  adds, for example `-1000 + 272.72… + 330.57…`, where version 4 wrote `Σ present values`, and
+  adds, for example, for −1000, 300, 400 at 10%,
+  `-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`, where version 4 wrote
+  `Σ present values`, and
   one line of `explain.conventions`, the line of the totals rule that the DCF methods write,
   states how the NPV is formed.
 - **`tvm.xnpv` version 4.** The description of `year_fraction` in `v4.output.json` reads "the
@@ -777,8 +779,11 @@ Both follow 0.1.0-alpha.2 and are not yet released. No input field or output fie
   96-bit mantissa, so fewer decimal places above about 7.92 years)": version 3 said "rounded
   once to 28 decimal places", which is not true above about 7.92 years. The explain step "Net
   present value" writes the present values it adds through the same helper as `tvm.npv`, a
-  payment after the first flow as a subtraction, for example `-1000 + 272.65… − 43.34… +
-  660.98…`, where version 3 wrote `Σ present values`, and the line of the totals rule states how
+  payment after the first flow as a subtraction: at 10%, −1000 on 1 January 2024, 300 on
+  1 January 2025, −50 on 1 July 2025 and 800 on 1 January 2026 give
+  `-1000 + 272.65606644806214710081159459 − 43.344867420469736865782250032 +
+  660.98440351045368994136144144`, where version 3 wrote `Σ present values`, and the line of the
+  totals rule states how
   the XNPV is formed.
 
 What to change: nothing, unless a client compares the last digit of `npv` or `xnpv` with a
@@ -804,8 +809,12 @@ result of version 3, relies on `FM-E008` for a partial sum or compares `explain`
 ## The IRR of the totals rule
 
 `tvm.irr` version 7, `tvm.xirr` version 6, `dcf.fcff` version 8 and `dcf.fcfe` version 6 follow
-0.1.0-alpha.2 and are not yet released (SPEC-0016 R42, SPEC-0015 R10; issue #556). No input
-field or output field changes; the earlier snapshots are not edited.
+0.1.0-alpha.2 and are not yet released (SPEC-0016 R42 to R44; issue #556; versions confirmed by
+the maintainer on 2026-12-26). `tvm.irr` and `tvm.xirr` change because SPEC-0015 R10 requires
+their solvers to set to zero the NPV of `tvm.npv` and the XNPV of `tvm.xnpv`; the DCF methods
+change because the solver of the IRR of an acquisition takes its function from the same sum
+(`PresentValueSum::total`). No input field or output field changes; the earlier snapshots are
+not edited.
 
 - **Values.** The function that each solver sets to zero is the net present value of `tvm.npv`
   version 5 (or of `tvm.xnpv` version 4), the exact sum of the present values rounded once,
@@ -816,10 +825,25 @@ field or output field changes; the earlier snapshots are not edited.
   `xnpv_at_xirr` in 151; the rest kept every digit. In `dcf.fcff` and `dcf.fcfe` only the IRR
   of the acquisition and its net present value at that rate can move, when `entry_price` is
   given. Every golden case keeps its digits.
-- **What else a client sees.** `meta.method_version` is the new version.
+- **Exact nets (`tvm.xirr` version 6).** The flows of one instant under the day count are
+  netted as the exact sum of their amounts rounded once, where version 5 added them one at a
+  time, each addition rounded: a net that is not zero keeps the sign of the exact net. The sign
+  changes and the proof of uniqueness read these nets: −5; 10^28, 0.4, −10^28 and −0.3 on one
+  date; −1; 10 now has three sign changes and `uniqueness_verified` false, where version 5 read
+  the net −0.3 and proved a unique rate. A net that fits the decimal range is no longer
+  `FM-E008` because a partial sum did not.
+- **Flows that lose a sign when netted.** `FM-E006` reads "after the flows of one instant under
+  the day count are netted"; `pointers` names the dates of the flows netted together and
+  `/day_count` when given, and the `fix` names those dates.
+- **The last flow of an acquisition (`dcf.fcff` version 8, `dcf.fcfe` version 6).** When the
+  last explicit flow and the terminal value fall at one time, they form one flow, their exact
+  sum rounded once, which one convention line states.
+- **What else a client sees.** `meta.method_version` is the new version, and one line of
+  `explain.conventions` states the function the solver sets to zero.
 
 What to change: nothing, unless a client compares the last digits of an IRR or of the value at
-the IRR with a result of the earlier version.
+the IRR with a result of the earlier version, reads `uniqueness_verified` for flows of one
+instant that cancel at the scale of 10^28, or matches the text of `FM-E006`.
 
 ## Analyses: where the errors of the evaluated method point
 

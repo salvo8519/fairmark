@@ -23,8 +23,8 @@ use crate::present_value::{self as shared, Curve, FlowTime};
 use crate::rates::Compounding;
 use crate::tvm::{
     fixed_guess_convention, require_sign_change, sign_changes, solve_irr, solve_rate,
-    solver_conventions, solver_grid, IrrSolver, PresentValueSum, Solution, DEFAULT_GUESS,
-    IRR_TOLERANCE,
+    solver_conventions, solver_grid, sum_formula, IrrSolver, PresentValueSum, Solution,
+    DEFAULT_GUESS, IRR_TOLERANCE, SOLVED_NPV,
 };
 use crate::types::Timing;
 
@@ -243,7 +243,8 @@ fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> 
         // The terminal value shares the time of the last flow at end of period, and under
         // mid-period timing when it is discounted at N − 0.5.
         if !mid_period || time != n {
-            let combined = num::add(*last, tv).map_err(|_| {
+            // One flow at one time: their exact sum rounded once (the totals rule, R44).
+            let combined = num::total([*last, tv]).map_err(|_| {
                 FairmarkError::Overflow(
                     "the last flow of the acquisition (the last explicit flow plus the terminal \
                      value)",
@@ -251,9 +252,14 @@ fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> 
             })?;
             ex.step(
                 format!("Acquisition: flow at t = {}", text(time)),
-                format!("{} + {}", text(*last), text(tv)),
+                sum_formula(&[*last, tv]),
                 combined,
             );
+            ex.convention(format!(
+                "the last flow of the acquisition is the last explicit flow plus the terminal \
+                 value, their exact sum rounded once, one flow at t = {}",
+                text(time)
+            ));
             *last = combined;
         } else {
             at_horizon = Some(tv);
@@ -458,11 +464,21 @@ pub(crate) fn evaluate(
          with its terminal value recomputed equals the price, is analysis.goal_seek on {}{}",
         dcf.rate_field, other_terms
     ));
+    // The function the solver sets to zero (SPEC-0016 R44): the NPV of the totals rule.
     if dcf.timing == Timing::MidPeriod {
         ex.convention(
             "IRR of the acquisition under mid-period timing: every factor uses the trial rate, \
              the half periods included",
         );
+        ex.convention(
+            "IRR of the acquisition: the function set to zero is the NPV of the flows of the \
+             acquisition at their times: each present value rounded once, their exact sum \
+             rounded once (the totals rule)",
+        );
+    } else {
+        ex.convention(format!(
+            "IRR of the acquisition: {SOLVED_NPV} on the flows of the acquisition"
+        ));
     }
     let not_applicable = |ex: &mut Explain| {
         ex.not_computed(SOLVER_FIELDS.map(|f| {

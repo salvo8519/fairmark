@@ -81,7 +81,9 @@ The same deterministic solver as [`tvm.irr`](tvm-irr.md#solver), with two differ
   economic rates scanned, and therefore the verdict on uniqueness, does not depend on how the
   rate is quoted. When one root is found, `explain` shows where: the grid point, or the two
   rates of the grid interval with the XNPV at each of them.
-- **Sign changes are counted on the flows in date order**; flows on the same date are netted.
+- **Sign changes are counted on the flows in date order**; the flows of one instant under the
+  day count are netted first, each net the exact sum of its amounts rounded once (version 6),
+  so a net that is not zero keeps the sign of the exact net.
 
 As in `tvm.irr`, the result of Newton's method is accepted only inside the closed interval
 [lower rate, upper rate] of the grid, ends included; otherwise bisection runs inside the
@@ -137,8 +139,8 @@ states whether uniqueness is proven or not verified, with the reason.
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | `guess` is $-m$ or lower, with $m$ the compounding periods a year (with annual compounding, `guess` ≤ −1): Newton's method cannot start there; the message names `/guess` and suggests a guess near the expected rate or leaving out `guess` to use the default 0.1. Checked before any iteration |
 | `FM-E005` | No root was bracketed on the grid and Newton's method from `guess` did not converge; the rate may lie outside the decimal range or far from `guess`: give a `guess` near the expected rate |
-| `FM-E006` | `cash_flows` has no positive or no negative amount, as given or after flows on the same date are netted (the message says which) |
-| `FM-E008` | The flows of one date sum beyond the decimal range, about $7.9 \times 10^{28}$: at `/cash_flows`, with `reason` `range` and `/day_count` in `pointers` when given; or the XNPV at a rate of the bisection, or at the rate found when it is checked, exceeds the decimal range: `reason` `range` at `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value`, and a `fix` that names `/cash_flows` |
+| `FM-E006` | `cash_flows` has no positive or no negative amount, as given or after the flows of one instant under the day count are netted (the message says which); after netting, `pointers` names the dates of the flows netted together and `/day_count` when given, and the `fix` names those dates |
+| `FM-E008` | The net of the flows of one instant is beyond the decimal range, about $7.9 \times 10^{28}$: at `/cash_flows`, with `reason` `range` and `/day_count` in `pointers` when given; or the XNPV at a rate of the bisection, or at the rate found when it is checked, exceeds the decimal range: `reason` `range` at `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value`, and a `fix` that names `/cash_flows` |
 | `FM-E009` | A date is malformed, does not exist or is outside 1900-01-01 to 2199-12-31 |
 | `FM-E011` | No single rate can be isolated: several rates set XNPV to zero, a repeated root is possible, or another rate is known to exist beside the one found; the message lists the intervals and suggests `tvm.npv` at the cost of capital or `tvm.mirr` with explicit rates |
 
@@ -158,6 +160,11 @@ continuous compounding ([precision of computed values](../concepts/determinism.m
 `xnpv_at_xirr` equals the `xnpv` of `tvm.xnpv` at the returned rate, digit for digit. The tolerance of
 $10^{-18}$ is a stopping rule on the step of the rate, not an error bound, and accuracy is
 lower near a double root. The full-precision golden case is checked to $10^{-19}$.
+
+Present values below the decimal precision are 0 (each present value is rounded once): at
+extreme scales, for example a tiny flow far in the future at a high trial rate, they flatten
+the function, so the rate returned is then a root of the XNPV of the rounded present values,
+which the exact XNPV can miss by the size of the terms rounded to 0.
 
 ## Verified against
 

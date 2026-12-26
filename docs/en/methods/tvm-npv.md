@@ -5,7 +5,9 @@ dates use [`tvm.xnpv`](tvm-xnpv.md); for a different rate in each period or mid-
 use [`tvm.present_value`](tvm-present-value.md).
 
 Method version: 5. Version 5 writes the step of the net present value with its terms, the
-present values substituted (`-1000 + 272.72… + …`), and computes the net present value as the
+present values substituted (for −1000, 300, 400 at 10%:
+`-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`), and computes the net
+present value as the
 exact sum of the present values shown, rounded once (the totals rule), which one line of
 `explain.conventions` states: it can move in its last digits from version 4, which
 added the present values one at a time in decimal arithmetic, and a partial sum beyond the

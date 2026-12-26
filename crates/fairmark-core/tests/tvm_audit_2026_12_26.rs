@@ -1,0 +1,424 @@
+//! The numerical audit and the code review of 2026-12-26 of pull request #557 (SPEC-0016
+//! R43 to R48): exact netting of the flows of one instant, the function the IRR solvers set to
+//! zero, the wording of the conventions, sums written as subtractions, the root of a MIRR whose
+//! sum is below the precision, and the report of flows that lose a sign when netted.
+//!
+//! Independent source of every expected value: Python 3 `fractions.Fraction` (exact rationals)
+//! for the nets, and `decimal` at 60 significant digits (`Decimal.ln`, `Decimal.exp`) for the
+//! fractional powers of the XMIRR, written apart from the engine by the core engineer and
+//! agreeing with the values of the numerical audit of 2026-12-26.
+
+use std::str::FromStr;
+
+use fairmark_core::{method, run};
+use rust_decimal::Decimal;
+use serde_json::{json, Value};
+
+fn ok(method: &str, input: &Value) -> Value {
+    run(method, &input.to_string()).unwrap_or_else(|e| panic!("{method}: {} {e}", e.code()))
+}
+
+fn report(method: &str, input: &Value) -> Value {
+    match run(method, &input.to_string()) {
+        Ok(out) => panic!("{method} succeeded: {out:#}"),
+        Err(e) => serde_json::to_value(e.to_report()).unwrap(),
+    }
+}
+
+fn d(v: &Value) -> Decimal {
+    Decimal::from_str(v.as_str().unwrap_or_else(|| panic!("not a decimal: {v}"))).unwrap()
+}
+
+/// `|value − expected| ≤ tolerance`.
+fn close(value: &Value, expected: &str, tolerance: &str) {
+    let (v, e, t) = (
+        d(value),
+        Decimal::from_str(expected).unwrap(),
+        Decimal::from_str(tolerance).unwrap(),
+    );
+    assert!((v - e).abs() <= t, "{v} is not within {t} of {e}");
+}
+
+fn conventions(out: &Value) -> Vec<String> {
+    out["explain"]["conventions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn has_convention(out: &Value, text: &str) -> bool {
+    conventions(out).iter().any(|c| c.contains(text))
+}
+
+fn steps(out: &Value) -> &Vec<Value> {
+    out["explain"]["steps"].as_array().unwrap()
+}
+
+/// The step whose label starts with `label`.
+fn step<'a>(out: &'a Value, label: &str) -> &'a Value {
+    steps(out)
+        .iter()
+        .find(|s| s["label"].as_str().unwrap().starts_with(label))
+        .unwrap_or_else(|| panic!("no step {label:?} in {:#}", out["explain"]["steps"]))
+}
+
+fn dated(flows: &[(&str, &str)]) -> Value {
+    flows
+        .iter()
+        .map(|(date, amount)| json!({"date": date, "amount": amount}))
+        .collect()
+}
+
+const E: &str = "10000000000000000000000000000";
+const ULP: &str = "0.0000000000000000000000000001";
+
+fn xmirr(flows: &[(&str, &str)]) -> Value {
+    ok(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(flows), "finance_rate": "0.1", "reinvest_rate": "0.1"}),
+    )
+}
+
+// ---------------------------------------------------------------- B1: exact netting (R43)
+
+/// B1, reproducer B: E − 0.4 − E + 0.3 on one date nets to −0.1 exactly (the decimal additions
+/// in order gave +0.3). The netting step writes its terms, a negative term as a subtraction.
+/// PV− = −5 − 0.1 / 1.1^(366/365) = −5.09088535548268738236693719819…, FV+ = 7, XMIRR =
+/// (7 / 5.0908…)^(365/731) − 1 = 0.17235127966705239877945802376…
+#[test]
+fn b1_the_net_of_one_instant_is_exact() {
+    let minus_e = format!("-{E}");
+    let out = xmirr(&[
+        ("2020-01-01", "-5"),
+        ("2021-01-01", E),
+        ("2021-01-01", "-0.4"),
+        ("2021-01-01", &minus_e),
+        ("2021-01-01", "0.3"),
+        ("2022-01-01", "7"),
+    ]);
+    let s = step(&out, "Netted flows, 2021-01-01");
+    assert_eq!(s["value"], "-0.1");
+    assert_eq!(s["formula"], format!("{E} − 0.4 − {E} + 0.3"));
+    let v = &out["value"];
+    assert_eq!(v["flows"][1]["amount"], "-0.1");
+    close(
+        &v["pv_negative_flows"],
+        "-5.0908853554826873823669371982",
+        ULP,
+    );
+    assert_eq!(v["fv_positive_flows"], "7");
+    close(&v["xmirr"], "0.1723512796670523987794580238", ULP);
+}
+
+/// B1, reproducer A: E + 0.4 + 0.4 on one date nets to 10000000000000000000000000000.8, rounded
+/// once to 10000000000000000000000000001 (each addition rounded gave E).
+#[test]
+fn b1_a_net_is_rounded_once() {
+    let out = xmirr(&[
+        ("2020-01-01", "-5"),
+        ("2021-01-01", E),
+        ("2021-01-01", "0.4"),
+        ("2021-01-01", "0.4"),
+    ]);
+    assert_eq!(
+        out["value"]["flows"][1]["amount"],
+        "10000000000000000000000000001"
+    );
+}
+
+/// B1, reproducer C: 7 × 10^28 + 7 × 10^28 − 7 × 10^28 on one date nets to 7 × 10^28, which
+/// fits: no partial sum of a net is `FM-E008`.
+#[test]
+fn b1_a_partial_net_beyond_the_range_is_not_an_error() {
+    let seven = "70000000000000000000000000000";
+    let minus = format!("-{seven}");
+    let out = xmirr(&[
+        ("2020-01-01", "-5"),
+        ("2021-01-01", seven),
+        ("2021-01-01", seven),
+        ("2021-01-01", &minus),
+    ]);
+    assert_eq!(out["value"]["flows"][1]["amount"], seven);
+}
+
+/// B1, `tvm.xirr`: −5; E + 0.4 − E − 0.3 = 0.1 (exact; the decimal additions gave −0.3); −1;
+/// 10. The exact nets −5, 0.1, −1, 10 change sign three times, so the uniqueness of the rate is
+/// not proven; with the rounded nets it was.
+#[test]
+fn b1_xirr_counts_the_signs_of_the_exact_nets() {
+    let minus_e = format!("-{E}");
+    let out = ok(
+        "tvm.xirr",
+        &json!({"cash_flows": dated(&[("2020-01-01", "-5"), ("2021-01-01", E),
+                                      ("2021-01-01", "0.4"), ("2021-01-01", &minus_e),
+                                      ("2021-01-01", "-0.3"), ("2022-01-01", "-1"),
+                                      ("2023-01-01", "10")])}),
+    );
+    assert_eq!(out["value"]["uniqueness_verified"], false, "{out:#}");
+}
+
+// ---------------------------------------------------------------- S1, N3: conventions (R44)
+
+const SOLVED_NPV: &str = "the function set to zero is the NPV of tvm.npv: each present value \
+                          rounded once, their exact sum rounded once (the totals rule)";
+
+/// S1: the IRR methods and the IRR of an acquisition state the function they set to zero.
+#[test]
+fn s1_the_solvers_state_the_function_they_set_to_zero() {
+    let irr = ok("tvm.irr", &json!({"cash_flows": ["-100", "60", "60"]}));
+    assert!(has_convention(&irr, SOLVED_NPV), "{:#?}", conventions(&irr));
+    let xirr = ok(
+        "tvm.xirr",
+        &json!({"cash_flows": dated(&[("2020-01-01", "-100"), ("2021-01-01", "110")])}),
+    );
+    assert!(
+        has_convention(
+            &xirr,
+            "the function set to zero is the XNPV of tvm.xnpv: each present value rounded once, \
+             their exact sum rounded once (the totals rule)"
+        ),
+        "{:#?}",
+        conventions(&xirr)
+    );
+    for (id, basis) in [("dcf.fcff", "enterprise"), ("dcf.fcfe", "equity")] {
+        let input = if id == "dcf.fcff" {
+            dcf_input()
+        } else {
+            fcfe_input()
+        };
+        let mut input = input;
+        input["entry_price"] = json!("1400");
+        input["entry_price_basis"] = json!(basis);
+        let out = ok(id, &input);
+        assert!(
+            has_convention(
+                &out,
+                "IRR of the acquisition: the function set to zero is the NPV of tvm.npv"
+            ),
+            "{id}: {:#?}",
+            conventions(&out)
+        );
+        // N3: the last explicit flow and the terminal value at one time form one flow.
+        assert!(
+            has_convention(
+                &out,
+                "the last flow of the acquisition is the last explicit flow plus the terminal \
+                 value, their exact sum rounded once"
+            ),
+            "{id}: {:#?}",
+            conventions(&out)
+        );
+    }
+}
+
+fn dcf_input() -> Value {
+    json!({
+        "stages": [{"periods": 3, "projection": "given", "flows": ["100", "110", "120"]}],
+        "wacc": "0.10",
+        "timing": "end_of_period",
+        "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}
+    })
+}
+
+fn fcfe_input() -> Value {
+    json!({
+        "stages": [{"periods": 3, "projection": "given", "flows": ["100", "110", "120"]}],
+        "cost_of_equity": "0.10",
+        "timing": "end_of_period",
+        "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}}
+    })
+}
+
+/// N1: one line states the totals rule in a sentence about one total, and the rounding
+/// convention is not repeated inside it.
+#[test]
+fn n1_the_totals_line_is_one_sentence_without_the_rounding_repeated() {
+    let flows = json!(["-100", "60", "60"]);
+    let dated_flows = dated(&[("2025-01-01", "-100"), ("2026-01-01", "60")]);
+    for (id, input, total) in [
+        (
+            "tvm.npv",
+            json!({"rate": "0.1", "cash_flows": flows}),
+            "the NPV",
+        ),
+        (
+            "tvm.profitability_index",
+            json!({"rate": "0.1", "cash_flows": flows}),
+            "the NPV",
+        ),
+        (
+            "tvm.equivalent_annual_annuity",
+            json!({"rate": "0.1", "cash_flows": flows}),
+            "the NPV",
+        ),
+        (
+            "tvm.present_value",
+            json!({"rate": "0.1", "cash_flows": ["60", "60"], "timing": "end_of_period"}),
+            "the present value",
+        ),
+        (
+            "tvm.xnpv",
+            json!({"rate": "0.1", "cash_flows": dated_flows}),
+            "the XNPV",
+        ),
+    ] {
+        let out = ok(id, &input);
+        let line = format!(
+            "totals rule: {total} is the exact sum of the present values shown, rounded once"
+        );
+        let lines = conventions(&out);
+        let totals: Vec<&String> = lines
+            .iter()
+            .filter(|c| c.starts_with("totals rule:"))
+            .collect();
+        assert_eq!(totals.len(), 1, "{id}: {lines:#?}");
+        assert!(totals[0].starts_with(&line), "{id}: {lines:#?}");
+        assert!(!totals[0].contains("each the exact sum"), "{id}");
+        assert!(!totals[0].contains("96-bit mantissa"), "{id}");
+    }
+}
+
+// ---------------------------------------------------------------- N2, review 5: subtractions
+
+/// N2: the cumulative steps of `tvm.payback` write a negative term as a subtraction:
+/// `-70 − 5`, never `-70 + -5`.
+#[test]
+fn n2_cumulative_steps_write_a_subtraction() {
+    let out = ok(
+        "tvm.payback",
+        &json!({"cash_flows": ["-70", "-5", "100"], "interpolation": "whole_period"}),
+    );
+    let s = step(&out, "Cumulative cash flow, t = 1");
+    assert_eq!(s["formula"], "-70 − 5");
+    assert_eq!(s["value"], "-75");
+    assert!(!steps(&out)
+        .iter()
+        .any(|s| s["formula"].as_str().unwrap().contains("+ -")));
+}
+
+/// Review 5: the sums of `tvm.mirr` are written through the shared helper: −100 and −20 at
+/// t = 0 and t = 1 at a finance rate of 0.25 are −100 and −16; their sum is written
+/// `-100 − 16`.
+#[test]
+fn review5_mirr_writes_its_sums_through_the_shared_helper() {
+    let out = ok(
+        "tvm.mirr",
+        &json!({"cash_flows": ["-100", "-20", "200"], "finance_rate": "0.25",
+                "reinvest_rate": "0.1"}),
+    );
+    let s = step(&out, "PV of negative flows at the finance rate");
+    assert_eq!(s["formula"], "-100 − 16");
+    assert_eq!(s["value"], "-116");
+    let s = step(&out, "FV of positive flows at the reinvestment rate");
+    assert_eq!(s["formula"], "200");
+}
+
+// ---------------------------------------------------------------- review 2: no division by 0
+
+/// Review 2: `tvm.mirr` with flows 0, −10^-28, 1 at a finance rate of 1: PV− = −0.5 × 10^-28,
+/// below the precision, shown 0. The step of the rate divides by the exact −PV−, says so, and
+/// never writes a division by the 0 shown.
+#[test]
+fn review2_the_rate_never_divides_by_a_zero_shown() {
+    let out = ok(
+        "tvm.mirr",
+        &json!({"cash_flows": ["0", "-0.0000000000000000000000000001", "1"],
+                "finance_rate": "1", "reinvest_rate": "0"}),
+    );
+    assert_eq!(out["value"]["pv_negative_flows"], "0");
+    let s = step(&out, "Modified internal rate of return");
+    let formula = s["formula"].as_str().unwrap();
+    assert!(!formula.contains("/ 0)"), "{s:#}");
+    assert_eq!(formula, "(1 / −PV−)^(1/2) − 1");
+    assert!(
+        s["label"]
+            .as_str()
+            .unwrap()
+            .contains("divided by the exact −PV−"),
+        "{s:#}"
+    );
+}
+
+/// Review 2 with AC27: an XMIRR whose FV+ is below the precision, under annual and continuous
+/// compounding: the step takes the exact FV+, never `(0 / x)` nor `ln(0 / x)`.
+#[test]
+fn review2_the_xmirr_root_never_takes_a_zero_shown() {
+    // Under continuous compounding the rate has no bound: −10 over ten years compounds
+    // 10^-20 to about 10^-63, below the precision.
+    for (compounding, reinvest) in [("annual", "-0.99"), ("continuous", "-10")] {
+        let out = ok(
+            "tvm.xmirr",
+            &json!({"cash_flows": dated(&[("2020-01-01", "-100"),
+                                           ("2020-01-02", "0.00000000000000000001"),
+                                           ("2030-01-01", "0")]),
+                    "finance_rate": "0.1", "reinvest_rate": reinvest,
+                    "compounding": compounding}),
+        );
+        assert_eq!(out["value"]["fv_positive_flows"], "0");
+        let s = step(&out, "Modified internal rate of return (dated flows)");
+        let formula = s["formula"].as_str().unwrap();
+        assert!(
+            !formula.contains("(0 /") && !formula.contains("ln(0"),
+            "{s:#}"
+        );
+        assert!(formula.contains("FV+"), "{s:#}");
+        assert!(
+            s["label"].as_str().unwrap().contains("the exact FV+"),
+            "{compounding}: {s:#}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------- review 1: netted signs
+
+/// Review 1: under 30/360 the 30th and the 31st of January are one instant: −100 + 50 = −50,
+/// then −10, so the flows lose their positive sign when netted. `tvm.xmirr` and `tvm.xirr` say
+/// so, name the day count and the dates of the instant, and the fix names them.
+#[test]
+fn review1_the_netted_sign_error_names_the_day_count_and_the_dates() {
+    let flows = dated(&[
+        ("2020-01-30", "-100"),
+        ("2020-01-31", "50"),
+        ("2021-01-30", "-10"),
+    ]);
+    for (id, input) in [
+        (
+            "tvm.xmirr",
+            json!({"cash_flows": flows, "finance_rate": "0.1", "reinvest_rate": "0.1",
+                    "day_count": "thirty_360"}),
+        ),
+        (
+            "tvm.xirr",
+            json!({"cash_flows": flows, "day_count": "thirty_360"}),
+        ),
+    ] {
+        let r = report(id, &input);
+        let e = &r["errors"][0];
+        assert_eq!(e["code"], "FM-E006", "{id}: {r:#}");
+        assert_eq!(
+            e["message"],
+            "`cash_flows` needs at least one positive and one negative amount after the flows of \
+             one instant under the day count are netted",
+            "{id}"
+        );
+        let pointers: Vec<&str> = e["pointers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().unwrap())
+            .collect();
+        for p in ["/cash_flows/0/date", "/cash_flows/1/date", "/day_count"] {
+            assert!(pointers.contains(&p), "{id}: {pointers:?}");
+        }
+        let fix = e["fix"].as_str().unwrap();
+        for text in ["2020-01-30, 2020-01-31", "`/day_count`"] {
+            assert!(fix.contains(text), "{id}: {fix}");
+        }
+    }
+    assert!(method("tvm.xmirr")
+        .unwrap()
+        .description
+        .contains("flows of one instant under the day count are netted first"));
+}

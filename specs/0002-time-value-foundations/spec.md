@@ -184,7 +184,11 @@ owns `tvm.present_value` (R5) and `tvm.xnpv` (R6), and on the NPV of `tvm.npv` t
   value" keeps `Σ present values` over the present values of its steps (SPEC-0015 D24). The
   earlier snapshots are not edited.
 - `tvm.irr` 6 → 7 and `tvm.xirr` 5 → 6: the function the solver sets to zero is the NPV of R15
-  (SPEC-0015 R10), so `npv_at_irr`, `xnpv_at_xirr` and the last digit of the rate can move.
+  (SPEC-0015 R10), so `npv_at_irr`, `xnpv_at_xirr` and the last digit of the rate can move;
+  `tvm.xirr` also counts its sign changes on the exact nets of the flows of one instant
+  (SPEC-0016 R43). Confirmed by the maintainer on 2026-12-26, with `dcf.fcff` 7 → 8 and
+  `dcf.fcfe` 5 → 6, whose acquisition IRR takes its function from the same sum
+  (`PresentValueSum::total`), not from SPEC-0015 R10.
 
 ### Golden cases on `main`
 No golden file changes: every golden case gives the same digits under both sums

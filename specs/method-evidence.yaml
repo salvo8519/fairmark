@@ -102,7 +102,8 @@ specs:
       - tvm.xmirr
       - tvm.equivalent_annual_annuity
     # T15: the independent reference of the promotion audit (numerical-auditor, 2026-12-24)
-    # confirms all 26 golden cases of the four methods (issue #556, SPEC-0016 R33).
+    # confirms all 26 golden cases of the four methods (issue #556, SPEC-0016 R33); T14 and T15
+    # stay open until the review and the audit of the last round of #557 are recorded.
     numerical_audit: T15
     code_review: T14
 

@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: ffef4e26f4a8
+source_hash: 088f0a5e64ff
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -823,7 +823,9 @@ non sono modificati (SPEC-0016 emendamento A, da R39 a R42; issue #556).
   `tvm.irr`, `tvm.xirr` e l'IRR dell'acquisizione di `dcf.fcff` e `dcf.fcfe` portano a zero è
   questa somma, quindi `npv_at_irr` resta il `npv` di `tvm.npv` al tasso restituito.
 - **`tvm.npv` versione 5.** Il passaggio di explain "Net present value" scrive i valori attuali
-  che somma, per esempio `-1000 + 272.72… + 330.57…`, dove la versione 4 scriveva
+  che somma, per esempio, per −1000, 300, 400 al 10%,
+  `-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`, dove la versione 4
+  scriveva
   `Σ present values`, e una riga di `explain.conventions`, la riga della regola dei totali che
   scrivono i metodi DCF, dichiara come è formato il VAN.
 - **`tvm.xnpv` versione 4.** La descrizione di `year_fraction` in `v4.output.json` dice "il
@@ -832,7 +834,10 @@ non sono modificati (SPEC-0016 emendamento A, da R39 a R42; issue #556).
   circa 7,92 anni)": la versione 3 diceva "arrotondato una sola volta a 28 cifre decimali", che
   non è vero oltre circa 7,92 anni. Il passaggio di explain "Net present value" scrive i valori
   attuali che somma con la stessa funzione di `tvm.npv`, un pagamento dopo il primo flusso come
-  sottrazione, per esempio `-1000 + 272.65… − 43.34… + 660.98…`, dove la versione 3 scriveva
+  sottrazione: al 10%, −1000 il 1° gennaio 2024, 300 il 1° gennaio 2025, −50 il 1° luglio 2025 e
+  800 il 1° gennaio 2026 danno
+  `-1000 + 272.65606644806214710081159459 − 43.344867420469736865782250032 +
+  660.98440351045368994136144144`, dove la versione 3 scriveva
   `Σ present values`, e la riga della regola dei totali dichiara come è formato l'XNPV.
 
 Cosa cambiare: nulla, salvo che un client confronti l'ultima cifra di `npv` o `xnpv` con un
@@ -861,8 +866,12 @@ riga per riga.
 ## Il TIR della regola dei totali
 
 `tvm.irr` versione 7, `tvm.xirr` versione 6, `dcf.fcff` versione 8 e `dcf.fcfe` versione 6
-seguono la 0.1.0-alpha.2 e non sono ancora rilasciate (SPEC-0016 R42, SPEC-0015 R10; issue
-#556). Nessun campo di input o di output cambia; gli snapshot precedenti non sono modificati.
+seguono la 0.1.0-alpha.2 e non sono ancora rilasciate (SPEC-0016 da R42 a R44; issue #556;
+versioni confermate dal maintainer il 2026-12-26). `tvm.irr` e `tvm.xirr` cambiano perché
+SPEC-0015 R10 chiede che i loro solutori portino a zero il VAN di `tvm.npv` e l'XNPV di
+`tvm.xnpv`; i metodi DCF cambiano perché il solutore del TIR di un'acquisizione prende la sua
+funzione dalla stessa somma (`PresentValueSum::total`). Nessun campo di input o di output
+cambia; gli snapshot precedenti non sono modificati.
 
 - **Valori.** La funzione che ogni solutore porta a zero è il valore attuale netto di `tvm.npv`
   versione 5 (o di `tvm.xnpv` versione 4), la somma esatta dei valori attuali arrotondata una
@@ -874,10 +883,26 @@ seguono la 0.1.0-alpha.2 e non sono ancora rilasciate (SPEC-0016 R42, SPEC-0015 
   cifra. In `dcf.fcff` e `dcf.fcfe` possono spostarsi solo il TIR dell'acquisizione e il suo
   valore attuale netto a quel tasso, quando `entry_price` è fornito. Ogni golden case conserva le
   sue cifre.
-- **Cos'altro vede un client.** `meta.method_version` è la nuova versione.
+- **Netti esatti (`tvm.xirr` versione 6).** I flussi di uno stesso istante secondo la
+  convenzione di calcolo dei giorni sono compensati come somma esatta dei loro importi
+  arrotondata una sola volta, dove la versione 5 li sommava uno alla volta, ogni addizione
+  arrotondata: un netto diverso da zero conserva il segno del netto esatto. I cambi di segno e
+  la prova di unicità leggono questi netti: −5; 10^28, 0.4, −10^28 e −0.3 nella stessa data; −1;
+  10 ha ora tre cambi di segno e `uniqueness_verified` falso, dove la versione 5 leggeva il
+  netto −0.3 e dimostrava un tasso unico. Un netto che rientra nell'intervallo dei decimali non
+  è più `FM-E008` perché una somma parziale ne usciva.
+- **Flussi che perdono un segno con la compensazione.** `FM-E006` dice "after the flows of one
+  instant under the day count are netted"; `pointers` indica le date dei flussi compensati
+  insieme e `/day_count` quando fornito, e il `fix` nomina quelle date.
+- **L'ultimo flusso di un'acquisizione (`dcf.fcff` versione 8, `dcf.fcfe` versione 6).** Quando
+  l'ultimo flusso esplicito e il valore terminale cadono nello stesso istante, formano un solo
+  flusso, la loro somma esatta arrotondata una sola volta, che una riga di convenzione dichiara.
+- **Cos'altro vede un client.** `meta.method_version` è la nuova versione, e una riga di
+  `explain.conventions` dichiara la funzione che il solutore porta a zero.
 
 Cosa cambiare: nulla, salvo che un client confronti le ultime cifre di un TIR o del valore al
-TIR con un risultato della versione precedente.
+TIR con un risultato della versione precedente, legga `uniqueness_verified` per flussi di uno
+stesso istante che si annullano alla scala di 10^28, o confronti il testo di `FM-E006`.
 
 ## Analisi: dove puntano gli errori del metodo valutato
 

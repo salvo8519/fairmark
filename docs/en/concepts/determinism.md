@@ -110,8 +110,13 @@ is guaranteed depends on the operation:
   `tvm.mirr` (version 4), `tvm.xmirr` and `tvm.profitability_index` show (`pv_negative_flows`,
   `fv_positive_flows`, `pv_future_flows`) and the cumulative values of `tvm.payback`. Each is
   correctly rounded when every term is of class 1, the exact total computed where the 256-bit
-  bound does not decide the rounding; it can differ in its last digit from the sum of the
-  rounded terms its step writes.
+  bound does not decide the rounding. Its step is written with the rounded terms, but its value
+  is the exact sum of the exact values rounded once, so it can differ in its last digit from
+  the sum of the terms written.
+- **Nets of one instant.** `tvm.xirr` (version 6) and `tvm.xmirr` net the flows of one instant
+  under the day count as the exact sum of their amounts rounded once. The amounts have at most
+  28 decimal places, so a net that is not zero never rounds to 0 and keeps its sign: the signs
+  that decide whether a rate exists and is unique are those of the exact nets.
 - **Signs decided exactly.** Where a result depends on the sign of a total, not on its value,
   the sign is that of the exact total: the recovery of `tvm.payback` is decided on the exact
   cumulative present value, so present values of 1/3 each that sum to exactly the investment

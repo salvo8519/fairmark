@@ -400,7 +400,14 @@ a value of zero:
 - each flow of the explicit periods at its discounting time ($k$, or $k - 0.5$ under mid-period
   timing);
 - the terminal value at its discounting time ($N$, or $N - 0.5$), as a fixed inflow: the value
-  the DCF computed at its own rate, never recomputed at a trial rate.
+  the DCF computed at its own rate, never recomputed at a trial rate. When it shares its time
+  with the last explicit flow (end of period, or mid period with the terminal value at
+  $N - 0.5$), the two form one flow, their exact sum rounded once, which a convention line
+  states.
+
+The function the solver sets to zero is the NPV of these flows under the totals rule: each
+present value rounded once and their exact sum rounded once, the NPV of
+[`tvm.npv`](tvm-npv.md) at end of period; a convention line states it.
 
 The other reading of the return, the discount rate at which the DCF value with its terminal
 value recomputed equals the price, is [`analysis.goal_seek`](analysis-goal-seek.md) on the
@@ -571,7 +578,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | Bridge signs | non-operating assets added; net financial position (positive for net debt), debt-like items and non-controlling interests subtracted | fixed |
 | Measurement basis of debt-like items and non-controlling interests | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (with `basis_note`); stated by the analyst, reported, not used in the calculation | required per item |
 | Entry price | compared with the enterprise value or the equity value, as `entry_price_basis` states | none: a choice |
-| IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow; the other reading is `analysis.goal_seek` | fixed |
+| IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow (added to the last explicit flow when they share its time: their exact sum rounded once, one flow); the function set to zero is the NPV of the totals rule, each present value rounded once and their exact sum rounded once; the other reading is `analysis.goal_seek` | fixed |
 
 Warnings are reported in `diagnostics.warnings`, each with its code and pointer and echoed in
 `explain.conventions` ([warning reference](../reference/warnings.md)), and never refuse the

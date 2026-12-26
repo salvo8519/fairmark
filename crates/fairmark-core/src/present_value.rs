@@ -38,7 +38,7 @@ use crate::error::{base_below_precision, base_beyond_range, FairmarkError, Resul
 use crate::explain::Explain;
 use crate::num::text;
 use crate::rates::{BuildingBlocks, Compounding};
-use crate::wide::{Bounded, Exact, Rational, Rounded};
+use crate::wide::{round_with_fallback, Bounded, Exact, Rational, Rounded, Route};
 
 pub(crate) use arithmetic::{
     Annuity, Basis, CompoundingFactor, Description, HalfPeriod, Outcome, PowerOfBase, Refused,
@@ -361,19 +361,20 @@ impl ExactCumulative {
                 positive = positive.add(&term);
             }
             let fast = positive.sub(&negative_sum);
-            let (rounded, below) = match fast.round() {
-                Some(rounded) => {
-                    let below = match rounded {
-                        Rounded::Value(v) => v.is_sign_negative() && !v.is_zero(),
-                        // A bounded value has the sign of the exact value.
-                        _ => fast.held().is_negative(),
-                    };
-                    (rounded, below)
-                }
-                None => {
-                    let exact = carried.cumulative(k);
-                    (exact.round(), exact.is_negative())
-                }
+            // The one rounding of the fast path with its exact fallback (ADR 0019 P2); the
+            // fallback also gives the sign of the exact value.
+            let mut exact_negative = false;
+            let (rounded, route) = round_with_fallback(&fast, || {
+                let exact = carried.cumulative(k);
+                exact_negative = exact.is_negative();
+                exact.round()
+            });
+            let below = match (route, rounded) {
+                (Route::Exact, _) => exact_negative,
+                // `round_with_fallback` returns only these two routes.
+                (_, Rounded::Value(v)) => v.is_sign_negative() && !v.is_zero(),
+                // A bounded value has the sign of the exact value.
+                (_, _) => fast.held().is_negative(),
             };
             if recovery.is_none() && after_a_negative && !below {
                 recovery = Some(k);
@@ -409,17 +410,21 @@ impl ExactCumulative {
                 .div(term)
                 .map(|share| <Bounded as Rational>::of(whole).add(&share))
         });
-        if let Some(rounded) = fast.and_then(|f| f.round()) {
-            return rounded;
+        let mut exact = || {
+            let base = carried.base.clone();
+            let cf = Exact::of(carried.flows[k]);
+            carried
+                .before(k)
+                .and_then(|n| n.neg().mul(&base).div(&cf))
+                .map_or(Rounded::BeyondRange, |share| {
+                    Exact::of(whole).add(&share).round()
+                })
+        };
+        // The one rounding of the fast path with its exact fallback (ADR 0019 P2).
+        match fast {
+            Some(fast) => round_with_fallback(&fast, exact).0,
+            None => exact(),
         }
-        let base = carried.base.clone();
-        let cf = Exact::of(carried.flows[k]);
-        carried
-            .before(k)
-            .and_then(|n| n.neg().mul(&base).div(&cf))
-            .map_or(Rounded::BeyondRange, |share| {
-                Exact::of(whole).add(&share).round()
-            })
     }
 }
 

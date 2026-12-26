@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: be7258e1b75b
+source_hash: 7565c460584b
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -90,8 +90,10 @@ Lo stesso algoritmo deterministico di [`tvm.irr`](tvm-irr.md#algoritmo), con due
   dipende da come è espresso il tasso. Quando è trovata una sola radice, `explain` mostra dove:
   il punto della griglia, oppure i due tassi dell'intervallo della griglia con l'XNPV in
   ciascuno di essi.
-- **I cambi di segno sono contati sui flussi in ordine di data**; i flussi con la stessa data
-  sono compensati.
+- **I cambi di segno sono contati sui flussi in ordine di data**; i flussi di uno stesso istante
+  secondo la convenzione di calcolo dei giorni sono prima compensati, ogni netto la somma esatta
+  dei suoi importi arrotondata una sola volta (versione 6), quindi un netto diverso da zero
+  conserva il segno del netto esatto.
 
 Come in `tvm.irr`, il risultato del metodo di Newton è accettato solo all'interno
 dell'intervallo chiuso [tasso inferiore, tasso superiore] della griglia, estremi inclusi;
@@ -149,8 +151,8 @@ dichiara se l'unicità è dimostrata o non verificata, con il motivo.
 | `FM-E002` | `cash_flows` è vuoto |
 | `FM-E003` | `guess` è pari o inferiore a $-m$, con $m$ il numero di periodi di capitalizzazione all'anno (con capitalizzazione annua, `guess` ≤ −1): il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.1. Verificato prima di ogni iterazione |
 | `FM-E005` | Nessuna radice è stata isolata sulla griglia e il metodo di Newton a partire da `guess` non converge; il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso |
-| `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo, così come è fornito oppure dopo la compensazione dei flussi con la stessa data (il messaggio indica quale dei due casi) |
-| `FM-E008` | I flussi di una stessa data sommano oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$: su `/cash_flows`, con `reason` `range` e `/day_count` in `pointers` quando fornito; oppure l'XNPV a un tasso della bisezione, o al tasso trovato quando viene verificato, supera l'intervallo dei decimali: `reason` `range` su `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value` e un `fix` che indica `/cash_flows` |
+| `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo, così come è fornito oppure dopo la compensazione dei flussi di uno stesso istante secondo la convenzione di calcolo dei giorni (il messaggio indica quale dei due casi); dopo la compensazione, `pointers` indica le date dei flussi compensati insieme e `/day_count` quando fornito, e il `fix` nomina quelle date |
+| `FM-E008` | Il netto dei flussi di uno stesso istante supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$: su `/cash_flows`, con `reason` `range` e `/day_count` in `pointers` quando fornito; oppure l'XNPV a un tasso della bisezione, o al tasso trovato quando viene verificato, supera l'intervallo dei decimali: `reason` `range` su `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value` e un `fix` che indica `/cash_flows` |
 | `FM-E009` | Una data è malformata, non esiste o è fuori dall'intervallo 1900-01-01 - 2199-12-31 |
 | `FM-E011` | Nessun tasso unico può essere isolato: più tassi annullano l'XNPV, è possibile una radice multipla, oppure è noto che esiste un altro tasso oltre a quello trovato; il messaggio elenca gli intervalli e suggerisce `tvm.npv` al costo del capitale o `tvm.mirr` con tassi espliciti |
 
@@ -173,6 +175,12 @@ della sua ultima cifra a una frazione di periodo o con capitalizzazione continua
 tolleranza di $10^{-18}$ è un criterio di arresto sul passo del
 tasso, non un limite all'errore, e vicino a una radice doppia la precisione è minore. Il caso
 di riferimento a piena precisione è verificato entro $10^{-19}$.
+
+I valori attuali sotto la precisione dei decimali sono 0 (ogni valore attuale è arrotondato una
+sola volta): a scale estreme, per esempio un flusso minimo lontano nel tempo a un tasso di prova
+elevato, appiattiscono la funzione, quindi il tasso restituito è allora una radice dell'XNPV dei
+valori attuali arrotondati, che l'XNPV esatto può mancare per l'entità dei termini arrotondati
+a 0.
 
 ## Verificato con
 

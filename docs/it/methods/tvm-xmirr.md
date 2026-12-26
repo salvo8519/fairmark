@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xmirr.md
-source_hash: dd29307281d2
+source_hash: 9fa4c07d0c7c
 ---
 # Tasso interno di rendimento modificato con date (`tvm.xmirr`)
 
@@ -103,7 +103,7 @@ dell'ultima cifra negli altri casi; `explain` scrive ogni somma con i suoi termi
 | --- | --- | --- |
 | Convenzione di calcolo dei giorni | come `tvm.xnpv` | `act_365_fixed` |
 | Capitalizzazione | di entrambi i tassi e del risultato | `annual` |
-| Flussi dello stesso istante | compensati prima di leggerne il segno, con la compensazione di [`tvm.xirr`](tvm-xirr.md); `explain` mostra ogni compensazione con le date dell'istante | fissa |
+| Flussi dello stesso istante | compensati prima di leggerne il segno, con la compensazione di [`tvm.xirr`](tvm-xirr.md): ogni netto è la somma esatta degli importi arrotondata una sola volta, quindi un netto diverso da zero conserva il suo segno; `explain` mostra ogni compensazione con le date dell'istante e i suoi termini | fissa |
 | Crescita | $FV^{+} / -PV^{-}$ dalle somme prima del loro arrotondamento; il tasso arrotondato una sola volta | fissa |
 | Origine dei tempi e orizzonte | la prima e l'ultima data fornita, compreso un istante i cui flussi si compensano a zero; un flusso netto pari a zero in una delle due è segnalato (`FM-W019`) | fissa |
 | Tempo di un'entrata fino all'orizzonte | $\tau(D_j, D_N)$ | fissa |
@@ -124,7 +124,7 @@ date che non coprono alcun periodo ed entrambi i tassi fuori intervallo danno un
 | `FM-E001` | Un campo mancante o sconosciuto; date che non coprono alcun periodo con la convenzione di calcolo dei giorni, perché ogni flusso cade in un solo istante (ogni flusso in una sola data, con qualsiasi convenzione, oppure 30 e 31 gennaio in 30/360): `reason` `range` su `/cash_flows`, con `/day_count` in `pointers` e una correzione che chiede date la cui frazione d'anno con la convenzione sia maggiore di zero o un'altra convenzione; riportato accanto a `FM-E006` |
 | `FM-E002` | `cash_flows` è vuoto |
 | `FM-E003` | `finance_rate` o `reinvest_rate` pari o inferiore a $-m$; sono controllati entrambi, con `/compounding` in `pointers` quando è dato |
-| `FM-E006` | Nessun importo positivo o nessun importo negativo, dopo la compensazione dei flussi di uno stesso istante; il messaggio dice quando è stata la compensazione a eliminare il segno |
+| `FM-E006` | Nessun importo positivo o nessun importo negativo, dopo la compensazione dei flussi di uno stesso istante; il messaggio dice quando è stata la compensazione a eliminare il segno, e allora `pointers` indica le date dei flussi compensati insieme e `/day_count` quando fornito, e il `fix` nomina quelle date |
 | `FM-E008` | Un valore attualizzato o capitalizzato oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, su `/cash_flows/k` del primo flusso del suo istante con il tasso applicato in `pointers`, il messaggio che nomina il valore e la correzione che nomina l'importo, il tasso e le due date; una somma, su `/cash_flows`; lo XMIRR, su `/cash_flows` con le date di $D_0$ e $D_N$ in `pointers` e una correzione che nomina le date e l'orizzonte. Un valore sotto la precisione dei decimali non è mai questo errore: è 0, segnalato in `explain` |
 | `FM-E009` | Una data inesistente o fuori intervallo |
 

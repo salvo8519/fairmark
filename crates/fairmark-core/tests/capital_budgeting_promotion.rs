@@ -150,6 +150,13 @@ fn mirr_v4_the_growth_is_that_of_the_sums_before_their_rounding() {
     );
     assert_eq!(v["pv_negative_flows"], "-0.00000000000000000000000001");
     assert_eq!(v["fv_positive_flows"], "115");
+    // A sum shown with its digits is written with them (R46): no exact-sum note.
+    let s = step(&out, "Modified internal rate of return");
+    assert_eq!(
+        s["formula"],
+        "(115 / 0.00000000000000000000000001)^(1/4) − 1"
+    );
+    assert!(!s["label"].as_str().unwrap().contains("exact"), "{s:#}");
     assert!(
         has_convention(&out, "before their rounding"),
         "{:#?}",
@@ -227,6 +234,13 @@ fn ac27_a_sum_below_the_precision_still_gives_the_rate() {
     assert_eq!(v["fv_positive_flows"], "0");
     let s = step(&out, "FV of positive flows at the reinvestment rate");
     assert!(s["label"].as_str().unwrap().contains(BELOW), "{s:#}");
+    // Review 2 of #557 (R46): the root takes the exact FV+, never the 0 shown.
+    let s = step(&out, "Modified internal rate of return (dated flows)");
+    assert!(s["label"]
+        .as_str()
+        .unwrap()
+        .contains("computed from the exact FV+"));
+    assert!(!s["formula"].as_str().unwrap().contains("(0 /"), "{s:#}");
     close(
         &v["xmirr"],
         "-0.9999365613066230639344621204",

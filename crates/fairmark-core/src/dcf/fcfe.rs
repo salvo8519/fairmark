@@ -301,6 +301,8 @@ impl Method for Fcfe {
     // Version 5 (SPEC-0001 amendment of 2026-12-25, issue #552): every total shown line by
     // line is one exact sum rounded once (Decision 34), so a result can change in its last
     // digit.
+    // Version 6 (SPEC-0016 R42, issue #556): the IRR of an acquisition, as in `dcf.fcff`
+    // version 8.
     const VERSION: &'static str = "6";
     type Input = DcfFcfeInput;
     type Output = DcfFcfeOutput;

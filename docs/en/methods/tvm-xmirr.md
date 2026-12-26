@@ -98,7 +98,7 @@ of the last digit otherwise; `explain` writes each sum with its terms.
 | --- | --- | --- |
 | Day count | as `tvm.xnpv` | `act_365_fixed` |
 | Compounding | of both rates and of the result | `annual` |
-| Flows of the same instant | netted before their signs are read, by the netting of [`tvm.xirr`](tvm-xirr.md); `explain` shows each netting with the dates of the instant | fixed |
+| Flows of the same instant | netted before their signs are read, by the netting of [`tvm.xirr`](tvm-xirr.md): each net is the exact sum of the amounts rounded once, so a net that is not zero keeps its sign; `explain` shows each netting with the dates of the instant and its terms | fixed |
 | Growth | $FV^{+} / -PV^{-}$ from the sums before their rounding; the rate rounded once | fixed |
 | Time origin and horizon | the earliest and the latest date given, an instant whose flows net to zero included; a zero net flow at either is warned (`FM-W019`) | fixed |
 | Time of an inflow to the horizon | $\tau(D_j, D_N)$ | fixed |
@@ -119,7 +119,7 @@ period and both rates out of range give one entry each.
 | `FM-E001` | A field missing or unknown; dates that span no period under the day count, because every flow falls on one instant (every flow on one date, under any day count, or 30 and 31 January under 30/360): `reason` `range` at `/cash_flows`, with `/day_count` in `pointers` and a fix that asks for dates whose year fraction under the day count is above zero or another day count; reported beside `FM-E006` |
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | `finance_rate` or `reinvest_rate` at or below $-m$; both are checked, with `/compounding` in `pointers` when given |
-| `FM-E006` | No positive or no negative amount, after the flows of one instant are netted; the message says when the netting removed the sign |
+| `FM-E006` | No positive or no negative amount, after the flows of one instant are netted; the message says when the netting removed the sign, and then `pointers` names the dates of the flows netted together and `/day_count` when given, and the `fix` names those dates |
 | `FM-E008` | A discounted or compounded value beyond the decimal range, about $7.9 \times 10^{28}$, at `/cash_flows/k` of the first flow of its instant with the rate applied in `pointers`, the message naming the value and the fix the amount, the rate and the two dates; a sum, at `/cash_flows`; the XMIRR, at `/cash_flows` with the dates of $D_0$ and $D_N$ in `pointers` and a fix that names the dates and the horizon. A value below the decimal precision is never this error: it is 0, marked in `explain` |
 | `FM-E009` | A date that does not exist or is out of range |
 

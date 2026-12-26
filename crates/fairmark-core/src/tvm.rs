@@ -35,6 +35,19 @@ pub use capital_budgeting::{
     ProfitabilityIndexOutput, Xmirr, XmirrFlow, XmirrInput, XmirrOutput, XmirrRateApplied,
 };
 
+/// The lines of the totals of `tvm.npv`, `tvm.xnpv`, `tvm.present_value`,
+/// `tvm.profitability_index` and `tvm.equivalent_annual_annuity` ([`num::total_convention`]).
+pub(crate) const PRESENT_VALUES_SHOWN: &str = "the present values shown";
+
+/// The function that the solvers of `tvm.irr` and of the IRR of an acquisition set to zero
+/// (SPEC-0016 R44): the NPV of `tvm.npv`, under the totals rule.
+pub(crate) const SOLVED_NPV: &str = "the function set to zero is the NPV of tvm.npv: each present \
+     value rounded once, their exact sum rounded once (the totals rule)";
+
+/// The function that the solver of `tvm.xirr` sets to zero (SPEC-0016 R44).
+const SOLVED_XNPV: &str = "the function set to zero is the XNPV of tvm.xnpv: each present value \
+     rounded once, their exact sum rounded once (the totals rule)";
+
 /// Absolute tolerance on the rate for the IRR solver.
 pub const IRR_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 18); // 1e-18
 /// Maximum iterations for each solver stage.
@@ -85,8 +98,9 @@ pub(crate) struct PresentValueSum {
 
 impl PresentValueSum {
     /// Adds `pv` at time `t`; `weighted` is kept only when the slope is asked for. Adding a
-    /// term never fails on the size of the total: only the total can leave the decimal range
-    /// ([`PresentValueSum::total`]).
+    /// term never fails on the size of the total, which only [`PresentValueSum::total`] can
+    /// find beyond the decimal range. Only the weighted sum of the slope can fail here
+    /// (`FM-E008`), and only when the slope is asked for: the solvers then skip that rate.
     pub(crate) fn add(&mut self, pv: Decimal, t: Decimal, slope: bool) -> Result<()> {
         self.terms.push(pv);
         if slope {
@@ -187,7 +201,7 @@ pub fn npv(input: &NpvInput) -> Result<(NpvOutput, Explain)> {
     check_npv(input)?;
     let mut ex = Explain::new("NPV = Σ CF_t / (1 + r)^t");
     ex.convention("cash_flows[0] occurs at t = 0 and is not discounted");
-    ex.convention(num::totals_convention("the NPV"));
+    ex.convention(num::total_convention("the NPV", PRESENT_VALUES_SHOWN));
     let series = discount_series(&mut ex, input.rate, &input.cash_flows)?;
     // The sum written with its terms (version 5, SPEC-0016 R31).
     sum_step(
@@ -400,6 +414,7 @@ pub fn irr(input: &IrrInput) -> Result<(IrrOutput, Explain)> {
 
     let mut ex = Explain::new("find r such that Σ CF_t / (1 + r)^t = 0");
     ex.convention("cash_flows[0] occurs at t = 0");
+    ex.convention(SOLVED_NPV);
     solver_conventions(
         &mut ex,
         "rates per period (the period of the cash flows)",
@@ -1034,7 +1049,10 @@ pub fn present_value(input: &PresentValueInput) -> Result<(PresentValueOutput, E
     // that every step of a curve stays bounded (SPEC-0015 decision D24).
     let total = num::total(pvs.iter().copied())
         .map_err(|_| error::beyond_range("/cash_flows", &[rate_field]))?;
-    ex.convention(num::totals_convention("the present value"));
+    ex.convention(num::total_convention(
+        "the present value",
+        PRESENT_VALUES_SHOWN,
+    ));
     ex.step("Present value", "Σ present values", total);
     if !not_computed.is_empty() {
         ex.convention(error::discount_factors_not_computed_convention(
@@ -1250,15 +1268,18 @@ fn dated_npv_and_slope(
 pub(crate) struct Instant {
     /// The indices in `/cash_flows` of the flows of the instant, in input order.
     pub members: Vec<usize>,
-    /// The sum of their amounts.
+    /// The net of their amounts: their exact sum rounded once ([`num::total`], SPEC-0016 R43).
+    /// The amounts have at most 28 decimal places, so a net that is not zero never rounds to 0
+    /// and keeps the sign of the exact net.
     pub amount: Decimal,
 }
 
 /// The flows netted by instant, in time order: the one netting of `tvm.xirr` and `tvm.xmirr`
 /// (SPEC-0016 R23, A-D1). Under 30/360 two different dates can be one instant (the 30th and
 /// the 31st of a month), so netting is on the exact year fraction, not on the date; the
-/// sign-change count of `tvm.xirr` must describe the function that is solved. A sum beyond the
-/// decimal range is a bare `FM-E008`, which the method locates.
+/// sign-change count of `tvm.xirr` must describe the function that is solved. Each net is the
+/// exact sum of the amounts rounded once (SPEC-0016 R43): only the net can exceed the decimal
+/// range, never a partial sum; it is then a bare `FM-E008`, which the method locates.
 pub(crate) fn net_by_instant(flows: &[DatedCashFlow], axis: &TimeAxis) -> Result<Vec<Instant>> {
     let times: Vec<Exact> = axis
         .ratios
@@ -1271,20 +1292,64 @@ pub(crate) fn net_by_instant(flows: &[DatedCashFlow], axis: &TimeAxis) -> Result
     let mut order: Vec<usize> = (0..flows.len()).collect();
     // A stable sort: the flows of one instant stay in input order.
     order.sort_by(|a, b| times[*a].compare(&times[*b]));
-    let mut out: Vec<Instant> = Vec::new();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
     for i in order {
-        match out.last_mut() {
-            Some(last) if times[last.members[0]].compare(&times[i]).is_eq() => {
-                last.amount = num::add(last.amount, flows[i].amount)?;
-                last.members.push(i);
-            }
-            _ => out.push(Instant {
-                members: vec![i],
-                amount: flows[i].amount,
-            }),
+        match groups.last_mut() {
+            Some(last) if times[last[0]].compare(&times[i]).is_eq() => last.push(i),
+            _ => groups.push(vec![i]),
         }
     }
-    Ok(out)
+    groups
+        .into_iter()
+        .map(|members| {
+            let amount = num::total(members.iter().map(|&i| flows[i].amount))?;
+            Ok(Instant { members, amount })
+        })
+        .collect()
+}
+
+/// `FM-E006` of dated flows that have both signs as given and lose one when the flows of one
+/// instant are netted (SPEC-0016 R47), the one report of `tvm.xirr` and `tvm.xmirr`. `groups`
+/// are the indices of the flows of each instant. The pointers are the dates of the flows netted
+/// together, then the day count when it was given; the fix names the dates and, when an instant
+/// holds two dates, the day count that makes them one instant.
+pub(crate) fn netted_sign_change<'a>(
+    flows: &[DatedCashFlow],
+    groups: impl IntoIterator<Item = &'a [usize]>,
+    day_count_given: bool,
+) -> FairmarkError {
+    let mut pointers = Vec::new();
+    let (mut instants, mut spans_dates) = (Vec::new(), false);
+    for members in groups.into_iter().filter(|m| m.len() > 1) {
+        pointers.extend(members.iter().map(|i| format!("/cash_flows/{i}/date")));
+        let mut dates: Vec<Date> = members.iter().map(|&i| flows[i].date).collect();
+        dates.sort();
+        dates.dedup();
+        spans_dates |= dates.len() > 1;
+        instants.push(
+            dates
+                .iter()
+                .map(Date::to_string)
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+    }
+    if day_count_given {
+        pointers.push("/day_count".to_owned());
+    }
+    let mut fix = format!(
+        "the flows of {} are one instant under the day count and are netted: give flows of both \
+         signs at different instants",
+        instants.join("; ")
+    );
+    if spans_dates {
+        fix.push_str(
+            ", or a day count (`/day_count`) under which these dates are different instants",
+        );
+    }
+    FairmarkError::NoSignChange { netted: true }
+        .between(pointers)
+        .fix(fix)
 }
 
 /// The compounding factor of a time `t` as the formula of a method writes it, with the
@@ -1448,7 +1513,7 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
     let total = sum
         .total()
         .map_err(error::locate_overflow("/cash_flows", &["/rate"]))?;
-    ex.convention(num::totals_convention("the XNPV"));
+    ex.convention(num::total_convention("the XNPV", PRESENT_VALUES_SHOWN));
     let present_values: Vec<Decimal> = flows.iter().map(|f| f.present_value).collect();
     sum_step(&mut ex, "Net present value", &present_values, total);
     if !not_computed.is_empty() {
@@ -1525,7 +1590,7 @@ fn check_xirr(input: &XirrInput) -> Result<XirrChecked> {
     let axis = time_axis(flows, None, dc)?;
     // The flows of one time netted beyond the decimal range name the flows and the day count
     // given, which puts dates at one time (SPEC-0015 decision D27).
-    let netted = net_by_instant(flows, &axis).map_err(|e| match e {
+    let instants = net_by_instant(flows, &axis).map_err(|e| match e {
         FairmarkError::Overflow(_) => error::net_amount_beyond_range(
             "/cash_flows",
             if input.day_count.is_some() {
@@ -1536,15 +1601,20 @@ fn check_xirr(input: &XirrInput) -> Result<XirrChecked> {
         ),
         other => other,
     })?;
-    let netted: Vec<Decimal> = netted.iter().map(|i| i.amount).collect();
+    let netted: Vec<Decimal> = instants.iter().map(|i| i.amount).collect();
     let mut found = Found::new();
     if require_sign_change(netted.iter(), true).is_err() {
         // Say whether the flows lacked a sign change as given or only after netting.
         let as_given = require_sign_change(flows.iter().map(|f| &f.amount), false);
         if found.check(as_given) {
-            // Netting puts together the flows at the same time, which the day count decides.
-            found.check(
-                require_sign_change(netted.iter(), true).map_err(|e| e.reads(["/day_count"])),
+            // Netting puts together the flows of one instant, which the day count decides.
+            found.push(
+                netted_sign_change(
+                    flows,
+                    instants.iter().map(|i| i.members.as_slice()),
+                    input.day_count.is_some(),
+                )
+                .reads(["/day_count"]),
             );
         }
     }
@@ -1576,6 +1646,7 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
         ex.step(format!("Year fraction, {}", f.date), formula.clone(), *t);
     }
     ex.convention(format!("times measured from the earliest flow date {v}"));
+    ex.convention(SOLVED_XNPV);
     solver_conventions(
         &mut ex,
         "effective annual rates, each expressed in the compounding of the result",
@@ -1706,33 +1777,23 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
             pos_terms.push(v.value);
         }
     }
-    let terms = |vs: &[Decimal]| {
-        vs.iter()
-            .map(|v| format!("({v})", v = text(v)))
-            .collect::<Vec<_>>()
-            .join(" + ")
-    };
     // Each sum shown is the exact sum rounded once (class 1, SPEC-0015 R20).
     let (pv_neg, pv_below) = shared::sum_shown(&held_neg, "sum")
         .map_err(|_| error::beyond_range("/cash_flows", &finance))?;
     let (fv_pos, fv_below) = shared::sum_shown(&held_pos, "sum")
         .map_err(|_| error::beyond_range("/cash_flows", &reinvest))?;
-    ex.step(
+    // The sums written with their terms through the shared helper, as `tvm.xmirr` writes them
+    // (SPEC-0016 R31, review 5 of #557).
+    sum_step(
+        &mut ex,
         sum_label("PV of negative flows at the finance rate", pv_below),
-        format!(
-            "Σ CF_t / (1 + {})^t = {}",
-            text(input.finance_rate),
-            terms(&neg_terms)
-        ),
+        &neg_terms,
         pv_neg,
     );
-    ex.step(
+    sum_step(
+        &mut ex,
         sum_label("FV of positive flows at the reinvestment rate", fv_below),
-        format!(
-            "Σ CF_t × (1 + {})^({n} − t) = {}",
-            text(input.reinvest_rate),
-            terms(&pos_terms)
-        ),
+        &pos_terms,
         fv_pos,
     );
     // (FV / −PV)^(1/n) − 1 from the sums before their rounding, rounded once (class 3,
@@ -1752,14 +1813,11 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         series: true,
     }
     .report(&mut ex);
+    let root = RootOperands::new(fv_pos, fv_below, pv_neg, pv_below);
     let label = rate.label("Modified internal rate of return", &mut ex);
     ex.step(
-        label,
-        format!(
-            "({fv_pos} / {})^(1/{n}) − 1",
-            text(-pv_neg),
-            fv_pos = text(fv_pos)
-        ),
+        format!("{label}{}", root.note),
+        format!("({} / {})^(1/{n}) − 1", root.fv, root.pv),
         rate.value,
     );
     Ok((
@@ -1770,6 +1828,51 @@ pub fn mirr(input: &MirrInput) -> Result<(MirrOutput, Explain)> {
         },
         ex,
     ))
+}
+
+/// The two sums of the root of a MIRR as its step writes them (SPEC-0016 R46, review 2 of
+/// #557): a sum below the precision, shown as 0, is written by its symbol (`FV+`, `−PV−`) and
+/// the label says that the step takes the exact sum, as a step that divides by a growth kept
+/// exact says so (SPEC-0015 decision D24). The step never divides by a 0 shown, nor takes
+/// `ln(0 / x)`.
+pub(crate) struct RootOperands {
+    /// `FV+` as written: its value, or `FV+` below the precision.
+    pub fv: String,
+    /// `−PV−` as written: its value, or `−PV−` below the precision.
+    pub pv: String,
+    /// What the label adds, empty when both sums are written with their values.
+    pub note: String,
+}
+
+impl RootOperands {
+    /// The operands of the sums shown `fv` and `pv` (`pv` negative), each marked when it is
+    /// below the precision.
+    pub(crate) fn new(fv: Decimal, fv_below: bool, pv: Decimal, pv_below: bool) -> Self {
+        let notes: Vec<&str> = [
+            (fv_below, "computed from the exact FV+"),
+            (pv_below, "divided by the exact −PV−"),
+        ]
+        .into_iter()
+        .filter_map(|(below, note)| below.then_some(note))
+        .collect();
+        Self {
+            fv: if fv_below {
+                "FV+".to_owned()
+            } else {
+                text(fv).to_string()
+            },
+            pv: if pv_below {
+                "−PV−".to_owned()
+            } else {
+                text(-pv).to_string()
+            },
+            note: if notes.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", notes.join("; "))
+            },
+        }
+    }
 }
 
 /// The convention of the sums shown by `tvm.mirr`, `tvm.xmirr` and `tvm.profitability_index`
@@ -2466,7 +2569,8 @@ impl Method for Irr {
     // Version 3 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
     // domain is refused with `FM-E003` instead of being ignored. Version 6 (SPEC-0002 R14,
     // issue #553): `solver` is the enumeration `IrrSolver`, "grid (exact root)" renamed
-    // `grid_exact_root`.
+    // `grid_exact_root`. Version 7 (SPEC-0016 R42, issue #556): the solver sets to zero the NPV
+    // of the totals rule, the one of `tvm.npv` version 5 (SPEC-0015 R10).
     const VERSION: &'static str = "7";
     type Input = IrrInput;
     type Output = IrrOutput;
@@ -2535,7 +2639,9 @@ impl Method for Xirr {
         inputs with more than one rate.";
     // Version 2 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
     // domain is refused with `FM-E003` instead of being ignored. Version 5 (SPEC-0002 R14,
-    // issue #553): `solver` is the enumeration `IrrSolver`, as in `tvm.irr`.
+    // issue #553): `solver` is the enumeration `IrrSolver`, as in `tvm.irr`. Version 6
+    // (SPEC-0016 R42, R43, issue #556): the solver sets to zero the XNPV of the totals rule, the
+    // one of `tvm.xnpv` version 4 (SPEC-0015 R10), and the signs are counted on the exact nets.
     const VERSION: &'static str = "6";
     type Input = XirrInput;
     type Output = XirrOutput;
@@ -3204,7 +3310,7 @@ mod tests {
         }));
         assert_eq!(code, "FM-E006");
         assert!(
-            m.ends_with("after flows on the same date are netted"),
+            m.ends_with("after the flows of one instant under the day count are netted"),
             "{m}"
         );
         let (m, _) = message(xirr(&XirrInput {
@@ -3239,10 +3345,12 @@ mod tests {
         assert_eq!(ex.steps[1].formula, "-50 / (1 + 0.1)^2");
         let pv = &ex.steps[4];
         assert_eq!(pv.value, ex.steps[0].value + ex.steps[1].value);
-        assert!(pv.formula.ends_with(&format!(
-            "= ({}) + ({})",
-            ex.steps[0].value, ex.steps[1].value
-        )));
+        // Written through the shared helper, a negative term as a subtraction (R45).
+        assert_eq!(
+            pv.formula,
+            sum_formula(&[ex.steps[0].value, ex.steps[1].value])
+        );
+        assert!(pv.formula.starts_with("-100 − "), "{}", pv.formula);
         let fv = &ex.steps[5];
         assert_eq!(fv.value, ex.steps[2].value + ex.steps[3].value);
     }

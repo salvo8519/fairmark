@@ -166,6 +166,11 @@ $10^{-18}$ is a stopping rule on the step of the rate, not an error bound: for a
 the returned rate is accurate to about that step, and near a double root (two rates very
 close together) accuracy is lower. The golden cases are checked to $10^{-12}$.
 
+Present values below the decimal precision are 0 (each present value is rounded once): at
+extreme scales, for example a tiny flow far in the future at a high trial rate, they flatten
+the function, so the rate returned is then a root of the NPV of the rounded present values,
+which the exact NPV can miss by the size of the terms rounded to 0.
+
 ## Verified against
 
 - Golden cases in `tests/golden/tvm.irr/`, including a two-rate case derived from the roots

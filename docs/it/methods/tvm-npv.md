@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-npv.md
-source_hash: 03b38a27dc66
+source_hash: 978250ccf797
 ---
 # Valore attuale netto (`tvm.npv`)
 
@@ -9,7 +9,9 @@ flussi in date di calendario usa [`tvm.xnpv`](tvm-xnpv.md); per un tasso diverso
 periodo o per la convenzione di metà periodo usa [`tvm.present_value`](tvm-present-value.md).
 
 Versione del metodo: 5. La versione 5 scrive il passaggio del valore attuale netto con i suoi
-termini, i valori attuali sostituiti (`-1000 + 272.72… + …`), e calcola il valore attuale
+termini, i valori attuali sostituiti (per −1000, 300, 400 al 10%:
+`-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`), e calcola il valore
+attuale
 netto come somma esatta dei valori attuali mostrati, arrotondata una sola volta (la regola dei
 totali), che una riga di `explain.conventions` dichiara: può spostarsi nelle ultime cifre rispetto
 alla versione 4, che sommava i valori attuali uno alla volta in aritmetica

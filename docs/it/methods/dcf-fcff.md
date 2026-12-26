@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: 8f61aa6e83bc
+source_hash: b8b8a882560c
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -420,7 +420,14 @@ hanno valore zero:
 - ogni flusso dei periodi espliciti al suo tempo di attualizzazione ($k$, o $k - 0.5$ con la
   convenzione di metà periodo);
 - il valore terminale al suo tempo di attualizzazione ($N$, o $N - 0.5$), come entrata fissa:
-  il valore che il DCF ha calcolato al proprio tasso, mai ricalcolato a un tasso di prova.
+  il valore che il DCF ha calcolato al proprio tasso, mai ricalcolato a un tasso di prova. Quando
+  condivide il tempo dell'ultimo flusso esplicito (a fine periodo, o a metà periodo con il valore
+  terminale a $N - 0.5$), i due formano un solo flusso, la loro somma esatta arrotondata una sola
+  volta, che una riga di convenzione dichiara.
+
+La funzione che il solutore porta a zero è il VAN di questi flussi secondo la regola dei totali:
+ogni valore attuale arrotondato una sola volta e la loro somma esatta arrotondata una sola volta,
+il VAN di [`tvm.npv`](tvm-npv.md) a fine periodo; una riga di convenzione lo dichiara.
 
 L'altra lettura del rendimento, il tasso di attualizzazione al quale il valore del DCF con il
 valore terminale ricalcolato è pari al prezzo, è [`analysis.goal_seek`](analysis-goal-seek.md)
@@ -591,7 +598,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | Segni delle voci del passaggio all'equity value | attività non operative aggiunte; posizione finanziaria netta (positiva per un indebitamento netto), debt-like items e partecipazioni di minoranza sottratti | fissi |
 | Criterio di valutazione dei debt-like items e delle partecipazioni di minoranza | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (con `basis_note`); dichiarato dall'analista, riportato, non usato nel calcolo | obbligatorio per ogni voce |
 | Prezzo di ingresso | confrontato con l'enterprise value o con l'equity value, come indica `entry_price_basis` | nessuno: una scelta |
-| TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa; l'altra lettura è `analysis.goal_seek` | fissa |
+| TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa (sommato all'ultimo flusso esplicito quando ne condivide il tempo: la loro somma esatta arrotondata una sola volta, un solo flusso); la funzione portata a zero è il VAN della regola dei totali, ogni valore attuale arrotondato una sola volta e la loro somma esatta arrotondata una sola volta; l'altra lettura è `analysis.goal_seek` | fissa |
 
 Le avvertenze sono riportate in `diagnostics.warnings`, ciascuna con il suo codice e il suo
 pointer e ripetuta in `explain.conventions` ([riferimento delle avvertenze](../reference/warnings.md)),
