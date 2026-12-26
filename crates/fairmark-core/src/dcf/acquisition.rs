@@ -577,6 +577,7 @@ mod tests {
             FairmarkError::NoConvergence {
                 solver: "IRR",
                 iterations: 200,
+                cause: None,
             },
             Decimal::ZERO,
         );

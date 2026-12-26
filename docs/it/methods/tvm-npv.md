@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-npv.md
-source_hash: 978250ccf797
+source_hash: 76bad88bbcc8
 ---
 # Valore attuale netto (`tvm.npv`)
 
@@ -10,18 +10,17 @@ periodo o per la convenzione di metà periodo usa [`tvm.present_value`](tvm-pres
 
 Versione del metodo: 5. La versione 5 scrive il passaggio del valore attuale netto con i suoi
 termini, i valori attuali sostituiti (per −1000, 300, 400 al 10%:
-`-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`), e calcola il valore
-attuale
-netto come somma esatta dei valori attuali mostrati, arrotondata una sola volta (la regola dei
-totali), che una riga di `explain.conventions` dichiara: può spostarsi nelle ultime cifre rispetto
-alla versione 4, che sommava i valori attuali uno alla volta in aritmetica
-decimale, e una somma parziale fuori dall'intervallo dei decimali non è più un errore quando il
-totale vi rientra. Nessun campo di input o di output cambia.
-La versione 4 divide ogni flusso per il suo fattore di capitalizzazione
+`-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`), e calcola
+il valore attuale netto come somma esatta dei valori attuali mostrati, arrotondata una sola
+volta (la regola dei totali), che una riga di `explain.conventions` dichiara: può spostarsi
+nelle ultime cifre rispetto alla versione 4, che sommava i valori attuali uno alla volta in
+aritmetica decimale, e una somma parziale fuori dall'intervallo dei decimali non è più un
+errore quando il totale vi rientra. Nessun campo di input o di output cambia. La versione 4 divide ogni flusso per il suo fattore di capitalizzazione
 $(1 + r)^t$, calcolato in modo esatto e arrotondato una sola volta, invece di moltiplicarlo per un
 fattore di sconto arrotondato: i risultati possono variare nelle ultime cifre, verso il valore
 esatto, su orizzonti lunghi e con tassi negativi. Un valore oltre l'intervallo dei decimali è
-rifiutato sul flusso che lo determina. La versione 3 modifica il contratto, non i numeri: `null` è letto come
+rifiutato sul flusso che lo determina. La versione 3 modifica il contratto, non i numeri: `null` è
+letto come
 non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
 input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
 dalla 0.1.0-alpha.1](../reference/migration.md).
@@ -81,7 +80,8 @@ print(r.npv)   # 503.0695432159...
 
 Ogni valore attuale è il valore correttamente arrotondato di $CF_t / (1 + r)^t$: al massimo
 mezza unità della sua ultima cifra dal valore esatto, a ogni orizzonte e con tassi negativi,
-senza un errore che cresce con $t$ ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
+senza un errore che cresce con $t$ ([precisione dei valori
+calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
 L'explain mostra ogni divisione con i numeri sostituiti, per esempio `1200 / (1 + 0.07)^1`. Il
 valore attuale netto è la somma esatta dei valori attuali mostrati, arrotondata una sola volta, e
 il suo passaggio scrive quella somma con i suoi termini: −1000, 1, 1, 1 al 10% danno

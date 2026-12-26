@@ -42,13 +42,20 @@ pub enum FairmarkError {
     GrowthNotBelowRate { growth: Decimal, rate: Decimal },
 
     #[error(
-        "the {solver} solver did not converge after {iterations} iterations: the rate may lie \
-         outside the decimal range or far from `guess`; give a `guess` near the expected rate"
+        "the {solver} solver did not converge after {iterations} iterations: {}",
+        .cause.as_deref().unwrap_or(
+            "the rate may lie outside the decimal range or far from `guess`; give a `guess` \
+             near the expected rate"
+        )
     )]
     NoConvergence {
         /// `IRR` or `XIRR`.
         solver: &'static str,
         iterations: u32,
+        /// Why it did not converge, when the engine knows it (SPEC-0016 R49): a flow whose
+        /// present value leaves the decimal range at the trial rates. `None` gives the general
+        /// reason. The same condition and code; the cause only locates it.
+        cause: Option<String>,
     },
 
     #[error(
@@ -2181,6 +2188,7 @@ pub(crate) mod samples {
         FairmarkError::NoConvergence { .. } => FairmarkError::NoConvergence {
             solver: "IRR",
             iterations: 1,
+            cause: None,
         },
         FairmarkError::NoSignChange { .. } => FairmarkError::NoSignChange { netted: false },
         FairmarkError::NothingToRecover => FairmarkError::NothingToRecover,

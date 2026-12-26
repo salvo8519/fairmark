@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 088f0a5e64ff
+source_hash: 6aab625a4961
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -894,6 +894,12 @@ cambia; gli snapshot precedenti non sono modificati.
 - **Flussi che perdono un segno con la compensazione.** `FM-E006` dice "after the flows of one
   instant under the day count are netted"; `pointers` indica le date dei flussi compensati
   insieme e `/day_count` quando fornito, e il `fix` nomina quelle date.
+- **Un flusso fuori dall'intervallo ai tassi di prova (`tvm.xirr` versione 6).** Il solutore
+  porta ancora a zero l'XNPV dei flussi così come sono forniti. Quando non converge perché un
+  flusso di un istante con più flussi ha un valore attuale fuori dall'intervallo dei decimali
+  ai tassi di prova, `FM-E005` indica quel flusso sul suo importo e il fix chiede i flussi di
+  quell'istante compensati in un solo importo; la versione 5 dava il messaggio generale senza
+  puntatore.
 - **L'ultimo flusso di un'acquisizione (`dcf.fcff` versione 8, `dcf.fcfe` versione 6).** Quando
   l'ultimo flusso esplicito e il valore terminale cadono nello stesso istante, formano un solo
   flusso, la loro somma esatta arrotondata una sola volta, che una riga di convenzione dichiara.

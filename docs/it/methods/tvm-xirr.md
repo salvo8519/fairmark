@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: 7565c460584b
+source_hash: 6f44d6157f8c
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -150,7 +150,7 @@ dichiara se l'unicità è dimostrata o non verificata, con il motivo.
 | `FM-E001` | Un campo è mancante o sconosciuto, oppure una convenzione non è tra le opzioni elencate |
 | `FM-E002` | `cash_flows` è vuoto |
 | `FM-E003` | `guess` è pari o inferiore a $-m$, con $m$ il numero di periodi di capitalizzazione all'anno (con capitalizzazione annua, `guess` ≤ −1): il metodo di Newton non può partire da lì; il messaggio indica `/guess` e suggerisce un guess vicino al tasso atteso oppure di omettere `guess` per usare il default 0.1. Verificato prima di ogni iterazione |
-| `FM-E005` | Nessuna radice è stata isolata sulla griglia e il metodo di Newton a partire da `guess` non converge; il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso |
+| `FM-E005` | Nessuna radice è stata isolata sulla griglia e il metodo di Newton a partire da `guess` non converge; il tasso può trovarsi fuori dall'intervallo dei decimali o lontano da `guess`: indica un `guess` vicino al tasso atteso. Quando non converge perché un flusso di un istante con più flussi ha un valore attuale fuori dall'intervallo dei decimali ai tassi di prova, il messaggio indica quel flusso (`pointer` `/cash_flows/k/amount`) e il `fix` chiede i flussi di quell'istante compensati in un solo importo: la funzione risolta è l'XNPV dei flussi così come sono forniti, come lo calcola `tvm.xnpv`, quindi compensarli nell'input è ciò che permette al solutore di valutarla lì |
 | `FM-E006` | `cash_flows` non contiene alcun importo positivo o alcun importo negativo, così come è fornito oppure dopo la compensazione dei flussi di uno stesso istante secondo la convenzione di calcolo dei giorni (il messaggio indica quale dei due casi); dopo la compensazione, `pointers` indica le date dei flussi compensati insieme e `/day_count` quando fornito, e il `fix` nomina quelle date |
 | `FM-E008` | Il netto dei flussi di uno stesso istante supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$: su `/cash_flows`, con `reason` `range` e `/day_count` in `pointers` quando fornito; oppure l'XNPV a un tasso della bisezione, o al tasso trovato quando viene verificato, supera l'intervallo dei decimali: `reason` `range` su `/cash_flows`, `expected` `flows whose net present value at the rates searched is at most about 7.9 × 10^28 in absolute value` e un `fix` che indica `/cash_flows` |
 | `FM-E009` | Una data è malformata, non esiste o è fuori dall'intervallo 1900-01-01 - 2199-12-31 |

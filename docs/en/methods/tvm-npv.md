@@ -6,13 +6,12 @@ use [`tvm.present_value`](tvm-present-value.md).
 
 Method version: 5. Version 5 writes the step of the net present value with its terms, the
 present values substituted (for −1000, 300, 400 at 10%:
-`-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`), and computes the net
-present value as the
-exact sum of the present values shown, rounded once (the totals rule), which one line of
-`explain.conventions` states: it can move in its last digits from version 4, which
-added the present values one at a time in decimal arithmetic, and a partial sum beyond the
-decimal range is no longer an error when the total fits. No input or output field changes.
-Version 4 divides each flow by its compounding factor $(1 + r)^t$, computed
+`-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`), and computes
+the net present value as the exact sum of the present values shown, rounded once (the totals
+rule), which one line of `explain.conventions` states: it can move in its last digits from
+version 4, which added the present values one at a time in decimal arithmetic, and a partial
+sum beyond the decimal range is no longer an error when the total fits. No input or output
+field changes. Version 4 divides each flow by its compounding factor $(1 + r)^t$, computed
 exactly and rounded once, instead of multiplying it by a rounded discount factor: results can
 move in their last digits, towards the exact value, at long horizons and at negative rates. A
 value beyond the decimal range is refused at the flow that drives it. Version 3 changes the
@@ -74,7 +73,8 @@ print(r.npv)   # 503.0695432159...
 
 Each present value is the correctly rounded value of $CF_t / (1 + r)^t$: at most half a unit of
 its last digit from the exact value, at every horizon and at negative rates, with no error that
-grows with $t$ ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
+grows with $t$ ([precision of computed
+values](../concepts/determinism.md#precision-of-computed-values)).
 The explain shows each division with the numbers substituted, for example
 `1200 / (1 + 0.07)^1`. The net present value is the exact sum of the present values shown,
 rounded once, and its step writes that sum with its terms: −1000, 1, 1, 1 at 10% give

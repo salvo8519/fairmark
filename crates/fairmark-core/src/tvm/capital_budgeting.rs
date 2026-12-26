@@ -1370,7 +1370,13 @@ fn xmirr_with_defaults(
             text(*horizon)
         ))
     })?;
-    let root = RootOperands::new(fv_positive, fv_below, pv_negative, pv_below);
+    let root = RootOperands::new(
+        (fv_positive, fv_below),
+        (pv_negative, pv_below),
+        &rate,
+        &years,
+        c,
+    );
     let label = rate.label("Modified internal rate of return (dated flows)", &mut ex);
     ex.step(
         format!("{label}{}", root.note),
@@ -1475,7 +1481,8 @@ impl Method for Xmirr {
     const DESCRIPTION: &'static str =
         "MIRR of dated flows: negative flows discounted to the earliest date at a finance rate, \
         positive flows compounded to the latest date at a reinvestment rate, with the day count \
-        and compounding of tvm.xnpv; the flows of one instant under the day count are netted first.";
+        and compounding of tvm.xnpv; the flows of one instant \
+        under the day count are netted first.";
     const VERSION: &'static str = "1";
     type Input = XmirrInput;
     type Output = XmirrOutput;

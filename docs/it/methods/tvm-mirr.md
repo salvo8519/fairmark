@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-mirr.md
-source_hash: 2f6c5f0fbf4c
+source_hash: eccf6bff0708
 ---
 # Tasso interno di rendimento modificato (`tvm.mirr`)
 
@@ -96,7 +96,7 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 | Flussi negativi | attualizzati in $t = 0$ al tasso di finanziamento | fisso |
 | Flussi positivi | capitalizzati in $t = n$ al tasso di reinvestimento | fisso |
 | Tassi di finanziamento e di reinvestimento | input obbligatori | nessuno |
-| Crescita | $FV^{+} / -PV^{-}$ dalle somme prima del loro arrotondamento, mai dalle somme mostrate; il tasso arrotondato una sola volta | fissa (versione 4) |
+| Crescita | $FV^{+} / -PV^{-}$ dalle somme prima del loro arrotondamento, mai dalle somme mostrate; il tasso arrotondato una sola volta. Il passaggio del tasso scrive le somme mostrate quando la radice del loro quoziente dà il tasso entro un'unità della sua ultima cifra; altrimenti scrive $FV^{+}$ e $-PV^{-}$ e la sua etichetta dice che usa le somme esatte, quindi ogni passaggio si ricalcola da ciò che scrive | fissa (versione 4) |
 
 ## Errori
 

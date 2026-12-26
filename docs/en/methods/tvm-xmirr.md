@@ -99,7 +99,7 @@ of the last digit otherwise; `explain` writes each sum with its terms.
 | Day count | as `tvm.xnpv` | `act_365_fixed` |
 | Compounding | of both rates and of the result | `annual` |
 | Flows of the same instant | netted before their signs are read, by the netting of [`tvm.xirr`](tvm-xirr.md): each net is the exact sum of the amounts rounded once, so a net that is not zero keeps its sign; `explain` shows each netting with the dates of the instant and its terms | fixed |
-| Growth | $FV^{+} / -PV^{-}$ from the sums before their rounding; the rate rounded once | fixed |
+| Growth | $FV^{+} / -PV^{-}$ from the sums before their rounding; the rate rounded once. The step of the rate writes the sums shown when the root of their quotient gives the rate within one unit of its last digit; otherwise it writes $FV^{+}$ and $-PV^{-}$ and its label says that it takes the exact sums, so every step can be recomputed from what it writes | fixed |
 | Time origin and horizon | the earliest and the latest date given, an instant whose flows net to zero included; a zero net flow at either is warned (`FM-W019`) | fixed |
 | Time of an inflow to the horizon | $\tau(D_j, D_N)$ | fixed |
 

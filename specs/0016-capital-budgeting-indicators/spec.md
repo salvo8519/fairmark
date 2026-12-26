@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved by the maintainer on 2026-12-19. Amendment A of 2026-12-25 (R23 to R48, AC25 to AC47, tasks T17 to T33; issue #556; decisions A-D1 and A-D2, and the maintainer answers and decisions of 2026-12-25 on the classes of the sums, `tvm.npv`, `tvm.xnpv` and the totals rule, and of 2026-12-26 confirming the versions of R37 and the fixes of the audit and the review of that day): Approved by the maintainer on 2026-12-25; implementing since 2026-12-25 in pull request #557 |
+| Status | Implementing — approved by the maintainer on 2026-12-19. Amendment A of 2026-12-25 (R23 to R49, AC25 to AC49, tasks T17 to T34; issue #556; decisions A-D1 and A-D2, and the maintainer answers and decisions of 2026-12-25 on the classes of the sums, `tvm.npv`, `tvm.xnpv` and the totals rule, and of 2026-12-26 confirming the versions of R37 and the fixes of the audit and the review of that day): Approved by the maintainer on 2026-12-25; implementing since 2026-12-25 in pull request #557 |
 | Milestone | M1 · Numerical core (roadmap epic "Time value of money", #20) |
 | Owner | @salvo8519 |
 | Formula basis | Commonly adopted capital budgeting formulations: payback and discounted payback on cumulative flows, with linear interpolation inside the period of recovery or whole periods as the analyst chooses; profitability index as the present value of the future flows over the initial investment; XMIRR as the MIRR of ECMA-376 with dated flows and the day counts of `tvm.xnpv`; equivalent annual annuity as the NPV divided by the ordinary annuity factor; the NPV and IRR of an acquisition at a stated price on the flows of the DCF. Verified against an independent 50-digit reference, closed forms written out in each golden file, the ECMA-376 MIRR examples re-dated, `numpy-financial` (`npv`, `irr`, `pmt`) and chained golden cases with `tvm.npv`, `tvm.irr`, `tvm.mirr` and `tvm.annuity` |
@@ -400,10 +400,9 @@ Decisions of the maintainer of 2026-12-25:
   SPEC-0015), `tvm.npv` from 4 to 5 (R39), `tvm.xnpv` from 3 to 4 (R40) and
   `tvm.present_value` from 3 to 4 (R42); `tvm.irr` from 6 to 7, `tvm.xirr` from 5 to 6,
   `dcf.fcff` from 7 to 8 and `dcf.fcfe` from 5 to 6 (R42: the function their solvers set to
-  zero), confirmed by the maintainer on 2026-12-26. `tvm.npv` version 5 and `tvm.xnpv` version 4 are
-  not yet on `main`, so the totals rule
-  of R42 enters them in place; R19 (the versions of the DCF methods at the time of this spec) is
-  superseded by the versions of this requirement.
+  zero), confirmed by the maintainer on 2026-12-26. `tvm.npv` version 5 and `tvm.xnpv` version
+  4 are not yet on `main`, so the totals rule of R42 enters them in place; R19 (the versions of
+  the DCF methods at the time of this spec) is superseded by the versions of this requirement.
 - **R38** — Class of every value shown, and how its guarantee is met (maintainer answer of
   2026-12-25 on ADR 0019 P1 and P2). Every sum shown by `tvm.mirr`, `tvm.xmirr` and
   `tvm.profitability_index` SHALL be the exact sum of the exact values of its terms, rounded
@@ -473,7 +472,11 @@ Decisions of the maintainer of 2026-12-25:
 ### H. The audit and the review of 2026-12-26 (#556)
 Every finding of the numerical audit (`numerical-auditor`, 2026-12-26: B1, S1, N1 to N4) and of
 the code review (`code-reviewer`, 2026-12-26: findings 1 to 11) of pull request #557, fixed in
-the same pull request; the maintainer decision of 2026-12-26 confirms the versions of R37.
+the same pull request; the maintainer decision of 2026-12-26 confirms the versions of R37. The
+second review (`code-reviewer`, 2026-12-26, at fccba08: S1, S2 and nits) and the second audit
+(`numerical-auditor`, 2026-12-26, at fccba08: A1, A2) are fixed in the same pull request
+(R46, R47 and R49 as amended below; the decision on A2 is the orchestrator's, under SPEC-0015
+R10).
 
 - **R43** — Exact nets (audit B1). THE ENGINE SHALL net the flows of one instant of `tvm.xirr`
   and `tvm.xmirr` (R23) as the exact sum of their amounts rounded once (`num::total`), never by
@@ -495,16 +498,22 @@ the same pull request; the maintainer decision of 2026-12-26 confirms the versio
 - **R45** — Sums written as subtractions (audit N2, review 5). The cumulative steps of
   `tvm.payback` and the sums of `tvm.mirr` SHALL be written through the helper of R31, a
   negative term after the first as a subtraction (`-70 − 5`, never `-70 + -5`).
-- **R46** — No step over a 0 shown (review 2). WHEN a sum of `tvm.mirr` or `tvm.xmirr` is below
-  the precision, shown as 0, the step of the rate SHALL write it by its symbol (`FV+`, `−PV−`)
-  and its label SHALL say that the step takes the exact sum ("computed from the exact FV+",
-  "divided by the exact −PV−"), as SPEC-0015 decision D24 does for a growth kept exact: never a
-  division by a 0 shown nor `ln(0 / x)`.
+- **R46** — Every rate step recomputable from what it writes (review 2; second audit A1;
+  constitution II). The step of the rate of `tvm.mirr` and `tvm.xmirr` SHALL write the sums
+  shown only when the root of their quotient, computed as the rate is and rounded once, gives
+  the rate within one unit of its last digit. Otherwise it SHALL write symbols and its label
+  SHALL say that the step takes the exact sums, as SPEC-0015 decision D24 does for a growth
+  kept exact: a sum below the precision, shown as 0, is written `FV+` or `−PV−` ("computed from
+  the exact FV+", "divided by the exact −PV−"); when no sum is below the precision, both are
+  written by their symbols ("computed from the exact FV+ and −PV−"). Never a division by a 0
+  shown, nor `ln(0 / x)`, nor numbers that do not give the rate.
 - **R47** — Flows that lose a sign when netted (review 1). WHEN the flows of `tvm.xirr` or
   `tvm.xmirr` have both signs as given and lose one when the flows of one instant are netted,
   `FM-E006` SHALL read "after the flows of one instant under the day count are netted", point
   at the dates of the flows netted together and at `/day_count` when it is given, and its fix
-  SHALL name those dates and, when an instant holds two dates, the day count. The description
+  SHALL name those dates and, when an instant holds two dates, the day count. Only the
+  instants whose flows have both signs are named (second review S1): an instant of one sign
+  cannot have lost a sign by the netting. The description
   of `tvm.xmirr` SHALL say that the flows of one instant under the day count are netted first.
 - **R48** — Records and pages (review 3, 6, 7, 9, 11; audit N4). The pages of `tvm.irr` and
   `tvm.xirr` SHALL say that present values below the precision are 0, which flattens the
@@ -513,8 +522,17 @@ the same pull request; the maintainer decision of 2026-12-26 confirms the versio
   says that a sum of exact values is written with the rounded terms while its value is the
   exact sum of the exact values rounded once; T14 and T15 stay open until the review and the
   audit of the last round are recorded.
-
-
+- **R49** — The flows that `tvm.xirr` solves on (second audit A2; orchestrator decision of
+  2026-12-26). The function the solver sets to zero SHALL stay the XNPV of the flows as given
+  (SPEC-0015 R10), never of the nets. WHEN the solver does not converge and a flow of an
+  instant of several flows has a present value beyond the decimal range at a rate of the grid,
+  `FM-E005` SHALL name that flow (`pointer` `/cash_flows/k/amount`, the first such flow at the
+  first such rate), say that its present value leaves the decimal range at the trial rates,
+  and its fix SHALL ask for the flows of that instant netted in one amount, which lets the
+  solver evaluate the XNPV there. Reproducer under Actual/Actual (ISDA): −66.9739 on
+  2021-08-14, 11304 on 2023-07-01, +7 × 10^28 and −7 × 10^28 on 2026-06-30, 5067.17 on
+  2029-10-29 gives `FM-E005` at `/cash_flows/2/amount`; the same flows netted give
+  14.314174126752072893238970394. The page of `tvm.xirr` says so in both editions.
 
 ## Conventions and parameters
 | Convention | Options | Default | Source |
@@ -757,8 +775,19 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   `tvm.xmirr` and `tvm.xirr` report `FM-E006` with the message of R47, the pointers
   `/cash_flows/0/date`, `/cash_flows/1/date` and `/day_count`, and a fix naming the two dates and
   `/day_count`; the description of `tvm.xmirr` says the flows of one instant are netted first.
+  With a second instant of one sign (−10 and −20 on 2021-01-30), its dates are neither in
+  `pointers` nor in the fix (second review S1).
 - [x] **AC47** (R48) — The pages and records of R48 are in both editions; `i18n.py check` and
   `docs_sync.py impact` pass.
+- [x] **AC48** (R46) — The reproducer of the second audit A1 (`tvm.mirr`, finance rate 0.15,
+  reinvestment rate 0.19949095526427592): the sums shown give 199570.79134475493871569282…
+  (`decimal` at 60 digits), not the rate 199570.795809397423281938592, so the step writes
+  `(FV+ / −PV−)^(1/7) − 1` with "computed from the exact FV+ and −PV−"; −100, −20, 200 at 0.25
+  and 0.1 writes `(200 / 116)^(1/2) − 1`; the case of SPEC-0015 AC22 writes the symbols.
+- [x] **AC49** (R49) — The reproducer of R49 reports `FM-E005` at `/cash_flows/2/amount`, the
+  message saying that its present value leaves the decimal range at the trial rates and the fix
+  naming 2026-06-30 and the netting; the netted flows give 14.31417412675207289323897039
+  (bisection in `decimal` at 60 digits on the exact year fractions), within 10^-18.
 
 ## Interfaces
 - Contract: follows ADR 0014 G1 to G10 as amended by ADR 0019. No departure.

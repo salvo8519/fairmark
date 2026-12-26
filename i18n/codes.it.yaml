@@ -52,10 +52,12 @@ FM-E004:
     attesa
   source: edfe37951677
 FM-E005:
-  meaning: L'algoritmo del TIR o dell'XIRR non converge; il messaggio indica l'algoritmo
+  meaning: L'algoritmo del TIR o dell'XIRR non converge; il messaggio indica l'algoritmo e, per `tvm.xirr`,
+    il flusso di un istante con più flussi il cui valore attuale esce dall'intervallo dei decimali ai
+    tassi di prova, quando è questa la causa (sul suo importo)
   fix: 'Il tasso può trovarsi fuori dall''intervallo dei decimali o lontano da `guess`: indica un `guess`
     vicino al tasso atteso'
-  source: 82bf59fa07a1
+  source: e97d73c8c49a
 FM-E006:
   meaning: '`cash_flows` non ha i segni che il metodo richiede: nessun importo positivo o nessun importo
     negativo per `tvm.irr`, `tvm.xirr`, `tvm.mirr` e `tvm.xmirr` (dopo la compensazione dei flussi di

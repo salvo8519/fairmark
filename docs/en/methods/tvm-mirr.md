@@ -90,7 +90,7 @@ assert round(reinvest_14.mirr, 6) == Decimal("0.134759")
 | Negative flows | discounted to $t = 0$ at the finance rate | fixed |
 | Positive flows | compounded to $t = n$ at the reinvestment rate | fixed |
 | Finance and reinvestment rates | required inputs | none |
-| Growth | $FV^{+} / -PV^{-}$ from the sums before their rounding, never from the sums shown; the rate rounded once | fixed (version 4) |
+| Growth | $FV^{+} / -PV^{-}$ from the sums before their rounding, never from the sums shown; the rate rounded once. The step of the rate writes the sums shown when the root of their quotient gives the rate within one unit of its last digit; otherwise it writes $FV^{+}$ and $-PV^{-}$ and its label says that it takes the exact sums, so every step can be recomputed from what it writes | fixed (version 4) |
 
 ## Errors
 

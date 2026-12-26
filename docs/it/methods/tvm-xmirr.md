@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xmirr.md
-source_hash: 9fa4c07d0c7c
+source_hash: 6b803a85efdf
 ---
 # Tasso interno di rendimento modificato con date (`tvm.xmirr`)
 
@@ -104,7 +104,7 @@ dell'ultima cifra negli altri casi; `explain` scrive ogni somma con i suoi termi
 | Convenzione di calcolo dei giorni | come `tvm.xnpv` | `act_365_fixed` |
 | Capitalizzazione | di entrambi i tassi e del risultato | `annual` |
 | Flussi dello stesso istante | compensati prima di leggerne il segno, con la compensazione di [`tvm.xirr`](tvm-xirr.md): ogni netto è la somma esatta degli importi arrotondata una sola volta, quindi un netto diverso da zero conserva il suo segno; `explain` mostra ogni compensazione con le date dell'istante e i suoi termini | fissa |
-| Crescita | $FV^{+} / -PV^{-}$ dalle somme prima del loro arrotondamento; il tasso arrotondato una sola volta | fissa |
+| Crescita | $FV^{+} / -PV^{-}$ dalle somme prima del loro arrotondamento; il tasso arrotondato una sola volta. Il passaggio del tasso scrive le somme mostrate quando la radice del loro quoziente dà il tasso entro un'unità della sua ultima cifra; altrimenti scrive $FV^{+}$ e $-PV^{-}$ e la sua etichetta dice che usa le somme esatte, quindi ogni passaggio si ricalcola da ciò che scrive | fissa |
 | Origine dei tempi e orizzonte | la prima e l'ultima data fornita, compreso un istante i cui flussi si compensano a zero; un flusso netto pari a zero in una delle due è segnalato (`FM-W019`) | fissa |
 | Tempo di un'entrata fino all'orizzonte | $\tau(D_j, D_N)$ | fissa |
 

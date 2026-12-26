@@ -150,13 +150,15 @@ fn mirr_v4_the_growth_is_that_of_the_sums_before_their_rounding() {
     );
     assert_eq!(v["pv_negative_flows"], "-0.00000000000000000000000001");
     assert_eq!(v["fv_positive_flows"], "115");
-    // A sum shown with its digits is written with them (R46): no exact-sum note.
+    // R46 (second audit A1): −PV− is shown with one significant digit, from which the root
+    // does not give the rate within one unit of its last digit, so the step writes the symbols
+    // and takes the exact sums.
     let s = step(&out, "Modified internal rate of return");
-    assert_eq!(
-        s["formula"],
-        "(115 / 0.00000000000000000000000001)^(1/4) − 1"
-    );
-    assert!(!s["label"].as_str().unwrap().contains("exact"), "{s:#}");
+    assert_eq!(s["formula"], "(FV+ / −PV−)^(1/4) − 1");
+    assert!(s["label"]
+        .as_str()
+        .unwrap()
+        .contains("computed from the exact FV+ and −PV−"));
     assert!(
         has_convention(&out, "before their rounding"),
         "{:#?}",

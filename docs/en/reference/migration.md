@@ -835,6 +835,11 @@ not edited.
 - **Flows that lose a sign when netted.** `FM-E006` reads "after the flows of one instant under
   the day count are netted"; `pointers` names the dates of the flows netted together and
   `/day_count` when given, and the `fix` names those dates.
+- **A flow beyond the range at the trial rates (`tvm.xirr` version 6).** The solver still sets
+  to zero the XNPV of the flows as given. When it does not converge because a flow of an
+  instant of several flows has a present value beyond the decimal range at the trial rates,
+  `FM-E005` names that flow at its amount and the fix asks for the flows of that instant
+  netted in one amount; version 5 gave the general message with no pointer.
 - **The last flow of an acquisition (`dcf.fcff` version 8, `dcf.fcfe` version 6).** When the
   last explicit flow and the terminal value fall at one time, they form one flow, their exact
   sum rounded once, which one convention line states.
