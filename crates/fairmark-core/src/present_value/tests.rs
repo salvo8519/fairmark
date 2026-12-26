@@ -261,3 +261,37 @@ fn r38_the_exact_sum_over_one_base_equals_the_sum_term_by_term() {
     assert_eq!(sum.exact_value().round(), by_terms.round());
     assert!(sum.exact_value().compare(&by_terms).is_eq());
 }
+
+/// Mutants of the advisory run of #557 (`exact_sum_of`): factors of two period bases are summed
+/// term by term, never by Horner's rule over one of them. 100 / 1.1^2 + 50 / 1.2 =
+/// 124.31129476584022038567493113 rounded once (Python `fractions`).
+#[test]
+fn the_exact_sum_over_two_bases_is_summed_term_by_term() {
+    let mut sum = ValueSum::default();
+    for (amount, rate, t) in [("100", "0.1", 2), ("50", "0.2", 1)] {
+        let factor = CompoundingFactor::periodic(dec(rate), Decimal::from(t)).unwrap();
+        sum.add(dec(amount), &factor, true);
+    }
+    assert_eq!(
+        sum.exact_value().round(),
+        crate::wide::Rounded::Value(dec("124.31129476584022038567493113"))
+    );
+}
+
+/// Mutants of the advisory run of #557 (`exact_sum_of`): a factor that is a product of
+/// different period rates (a curve) is never read as a power of its last base. 132 / (1.1 ×
+/// 1.2) = 100 exactly; read as 132 / 1.2 it would be 110.
+#[test]
+fn the_exact_sum_of_a_curve_factor_is_its_product() {
+    let factor = CompoundingFactor::one()
+        .then(dec("0.1"))
+        .unwrap()
+        .then(dec("0.2"))
+        .unwrap();
+    let mut sum = ValueSum::default();
+    sum.add(dec("132"), &factor, true);
+    assert_eq!(
+        sum.exact_value().round(),
+        crate::wide::Rounded::Value(dec("100"))
+    );
+}

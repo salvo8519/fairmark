@@ -3391,6 +3391,54 @@ mod tests {
         );
     }
 
+    /// Mutants of the advisory run of #557 (SPEC-0016 R49): a flow alone at its instant is
+    /// never named, whatever its size: only a flow of an instant of several flows can be
+    /// netted in the input. 7 × 10^28 one day after −1 overflows at the grid rate −0.99.
+    #[test]
+    fn a_flow_alone_at_its_instant_is_never_named() {
+        let flows: Vec<DatedCashFlow> = [
+            ("2024-01-01", "-1"),
+            ("2034-01-01", "70000000000000000000000000000"),
+        ]
+        .iter()
+        .map(|(date, amount)| DatedCashFlow {
+            date: date.parse().unwrap(),
+            amount: d(amount),
+        })
+        .collect();
+        let axis = time_axis(&flows, None, DayCount::Act365Fixed).unwrap();
+        let instants = vec![vec![0], vec![1]];
+        let nets: Vec<Decimal> = flows.iter().map(|f| f.amount).collect();
+        let grid = solver_grid_for(Compounding::Annual).unwrap();
+        assert!(
+            member_beyond_range(&flows, &instants, &nets, &axis, Compounding::Annual, &grid)
+                .is_none()
+        );
+        // The same flow split in two at its instant is named.
+        let split: Vec<DatedCashFlow> = [
+            ("2024-01-01", "-1"),
+            ("2034-01-01", "35000000000000000000000000000"),
+            ("2034-01-01", "35000000000000000000000000000"),
+        ]
+        .iter()
+        .map(|(date, amount)| DatedCashFlow {
+            date: date.parse().unwrap(),
+            amount: d(amount),
+        })
+        .collect();
+        let axis = time_axis(&split, None, DayCount::Act365Fixed).unwrap();
+        let nets = vec![d("-1"), d("70000000000000000000000000000")];
+        let e = member_beyond_range(
+            &split,
+            &[vec![0], vec![1, 2]],
+            &nets,
+            &axis,
+            Compounding::Annual,
+            &grid,
+        );
+        assert_eq!(e.map(|e| e.code()), Some("FM-E005"));
+    }
+
     #[test]
     fn solver_errors_say_what_to_do() {
         let e = FairmarkError::NoConvergence {

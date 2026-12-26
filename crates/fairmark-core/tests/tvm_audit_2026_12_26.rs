@@ -553,3 +553,107 @@ fn audit_a2_a_member_beyond_the_range_is_named_with_the_way_out() {
         "0.000000000000000001",
     );
 }
+
+// ---------------------------------------------------------------- mutants of the advisory run
+
+/// Mutants of the advisory run of #557 (R47): a flow of zero is neither positive nor negative.
+/// Under 30/360, +100 on 2020-01-30 and −50 on 2020-01-31 are one instant of both signs; +10 and
+/// 0 on 2021-01-30 are one instant of one sign, which is not named.
+#[test]
+fn mutants_a_zero_flow_gives_an_instant_no_second_sign() {
+    let r = report(
+        "tvm.xirr",
+        &json!({"cash_flows": dated(&[("2020-01-30", "100"), ("2020-01-31", "-50"),
+                                      ("2021-01-30", "10"), ("2021-01-30", "0")]),
+                "day_count": "thirty_360"}),
+    );
+    let e = &r["errors"][0];
+    assert_eq!(e["code"], "FM-E006", "{r:#}");
+    assert_eq!(
+        e["pointers"],
+        json!(["/cash_flows/0/date", "/cash_flows/1/date", "/day_count"])
+    );
+    assert!(!e["fix"].as_str().unwrap().contains("2021-01-30"), "{e:#}");
+}
+
+/// Mutants of the advisory run of #557 (R25): a cumulative value below the precision keeps the
+/// sign of the exact value. −10^-28 + 10^-28 / 0.8 = +0.25 × 10^-28 exactly: shown 0, positive,
+/// so the investment is recovered in period 1.
+#[test]
+fn mutants_a_positive_cumulative_value_below_the_precision_recovers() {
+    let out = ok(
+        "tvm.payback",
+        &json!({"cash_flows": ["-0.0000000000000000000000000001",
+                               "0.0000000000000000000000000001"],
+                "rate": "-0.2", "interpolation": "whole_period"}),
+    );
+    let v = &out["value"];
+    assert_eq!(v["cumulative_present_values"][1], "0");
+    assert_eq!(v["discounted_recovered"], true, "{v:#}");
+    assert_eq!(v["discounted_payback_period"], "1", "{v:#}");
+}
+
+/// Mutants of the advisory run of #557 (R46): sums shown that give a rate below the precision,
+/// as the rate is, are written with their numbers. FV+ = 1 × (1 + 10^-28) and −PV− = 1, so
+/// (1.0000000000000000000000000001 / 1)^(1/2) − 1 is about 5 × 10^-29, below the precision.
+#[test]
+fn mutants_a_rate_below_the_precision_writes_the_sums_that_give_it() {
+    let out = ok(
+        "tvm.mirr",
+        &json!({"cash_flows": ["-1", "1", "0"], "finance_rate": "0.1",
+                "reinvest_rate": "0.0000000000000000000000000001"}),
+    );
+    let s = step(&out, "Modified internal rate of return");
+    assert_eq!(
+        s["formula"],
+        "(1.0000000000000000000000000001 / 1)^(1/2) − 1"
+    );
+}
+
+/// Mutants of the advisory run of #557 (R43): a net beyond the decimal range (7 × 10^28 twice
+/// is 1.4 × 10^29) names the day count when it is given, and only then.
+#[test]
+fn mutants_a_net_beyond_the_range_names_the_day_count_given() {
+    let seven = "70000000000000000000000000000";
+    let flows = dated(&[
+        ("2020-01-01", "-5"),
+        ("2021-01-01", seven),
+        ("2021-01-01", seven),
+    ]);
+    let given = report(
+        "tvm.xmirr",
+        &json!({"cash_flows": flows, "finance_rate": "0.1", "reinvest_rate": "0.1",
+                "day_count": "act_365_fixed"}),
+    );
+    let e = &given["errors"][0];
+    assert_eq!(e["code"], "FM-E008", "{given:#}");
+    assert_eq!(e["pointers"], json!(["/cash_flows", "/day_count"]), "{e:#}");
+    let defaulted = report(
+        "tvm.xmirr",
+        &json!({"cash_flows": flows, "finance_rate": "0.1", "reinvest_rate": "0.1"}),
+    );
+    let e = &defaulted["errors"][0];
+    assert_eq!(e["code"], "FM-E008", "{defaulted:#}");
+    assert!(!e["pointers"].to_string().contains("/day_count"), "{e:#}");
+}
+
+/// Mutants of the advisory run of #557 (R27): an XMIRR beyond the range names the date of the
+/// first and of the last instant at the index where each is given, here the third and the
+/// second entry of `cash_flows`.
+#[test]
+fn mutants_a_rate_beyond_the_range_names_the_dates_where_given() {
+    let r = report(
+        "tvm.xmirr",
+        &json!({"cash_flows": dated(&[("2024-01-02", "100000000000000000000"),
+                                      ("2024-01-03", "5"), ("2024-01-01", "-1")]),
+                "finance_rate": "0", "reinvest_rate": "0"}),
+    );
+    let e = &r["errors"][0];
+    assert_eq!(e["code"], "FM-E008", "{r:#}");
+    let pointers = e["pointers"].to_string();
+    assert!(
+        pointers.contains("/cash_flows/2/date") && pointers.contains("/cash_flows/1/date"),
+        "{e:#}"
+    );
+    assert!(!pointers.contains("/cash_flows/0/date"), "{e:#}");
+}
