@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: fd344de709ef
+source_hash: be7258e1b75b
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -11,7 +11,12 @@ irregolari. L'algoritmo è deterministico, rifiuta gli input per i quali più di
 risolve l'equazione e dichiara se l'unicità del tasso restituito è dimostrata. Con i valori di
 default il risultato coincide con quello della funzione `XIRR` dei fogli di calcolo.
 
-Versione del metodo: 5. La versione 5 riporta `solver` come elenco chiuso di valori, `newton`,
+Versione del metodo: 6. La versione 6 porta a zero il valore attuale netto di `tvm.xnpv`
+versione 4, la somma esatta dei valori attuali arrotondata una sola volta (la regola dei totali),
+quindi `xnpv_at_xirr` resta l'`xnpv` di `tvm.xnpv` al tasso restituito; `xnpv_at_xirr` e l'ultima
+cifra di `xirr` possono spostarsi
+([migrazione](../reference/migration.md#il-tir-della-regola-dei-totali)). La versione 5 riporta
+`solver` come elenco chiuso di valori, `newton`,
 `bisection` o `grid_exact_root`, i nomi di [`tvm.irr`](tvm-irr.md) e dei metodi DCF; la versione 4
 scriveva il testo "grid (exact root)" per una radice esatta sulla griglia. Nessun numero cambia
 ([migrazione](../reference/migration.md#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)). La versione 4 accetta ogni iterata all'interno del dominio del tasso

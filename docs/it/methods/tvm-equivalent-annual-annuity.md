@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-equivalent-annual-annuity.md
-source_hash: e21a7e58bae3
+source_hash: e2dec6217b6d
 ---
 # Rendita annua equivalente (`tvm.equivalent_annual_annuity`)
 
@@ -25,7 +25,9 @@ AF = \frac{1 - (1 + r)^{-n}}{r} \;(AF = n \text{ se } r = 0)
 EAA = \frac{VAN}{AF}
 $$
 
-Il VAN è quello di [`tvm.npv`](tvm-npv.md) e il fattore di rendita è il `factor` posticipato di
+Il VAN è quello di [`tvm.npv`](tvm-npv.md), la somma esatta dei valori attuali mostrati
+arrotondata una sola volta (la regola dei totali), e il fattore di rendita è il `factor`
+posticipato di
 [`tvm.annuity`](tvm-annuity.md). `explain` mostra ogni valore attuale, il VAN con i suoi
 termini, il fattore e il quoziente con i loro numeri; con $r = 0$ il passo è $VAN / n$.
 

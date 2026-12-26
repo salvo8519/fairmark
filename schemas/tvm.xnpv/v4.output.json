@@ -56,7 +56,7 @@
       "description": "Valuation date used: the given one, or the earliest flow date (ISO 8601)."
     },
     "xnpv": {
-      "description": "Net present value at the valuation date, in currency units.",
+      "description": "Net present value at the valuation date, in currency units: the exact sum of the\n`present_value` of each flow, rounded once.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     }

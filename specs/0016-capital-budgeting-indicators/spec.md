@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Implementing — approved by the maintainer on 2026-12-19. Amendment A of 2026-12-25 (R23 to R41, AC25 to AC39, tasks T17 to T31; issue #556; decisions A-D1 and A-D2, and the maintainer answers and decision of 2026-12-25 on the classes of the sums, `tvm.npv` and `tvm.xnpv`): Approved by the maintainer on 2026-12-25; implementing since 2026-12-25 in pull request #557 |
+| Status | Implementing — approved by the maintainer on 2026-12-19. Amendment A of 2026-12-25 (R23 to R42, AC25 to AC41, tasks T17 to T32; issue #556; decisions A-D1 and A-D2, and the maintainer answers and decisions of 2026-12-25 on the classes of the sums, `tvm.npv`, `tvm.xnpv` and the totals rule): Approved by the maintainer on 2026-12-25; implementing since 2026-12-25 in pull request #557 |
 | Milestone | M1 · Numerical core (roadmap epic "Time value of money", #20) |
 | Owner | @salvo8519 |
 | Formula basis | Commonly adopted capital budgeting formulations: payback and discounted payback on cumulative flows, with linear interpolation inside the period of recovery or whole periods as the analyst chooses; profitability index as the present value of the future flows over the initial investment; XMIRR as the MIRR of ECMA-376 with dated flows and the day counts of `tvm.xnpv`; equivalent annual annuity as the NPV divided by the ordinary annuity factor; the NPV and IRR of an acquisition at a stated price on the flows of the DCF. Verified against an independent 50-digit reference, closed forms written out in each golden file, the ECMA-376 MIRR examples re-dated, `numpy-financial` (`npv`, `irr`, `pmt`) and chained golden cases with `tvm.npv`, `tvm.irr`, `tvm.mirr` and `tvm.annuity` |
@@ -241,8 +241,9 @@ deterministic methods whose every choice is an input or a reported convention.
 - **R20** — THE ENGINE SHALL compute every present value and every compounded value of this
   spec in the shared present value function, and every power, root and logarithm in the powers
   of rates (ADR 0019 P1); it SHALL add no arithmetic of its own for them. Every present value, compounded value,
-  cumulative value (amendment A, R25) and quotient of R1, R6 and R12 shown is rounded once; a
-  sum of R6, R8 and R12 is the decimal sum of the values shown, in order (R29).
+  cumulative value (amendment A, R25) and quotient of R1, R6 and R12 shown is rounded once; the
+  NPV of R6 and R12 is the exact sum of the present values shown, rounded once (the totals rule,
+  R42), and $PV_{1..n}$ of R6 the exact sum of the exact present values, rounded once (R38).
   In `tvm.payback` the recovery of R1 and the cumulative value negative again of R5 SHALL be
   decided on the sign of the exact cumulative value, held as a rational by the shared present
   value function, never on the sum of the rounded values shown; the linear period of R1 SHALL
@@ -341,14 +342,17 @@ Decisions of the maintainer of 2026-12-25:
   the present values of the future flows, the profitability index, the net present value, the
   annuity factor or the equivalent annual annuity, never "the result".
 - **R29** — Distance between the NPV and $PV_{1..n} - I_0$ (audit F6; supersedes the bound of
-  the convention of R6; amended by R38). THE ENGINE SHALL state in `explain.conventions` and
-  on the page the bound it guarantees: the NPV is the decimal sum of every present value shown
-  in order, as `tvm.npv` adds them, each decimal addition exact unless its sum needs more than
-  28 significant digits and then rounded by at most one unit in the last digit of that sum;
-  $PV_{1..n}$ is the exact sum rounded once (R38). So $|NPV - (PV_{1..n} - I_0)|$ is at most
-  half a unit in the last digit of each present value shown after $t = 0$, plus one unit in the
-  last digit of each partial sum of the NPV, plus half a unit in the last digit of $PV_{1..n}$:
-  below $2n + 1$ units in the last digit of the largest of those values.
+  the convention of R6; amended by R38 and by R42). THE ENGINE SHALL state in
+  `explain.conventions` and on the page the bound it guarantees: the NPV is the exact sum of
+  every present value shown, rounded once (R42); $PV_{1..n}$ is the exact sum of the exact
+  present values after $t = 0$, rounded once (R38); $I_0 = -CF_0$ is exact. So
+  $|NPV - (PV_{1..n} - I_0)|$ is at most half a unit in the last digit of the NPV, plus half a
+  unit in the last digit of each present value shown after $t = 0$, plus half a unit in the last
+  digit of $PV_{1..n}$: at most $(n + 2)/2$ units in the last digit of the largest of those
+  values. Derivation: the NPV is $CF_0 + \sum_{t \ge 1} \widehat{PV}_t$ plus its one rounding,
+  each $\widehat{PV}_t$ is the exact $PV_t$ plus its one rounding, and $PV_{1..n}$ is
+  $\sum_{t \ge 1} PV_t$ plus its one rounding; the difference is the sum of these $n + 2$
+  roundings, each at most half a unit in the last digit of its value.
 - **R30** — Schema descriptions (audit F7). A year fraction of `tvm.xmirr`
   (`year_fraction`, `years_to_horizon`, `horizon_year_fraction`) SHALL be described as the
   exact ratio of the day count rounded once to a decimal: at most 28 decimal places and a
@@ -360,9 +364,12 @@ Decisions of the maintainer of 2026-12-25:
   `tvm.profitability_index`, `tvm.equivalent_annual_annuity` and `tvm.xmirr` show
   ($PV_{1..n}$, the NPV, $PV^{-}$, $FV^{+}$) SHALL write its terms with the numbers
   substituted, a negative term after the first as a subtraction, through one shared helper.
-  `tvm.npv` uses the same helper from version 5 (R39), `tvm.xnpv` from version 4 (R41). Where the value of the step is the
-  exact sum rounded once (R38), it can differ in its last digit from the sum of the rounded
-  terms written, and one line of `explain.conventions` says so.
+  `tvm.npv` uses the same helper from version 5 (R39) and `tvm.xnpv` from version 4 (R41). Where the
+  value of the step is the exact sum of the
+  exact values rounded once (R38), it can differ in its last digit from the sum of the rounded
+  terms written, and one line of `explain.conventions` says so; where it is the exact sum of the
+  terms written rounded once (R42), a reader who adds them exactly and rounds once gets its
+  digits.
 - **R32** — The fix of the zero horizon (audit F9) SHALL ask for "dates whose year fraction
   under the day count is above zero, or a day count (`/day_count`) that counts the days between
   them".
@@ -390,7 +397,12 @@ Decisions of the maintainer of 2026-12-25:
   helper `xmirr` SHALL carry Examples.
 - **R37** — Versions. The four methods SHALL stay at version 1, changed in place while
   unreleased; `tvm.mirr` moves from version 3 to version 4 (the amendment of 2026-12-25 of
-  SPEC-0015), `tvm.npv` from 4 to 5 (R39) and `tvm.xnpv` from 3 to 4 (R40).
+  SPEC-0015), `tvm.npv` from 4 to 5 (R39), `tvm.xnpv` from 3 to 4 (R40) and
+  `tvm.present_value` from 3 to 4 (R42); `tvm.irr` from 6 to 7, `tvm.xirr` from 5 to 6,
+  `dcf.fcff` from 7 to 8 and `dcf.fcfe` from 5 to 6 (R42: the function their solvers set to
+  zero). `tvm.npv` version 5 and `tvm.xnpv` version 4 are not yet on `main`, so the totals rule
+  of R42 enters them in place; R19 (the versions of the DCF methods at the time of this spec) is
+  superseded by the versions of this requirement.
 - **R38** — Class of every value shown, and how its guarantee is met (maintainer answer of
   2026-12-25 on ADR 0019 P1 and P2). Every sum shown by `tvm.mirr`, `tvm.xmirr` and
   `tvm.profitability_index` SHALL be the exact sum of the exact values of its terms, rounded
@@ -404,14 +416,19 @@ Decisions of the maintainer of 2026-12-25:
   | `pv_negative_flows`, `fv_positive_flows` of `tvm.xmirr` with a term of class 3 | 3 | within one unit of the last digit | the sum of the terms at 256 bits, each within $2^{-200}$, terms of one sign |
   | each cumulative value of `tvm.payback` | 1 | correctly rounded | R25 |
   | `xmirr`, `mirr` | 3 | within one unit of the last digit | the growth within $2^{-196}$ of the exact quotient (each sum within $2^{-199}$, terms of one sign, the division $u = 2^{-254}$), the root at 256 bits: the proof of `rates::root_rate` and `rates::rate_of_growth` (error of the root below $2^{-186}$ of itself, far below a quarter of the last digit) |
-  | the NPV of `tvm.npv`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity` | decimal sum | each addition exact or rounded by at most one unit of its last digit | the "Totals" rule of the precision page: a decimal sum of the values shown, in order; changing it is a numerical change of `tvm.npv` and outside this amendment |
+  | the NPV of `tvm.npv`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, the XNPV of `tvm.xnpv`, the total of `tvm.present_value` | exact sum of the values shown | the exact sum of the present values shown, rounded once (half to even) | the totals rule (R42): the shared `num::total` (`wide::Exact::sum`), the one implementation of the DCF and ratio methods (SPEC-0001 Decision 34) |
   | the profitability index, the equivalent annual annuity, the linear payback period | 1 | correctly rounded | one division of two values shown (or, for the payback, of exact values) rounded once |
 
-  The pages and `explain.conventions` state these guarantees.
+  The pages and `explain.conventions` state these guarantees. The sums of the exact values of
+  this table (`pv_negative_flows`, `fv_positive_flows`, `pv_future_flows`, the cumulative values
+  of `tvm.payback`) stay as they are under R42: each is a sum used to compute another result
+  (the growth of the MIRR, the profitability index, the recovery), so it is the exact sum of the
+  exact values, not of the values shown.
 - **R39** — `tvm.npv` version 5 (maintainer answer of 2026-12-25). The step "Net present value"
   SHALL write the present values with the numbers substituted through the helper of R31, and
-  one line of `explain.conventions` SHALL state that the NPV is the decimal sum of the present
-  values shown in the order of the flows. No number, input field or output field changes;
+  one line of `explain.conventions` SHALL state how the NPV is formed: the totals rule of R42,
+  which supersedes the decimal sum of the first text of this requirement. Apart from R42, no
+  number, input field or output field changes;
   `explain` follows G8 against the envelope version (ADR 0014 G4), so the change is not a
   breaking output change under G8; the maintainer gives it a version so that a result carries
   the explain of its version.
@@ -424,9 +441,30 @@ Decisions of the maintainer of 2026-12-25:
   present value" of `tvm.xnpv` SHALL write the present values of the flows with the numbers
   substituted, in the order of `cash_flows`, through the helper of R31 that `tvm.npv` version 5
   uses (R39): a negative term after the first is written as a subtraction. One line of
-  `explain.conventions` SHALL state that the XNPV is the decimal sum of the present values
-  shown in the order of the flows, as R39 states for the NPV. No number, input field or output
-  field changes; version 4 of R40 carries this explain.
+  `explain.conventions` SHALL state how the XNPV is formed: the totals rule of R42, as R39
+  states for the NPV. Apart from R42, no number, input field or output field changes; version 4
+  of R40 carries this explain.
+- **R42** — The totals rule in the time value of money (maintainer decision of 2026-12-25, the
+  rule of SPEC-0001 Decision 34 and SPEC-0007 R17 extended to these methods). Every total that
+  the explain shows line by line SHALL be the exact sum of the values shown on its lines, each
+  with its sign, rounded once, half to even, to a decimal (at most 28 decimal places, 96-bit
+  mantissa), through the shared `num::total` (no new implementation): the NPV of `tvm.npv`
+  (version 5) and the NPV that `tvm.profitability_index` and `tvm.equivalent_annual_annuity`
+  show, which SHALL stay the `npv` of `tvm.npv` digit for digit (R6, R12); the XNPV of
+  `tvm.xnpv` (version 4); the total of `tvm.present_value`, which moves from version 3 to 4: its
+  lines are the present values of its steps, and its step "Present value" keeps the formula
+  `Σ present values`, as the DCF writes its present value of the explicit flows, so that every
+  step of a curve stays bounded (SPEC-0015 decision D24). No partial sum is
+  rounded, and none can leave the decimal range when the total fits: only the total is
+  `FM-E008`, at `/cash_flows` with the rate field in `pointers`. The convention line SHALL be
+  the one of the DCF methods (`num::totals_convention`), naming the total; no line states a
+  decimal sum. The function that the solvers of `tvm.irr`, `tvm.xirr` and the acquisition of
+  `dcf.fcff` and `dcf.fcfe` set to zero is this total, so `npv_at_irr` stays the `npv` of
+  `tvm.npv` at the rate returned (SPEC-0015 R10); `irr`, `xirr`, the IRR of the acquisition
+  and the value at the rate can move in their last digits, so these methods take new versions
+  (R37). The sums of the exact values of R38 are not totals of the values shown and keep their
+  rule.
+
 
 ## Conventions and parameters
 | Convention | Options | Default | Source |
@@ -603,10 +641,10 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   fix names both dates and not the rates.
 - [x] **AC31** (R28) — The `FM-E008` of `tvm.profitability_index` and of
   `tvm.equivalent_annual_annuity` name the value beyond the range in the message.
-- [x] **AC32** (R29) — On a series with present values of very different sizes, the NPV and
-  $PV_{1..n} - I_0$ differ by more than one unit of the last digit of $PV_{1..n}$, and by no more
-  than the bound of R29, which a unit test computes from the partial sums; the convention states
-  that bound.
+- [x] **AC32** (R29, as amended by R42) — On a series with present values of very different
+  sizes, the NPV and $PV_{1..n} - I_0$ differ by more than one unit of the last digit of
+  $PV_{1..n}$, and by no more than the bound of R29, which a unit test computes from the last
+  digits of the values shown; the convention states that bound.
 - [x] **AC33** (R30, R34, R36) — The output schemas of `tvm.payback` and `tvm.xmirr` carry the
   descriptions of R30 and the fields of R34; `[0, -100]` gives `recovered` false; a negative
   flow of `tvm.xmirr` has `value_at_horizon` null and listed `not_applicable`, a positive one
@@ -618,7 +656,9 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
 - [x] **AC35** (R32, R35) — The fix of the zero horizon and the conventions of R35 are asserted
   by unit tests.
 - [x] **AC36** (R37) — `history.json` of the four methods shows version 1 `unreleased`; that of
-  `tvm.mirr` shows version 4, `tvm.npv` version 5 and `tvm.xnpv` version 4.
+  `tvm.mirr` shows version 4, `tvm.npv` version 5, `tvm.xnpv` version 4 and
+  `tvm.present_value` version 4, `tvm.irr` version 7, `tvm.xirr` version 6, `dcf.fcff` version
+  8 and `dcf.fcfe` version 6 (R42).
 - [x] **AC37** (R38) — `tvm.mirr` with flows −10^-28, −10^-28, 1 at a finance rate of 1: the exact
   present value of the outflows is −1.5 × 10^-28, halfway between two decimals, which the fixed
   width cannot decide; the exact fallback rounds it half to even, −0.0000000000000000000000000002,
@@ -629,8 +669,23 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
 - [x] **AC39** (R39, R41) — On flows with a payment after the first (`tvm.npv`: −1000, 300, −50,
   800 at 0.1; `tvm.xnpv`: the same amounts on 2024-01-01, 2025-01-01, 2025-07-01, 2026-01-01 at
   0.1), the step "Net present value" writes the present values shown, the payment as
-  `− 43.34…`, its value equals `npv` (or `xnpv`) and the decimal sum of the present values shown,
-  and one convention states the decimal sum of the NPV (or the XNPV).
+  `− 43.34…`, its value equals `npv` (or `xnpv`) and the exact sum of the present values shown,
+  rounded once, and the convention of the totals rule names the NPV (or the XNPV) (as amended by
+  R42).
+- [x] **AC40** (R42) — Expected values from exact rationals (Python `fractions`, each present
+  value rounded once and checked against the engine, then the exact sum rounded once): `tvm.npv`
+  on −1000, 1, 1, 1 at 0.1 gives −997.5131480090157776108189331 where the decimal additions in
+  order gave −997.5131480090157776108189332; `tvm.xnpv` on the same amounts on 2025-01-01,
+  2026-01-01, 2027-01-01 and 2028-01-01 (Actual/365 Fixed, whole years) gives the same value;
+  `tvm.present_value` on 100, 1, 1, 1 at 0.1, end of period, gives 93.16986544634929308107369715
+  where the additions gave 93.16986544634929308107369714, its step keeping `Σ present values`.
+  Each
+  states the convention of the totals rule and no decimal sum. The largest decimal twice, then
+  minus itself, at a rate of 0 gives the largest decimal (`tvm.npv`, `tvm.present_value`), where
+  the additions in order failed with `FM-E008`.
+- [x] **AC41** (R42, R6, R12) — On −1000, 1, 1, 1 at 0.1, the `npv` of
+  `tvm.profitability_index` and of `tvm.equivalent_annual_annuity` equals the `npv` of
+  `tvm.npv`, −997.5131480090157776108189331, and each states the convention of the totals rule.
 
 ## Interfaces
 - Contract: follows ADR 0014 G1 to G10 as amended by ADR 0019. No departure.

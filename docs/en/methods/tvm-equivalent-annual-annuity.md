@@ -21,7 +21,8 @@ AF = \frac{1 - (1 + r)^{-n}}{r} \;(AF = n \text{ when } r = 0)
 EAA = \frac{NPV}{AF}
 $$
 
-The NPV is that of [`tvm.npv`](tvm-npv.md) and the annuity factor the ordinary `factor` of
+The NPV is that of [`tvm.npv`](tvm-npv.md), the exact sum of the present values shown rounded
+once (the totals rule), and the annuity factor the ordinary `factor` of
 [`tvm.annuity`](tvm-annuity.md). `explain` shows each present value, the NPV with its terms,
 the factor and the quotient with their numbers; at $r = 0$ the step is $NPV / n$.
 

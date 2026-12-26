@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xnpv.md
-source_hash: 551b97c2c931
+source_hash: cb0cadd1ba87
 ---
 # Valore attuale netto di flussi datati (`tvm.xnpv`)
 
@@ -12,9 +12,11 @@ quello della funzione `XNPV` dei fogli di calcolo.
 
 Versione del metodo: 4. La versione 4 corregge la descrizione di `year_fraction` nello schema di
 output: il rapporto esatto arrotondato una sola volta a un decimale, con al più 28 cifre decimali e
-una mantissa di 96 bit, quindi meno cifre decimali oltre circa 7,92 anni, e il suo passaggio di
-explain "Net present value" scrive i valori attuali che somma, come `tvm.npv`; nessun numero
-cambia.
+una mantissa di 96 bit, quindi meno cifre decimali oltre circa 7,92 anni; il suo passaggio di
+explain "Net present value" scrive i valori attuali che somma, come `tvm.npv`, e il valore
+attuale netto è la loro somma esatta arrotondata una sola volta (la regola dei totali): può
+spostarsi nelle ultime cifre rispetto alla versione 3, che li sommava uno alla volta
+in aritmetica decimale. Nessun campo di input o di output cambia.
 La versione 3 divide ogni flusso per il suo fattore di capitalizzazione,
 calcolato dalla frazione d'anno esatta della convenzione di calcolo dei giorni e arrotondato una
 sola volta, invece di moltiplicarlo per un fattore di sconto arrotondato; i risultati possono
@@ -107,7 +109,7 @@ qualsiasi ordine.
 | Calcolo dei giorni | cinque convenzioni, vedi [`dates.year_fraction`](dates-year-fraction.md) | Actual/365 (Fixed), il default dei fogli di calcolo ECMA-376 |
 | Capitalizzazione | annuale, semestrale, quadrimestrale, trimestrale, ogni due mesi, mensile, continua | annuale, il default dei fogli di calcolo ECMA-376 |
 | Data di valutazione | qualsiasi data non successiva al primo flusso | data del primo flusso |
-| Valore attuale netto | la somma decimale dei valori attuali mostrati, nell'ordine dei flussi; ogni addizione è esatta salvo che la sua somma richieda più di 28 cifre significative, e allora è arrotondata al più di un'unità della sua ultima cifra | fissa (versione 4) |
+| Valore attuale netto | la regola dei totali: la somma esatta dei valori attuali mostrati, arrotondata una sola volta, con le metà alla cifra pari; sommandoli in modo esatto e arrotondando una sola volta si ottengono le sue cifre | fissa (versione 4) |
 
 Ogni convenzione è riportata indicando se è stata fornita o se è il default. ECMA-376 valuta
 alla data del primo flusso elencato e rifiuta i flussi anteriori; il default alla data del
@@ -159,7 +161,10 @@ arrotondato una sola volta ([precisione dei valori calcolati](../concepts/determ
   ottiene un valore entro un'unità della sua ultima cifra (una potenza frazionaria o un
   esponenziale, calcolati a 256 bit con un numero fisso di termini).
 
-Il totale è la somma decimale dei valori attuali mostrati, nell'ordine dei flussi. Misure contro un riferimento indipendente a 50
+Il totale è la somma esatta dei valori attuali mostrati, arrotondata una sola volta (la regola
+dei totali): −1000, 1, 1, 1 al 1° gennaio dal 2025 al 2028 al 10% danno
+−997.5131480090157776108189331, il valore di `tvm.npv`. Misure contro un riferimento
+indipendente a 50
 cifre su campioni con seme fisso: 300 valori attuali a tempi frazionari (da 1 a 12 periodi di
 capitalizzazione all'anno, da 1 giorno a 40 anni, tassi da −0,5 a 1), 250 con capitalizzazione
 continua e 400 fattori di sconto tra 0,1 e 10 sono tutti entro mezza unità della loro ultima

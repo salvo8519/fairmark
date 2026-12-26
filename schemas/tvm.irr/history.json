@@ -1,5 +1,5 @@
 {
-  "current": "6",
+  "current": "7",
   "format": 1,
   "versions": {
     "1": {
@@ -39,6 +39,13 @@
       "output_file": "tvm.irr/v6.output.json",
       "output_sha256": "696844119fdbde4380c40c53655543a0019c3281542638a5da4eedaafd4084f4",
       "sha256": "3ce3e7a4857b5e07fc589bd33b744fb49a07384b3bc57fa844487a0a19a4e88a"
+    },
+    "7": {
+      "file": "tvm.irr/v7.json",
+      "introduced_in": "unreleased",
+      "output_file": "tvm.irr/v7.output.json",
+      "output_sha256": "90f2669e244adf53873a010fd1b00918e17a992fd4f975c7982c4430f3ef2217",
+      "sha256": "63f22dc851d91c43c056066a67fd9bef4ed7a5de78246a0a00bae1026e2be82c"
     }
   }
 }

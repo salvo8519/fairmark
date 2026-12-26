@@ -8,7 +8,8 @@
 //! fraction of the day count, the flows of one instant netted by the netting of `tvm.xirr`
 //! ([`super::net_by_instant`]), the growth of the XMIRR the quotient of the sums before their
 //! rounding and its root that of `tvm.mirr` ([`super::modified_rate`]); this module adds only
-//! decimal sums, differences and quotients of the values it shows, each rounded once, and the
+//! exact sums rounded once (the NPV of the values shown, R42; the sums of the exact values of
+//! R38), differences and quotients of the values it shows, each rounded once, and the
 //! cumulative values of the payback, each the exact cumulative value rounded once
 //! ([`ExactCumulative`], R20, R25).
 
@@ -583,6 +584,13 @@ fn check_profitability_index(input: &ProfitabilityIndexInput) -> Result<()> {
     found.finish()
 }
 
+/// The bound of SPEC-0016 R29 under the totals rule (R42): the NPV rounds the exact sum of the
+/// present values shown, PV_(1..n) the exact sum of the exact ones, and `I_0 = −CF_0` is exact.
+const NPV_AND_FUTURE_FLOWS: &str = "|NPV − (PV_(1..n) − I_0)| is at most half a unit in the last \
+     digit of the NPV, plus half a unit in the last digit of each present value shown after \
+     t = 0, plus half a unit in the last digit of PV_(1..n): at most (n + 2)/2 units in the last \
+     digit of the largest of those values";
+
 pub fn profitability_index(
     input: &ProfitabilityIndexInput,
 ) -> Result<(ProfitabilityIndexOutput, Explain)> {
@@ -596,16 +604,15 @@ pub fn profitability_index(
         "cash_flows[0] is the initial investment I_0 = −CF_0; PI = present value of the flows \
          after t = 0 / I_0; later outflows enter the numerator with their sign",
     );
-    ex.convention(SUMS_ROUNDED_ONCE);
+    // Two sums, two rules (SPEC-0016 R38, R42): PV_(1..n) from the exact present values, the
+    // NPV from the present values shown; R29 bounds their distance.
     ex.convention(
-        "the NPV is the decimal sum of every present value shown in the order of the flows, as \
-         tvm.npv adds them: each addition is exact unless its sum needs more than 28 significant \
-         digits, and is then rounded by at most one unit in the last digit of that sum; \
-         PV_(1..n) is the exact sum rounded once. |NPV − (PV_(1..n) − I_0)| is at most half a \
-         unit in the last digit of each present value shown after t = 0, plus one unit in the \
-         last digit of each partial sum of the NPV, plus half a unit in the last digit of \
-         PV_(1..n): below 2n + 1 units in the last digit of the largest of those values",
+        "PV_(1..n) is the exact sum of the exact present values after t = 0, rounded once: the \
+         correctly rounded value (class 1); it can differ in its last digit from the sum of the \
+         rounded terms written in its step",
     );
+    ex.convention(num::totals_convention("the NPV"));
+    ex.convention(NPV_AND_FUTURE_FLOWS);
     let series = discount_series_named(&mut ex, input.rate, &input.cash_flows, true)?;
     let pvs = &series.present_values;
     // The exact sum of the exact present values after t = 0, rounded once (class 1, R38).
@@ -716,6 +723,7 @@ pub fn equivalent_annual_annuity(
         "life: n = {n} periods, the number of flows after t = 0 given, trailing zero flows \
          included"
     ));
+    ex.convention(num::totals_convention("the NPV"));
     let series = discount_series_named(&mut ex, r, &input.cash_flows, true)?;
     let npv = series.total;
     sum_step(&mut ex, "Net present value", &series.present_values, npv);
@@ -866,10 +874,12 @@ pub struct XmirrOutput {
     /// precision, stated in `explain`).
     pub xmirr: Decimal,
     /// Present value at the earliest date of the negative net amounts, at the finance rate, in
-    /// currency units: the decimal sum of the present values shown.
+    /// currency units: the exact sum of the exact present values, rounded once (SPEC-0016 R38),
+    /// so it can differ in its last digit from the sum of the present values shown.
     pub pv_negative_flows: Decimal,
     /// Value at the latest date of the positive net amounts, at the reinvestment rate, in
-    /// currency units: the decimal sum of the values shown.
+    /// currency units: the exact sum of the exact values, rounded once (SPEC-0016 R38), so it
+    /// can differ in its last digit from the sum of the values shown.
     pub fv_positive_flows: Decimal,
     /// Time from the earliest to the latest date, τ(D_0, D_N), in years of the day count: the
     /// exact ratio rounded once to a decimal (at most 28 decimal places and a 96-bit mantissa);

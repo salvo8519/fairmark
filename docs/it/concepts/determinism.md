@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 8fb5fbec7169
+source_hash: ff89199f3a65
 ---
 # Il contratto di determinismo
 
@@ -93,18 +93,42 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   volta, con le metà alla cifra pari, ad al massimo 28 cifre decimali; con Actual/Actual (ISDA) a
   cavallo di più anni le due frazioni e gli anni interi sono sommati in modo esatto prima di
   quell'unico arrotondamento.
-- **Totali.** Una somma di valori attuali (un valore attuale netto, il value of operations) è
-  la somma dei valori mostrati, eseguita in aritmetica decimale. Non è un unico arrotondamento
-  del totale esatto, quindi può differirne di qualche unità dell'ultima cifra. Ricalcolarla dai
-  valori mostrati dà le stesse cifre solo sommandoli uno alla volta in aritmetica decimale (da
-  28 a 29 cifre significative, ogni addizione arrotondata una sola volta) nell'ordine dei
-  flussi; in un DCF, i valori attuali dei periodi in ordine, poi il valore attuale del valore
-  terminale. Una somma esatta, o un altro ordine, può differire nell'ultima cifra. Eccezioni: le
-  somme che mostrano `tvm.mirr` (versione 4), `tvm.xmirr` e `tvm.profitability_index`
-  (`pv_negative_flows`, `fv_positive_flows`, `pv_future_flows`) e i valori cumulati di
-  `tvm.payback` sono i totali esatti arrotondati una sola volta: arrotondati correttamente quando
-  ogni termine è di classe 1, con il totale esatto calcolato dove il limite a 256 bit non decide
-  l'arrotondamento.
+- **Totali.** I totali che l'explain mostra riga per riga sono la somma esatta dei valori
+  mostrati nelle loro righe, arrotondata una sola volta, con le metà alla cifra pari (la regola
+  dei totali, decisione del maintainer del 2026-12-25), in `dcf.fcff` (dalla versione 7),
+  `dcf.fcfe` (dalla versione 5), `dcf.free_cash_flows` (versione 5), nei metodi `ratios.*`
+  (`ratios.debt_service`
+  versione 6, gli altri versione 5), in `tvm.npv` (versione 5), `tvm.xnpv` (versione 4),
+  `tvm.present_value` (versione 4), `tvm.profitability_index` e `tvm.equivalent_annual_annuity`.
+  Chi somma in modo esatto le righe mostrate e arrotonda una sola volta ottiene le stesse cifre;
+  nessuna somma parziale è arrotondata, e nessuna può uscire dall'intervallo dei decimali quando
+  il totale vi rientra. In un DCF questi totali sono il valore attuale dei flussi espliciti, il
+  value of operations, il totale delle attività non operative, l'enterprise value, la posizione
+  finanziaria netta, i totali dei debt-like items e delle partecipazioni di minoranza e l'equity
+  value, e in ogni periodo l'EBIT dopo le imposte, le rettifiche, il FCFF, gli interessi dopo le
+  imposte e il FCFE (SPEC-0001 R56); nei metodi degli indici i margini, la somma di capitale
+  proprio e passività non correnti, la posizione finanziaria netta, il valore attuale dei CFADS e
+  l'headroom di un covenant, il valore verificato come mostrato meno la soglia o il contrario
+  (SPEC-0007 R17); nel valore temporale del denaro il valore attuale netto di `tvm.npv`,
+  `tvm.xnpv`, `tvm.profitability_index` e `tvm.equivalent_annual_annuity`, che negli ultimi due è
+  lo stesso numero di `tvm.npv`, e il totale di `tvm.present_value` (SPEC-0016 R42). La funzione
+  che i solutori di `tvm.irr`, `tvm.xirr` e dell'acquisizione di un DCF portano a zero è quel
+  valore attuale netto, quindi `npv_at_irr` è il `npv` di `tvm.npv` al tasso restituito. Ogni
+  totale è un passaggio che scrive le sue righe: il valore attuale dei flussi espliciti è la
+  somma esatta dei valori attuali dei periodi mostrati, e il value of operations la somma esatta
+  di quel valore e del valore attuale del valore terminale. La regola non raggiunge ancora i
+  totali di una tecnica di valore terminale (per esempio il totale delle attività di
+  `tv.liquidation`, anche quando è annidata in un DCF), le formule chiuse di `tv.gordon` e
+  `tv.h_model`, né i totali degli altri metodi non nominati qui: seguono la loro aritmetica
+  finché la issue #561 non estende loro la regola.
+- **Somme di valori esatti.** Una somma usata per calcolare un altro risultato, non mostrata
+  come totale delle sue righe, è la somma esatta dei valori esatti dei suoi termini, arrotondata
+  una sola volta: le somme che mostrano `tvm.mirr` (versione 4), `tvm.xmirr` e
+  `tvm.profitability_index` (`pv_negative_flows`, `fv_positive_flows`, `pv_future_flows`) e i
+  valori cumulati di `tvm.payback`. Ciascuna è arrotondata correttamente quando ogni termine è di
+  classe 1, con il totale esatto calcolato dove il limite a 256 bit non decide l'arrotondamento;
+  può differire nell'ultima cifra dalla somma dei termini arrotondati che il suo passaggio
+  scrive.
 - **Segni decisi in modo esatto.** Dove un risultato dipende dal segno di un totale, non dal suo
   valore, il segno è quello del totale esatto: il recupero di `tvm.payback` è deciso sul valore
   attuale cumulato esatto, quindi valori attuali di 1/3 ciascuno che sommano esattamente

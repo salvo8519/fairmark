@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-npv.md
-source_hash: e8ac26f579d9
+source_hash: 03b38a27dc66
 ---
 # Valore attuale netto (`tvm.npv`)
 
@@ -9,8 +9,12 @@ flussi in date di calendario usa [`tvm.xnpv`](tvm-xnpv.md); per un tasso diverso
 periodo o per la convenzione di metà periodo usa [`tvm.present_value`](tvm-present-value.md).
 
 Versione del metodo: 5. La versione 5 scrive il passaggio del valore attuale netto con i suoi
-termini, i valori attuali sostituiti (`-1000 + 272.72… + …`), e dichiara in
-`explain.conventions` come è formata la somma; nessun numero, campo di input o di output cambia.
+termini, i valori attuali sostituiti (`-1000 + 272.72… + …`), e calcola il valore attuale
+netto come somma esatta dei valori attuali mostrati, arrotondata una sola volta (la regola dei
+totali), che una riga di `explain.conventions` dichiara: può spostarsi nelle ultime cifre rispetto
+alla versione 4, che sommava i valori attuali uno alla volta in aritmetica
+decimale, e una somma parziale fuori dall'intervallo dei decimali non è più un errore quando il
+totale vi rientra. Nessun campo di input o di output cambia.
 La versione 4 divide ogni flusso per il suo fattore di capitalizzazione
 $(1 + r)^t$, calcolato in modo esatto e arrotondato una sola volta, invece di moltiplicarlo per un
 fattore di sconto arrotondato: i risultati possono variare nelle ultime cifre, verso il valore
@@ -60,7 +64,7 @@ print(r.npv)   # 503.0695432159...
 | Convenzione | Valore | Default |
 | --- | --- | --- |
 | Origine dei tempi | `cash_flows[0]` in $t = 0$, non attualizzato | fissa |
-| Valore attuale netto | la somma decimale dei valori attuali mostrati, nell'ordine dei flussi; ogni addizione è esatta salvo che la sua somma richieda più di 28 cifre significative, e allora è arrotondata al più di un'unità della sua ultima cifra | fissa (versione 5) |
+| Valore attuale netto | la regola dei totali: la somma esatta dei valori attuali mostrati, arrotondata una sola volta, con le metà alla cifra pari; sommandoli in modo esatto e arrotondando una sola volta si ottengono le sue cifre | fissa (versione 5) |
 
 ## Errori
 
@@ -77,8 +81,10 @@ Ogni valore attuale è il valore correttamente arrotondato di $CF_t / (1 + r)^t$
 mezza unità della sua ultima cifra dal valore esatto, a ogni orizzonte e con tassi negativi,
 senza un errore che cresce con $t$ ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
 L'explain mostra ogni divisione con i numeri sostituiti, per esempio `1200 / (1 + 0.07)^1`. Il
-valore attuale netto è la somma decimale dei valori attuali mostrati, e il suo passaggio scrive
-quella somma con i suoi termini. Un valore attuale sotto la
+valore attuale netto è la somma esatta dei valori attuali mostrati, arrotondata una sola volta, e
+il suo passaggio scrive quella somma con i suoi termini: −1000, 1, 1, 1 al 10% danno
+−997.5131480090157776108189331, dove sommare i valori attuali uno alla volta in aritmetica
+decimale dava −997.5131480090157776108189332. Un valore attuale sotto la
 precisione dei decimali è 0, e il suo passaggio lo dichiara. Misure contro un riferimento
 indipendente a 50 cifre: ogni valore attuale di un campione con seme fisso di orizzonti da 1 a
 10.000 periodi e tassi da −0,9 a 1 è il valore correttamente arrotondato, e così i flussi 0, 120,

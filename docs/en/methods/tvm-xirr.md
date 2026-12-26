@@ -7,7 +7,11 @@ solver is deterministic, refuses inputs for which more than one rate solves the 
 states whether the rate it returns is proven unique. With the defaults, the result is that of
 the spreadsheet `XIRR` function.
 
-Method version: 5. Version 5 reports `solver` as a fixed list of values, `newton`, `bisection`
+Method version: 6. Version 6 sets to zero the net present value of `tvm.xnpv` version 4, the
+exact sum of the present values rounded once (the totals rule), so `xnpv_at_xirr` stays the
+`xnpv` of `tvm.xnpv` at the returned rate; `xnpv_at_xirr` and the last digit of `xirr` can
+move ([migration](../reference/migration.md#the-irr-of-the-totals-rule)). Version 5 reports `solver`
+as a fixed list of values, `newton`, `bisection`
 or `grid_exact_root`, the names of [`tvm.irr`](tvm-irr.md) and of the DCF methods; version 4
 wrote the text "grid (exact root)" for an exact grid root. No number changes
 ([migration](../reference/migration.md#the-ratio-given-and-one-name-per-solver)). Version 4 accepts every iterate inside the domain of the rate being

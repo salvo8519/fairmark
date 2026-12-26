@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: c8de407ba80a
+source_hash: 0c2d21ad1647
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -13,7 +13,11 @@ finanziamenti al netto dei rimborsi), quindi non si sottrae alcuna posizione fin
 Ogni scelta che modifica il valore è un input esplicito, come in [`dcf.fcff`](dcf-fcff.md), che
 usa lo stesso motore.
 
-Versione del metodo: 5. La versione 5 calcola i totali della regola dei totali (il valore attuale
+Versione del metodo: 6. La versione 6 calcola il TIR di un'acquisizione sul valore attuale
+netto della regola dei totali, come [`dcf.fcff`](dcf-fcff.md) versione 8: con `entry_price`, il
+TIR e il valore attuale netto a quel tasso possono spostarsi nelle ultime cifre; nient'altro
+cambia ([migrazione](../reference/migration.md#il-tir-della-regola-dei-totali)). La versione 5
+calcola i totali della regola dei totali (il valore attuale
 dei flussi espliciti, il valore attuale dei FCFE espliciti e del valore terminale, il totale delle
 attività non operative, lo stesso più le attività non operative, i totali dei debt-like items e
 delle partecipazioni di minoranza, l'equity value e i totali di una costruzione dei flussi) ciascuno

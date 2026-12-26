@@ -27,7 +27,7 @@
       "file": "tvm.xnpv/v4.json",
       "introduced_in": "unreleased",
       "output_file": "tvm.xnpv/v4.output.json",
-      "output_sha256": "96da0c5221294d4e72f93bc6a094322ce778e8c75c04cc3bf1e8d45d064cb860",
+      "output_sha256": "1a29cca101c1712c84f9d3d90b32167bfbf23d50ac2a1429fe2803a757209ee4",
       "sha256": "79cba420d36f322cdf05b6cbccd45f69c5a4e5f2b2877f6d14dbda4699ad0746"
     }
   }

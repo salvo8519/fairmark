@@ -6,7 +6,11 @@ more than one rate solves the equation, and states whether the rate it returns i
 unique. For flows on calendar dates use [`tvm.xirr`](tvm-xirr.md); to state the finance and
 reinvestment rates explicitly use [`tvm.mirr`](tvm-mirr.md).
 
-Method version: 6. Version 6 reports `solver` as a fixed list of values, `newton`, `bisection`
+Method version: 7. Version 7 sets to zero the net present value of `tvm.npv` version 5, the
+exact sum of the present values rounded once (the totals rule), so `npv_at_irr` stays the
+`npv` of `tvm.npv` at the returned rate; `npv_at_irr` and the last digit of `irr` can move
+([migration](../reference/migration.md#the-irr-of-the-totals-rule)). Version 6 reports `solver` as a
+fixed list of values, `newton`, `bisection`
 or `grid_exact_root`, the names [`dcf.fcff`](dcf-fcff.md) and [`dcf.fcfe`](dcf-fcfe.md) use for
 the same solver; version 5 wrote the text "grid (exact root)" for an exact grid root. No number
 changes ([migration](../reference/migration.md#the-ratio-given-and-one-name-per-solver)). Version 5 evaluates the net present value with the function of

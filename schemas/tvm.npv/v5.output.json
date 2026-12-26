@@ -4,7 +4,7 @@
   "description": "Output of `tvm.npv`.",
   "properties": {
     "npv": {
-      "description": "Net present value at t = 0, in the currency units of the cash flows.",
+      "description": "Net present value at t = 0, in the currency units of the cash flows: the exact sum of\n`present_values`, rounded once.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     },

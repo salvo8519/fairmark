@@ -7,8 +7,11 @@ With the defaults, the result is that of the spreadsheet `XNPV` function.
 
 Method version: 4. Version 4 corrects the description of `year_fraction` in the output
 schema: the exact ratio rounded once to a decimal, with at most 28 decimal places and a 96-bit
-mantissa, so fewer decimal places above about 7.92 years, and its explain step "Net present value"
-writes the present values it adds, as `tvm.npv` does; no number changes. Version 3 divides each flow by its compounding factor, computed from the
+mantissa, so fewer decimal places above about 7.92 years; its explain step "Net present value"
+writes the present values it adds, as `tvm.npv` does, and the net present value is their exact
+sum rounded once (the totals rule): it can move in its last digits from version 3,
+which added them one at a time in decimal arithmetic. No input or output field changes.
+Version 3 divides each flow by its compounding factor, computed from the
 exact year fraction of the day count and rounded once, instead of multiplying it by a rounded
 discount factor; results can move in their last digits, towards the exact value. With
 continuous compounding a far flow whose present value is below the decimal precision is 0
@@ -96,7 +99,7 @@ Dates are ISO 8601 strings or `datetime.date` objects; the flows may be in any o
 | Day count | five day counts, see [`dates.year_fraction`](dates-year-fraction.md) | Actual/365 (Fixed), the ECMA-376 spreadsheet default |
 | Compounding | annual, semi-annual, four-monthly, quarterly, bimonthly, monthly, continuous | annual, the ECMA-376 spreadsheet default |
 | Valuation date | any date not later than the earliest flow | earliest flow date |
-| Net present value | the decimal sum of the present values shown, in the order of the flows; each addition exact unless its sum needs more than 28 significant digits, then rounded by at most one unit of its last digit | fixed (version 4) |
+| Net present value | the totals rule: the exact sum of the present values shown, rounded once, half to even; adding them exactly and rounding once gives its digits | fixed (version 4) |
 
 Each convention is reported with whether it was given or is the default. ECMA-376 values at
 the first listed flow and rejects earlier ones; defaulting to the earliest flow gives the same
@@ -147,7 +150,9 @@ rounded once ([precision of computed values](../concepts/determinism.md#precisio
   within one unit of its last digit (a fractional power or an exponential, computed at 256
   bits with a fixed number of terms).
 
-The total is the decimal sum of the present values shown, in the order of the flows. Measured against an independent 50-digit
+The total is the exact sum of the present values shown, rounded once (the totals rule): −1000,
+1, 1, 1 on 1 January of 2025 to 2028 at 10% give −997.5131480090157776108189331, the value of
+`tvm.npv`. Measured against an independent 50-digit
 reference on seeded samples: 300 present values at fractional times (1 to 12 compounding
 periods a year, 1 day to 40 years, rates from −0.5 to 1), 250 with continuous compounding and
 400 discount factors between 0.1 and 10 are all within half a unit of their last digit.

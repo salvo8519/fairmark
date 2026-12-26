@@ -155,6 +155,17 @@ gate is T13, ticked last with T14 to T16.
       2026-12-25): test AC39 first in `capital_budgeting_promotion.rs`, then the step and its
       convention in `tvm.rs`; `tvm-xnpv.md`, the migration guide and `changes/556.improvement.md`
       in both editions. Done: AC39 passes and `uv run just check` passes (2026-12-25).
+- [x] T32 The totals rule in the time value of money (R42, maintainer decision of 2026-12-25):
+      tests AC40 and AC41 first in `crates/fairmark-core/tests/tvm_totals_rule.rs`, expected
+      values from exact rationals (Python `fractions`); then `PresentValueSum` holds its terms
+      and its total is the shared `num::total`, the convention line `num::totals_convention`
+      replaces the decimal sum in `tvm.npv`, `tvm.xnpv`, `tvm.profitability_index` and
+      `tvm.equivalent_annual_annuity`, `tvm.present_value` version 4;
+      `tvm.irr` 7, `tvm.xirr` 6, `dcf.fcff` 8 and `dcf.fcfe` 6 for their solvers (R37); the bound
+      of R29 restated (AC32); the precision page names no method of the time value of money as
+      an exception; pages, migration guide and release notes in both editions;
+      `uv run just generate`. Done: AC32, AC36, AC39, AC40 and AC41 pass, every golden case
+      passes unchanged, and `uv run just check` passes (2026-12-26).
 - [x] T27 Gates in pieces: `just lint`, `just check-generated`, `cargo test --workspace`,
       `uv run pytest`, `just docs`, `docs_sync.py impact`, `i18n.py check`,
       `method_status.py check`, `check_style.py`. Then T13 to T16. Done on 2026-12-25, after

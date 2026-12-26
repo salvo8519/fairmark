@@ -1107,9 +1107,11 @@ fn r19_versions_and_status() {
     }
     // Moved since by SPEC-0001, amendment of 2026-12-23 (issue #539).
     // Moved again by SPEC-0001 Decision 33 (issue #552): the exact net financial position.
-    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "7");
-    // Moved again by SPEC-0001 Decision 34 (issue #552): the totals rule.
-    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "5");
+    // Moved again by SPEC-0016 R42 (issue #556): the IRR of the acquisition on the NPV of the
+    // totals rule.
+    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "8");
+    // Moved again by SPEC-0001 Decision 34 (issue #552): the totals rule; then by SPEC-0016 R42.
+    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "6");
 }
 
 // ---------------------------------------------------------------- code review of #496
@@ -1458,8 +1460,8 @@ fn d1_an_exact_break_even_is_recovered_at_its_period() {
     }
 }
 
-/// Audit D2, amended by the promotion audit F6 (SPEC-0016 R29): the convention states the
-/// bound that holds, from the partial sums of the two additions (tested in
+/// Audit D2, amended by the promotion audit F6 (SPEC-0016 R29) and by R42: the convention
+/// states the bound that holds, from the last digits of the values shown (tested in
 /// `capital_budgeting_promotion.rs`, AC32).
 #[test]
 fn d2_the_pi_convention_names_the_digit() {
@@ -1469,7 +1471,7 @@ fn d2_the_pi_convention_names_the_digit() {
     );
     assert!(has_convention(
         &out,
-        "below 2n + 1 units in the last digit of the largest of those values"
+        "at most (n + 2)/2 units in the last digit of the largest of those values"
     ));
 }
 

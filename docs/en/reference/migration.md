@@ -33,8 +33,8 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `coc.wacc` | 1 | 2 (3 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
-| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule)) | changed | changed (`discount_factor` of a period nullable) |
-| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position and the totals rule](#the-totals-rule)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule); 6 with [the IRR of the totals rule](#the-irr-of-the-totals-rule)) | changed | changed (`discount_factor` of a period nullable) |
+| `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position and the totals rule](#the-totals-rule); 8 with [the IRR of the totals rule](#the-irr-of-the-totals-rule)) | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule)) | changed | unchanged |
 | `loans.amortisation_schedule` | 1 | 4 | changed | unchanged (descriptions corrected) |
 | `loans.instalment` | 1 | 4 | changed | unchanged |
@@ -52,11 +52,11 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `tvm.future_value` | 1 | 3 | changed | unchanged |
 | `tvm.mirr` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#tvmmirr-version-4)) | changed | unchanged |
 | `tvm.perpetuity` | 1 | 2 | changed | unchanged |
-| `tvm.present_value` | 1 | 3 | changed | changed (items of `discount_factors` nullable) |
+| `tvm.present_value` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#tvmpresent_value-version-4)) | changed | changed (items of `discount_factors` nullable) |
 | `tvm.xnpv` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#tvmnpv-version-5-and-tvmxnpv-version-4)) | changed | changed (`discount_factor` of a flow nullable) |
-| `tvm.irr` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
+| `tvm.irr` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver); 7 with [the IRR of the totals rule](#the-irr-of-the-totals-rule)) | changed | unchanged |
 | `tvm.npv` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#tvmnpv-version-5-and-tvmxnpv-version-4)) | changed | unchanged |
-| `tvm.xirr` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
+| `tvm.xirr` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver); 6 with [the IRR of the totals rule](#the-irr-of-the-totals-rule)) | changed | unchanged |
 | Result envelope | 1 | 2 | not applicable | changed |
 | Code catalogue schema, `schemas/codes/v1.json` | none | 1 | not applicable | new |
 
@@ -751,27 +751,74 @@ for a sum below the precision.
 
 ## `tvm.npv` version 5 and `tvm.xnpv` version 4
 
-Both follow 0.1.0-alpha.2 and are not yet released. No number, input field or output field
-changes; `v4.json` of `tvm.npv` and `v3.json` of `tvm.xnpv`, with their output snapshots, are
-not edited (SPEC-0016 amendment A, R39 to R41; issue #556).
+Both follow 0.1.0-alpha.2 and are not yet released. No input field or output field changes;
+`v4.json` of `tvm.npv` and `v3.json` of `tvm.xnpv`, with their output snapshots, are not edited
+(SPEC-0016 amendment A, R39 to R42; issue #556).
 
+- **Values (the totals rule).** The net present value is the exact sum of the present values
+  shown, rounded once, half to even, where versions 4 and 3 added them one at a time in decimal
+  arithmetic, each addition rounded to 28 or 29 significant digits. It can move in its last
+  digits (by up to 45 units of the last digit in a seeded sample of 300 series): −1000, 1, 1, 1
+  at 10% give −997.5131480090157776108189331, where version 4
+  gave −997.5131480090157776108189332; `tvm.xnpv` gives the same on dates one year apart. A
+  partial sum beyond the decimal range is no longer `FM-E008` when the total fits: only the
+  total can exceed the range. Every golden case keeps its digits. The NPV of
+  `tvm.profitability_index` and `tvm.equivalent_annual_annuity`, still at version 1, is the same
+  number, and the function that `tvm.irr`, `tvm.xirr` and the acquisition IRR of `dcf.fcff` and
+  `dcf.fcfe` set to zero is this sum, so `npv_at_irr` stays the `npv` of `tvm.npv` at the rate
+  returned.
 - **`tvm.npv` version 5.** The explain step "Net present value" writes the present values it
   adds, for example `-1000 + 272.72… + 330.57…`, where version 4 wrote `Σ present values`, and
-  one line of `explain.conventions` states that the NPV is the decimal sum of the present values
-  shown, in the order of the flows. `explain` is versioned with the envelope (ADR 0014 G4), so
-  this is not a breaking output change; the version tells which explain a result carries.
+  one line of `explain.conventions`, the line of the totals rule that the DCF methods write,
+  states how the NPV is formed.
 - **`tvm.xnpv` version 4.** The description of `year_fraction` in `v4.output.json` reads "the
   exact ratio of the day count rounded once to a decimal (at most 28 decimal places and a
   96-bit mantissa, so fewer decimal places above about 7.92 years)": version 3 said "rounded
   once to 28 decimal places", which is not true above about 7.92 years. The explain step "Net
   present value" writes the present values it adds through the same helper as `tvm.npv`, a
   payment after the first flow as a subtraction, for example `-1000 + 272.65… − 43.34… +
-  660.98…`, where version 3 wrote `Σ present values`, and one line of `explain.conventions`
-  states that the XNPV is the decimal sum of the present values shown, in the order of the
-  flows.
+  660.98…`, where version 3 wrote `Σ present values`, and the line of the totals rule states how
+  the XNPV is formed.
 
-What to change: nothing, unless a client compares `explain` line by line or checks
-`meta.method_version`.
+What to change: nothing, unless a client compares the last digit of `npv` or `xnpv` with a
+result of the earlier version, relies on `FM-E008` for a partial sum, compares `explain` line by
+line or checks `meta.method_version`.
+
+## `tvm.present_value` version 4
+
+Version 4 follows 0.1.0-alpha.2 and is not yet released (SPEC-0016 R42, SPEC-0002 R15; issue
+#556). No input field or output field changes; `v3.json` and `v3.output.json` are not edited.
+
+- **Values.** `present_value` is the exact sum of `present_values`, rounded once (the totals
+  rule), where version 3 added them one at a time in decimal arithmetic: it can move in its last
+  digits. 100, 1, 1, 1 at 10%, end of period, give 93.16986544634929308107369715,
+  where version 3 gave 93.16986544634929308107369714. A partial sum beyond the decimal range is
+  no longer `FM-E008` when the total fits. Every golden case keeps its digits.
+- **Explain.** One line of `explain.conventions` states the totals rule; the step "Present
+  value" keeps `Σ present values` over the present values of the steps above.
+
+What to change: nothing, unless a client compares the last digit of `present_value` with a
+result of version 3, relies on `FM-E008` for a partial sum or compares `explain` line by line.
+
+## The IRR of the totals rule
+
+`tvm.irr` version 7, `tvm.xirr` version 6, `dcf.fcff` version 8 and `dcf.fcfe` version 6 follow
+0.1.0-alpha.2 and are not yet released (SPEC-0016 R42, SPEC-0015 R10; issue #556). No input
+field or output field changes; the earlier snapshots are not edited.
+
+- **Values.** The function that each solver sets to zero is the net present value of `tvm.npv`
+  version 5 (or of `tvm.xnpv` version 4), the exact sum of the present values rounded once,
+  where the earlier versions added them one at a time in decimal arithmetic. `npv_at_irr` and
+  `xnpv_at_xirr` stay the `npv` of `tvm.npv` and the `xnpv` of `tvm.xnpv` at the rate returned,
+  and can move in their last digits; the rate can move in its last digits. On a
+  seeded sample of 300 series, `irr` moved in 21 and `npv_at_irr` in 152, `xirr` in 38 and
+  `xnpv_at_xirr` in 151; the rest kept every digit. In `dcf.fcff` and `dcf.fcfe` only the IRR
+  of the acquisition and its net present value at that rate can move, when `entry_price` is
+  given. Every golden case keeps its digits.
+- **What else a client sees.** `meta.method_version` is the new version.
+
+What to change: nothing, unless a client compares the last digits of an IRR or of the value at
+the IRR with a result of the earlier version.
 
 ## Analyses: where the errors of the evaluated method point
 

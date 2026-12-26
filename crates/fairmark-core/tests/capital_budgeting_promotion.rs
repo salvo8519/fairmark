@@ -465,9 +465,9 @@ fn ac31_messages_name_the_value_beyond_the_range() {
 
 // ---------------------------------------------------------------- the bound of R29
 
-/// AC32 (R29): the NPV and PV(1..n) − I_0 can differ by many units in the last digit of
-/// PV(1..n); the difference is within the bound the convention states, which the test computes
-/// from the partial sums of both additions.
+/// AC32 (R29, as amended by R42): the NPV and PV(1..n) − I_0 can differ by more than one unit
+/// in the last digit of PV(1..n); the difference is within the bound the convention states,
+/// which the test computes from the units of the last digits of the values shown.
 #[test]
 fn ac32_the_npv_and_the_future_flows_are_within_the_stated_bound() {
     let flows = [
@@ -505,28 +505,24 @@ fn ac32_the_npv_and_the_future_flows_are_within_the_stated_bound() {
         difference > exact(ulp(future)),
         "{difference} within one unit of {future}"
     );
-    // R29 as amended by R38: half a unit of each present value shown after t = 0, one unit of
-    // each partial sum of the NPV, as the engine adds them, and half a unit of PV(1..n).
+    // R29 as amended by R42: half a unit of the NPV, of each present value shown after t = 0
+    // and of PV(1..n): the NPV rounds the exact sum of the values shown once.
     let half = Decimal::new(5, 1);
-    let (mut bound, mut largest) = (half * ulp(future), ulp(future));
+    let npv = d(&v["npv"]);
+    let (mut bound, mut largest) = (half * (ulp(future) + ulp(npv)), ulp(future).max(ulp(npv)));
     for pv in &pvs[1..] {
         bound += half * ulp(*pv);
         largest = largest.max(ulp(*pv));
     }
-    let mut npv = pvs[0];
-    for pv in &pvs[1..] {
-        npv += pv;
-        bound += ulp(npv);
-        largest = largest.max(ulp(npv));
-    }
     // The bound rounded up to the 24 places of the comparison: it only grows.
     let ceiling = bound.round_dp_with_strategy(24, rust_decimal::RoundingStrategy::AwayFromZero);
     assert!(difference <= exact(ceiling), "{difference} beyond {bound}");
-    assert!(bound < Decimal::from(2 * (pvs.len() - 1) + 1) * largest);
+    let n = Decimal::from(pvs.len() - 1);
+    assert!(bound <= (n + Decimal::TWO) / Decimal::TWO * largest);
     assert!(
         has_convention(
             &out,
-            "below 2n + 1 units in the last digit of the largest of those values"
+            "at most (n + 2)/2 units in the last digit of the largest of those values"
         ),
         "{:#?}",
         conventions(&out)
@@ -698,10 +694,10 @@ fn ac38_the_year_fraction_of_xnpv_is_described_as_computed() {
     assert!(schema.contains("at most 28 decimal places and a 96-bit mantissa"));
 }
 
-/// AC39 (R39, R41): the step "Net present value" of `tvm.npv` version 5 and of `tvm.xnpv`
-/// version 4 writes its terms through the helper of R31, a negative term after the first as a
-/// subtraction; its value is the decimal sum of the present values shown, in the order of the
-/// flows, which one line of `explain.conventions` states. No number changes.
+/// AC39 (R39, R41, as amended by R42): the step "Net present value" of `tvm.npv` version 5 and
+/// of `tvm.xnpv` version 4 writes its terms through the helper of R31, a negative term after the
+/// first as a subtraction; its value is the exact sum of the present values shown, rounded once,
+/// which the convention of the totals rule states.
 #[test]
 fn ac39_the_npv_and_the_xnpv_write_their_terms() {
     // The terms written: the present values shown, the sign of a later negative one as `−`.
@@ -715,8 +711,15 @@ fn ac39_the_npv_and_the_xnpv_write_their_terms() {
         }
         formula
     }
-    fn decimal_sum(pvs: &[&str]) -> Decimal {
-        pvs.iter().map(|p| Decimal::from_str(p).unwrap()).sum()
+    // The value is the exact sum rounded once: within half a unit of its last digit of the
+    // exact sum, computed in whole numbers of 10^-28 (no decimal addition rounds it).
+    fn is_the_exact_sum_rounded_once(value: Decimal, pvs: &[&str]) -> bool {
+        let units = |x: Decimal| x.mantissa() * 10i128.pow(28 - x.scale());
+        let exact: i128 = pvs
+            .iter()
+            .map(|p| units(Decimal::from_str(p).unwrap()))
+            .sum();
+        2 * (units(value) - exact).abs() <= units(ulp(value))
     }
 
     let npv = ok(
@@ -734,11 +737,8 @@ fn ac39_the_npv_and_the_xnpv_write_their_terms() {
     assert_eq!(s["formula"], written(&pvs));
     assert!(s["formula"].as_str().unwrap().contains(" − "), "{s:#}");
     assert_eq!(s["value"], npv["value"]["npv"]);
-    assert_eq!(d(&npv["value"]["npv"]), decimal_sum(&pvs));
-    assert!(has_convention(
-        &npv,
-        "the NPV is the decimal sum of the present values shown, added in the order of the flows"
-    ));
+    assert!(is_the_exact_sum_rounded_once(d(&npv["value"]["npv"]), &pvs));
+    assert!(has_convention(&npv, "totals rule: the NPV"));
 
     let xnpv = ok(
         "tvm.xnpv",
@@ -759,9 +759,9 @@ fn ac39_the_npv_and_the_xnpv_write_their_terms() {
     assert_eq!(s["formula"], written(&pvs));
     assert!(s["formula"].as_str().unwrap().contains(" − "), "{s:#}");
     assert_eq!(s["value"], xnpv["value"]["xnpv"]);
-    assert_eq!(d(&xnpv["value"]["xnpv"]), decimal_sum(&pvs));
-    assert!(has_convention(
-        &xnpv,
-        "the XNPV is the decimal sum of the present values shown, added in the order of the flows"
+    assert!(is_the_exact_sum_rounded_once(
+        d(&xnpv["value"]["xnpv"]),
+        &pvs
     ));
+    assert!(has_convention(&xnpv, "totals rule: the XNPV"));
 }

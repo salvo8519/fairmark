@@ -93,7 +93,7 @@
       "type": "array"
     },
     "fv_positive_flows": {
-      "description": "Value at the latest date of the positive net amounts, at the reinvestment rate, in\ncurrency units: the decimal sum of the values shown.",
+      "description": "Value at the latest date of the positive net amounts, at the reinvestment rate, in\ncurrency units: the exact sum of the exact values, rounded once (SPEC-0016 R38), so it\ncan differ in its last digit from the sum of the values shown.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     },
@@ -103,7 +103,7 @@
       "type": "string"
     },
     "pv_negative_flows": {
-      "description": "Present value at the earliest date of the negative net amounts, at the finance rate, in\ncurrency units: the decimal sum of the present values shown.",
+      "description": "Present value at the earliest date of the negative net amounts, at the finance rate, in\ncurrency units: the exact sum of the exact present values, rounded once (SPEC-0016 R38),\nso it can differ in its last digit from the sum of the present values shown.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     },

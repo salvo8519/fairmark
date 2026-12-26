@@ -60,7 +60,7 @@ assert r.npv == fm.tvm.npv("0.10", [-1000, 300, 400, 500, 200]).npv
 | --- | --- | --- |
 | Time origin | `cash_flows[0]` at $t = 0$, not discounted | fixed |
 | Index | present value of the flows after $t = 0$ over the initial investment; later outflows in the numerator with their sign | fixed |
-| NPV | the decimal sum of every present value shown in the order of the flows, as `tvm.npv` adds them, each addition exact unless its sum needs more than 28 significant digits and then rounded by at most one unit in the last digit of that sum; $PV_{1..n}$ is the exact sum rounded once. So $\lvert NPV - (PV_{1..n} - I_0) \rvert$ is at most half a unit in the last digit of each present value shown after $t = 0$, plus one unit in the last digit of each partial sum of the NPV, plus half a unit in the last digit of $PV_{1..n}$: below $2n + 1$ units in the last digit of the largest of those values. With an investment much larger than the present values that follow it, that is many units in the last digit of $PV_{1..n}$ | fixed |
+| NPV | the totals rule, as `tvm.npv`: the exact sum of every present value shown, rounded once; $PV_{1..n}$ is the exact sum of the exact present values after $t = 0$, rounded once. So $\lvert NPV - (PV_{1..n} - I_0) \rvert$ is at most half a unit in the last digit of the NPV, plus half a unit in the last digit of each present value shown after $t = 0$, plus half a unit in the last digit of $PV_{1..n}$: at most $(n + 2)/2$ units in the last digit of the largest of those values. With an investment much larger than the present values that follow it, that is more than one unit in the last digit of $PV_{1..n}$ | fixed |
 
 ## Errors
 
@@ -76,7 +76,8 @@ assert r.npv == fm.tvm.npv("0.10", [-1000, 300, 400, 500, 200]).npv
 Each present value is the correctly rounded value of $CF_t / (1 + r)^t$, the one of
 `tvm.npv`; $PV_{1..n}$ is the exact sum rounded once, the correctly rounded value (the terms
 added at 256 bits with a proven error bound, the exact sum where the bound does not decide),
-the NPV the decimal sum of `tvm.npv`, within the bound of the NPV convention above, and the
+the NPV the exact sum of the present values shown rounded once, the one of `tvm.npv`, within
+the bound of the NPV convention above, and the
 index one division rounded once
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 golden cases are checked to $10^{-20}$.

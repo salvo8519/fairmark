@@ -195,7 +195,7 @@ impl Flows {
             },
         )?;
         let mut sum = PresentValueSum::default();
-        sum.add(self.at_zero, Decimal::ZERO, slope, "acquisition")?;
+        sum.add(self.at_zero, Decimal::ZERO, slope)?;
         let half = if self.mid_period {
             Decimal::new(5, 1)
         } else {
@@ -203,14 +203,13 @@ impl Flows {
         };
         for (k, (cf, factor)) in self.periods.iter().zip(curve.factors()).enumerate() {
             let t = num::sub(Decimal::from(k as u64 + 1), half)?;
-            sum.add(shared::value(*cf, factor)?, t, slope, "acquisition")?;
+            sum.add(shared::value(*cf, factor)?, t, slope)?;
         }
         if let Some(tv) = self.at_horizon {
             sum.add(
                 shared::value(tv, curve.end())?,
                 Decimal::from(n as u64),
                 slope,
-                "acquisition",
             )?;
         }
         Ok(sum)
@@ -278,17 +277,17 @@ fn solve(flows: &Flows) -> Result<(Solution, Decimal)> {
     }
     let sol = solve_rate(
         "IRR",
-        |r| flows.value(r, false).map(|s| s.total),
+        |r| flows.value(r, false)?.total(),
         |r| {
             let sum = flows.value(r, true)?;
-            Ok((sum.total, sum.slope(num::one_plus(r)?)?))
+            Ok((sum.total()?, sum.slope(num::one_plus(r)?)?))
         },
         DEFAULT_GUESS,
         Compounding::Annual,
         sign_changes(amounts.iter()),
         &solver_grid(),
     )?;
-    let npv_at = flows.value(sol.rate, false)?.total;
+    let npv_at = flows.value(sol.rate, false)?.total()?;
     Ok((sol, npv_at))
 }
 
@@ -544,7 +543,7 @@ mod tests {
             mid_period: true,
         };
         let sum = flows.value(Decimal::ZERO, true).unwrap();
-        assert_eq!(sum.total, Decimal::from(30));
+        assert_eq!(sum.total().unwrap(), Decimal::from(30));
         assert_eq!(sum.slope(Decimal::ONE).unwrap(), Decimal::from(-140));
     }
 

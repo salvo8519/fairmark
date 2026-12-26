@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: d02a545b661d
+source_hash: 8f61aa6e83bc
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -13,7 +13,11 @@ dei tassi, la collocazione temporale dei flussi, il valore terminale e il moment
 viene attualizzato. Una scelta non fornita assume un valore predefinito documentato, riportato
 nel risultato.
 
-Versione del metodo: 7. La versione 7 calcola la posizione finanziaria netta e i totali della regola
+Versione del metodo: 8. La versione 8 calcola il TIR di un'acquisizione sul valore attuale
+netto della regola dei totali, quello di `tvm.irr` versione 7: con `entry_price`, il TIR e il
+valore attuale netto a quel tasso possono spostarsi nelle ultime cifre; nient'altro cambia
+([migrazione](../reference/migration.md#il-tir-della-regola-dei-totali)). La versione 7 calcola la
+posizione finanziaria netta e i totali della regola
 dei totali (il valore attuale dei flussi espliciti, il value of operations, il totale delle attività
 non operative, l'enterprise value, i totali dei debt-like items e delle partecipazioni di minoranza,
 l'equity value e i totali di una costruzione dei flussi) ciascuno come un'unica somma esatta dei

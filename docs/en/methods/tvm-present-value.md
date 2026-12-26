@@ -6,7 +6,12 @@ beginning of their period. It returns the discount factor and the present value 
 and their sum. Use it when the cost of capital changes over the plan, or when the timing of the
 flows within each period must be explicit.
 
-Method version: 3. Version 3 divides each flow by its exact compounding factor, rounded once,
+Method version: 4. Version 4 computes the total as the exact sum of the present values shown,
+rounded once (the totals rule), the present values of the steps above: the total can move in its
+last digits from version 3, which
+added them one at a time in decimal arithmetic, and a partial sum beyond the decimal range is
+no longer an error when the total fits. Version 3 divides each flow by its exact compounding
+factor, rounded once,
 instead of multiplying it by a rounded discount factor; every reported discount factor is the
 correctly rounded value. Results can move in their last digits, towards the exact value. The
 explain of a curve of different rates is a chain of cumulative growths, and a discount factor
@@ -142,7 +147,9 @@ Every present value and every reported discount factor is the correctly rounded 
 formula, at most half a unit of its last digit from the exact value, at the end, the beginning
 and the middle of the period: the half period is a square root, also correctly rounded
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
-The total is the sum of the present values shown. Measured against an independent 50-digit
+The total is the exact sum of the present values shown, rounded once: 100, 1, 1, 1 at 10%,
+end of period, give 93.16986544634929308107369715, where version 3 gave
+93.16986544634929308107369714. Measured against an independent 50-digit
 reference: each of 26,172 discount factors of seeded curves of 1 to 60 periods, under the three
 timings, is the correctly rounded value, and so is every present value of the golden case of
 300 periods at 10%; 6,084 present values at mid period, of this method and of `dcf.fcff`, are

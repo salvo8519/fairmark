@@ -7,7 +7,11 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 7. Version 7 computes the net financial position and the totals of the totals
+Method version: 8. Version 8 computes the IRR of an acquisition on the net present value of
+the totals rule, the one of `tvm.irr` version 7: with `entry_price`, the IRR and the net present
+value at that rate can move in their last digits; nothing else changes
+([migration](../reference/migration.md#the-irr-of-the-totals-rule)). Version 7 computes the net
+financial position and the totals of the totals
 rule (the present value of the explicit flows, the value of operations, the total of the
 non-operating assets, the enterprise value, the totals of the claims, the equity value and the
 totals of a build-up) each as one exact sum of the values shown, rounded once: it differs from
