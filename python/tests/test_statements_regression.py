@@ -66,6 +66,9 @@ ADDED_CONVENTIONS = (
     "one year: `changes` is empty (R23)",
     "capital expenditure is not estimated from the changes",
     "the change in total funds invested equals the change in total sources",
+    # SPEC-0005 R63 (issue #561, version 6): the totals rule, stated; no value of the base
+    # changes, which this test checks.
+    "totals rule: every aggregate, subtotal and change computed from amounts",
 )
 ADDED_STEP = re.compile(
     r"Change in (operating fixed assets|operating working capital|operating provisions|"
@@ -969,7 +972,8 @@ def test_version_5_snapshots_are_those_of_amendment_l() -> None:
         "EsmaSumField",
     }
     history = snapshots.schema_history()["methods"]["statements.reorganise"]
-    assert history["current"] == "5"
+    # Version 6 (issue #561, SPEC-0005 R63) follows; version 5 stays in the history.
+    assert history["current"] == "6"
     assert history["versions"]["5"]["introduced_in"] == "unreleased"
 
 
