@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: 1f17b34552fc
+source_hash: fd344de709ef
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -11,26 +11,24 @@ irregolari. L'algoritmo è deterministico, rifiuta gli input per i quali più di
 risolve l'equazione e dichiara se l'unicità del tasso restituito è dimostrata. Con i valori di
 default il risultato coincide con quello della funzione `XIRR` dei fogli di calcolo.
 
-Versione del metodo: 6. La versione 6 compensa in modo esatto i flussi di una stessa data e decide i
-cambi di segno sugli importi netti esatti (issue #561; vedi la [guida alla
-migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
-versione 5 riporta `solver` come elenco chiuso di valori, `newton`, `bisection` o `grid_exact_root`,
-i nomi di [`tvm.irr`](tvm-irr.md) e dei metodi DCF; la versione 4 scriveva il testo "grid (exact
-root)" per una radice esatta sulla griglia. Nessun numero cambia
-([migrazione](../reference/migration.md#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)). La
-versione 4 accetta ogni iterata all'interno del dominio del tasso cercato, $r > -m$ con $m$ periodi
-di capitalizzazione all'anno e nessun limite con capitalizzazione continua, mentre la versione 3
-rifiutava qualsiasi iterata pari o inferiore a −1: con $m > 1$ viene ora trovato un tasso tra $-m$ e
-−1 (per esempio −1,1158 con capitalizzazione mensile per −100 seguito da +31 un anno dopo), e
-`solver`, `iterations` e alcuni risultati cambiano. Il valore attuale netto è la funzione di
-[`tvm.xnpv`](tvm-xnpv.md) versione 3, quindi `xnpv_at_xirr` è esattamente l'`xnpv` di `tvm.xnpv` al
-tasso restituito. La versione 3 modifica il contratto, non i numeri: `null` è letto come non
-fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di input e lo
-schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione dalla
-0.1.0-alpha.1](../reference/migration.md). La versione 2 rifiuta un `guess` fuori dal dominio del
-tasso (guess per periodo di capitalizzazione pari o inferiore a −100%) con `FM-E003` prima di ogni
-iterazione; la versione 1 ignorava un guess di questo tipo. I risultati per ogni altro guess non
-cambiano.
+Versione del metodo: 5. La versione 5 riporta `solver` come elenco chiuso di valori, `newton`,
+`bisection` o `grid_exact_root`, i nomi di [`tvm.irr`](tvm-irr.md) e dei metodi DCF; la versione 4
+scriveva il testo "grid (exact root)" per una radice esatta sulla griglia. Nessun numero cambia
+([migrazione](../reference/migration.md#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)). La versione 4 accetta ogni iterata all'interno del dominio del tasso
+cercato, $r > -m$ con $m$ periodi di capitalizzazione all'anno e nessun limite con
+capitalizzazione continua, mentre la versione 3 rifiutava qualsiasi iterata pari o inferiore a
+−1: con $m > 1$ viene ora trovato un tasso tra $-m$ e −1 (per esempio −1,1158 con
+capitalizzazione mensile per −100 seguito da +31 un anno dopo), e `solver`, `iterations` e alcuni
+risultati cambiano. Il valore attuale netto è la funzione di [`tvm.xnpv`](tvm-xnpv.md) versione
+3, quindi `xnpv_at_xirr` è esattamente l'`xnpv` di `tvm.xnpv` al tasso restituito. La versione 3
+modifica il contratto, non i numeri: `null` è letto come
+non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
+input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
+La versione 2 rifiuta un `guess` fuori dal dominio del tasso (guess
+per periodo di capitalizzazione pari o inferiore a −100%) con `FM-E003` prima di ogni
+iterazione; la versione 1 ignorava un guess di questo tipo. I risultati per ogni altro guess
+non cambiano.
 
 ## Formula
 
@@ -134,7 +132,6 @@ $s = 1$ l'unicità del tasso è dimostrata.
 | Griglia dell'algoritmo | tassi annui effettivi da −0.99 a 10, convertiti nella capitalizzazione | fissa |
 | Criterio di arresto | passo sul tasso al massimo $10^{-18}$, al massimo 200 iterazioni | fisso |
 | Punto di partenza del metodo di Newton | `guess` | `0.10` |
-| Flussi di una stessa data | compensati in modo esatto; i cambi di segno sono contati sugli importi netti esatti (issue #561) | fissa |
 
 Ogni convenzione è riportata indicando se è stata fornita o se è il default, e il risultato
 dichiara se l'unicità è dimostrata o non verificata, con il motivo.

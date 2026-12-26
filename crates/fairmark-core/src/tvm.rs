@@ -1156,40 +1156,24 @@ fn dated_npv_and_slope(
     Ok((sum.total, sum.slope(base)?))
 }
 
-/// The sign of each net amount in time order, netting flows that fall at the same time `t`:
-/// -1, 0 or 1. Under 30/360 two different dates can share a year fraction, so netting is on
-/// `t`, not on the date (the sign-change count must describe the function that is solved).
-/// Each net amount is the exact sum of its flows (the totals rule) and its sign is that of the
-/// exact sum, so that a net amount below the precision keeps its sign; `FM-E008` only when a
-/// net amount, not a partial sum, exceeds the decimal range.
-fn net_signs_by_time(flows: &[DatedCashFlow], ts: &[Decimal]) -> Result<Vec<Decimal>> {
+/// Amounts in time order, netting flows that fall at the same time `t`. Under 30/360 two
+/// different dates can share a year fraction, so netting is on `t`, not on the date (the
+/// sign-change count must describe the function that is solved).
+fn net_by_time(flows: &[DatedCashFlow], ts: &[Decimal]) -> Result<Vec<Decimal>> {
     let mut pairs: Vec<(Decimal, Decimal)> = ts
         .iter()
         .copied()
         .zip(flows.iter().map(|f| f.amount))
         .collect();
     pairs.sort_by_key(|p| p.0);
-    let mut groups: Vec<(Decimal, Vec<Decimal>)> = Vec::new();
+    let mut out: Vec<(Decimal, Decimal)> = Vec::new();
     for (t, amount) in pairs {
-        match groups.last_mut() {
-            Some((last_t, amounts)) if *last_t == t => amounts.push(amount),
-            _ => groups.push((t, vec![amount])),
+        match out.last_mut() {
+            Some((last_t, last)) if *last_t == t => *last = num::add(*last, amount)?,
+            _ => out.push((t, amount)),
         }
     }
-    groups
-        .into_iter()
-        .map(|(_, amounts)| {
-            num::total(amounts.iter().copied())?;
-            let net = Exact::sum(amounts);
-            Ok(if net.is_zero() {
-                Decimal::ZERO
-            } else if net.is_negative() {
-                Decimal::NEGATIVE_ONE
-            } else {
-                Decimal::ONE
-            })
-        })
-        .collect()
+    Ok(out.into_iter().map(|(_, a)| a).collect())
 }
 
 /// The compounding factor of a time `t` as the formula of a method writes it, with the
@@ -1397,11 +1381,9 @@ pub struct XirrOutput {
     pub tolerance: Decimal,
 }
 
-/// What `check_xirr` resolved: the time axis, the signs of the flows netted by time and the
-/// guess.
+/// What `check_xirr` resolved: the time axis, the flows netted by time and the guess.
 struct XirrChecked {
     axis: TimeAxis,
-    /// The sign of each net amount, -1, 0 or 1 ([`net_signs_by_time`]).
     netted: Vec<Decimal>,
     guess: Decimal,
 }
@@ -1419,7 +1401,7 @@ fn check_xirr(input: &XirrInput) -> Result<XirrChecked> {
     let axis = time_axis(flows, None, dc)?;
     // The flows of one time netted beyond the decimal range name the flows and the day count
     // given, which puts dates at one time (SPEC-0015 decision D27).
-    let netted = net_signs_by_time(flows, &axis.times).map_err(|e| match e {
+    let netted = net_by_time(flows, &axis.times).map_err(|e| match e {
         FairmarkError::Overflow(_) => error::net_amount_beyond_range(
             "/cash_flows",
             if input.day_count.is_some() {
@@ -1469,10 +1451,6 @@ pub fn xirr(input: &XirrInput) -> Result<(XirrOutput, Explain)> {
         ex.step(format!("Year fraction, {}", f.date), formula.clone(), *t);
     }
     ex.convention(format!("times measured from the earliest flow date {v}"));
-    ex.convention(
-        "flows at the same time are netted exactly before their sign changes are counted: the \
-         sign of a net amount is the sign of the exact sum of its flows",
-    );
     solver_conventions(
         &mut ex,
         "effective annual rates, each expressed in the compounding of the result",
@@ -2365,7 +2343,7 @@ impl Method for Xirr {
     // Version 2 (SPEC-0002 Decision of 2026-11-08, issue #190): a guess outside the rate
     // domain is refused with `FM-E003` instead of being ignored. Version 5 (SPEC-0002 R14,
     // issue #553): `solver` is the enumeration `IrrSolver`, as in `tvm.irr`.
-    const VERSION: &'static str = "6";
+    const VERSION: &'static str = "5";
     type Input = XirrInput;
     type Output = XirrOutput;
 

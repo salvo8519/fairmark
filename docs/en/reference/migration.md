@@ -55,7 +55,7 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `tvm.xnpv` | 1 | 3 | changed | changed (`discount_factor` of a flow nullable) |
 | `tvm.irr` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | `tvm.npv` | 2 | 4 | changed | unchanged |
-| `tvm.xirr` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver); 6 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
+| `tvm.xirr` | 2 | 4 (5 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
 | Result envelope | 1 | 2 | not applicable | changed |
 | Code catalogue schema, `schemas/codes/v1.json` | none | 1 | not applicable | new |
 
@@ -449,7 +449,6 @@ versions. Recomputing any step from what it writes now gives its value.
 | `tv.compare` | 5 | runs the techniques above |
 | `dcf.fcff`, `dcf.fcfe` | 8, 6 | the nested terminal value, the growth of a `linear_decline` period, a flow grown from the one before it, the implied growth of the last given period, the flow at t = 0 of an acquisition |
 | `tvm.perpetuity` | 3 | P / (r − g) and PV × (1 + r) |
-| `tvm.xirr` | 6 | the flows of one time netted exactly; their sign decides the sign changes |
 | `rates.real_nominal` | 3 | (1 + r) / (1 + i) − 1 and (1 + r) × (1 + i) − 1 |
 | `series.project` | 4 | the value of each period, the stated growth of a linear rule, a converted growth and the effective annual growth |
 | `loans.instalment` | 5 | the total paid n × A + B |
@@ -459,22 +458,21 @@ versions. Recomputing any step from what it writes now gives its value.
 | `coc.beta_relever`, `coc.beta_peers` | 3 | the leverage factor, the levered and unlevered betas, the median and the sum of the betas |
 | `statements.reorganise` | 6 | every aggregate, subtotal and side of a check; what remains of a source after the adjustments |
 
-- **Values.** A value changes in its last digit where the earlier versions rounded inside a
-  formula or a partial sum. For example a Gordon terminal value with a flow of
+- **Values.** A value changes in its last digit where the earlier versions rounded inside a formula
+  or a partial sum. For example a Gordon terminal value with a flow of
   69772.755671500000000000000007, a rate of 9 and a growth of 10^-28 is
   7752.5284079444444444444444461, where version 2 gave 7752.528407944444444444444446; a monthly
-  growth of 0.198 has the effective annual growth 7.7394040104568885961612677274, where version
-  3 gave 7.739404010456888596161267727. One method changes earlier than the last digit:
-  `loans.number_of_instalments` rounded every amount owed of its balance recurrence, so its
-  final instalment could differ from the exact one from about the 20th significant digit
-  (48310.1 at 0.001739192908556241331787973 repaid by 212.2480531: 2.6896843895113554987789211189,
-  where version 3 gave 2.6896843895113554987789155555). `statements.reorganise` no longer fails
-  with `FM-E012` when its net financial position and the sum of its composition were rounded
-  differently, and `tvm.xirr` no longer refuses with `FM-E006` flows whose net amount at one date
-  rounded to zero although it is not zero. A partial result beyond the decimal range no longer
-  raises `FM-E008` when the value fits. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`,
-  `tv.limited_horizon`, `rates.convert` and `dcf.free_cash_flows` do not change. One golden case
-  pins a version and moves with it; no expected value changes. The contracts are unchanged.
+  growth of 0.198 has the effective annual growth 7.7394040104568885961612677274, where version 3
+  gave 7.739404010456888596161267727. One method changes earlier than the last digit:
+  `loans.number_of_instalments` rounded every amount owed of its balance recurrence, so its final
+  instalment could differ from the exact one from about the 20th significant digit (48310.1 at
+  0.001739192908556241331787973 repaid by 212.2480531: 2.6896843895113554987789211189, where version
+  3 gave 2.6896843895113554987789155555). `statements.reorganise` no longer fails with `FM-E012`
+  when its net financial position and the sum of its composition were rounded differently. A partial
+  result beyond the decimal range no longer raises `FM-E008` when the value fits.
+  `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon`, `rates.convert` and
+  `dcf.free_cash_flows` do not change. One golden case pins a version and moves with it; no expected
+  value changes. The contracts are unchanged.
 - **Explain.** Each method names its closed formulas and totals in `explain.conventions`, with
   the rounding of the exact fraction. `series.project` replaces the convention "values: computed
   with 28 to 29 significant digits, not rounded" with that line. A negative value written after

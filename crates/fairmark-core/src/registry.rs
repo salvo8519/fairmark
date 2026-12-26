@@ -4104,8 +4104,7 @@ mod tests {
             ("ratios.debt_service", "6"),
             // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.
             ("tvm.irr", "6"),
-            // Issue #561: the flows of one date netted exactly, 5 → 6.
-            ("tvm.xirr", "6"),
+            ("tvm.xirr", "5"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();

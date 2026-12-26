@@ -164,7 +164,7 @@ No golden file changes: no golden case expects the text "grid (exact root)";
 - The analyses that evaluate `tvm.irr` or `tvm.xirr` report the new versions in their
   conventions; their own versions do not change.
 
-## Amendment of 2026-12-26 — Exact perpetuity, Fisher relation and netting of XIRR (issue #561)
+## Amendment of 2026-12-26 — Exact perpetuity and Fisher relation (issue #561)
 
 Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
 stays Approved. Tier: numerical change. Commit scope: `core`.
@@ -181,19 +181,15 @@ operations is computed exactly. Each step can be recomputed from what it writes.
 ### Problem
 `tvm.perpetuity` computed r − g, and 1 + r for a perpetuity due, as decimals before the division
 and the product; `rates.real_nominal` rounded 1 + r, 1 + i and the quotient or the product
-before subtracting 1; `tvm.xirr` netted the flows of one time one addition at a time, so that
-10^28 + 0.4 − 10^28 netted to 0 and the request was refused with `FM-E006` although the flows
-change sign.
+before subtracting 1. The netting of the flows of `tvm.xirr` at one time, which had the same
+defect, is fixed in pull request #557 with `tvm.xmirr` (maintainer decision of 2026-12-26), not
+here.
 
 ### Requirements (EARS)
 - **R15** — THE ENGINE SHALL compute the present value of `tvm.perpetuity`, P / (r − g), and of
   a perpetuity due, PV × (1 + r), and the rate of `rates.real_nominal`, (1 + r) / (1 + i) − 1 or
   (1 + r) × (1 + i) − 1, each exactly from the values its step writes and rounded once, and name
   them in `explain.conventions`.
-- **R16** — THE ENGINE SHALL net the flows of `tvm.xirr` that fall at the same time exactly and
-  decide the sign of each net amount on its exact value before counting the sign changes
-  (maintainer decision of 2026-12-26); `FM-E008` only when a net amount, not a partial sum,
-  exceeds the decimal range. A convention says so.
 
 ### Acceptance criteria (continued)
 - **AC13** (R15) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
@@ -201,10 +197,8 @@ change sign.
   0.6547870483613493369278396455 is 10959.923343492605820372019842 (version 2: …843); the real
   rate of 7.2870456175349983901442394065 at an inflation of 4.088609 is
   0.6285483159611985102695529184 (version 2: …183).
-- **AC14** (R16) — The flows −1, then 10^28, 0.4 and −10^28 on one date are not refused with
-  `FM-E006` (version 5 refused them).
 
 ### Interfaces (changes)
-`tvm.perpetuity` 2 → 3, `rates.real_nominal` 2 → 3, `tvm.xirr` 5 → 6. No input or output field
-changes. No golden case changes. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the capital
-budgeting indicators follow the totals rule in pull request #557.
+`tvm.perpetuity` 2 → 3, `rates.real_nominal` 2 → 3. No input or output field changes. No golden
+case changes. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the capital budgeting indicators
+follow the totals rule in pull request #557.

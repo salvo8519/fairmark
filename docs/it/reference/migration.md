@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 28d2fd2ab03d
+source_hash: f7dd939690e4
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -61,7 +61,7 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `tvm.xnpv` | 1 | 3 | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
 | `tvm.irr` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | `tvm.npv` | 2 | 4 | modificato | invariato |
-| `tvm.xirr` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo); 6 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `tvm.xirr` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | Busta (envelope) del risultato | 1 | 2 | non applicabile | modificato |
 | Schema del catalogo dei codici, `schemas/codes/v1.json` | nessuna | 1 | non applicabile | nuovo |
 
@@ -480,7 +480,6 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
 | `tv.compare` | 5 | esegue le tecniche qui sopra |
 | `dcf.fcff`, `dcf.fcfe` | 8, 6 | il valore terminale della tecnica annidata, la crescita di un periodo `linear_decline`, un flusso fatto crescere dal precedente, la crescita implicita dell'ultimo periodo fornito, il flusso a t = 0 di un'acquisizione |
 | `tvm.perpetuity` | 3 | P / (r − g) e PV × (1 + r) |
-| `tvm.xirr` | 6 | i flussi di una stessa data compensati in modo esatto; il loro segno decide i cambi di segno |
 | `rates.real_nominal` | 3 | (1 + r) / (1 + i) − 1 e (1 + r) × (1 + i) − 1 |
 | `series.project` | 4 | il valore di ogni periodo, la crescita dichiarata di una regola lineare, una crescita convertita e la crescita annua effettiva |
 | `loans.instalment` | 5 | il totale pagato n × A + B |
@@ -490,23 +489,22 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
 | `coc.beta_relever`, `coc.beta_peers` | 3 | il fattore di leva, i beta levered e unlevered, la mediana e la somma dei beta |
 | `statements.reorganise` | 6 | ogni aggregato, subtotale e lato di un controllo; ciò che resta di una fonte dopo le rettifiche |
 
-- **Valori.** Un valore cambia nell'ultima cifra dove le versioni precedenti arrotondavano
-  dentro una formula o una somma parziale. Per esempio un valore terminale di Gordon con un
-  flusso di 69772.755671500000000000000007, un tasso di 9 e una crescita di 10^-28 è
+- **Valori.** Un valore cambia nell'ultima cifra dove le versioni precedenti arrotondavano dentro
+  una formula o una somma parziale. Per esempio un valore terminale di Gordon con un flusso di
+  69772.755671500000000000000007, un tasso di 9 e una crescita di 10^-28 è
   7752.5284079444444444444444461, dove la versione 2 dava 7752.528407944444444444444446; una
-  crescita mensile di 0.198 ha la crescita annua effettiva 7.7394040104568885961612677274, dove
-  la versione 3 dava 7.739404010456888596161267727. Un metodo cambia prima dell'ultima cifra:
-  `loans.number_of_instalments` arrotondava ogni importo dovuto della ricorrenza del debito
-  residuo, quindi la sua rata finale poteva differire da quella esatta da circa la ventesima
-  cifra significativa (48310.1 al tasso 0.001739192908556241331787973 rimborsato con 212.2480531:
+  crescita mensile di 0.198 ha la crescita annua effettiva 7.7394040104568885961612677274, dove la
+  versione 3 dava 7.739404010456888596161267727. Un metodo cambia prima dell'ultima cifra:
+  `loans.number_of_instalments` arrotondava ogni importo dovuto della ricorrenza del debito residuo,
+  quindi la sua rata finale poteva differire da quella esatta da circa la ventesima cifra
+  significativa (48310.1 al tasso 0.001739192908556241331787973 rimborsato con 212.2480531:
   2.6896843895113554987789211189, dove la versione 3 dava 2.6896843895113554987789155555).
-  `statements.reorganise` non fallisce più con `FM-E012` quando la posizione finanziaria netta
-  e la somma della sua composizione erano arrotondate in modo diverso, e `tvm.xirr` non rifiuta
-  più con `FM-E006` flussi il cui importo netto a una data si arrotondava a zero senza essere
-  zero. Un risultato parziale oltre l'intervallo dei decimali non solleva più `FM-E008` quando
-  il valore vi rientra. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`,
-  `tv.limited_horizon`, `rates.convert` e `dcf.free_cash_flows` non cambiano. Un caso golden
-  fissa una versione e cambia con essa; nessun valore atteso cambia. I contratti sono invariati.
+  `statements.reorganise` non fallisce più con `FM-E012` quando la posizione finanziaria netta e la
+  somma della sua composizione erano arrotondate in modo diverso. Un risultato parziale oltre
+  l'intervallo dei decimali non solleva più `FM-E008` quando il valore vi rientra.
+  `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon`, `rates.convert` e
+  `dcf.free_cash_flows` non cambiano. Un caso golden fissa una versione e cambia con essa; nessun
+  valore atteso cambia. I contratti sono invariati.
 - **Explain.** Ogni metodo nomina le sue formule chiuse e i suoi totali in
   `explain.conventions`, con l'arrotondamento della frazione esatta. `series.project` sostituisce
   la convenzione "values: computed with 28 to 29 significant digits, not rounded" con quella

@@ -7,24 +7,21 @@ solver is deterministic, refuses inputs for which more than one rate solves the 
 states whether the rate it returns is proven unique. With the defaults, the result is that of
 the spreadsheet `XIRR` function.
 
-Method version: 6. Version 6 nets the flows at one time exactly and decides the sign changes on the
-exact net amounts (issue #561; see the [migration
-guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 5 reports
-`solver` as a fixed list of values, `newton`, `bisection` or `grid_exact_root`, the names of
-[`tvm.irr`](tvm-irr.md) and of the DCF methods; version 4 wrote the text "grid (exact root)" for an
-exact grid root. No number changes
-([migration](../reference/migration.md#the-ratio-given-and-one-name-per-solver)). Version 4 accepts
-every iterate inside the domain of the rate being solved, $r > -m$ with $m$ compounding periods a
-year and no bound with continuous compounding, where version 3 refused any iterate at or below −1:
-with $m > 1$ a rate between $-m$ and −1 is now found (for example −1.1158 with monthly compounding
-for −100 followed by +31 a year later), and `solver`, `iterations` and some results change. The net
-present value is the function of [`tvm.xnpv`](tvm-xnpv.md) version 3, so `xnpv_at_xirr` is exactly
-the `xnpv` of `tvm.xnpv` at the returned rate. Version 3 changes the contract, not the numbers:
-`null` is read as not given, decimal strings follow the number grammar published in the input schema
-and it marks the amount fields with `x-fairmark-unit`. See the [migration from
-0.1.0-alpha.1](../reference/migration.md). Version 2 refuses a `guess` outside the domain of the
-rate (the guess per compounding period at or below −100%) with `FM-E003` before any iteration;
-version 1 ignored such a guess. Results for any other guess are unchanged.
+Method version: 5. Version 5 reports `solver` as a fixed list of values, `newton`, `bisection`
+or `grid_exact_root`, the names of [`tvm.irr`](tvm-irr.md) and of the DCF methods; version 4
+wrote the text "grid (exact root)" for an exact grid root. No number changes
+([migration](../reference/migration.md#the-ratio-given-and-one-name-per-solver)). Version 4 accepts every iterate inside the domain of the rate being
+solved, $r > -m$ with $m$ compounding periods a year and no bound with continuous compounding,
+where version 3 refused any iterate at or below −1: with $m > 1$ a rate between $-m$ and −1 is
+now found (for example −1.1158 with monthly compounding for −100 followed by +31 a year later),
+and `solver`, `iterations` and some results change. The net present value is the function of
+[`tvm.xnpv`](tvm-xnpv.md) version 3, so `xnpv_at_xirr` is exactly the `xnpv` of `tvm.xnpv` at
+the returned rate. Version 3 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema and it marks the amount
+fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Version 2 refuses a `guess` outside the domain of the rate (the guess per
+compounding period at or below −100%) with `FM-E003` before any iteration; version 1 ignored
+such a guess. Results for any other guess are unchanged.
 
 ## Formula
 
@@ -124,7 +121,6 @@ further rates in pairs cannot be excluded. With $s = 1$ the rate is proven uniqu
 | Solver grid | effective annual rates −0.99 to 10, converted to the compounding | fixed |
 | Stopping rule | step on the rate at most $10^{-18}$, at most 200 iterations | fixed |
 | Newton starting point | `guess` | `0.10` |
-| Flows at one time | netted exactly; the sign changes are counted on the exact net amounts (issue #561) | fixed |
 
 Each convention is reported with whether it was given or is the default, and the result
 states whether uniqueness is proven or not verified, with the reason.

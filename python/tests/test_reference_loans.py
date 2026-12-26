@@ -685,7 +685,7 @@ def test_s3_final_instalment_against_the_exact_recurrence() -> None:
     differed by up to 8.7 × 10^-25 of the principal.
     """
     rng = random.Random(FINAL_SEED)
-    worst_relative, worst_per_period, longest_seen = D(0), D(0), 0
+    worst_relative, longest_seen = D(0), 0
     for _ in range(FINALS):
         draw = rng.random()
         if draw < 0.25:
