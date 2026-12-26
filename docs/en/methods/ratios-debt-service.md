@@ -4,14 +4,16 @@ Answers the question "can the company service its debt?". Returns the interest c
 and on EBITDA, the net financial position to EBITDA, the debt service cover ratio (DSCR) of each
 period of a loan schedule and the loan life cover ratio (LLCR).
 
-Method version: 5. Version 5 divides each CFADS by its compounding factor $(1 + r)^t$, computed
-exactly and rounded once, instead of multiplying it by a rounded discount factor: the present
-value of CFADS and the LLCR can move in their last digits, towards the exact value. A ratio
-beyond the decimal range is `null` with the reason code `out_of_range`, and an amount beyond
-the range names the inputs to change. Version 4 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema, the input schema
-publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 6. Version 6 fixes the findings of the promotion review and audit: each ratio
+is one exact fraction rounded once, as the division of a decimal gives it; the average of two
+net financial positions, the net financial position and the sum of the present values of
+CFADS are exact sums rounded once; one term, the valuation date, names the date of the present
+value of CFADS, of the reserve balance and of the debt outstanding; an empty schedule is
+`FM-E002` with a message that names the periods; the warning on a reserve not given says when
+the LLCR is not defined. Version 5 divides each CFADS by its compounding factor $(1 + r)^t$,
+computed exactly and rounded once; a ratio beyond the decimal range is `null` with the reason
+code `out_of_range`, and an amount beyond the range names the inputs to change. See the
+[migration notes](../reference/migration.md#ratio-methods-ready-for-promotion).
 
 ## Formula
 
@@ -30,7 +32,9 @@ $$
 where CFADS is the cash flow available for debt service, $r$ the discount rate per period of
 the schedule (the cost of debt per period chosen by the analyst), the reserve balance the debt
 service reserve account at the valuation date, added undiscounted (zero when not given), $n$ the number of periods up to the final maturity and the debt outstanding is
-measured at the start of the first period. Discounting is the one of
+measured at the valuation date. The valuation date is the start of the first period of the
+schedule: the present value of CFADS, the reserve balance and the debt outstanding all refer to
+it. Discounting is the one of
 [`tvm.present_value`](tvm-present-value.md), at the end of each period: the explain shows
 each division, for example `CFADS / (1 + r)^2 = 250 / (1 + 0.06)^2`.
 
@@ -83,7 +87,7 @@ assert s.interest_cover_ebitda["value"] == Decimal("8")
 | `income_statement` | `ebitda`, `ebit`, `interest` of the period, currency units | each amount optional |
 | `closing` | `net_financial_position` with `gross_debt`, `cash` and `other_items` | each amount optional |
 | `opening` | Same field at the start of the period | used with average balances, not used otherwise; each amount optional |
-| `debt_schedule` | `discount_rate`: the cost of debt per period chosen by the analyst (decimal fraction); `debt_outstanding` at the start of the first period; optional `reserve_balance` (debt service reserve account at the valuation date); `periods`: a list of `{"cfads", "debt_service"}` up to the final maturity, at least one | optional: without it DSCR and LLCR are not defined; every amount in it optional |
+| `debt_schedule` | `discount_rate`: the cost of debt per period chosen by the analyst (decimal fraction); `debt_outstanding` at the valuation date (the start of the first period); optional `reserve_balance` (debt service reserve account at the valuation date); `periods`: a list of `{"cfads", "debt_service"}` up to the final maturity, at least one | optional: when it is not given, DSCR is empty and the present value of CFADS and the LLCR are not computed; every amount in it optional |
 
 ## Outputs
 
@@ -93,8 +97,8 @@ assert s.interest_cover_ebitda["value"] == Decimal("8")
 | `interest_cover_ebit` | EBIT / interest, multiple |
 | `interest_cover_ebitda` | EBITDA / interest, multiple |
 | `nfp_to_ebitda` | NFP / EBITDA, multiple |
-| `dscr` | CFADS / debt service of each period, multiple, in the order of the schedule; empty without a debt schedule |
-| `pv_cfads` | Present value of the CFADS at the start of the first period, currency units; null without a debt schedule |
+| `dscr` | CFADS / debt service of each period, multiple, in the order of the schedule; empty when the debt schedule is not given |
+| `pv_cfads` | Present value of the CFADS at the valuation date, the start of the first period, currency units; null when the debt schedule is not given |
 | `llcr` | (Present value of CFADS + reserve balance) / debt outstanding, multiple |
 | `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; `out_of_range` says that the ratio exceeds the decimal range, about $7.9 \times 10^{28}$ (a denominator too small against its numerator), and names its numerator and denominator in `inputs_to_change_pointers`, a field present only on such an entry; empty when every output is computed and defined |
 
@@ -137,33 +141,40 @@ Without a debt schedule `dscr` is empty and `pv_cfads` and `llcr` are listed wit
 | LLCR discounting | end of each period, at `discount_rate` per period, the cost of debt chosen by the analyst | fixed |
 | Reserve balance | added undiscounted to the LLCR numerator; when absent and the LLCR has its other inputs, none: reported in `meta.defaults_applied` (`/debt_schedule/reserve_balance`, `"0"`) with a warning, and not written into the input, so `meta.input_hash` differs from a reserve given as `0` | none (documented default) |
 | Other items of the net financial position | none when `other_items` is absent and gross debt and cash are given: reported in `meta.defaults_applied` with a warning | none (documented default) |
-| Debt schedule | optional; without it DSCR is empty and the present value of CFADS and LLCR are not computed (`missing_input` with `/debt_schedule`) | none |
-| Not defined | zero denominator; interest covers when interest or the numerator (EBIT or EBITDA) is zero or negative; NFP / EBITDA when EBITDA is zero or negative; DSCR when debt service is zero or negative; LLCR when debt outstanding is zero or negative | fixed |
+| Debt schedule | optional; when it is not given, DSCR is empty and the present value of CFADS and LLCR are not computed (`missing_input` with `/debt_schedule`) | none |
+| Not defined | a denominator positive by nature zero or negative: interest (the interest covers), EBITDA (NFP / EBITDA), debt service (DSCR), debt outstanding (LLCR); an interest cover also when its numerator (EBIT or EBITDA) is zero or negative | fixed |
+| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
+| Warning on the reserve | `FM-W014` when the reserve default applies; when the debt outstanding is zero or negative it says that the LLCR is not defined, so the assumption changes no number | fixed |
 
 ## Errors
 
 | Code | When |
 | --- | --- |
 | `FM-E001` | `balances` missing; an empty or blank `ebitda_definition` or `interest_definition`; an unknown field; an amount that is not a decimal |
-| `FM-E002` | A debt schedule is given with no periods |
+| `FM-E002` | A debt schedule is given with no periods; the message names `/debt_schedule/periods` |
 | `FM-E003` | Discount rate at or below −100% per period; the message names `/debt_schedule/discount_rate` |
 | `FM-E027` | Below the minimum input: no output has every input it needs; the message lists the alternative sets of inputs (any one is enough) |
-| `FM-E008` | An amount beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: a present value of CFADS at its period, with `/debt_schedule/discount_rate` in `pointers`; their sum at `/debt_schedule/periods`; the sum with the reserve at `/debt_schedule/reserve_balance`; the net financial position at its balance sheet. A discount rate whose base $1 + r$ exceeds the decimal range at `/debt_schedule/discount_rate`. A ratio beyond the range is not an error: it is `null`, listed in `diagnostics.not_computed` with `out_of_range` |
+| `FM-E008` | An amount beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: a present value of CFADS at its period, with `/debt_schedule/discount_rate` in `pointers`; the present value of CFADS, the exact sum of the present values shown, at `/debt_schedule/periods`; the net financial position at its gross debt, cash and other items, the message naming it. The sum with the reserve is not an output: it enters the LLCR exactly. A discount rate whose base $1 + r$ exceeds the decimal range at `/debt_schedule/discount_rate`. A ratio beyond the range is not an error: it is `null`, listed in `diagnostics.not_computed` with `out_of_range` |
 
 ## Accuracy
 
-Each present value of CFADS is the correctly rounded value of $\text{CFADS}_t / (1 + r)^t$, at
-most half a unit of its last digit from the exact value
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)); the
-present value of CFADS is their sum. Ratios are one decimal division each of the values shown,
-exact up to the 28 significant digits of the decimal type.
+Each present value of CFADS is the correctly rounded value of $\text{CFADS}_t / (1 + r)^t$, at most
+half a unit of its last digit from the exact value ([precision of computed
+values](../concepts/determinism.md#precision-of-computed-values)); the present value of CFADS is the
+exact sum of the present values shown, rounded once (the totals rule, [precision of computed
+values](../concepts/determinism.md#precision-of-computed-values)), so adding the values shown
+exactly and rounding once gives its digits. The net financial position and its average are exact
+sums rounded once. Each ratio is the correctly rounded value of its exact fraction of the exact
+amounts: at most half a unit of its last digit, with up to 28 decimal places (fewer when the integer
+part leaves less room in the 96-bit mantissa of the decimal type), ties to the even digit.
 
 ## Verified against
 
 - Golden cases in `tests/golden/ratios.debt_service/`, whose expected values come from
   `scripts/reference_ratios.py` (Python decimal at 50 digits); the LLCR of a level CFADS equals
   the annuity closed form $C\,(1 - (1 + r)^{-n}) / r$ divided by the debt outstanding. Further
-  cases cover the reserve balance, a missing schedule and each not-meaningful sign.
+  cases cover the reserve balance, a missing schedule and each not-meaningful sign. Confirmed by
+  the independent reference of the promotion audit of 2026-12-24.
 - Golden cases with partial input (interest without its definition, a period without debt
   service, a schedule without the discount rate) and a seeded random comparison on partial
   inputs, against `scripts/reference_ratios_partial.py`.

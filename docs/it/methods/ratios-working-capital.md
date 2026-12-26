@@ -1,6 +1,6 @@
 ---
 source: methods/ratios-working-capital.md
-source_hash: a12d16a5578a
+source_hash: 2504712bf10d
 ---
 # Indici del capitale circolante (`ratios.working_capital`)
 
@@ -9,10 +9,13 @@ incasso dei crediti (DSO), i giorni medi di giacenza delle scorte (DIO), i giorn
 pagamento dei fornitori (DPO) e il ciclo monetario (cash conversion cycle), su una base giorni
 scelta dall'analista.
 
-Versione del metodo: 4. La versione 4 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 5. La versione 5 corregge i rilievi della revisione e dell'audit per la
+promozione: ricavi, costo del venduto o acquisti forniti pari a zero o negativi rendono non
+definito il loro indice in giorni (la versione 4 dava, per ricavi di −1000, un DSO di −438
+giorni); ogni indice in giorni è un'unica frazione esatta, quindi un importo di 10^27 dà i suoi
+365 giorni invece di un overflow; un indice oltre l'intervallo dei decimali è elencato
+`out_of_range` e gli altri sono restituiti. Vedi le
+[note di migrazione](../reference/migration.md#metodi-degli-indici-pronti-per-la-promozione).
 
 ## Formula
 
@@ -72,7 +75,7 @@ base IVA, e così debiti commerciali e acquisti.
 | `days_inventory_outstanding` | Rimanenze × giorni / costo del venduto, giorni |
 | `days_payable_outstanding` | Debiti commerciali × giorni / acquisti, giorni |
 | `cash_conversion_cycle` | DSO + DIO − DPO, giorni; non definito quando uno dei tre non lo è, non calcolato quando uno dei tre non è calcolato |
-| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; vuoto quando ogni output è calcolato e definito |
+| `diagnostics.not_computed` | Nell'envelope, non in `value` (versione 3, SPEC-0012): una voce per ogni output non calcolato o indice non definito, in ordine di pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` è l'output dalla radice dell'envelope (`/value/...`); `missing_input` elenca in `missing_any_of` l'unico insieme di pointer degli input che mancano all'output; `not_defined` indica il motivo per cui un termine fornito rende l'indice non definito; `out_of_range` indica in `inputs_to_change_pointers` gli input di un indice oltre l'intervallo dei decimali; vuoto quando ogni output è calcolato e definito |
 
 Gli indici sono oggetti `{"value": ...}`, come in ogni gruppo di indici (versione 3); il motivo per cui un indice non è definito è la sua voce in `diagnostics.not_computed`.
 
@@ -104,7 +107,9 @@ non è elencato.
 | Base giorni | 360, 365 | obbligatorio |
 | Denominatori di DSO, DIO, DPO | ricavi, costo del venduto, acquisti | fissa |
 | IVA | importi usati come forniti | fissa |
-| Non definito | denominatore nullo | fissa |
+| Non definito | ricavi, costo del venduto o acquisti, positivi per natura, nulli o negativi; il ciclo di conversione della cassa quando un indice in giorni non è definito | fissa |
+| Importi nulli | un indice è non definito solo per gli importi della riga precedente; ogni altro importo, in particolare una voce di bilancio che può legittimamente essere nulla (attivo corrente, disponibilità liquide, rimanenze, crediti, debiti, debiti finanziari lordi, capitale proprio come numeratore, D in D / capitale proprio, posizione finanziaria netta), è usato con il suo segno, e un numeratore nullo dà un indice pari a 0 | fissa |
+| Aritmetica | ogni indice in giorni è un'unica frazione esatta, saldo × giorni / flusso, arrotondata una sola volta; il ciclo di conversione della cassa è calcolato dagli indici in giorni esatti e arrotondato una sola volta | fissa |
 
 ## Errori
 
@@ -112,18 +117,25 @@ non è elencato.
 | --- | --- |
 | `FM-E001` | `balances` o `day_basis` mancante; una base giorni diversa da 360 o 365; un campo sconosciuto; un importo che non è un decimale |
 | `FM-E027` | Sotto la soglia minima di input: nessun output ha tutti gli input che gli servono; il messaggio elenca gli insiemi alternativi di input (ne basta uno) |
-| `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 
 ## Precisione
 
-Ogni indice moltiplica per i giorni prima di un'unica divisione, esatta fino alle 28 cifre
-significative del tipo decimale.
+Un valore oltre l'intervallo dei decimali qui non è mai un errore: un indice in giorni oltre
+l'intervallo è `null` ed elencato `out_of_range` con i suoi input. Ogni indice in giorni è la
+frazione esatta saldo × giorni / flusso, arrotondata una sola volta: al più mezza unità dell'ultima
+cifra, con fino a 28 cifre decimali (meno quando la parte intera lascia meno spazio nella mantissa a
+96 bit del tipo decimale), con i casi di parità alla cifra pari. Il ciclo di conversione della cassa
+è calcolato dagli indici in giorni esatti e arrotondato una sola volta, quindi la sua ultima cifra
+può differire dalla somma degli indici in giorni mostrati.
 
 ## Verificato con
 
 - Casi di riferimento (golden case) in `tests/golden/ratios.working_capital/` (saldi di chiusura
   su 365 e su 360 giorni, saldi medi su 360 giorni, acquisti nulli), i cui valori attesi provengono da
   `scripts/reference_ratios.py` (decimal di Python a 50 cifre), con la forma chiusa scritta in
-  ciascun file.
+  ciascun file; confermati dal riferimento indipendente dell'audit per la promozione del
+  2026-12-24.
+- Casi di riferimento della modifica del 2026-12-24, ricavati a mano in ciascun file: ricavi
+  negativi e importi di 10^27 (tolleranza 0).
 - Un caso di riferimento senza acquisti e un confronto casuale con seme fisso su input parziali,
   rispetto a `scripts/reference_ratios_partial.py`.

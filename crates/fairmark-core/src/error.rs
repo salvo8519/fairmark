@@ -21,6 +21,12 @@ pub enum FairmarkError {
     #[error("the cash flow series is empty")]
     EmptyCashFlows,
 
+    /// A list of periods that must hold at least one is empty, the condition of
+    /// `EmptyCashFlows` (one code, `FM-E002`) for a list that the message names, for example
+    /// the periods of a debt schedule (SPEC-0007 R24).
+    #[error("{0}")]
+    EmptyPeriods(&'static str),
+
     #[error(
         "rate out of range (got {}): one plus the rate per period, or per compounding period, \
          must be positive",
@@ -253,9 +259,10 @@ pub enum FairmarkError {
     /// so that every `Result` of the engine stays small.
     #[error(
         "below the minimum input of `{}`: no output has every input it needs; give at least one \
-         of these sets of inputs: {}; the method choices alone compute nothing",
+         of these sets of inputs: {}; {}",
         .0.method,
-        .0.sets()
+        .0.sets(),
+        .0.ending()
     )]
     BelowMinimumInput(Box<MinimumInput>),
 
@@ -539,9 +546,22 @@ pub struct MinimumInput {
     /// Alternative sets of JSON pointers of the input, shortest first; giving every input of
     /// any one set lifts the input above the floor.
     pub missing_any_of: Vec<Vec<String>>,
+    /// Whether the input gives more than the method choices (SPEC-0007 R21): the message then
+    /// says that the inputs given compute no output, otherwise that the method choices alone
+    /// compute nothing.
+    pub amounts_given: bool,
 }
 
 impl MinimumInput {
+    /// The last clause of the message (SPEC-0007 R21).
+    fn ending(&self) -> &'static str {
+        if self.amounts_given {
+            "the inputs given compute no output"
+        } else {
+            "the method choices alone compute nothing"
+        }
+    }
+
     /// "[`/a`, `/b`] or [`/c`]".
     fn sets(&self) -> String {
         self.missing_any_of
@@ -629,8 +649,44 @@ macro_rules! decimal_range {
 
 pub(crate) use {decimal_range, largest_decimal};
 
-/// The decimal range as the reports of a rate state it, for `format!`.
-const DECIMAL_RANGE: &str = decimal_range!();
+/// The decimal range as every report and reason states it, for `format!`.
+pub(crate) const DECIMAL_RANGE: &str = decimal_range!();
+
+/// The message of the `FM-E008` of an amount of a `ratios.*` method beyond the decimal range
+/// (SPEC-0007 R18): it names the amount and the range.
+macro_rules! amount_beyond {
+    ($name:literal) => {
+        concat!(
+            "the ",
+            $name,
+            ": it exceeds the decimal range, ",
+            $crate::error::decimal_range!()
+        )
+    };
+}
+
+pub(crate) use amount_beyond;
+
+/// The `FM-E008` of an amount beyond the decimal range (SPEC-0007 R18): `message` names it
+/// ([`amount_beyond`]), `pointer` is the field to correct and `others` the other inputs of the
+/// amount; `expected` and the fix name the range and every field.
+pub(crate) fn amount_beyond_range(
+    message: &'static str,
+    pointer: &str,
+    others: &[&str],
+) -> FairmarkError {
+    range_report(
+        message,
+        concat!(
+            "an amount of at most ",
+            decimal_range!(),
+            " in absolute value"
+        ),
+        "the amount",
+        pointer,
+        others,
+    )
+}
 
 /// The rate whose growth over one year is the largest decimal, as a formula: the bound of
 /// decision D19 in words.
@@ -1055,6 +1111,15 @@ pub(crate) fn ratio_not_computed_reason(label: &str) -> String {
     )
 }
 
+/// The reason of the `not_computed` entry of a ratio built from other ratios beyond the decimal
+/// range (SPEC-0007 R18): a part, or the value built from them, exceeds it.
+pub(crate) fn composite_not_computed_reason(label: &str) -> String {
+    format!(
+        "{label} exceeds the decimal range ({DECIMAL_RANGE}): computed exactly from the ratios it \
+         is built from, it is too large; the other outputs are returned"
+    )
+}
+
 /// The convention line of the same entries: how many ratios were left out and why.
 pub(crate) fn ratios_not_computed_convention(count: usize) -> String {
     let ratios = if count == 1 {
@@ -1130,7 +1195,7 @@ impl FairmarkError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::InvalidInput(_) => "FM-E001",
-            Self::EmptyCashFlows => "FM-E002",
+            Self::EmptyCashFlows | Self::EmptyPeriods(_) => "FM-E002",
             Self::RateOutOfRange(_) => "FM-E003",
             Self::GrowthNotBelowRate { .. } => "FM-E004",
             Self::NoConvergence { .. } => "FM-E005",
@@ -1683,6 +1748,10 @@ impl FairmarkError {
                     .collect(),
                 ..Details::default()
             },
+            Self::EmptyPeriods(_) => Details {
+                reason: Some(Reason::Length),
+                ..Details::default()
+            },
             Self::EmptyCashFlows => Details {
                 pointer: Some("/cash_flows".to_owned()),
                 reason: Some(Reason::Length),
@@ -2063,6 +2132,7 @@ pub(crate) mod samples {
     every_variant! {
         FairmarkError::InvalidInput(_) => FairmarkError::InvalidInput(text()),
         FairmarkError::EmptyCashFlows => FairmarkError::EmptyCashFlows,
+        FairmarkError::EmptyPeriods(_) => FairmarkError::EmptyPeriods("x"),
         FairmarkError::RateOutOfRange(_) => FairmarkError::RateOutOfRange(Decimal::ONE),
         FairmarkError::GrowthNotBelowRate { .. } => FairmarkError::GrowthNotBelowRate {
             growth: Decimal::ONE,
@@ -2158,6 +2228,7 @@ pub(crate) mod samples {
             FairmarkError::BelowMinimumInput(Box::new(MinimumInput {
                 method: "x",
                 missing_any_of: Vec::new(),
+                amounts_given: false,
             }))
         },
         FairmarkError::Detailed(_) => FairmarkError::Overflow("x").at("/x", Reason::Range),
@@ -2443,6 +2514,7 @@ mod tests {
                 | FairmarkError::GoalSeekNoConvergence { .. } => false,
                 FairmarkError::InvalidInput(_)
                 | FairmarkError::EmptyCashFlows
+                | FairmarkError::EmptyPeriods(_)
                 | FairmarkError::RateOutOfRange(_)
                 | FairmarkError::GrowthNotBelowRate { .. }
                 | FairmarkError::NoSignChange { .. }

@@ -4086,8 +4086,12 @@ mod tests {
             ("analysis.sensitivity", "4"),
             ("analysis.tornado", "4"),
             // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
-            ("dcf.fcff", "6"),
-            ("dcf.fcfe", "4"),
+            // SPEC-0001 Decision 33 (issue #552): the exact net financial position, 6 → 7.
+            ("dcf.fcff", "7"),
+            // SPEC-0001 Decision 34 (issue #552): the totals rule, 4 → 5.
+            ("dcf.fcfe", "5"),
+            // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
+            ("ratios.debt_service", "6"),
             // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.
             ("tvm.irr", "6"),
             ("tvm.xirr", "5"),
@@ -4144,7 +4148,8 @@ mod tests {
     /// SPEC-0015 R14, AC17 (decisions D2, D6): the envelope stays at version 2. Its reason
     /// codes gain `out_of_range`, a fifth value, and an entry not computed gains the property
     /// `inputs_to_change_pointers`, a list of pointers outside `required`: both additive
-    /// (ADR 0014 G8). Checked on the schema the engine builds and on the snapshot.
+    /// (ADR 0014 G8). SPEC-0012 R21 (decision 16): `not_representable`, a sixth value, also
+    /// additive. Checked on the schema the engine builds and on the snapshot.
     #[test]
     fn spec_0015_envelope_stays_at_version_two_with_additive_changes() {
         assert_eq!(ENVELOPE_VERSION, 2);
@@ -4168,6 +4173,7 @@ mod tests {
                     "missing_input",
                     "not_applicable",
                     "not_defined",
+                    "not_representable",
                     "out_of_range",
                 ]
             {

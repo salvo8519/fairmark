@@ -6,13 +6,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    composite, given, BalanceBasis, Balances, DayBasis, DayRatio, NotComputedList, Ratio,
-    RatioValue, MISSING_CONVENTION,
+    amounts_given, composite, given, ratio_conventions, BalanceBasis, Balances, DayBasis, DayRatio,
+    NotComputedList, Ratio, RatioValue, MISSING_CONVENTION,
 };
 use crate::error::Result;
 use crate::explain::Explain;
 use crate::method::Method;
-use crate::num;
 
 /// Flows of the period, in currency units. Every amount is optional: absent or null means not
 /// given, and the ratios that need it are not computed (never taken as zero).
@@ -20,15 +19,18 @@ use crate::num;
 #[serde(deny_unknown_fields)]
 pub struct WorkingCapitalIncome {
     /// Revenue of the period, in currency units, on the same VAT basis as trade receivables.
+    /// Positive by nature: zero or negative leaves the days sales outstanding not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub revenue: Option<Decimal>,
-    /// Cost of sales of the period, in currency units.
+    /// Cost of sales of the period, in currency units. Positive by nature: zero or negative
+    /// leaves the days inventory outstanding not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub cost_of_sales: Option<Decimal>,
     /// Purchases of goods and services of the period, in currency units, on the same VAT basis
-    /// as trade payables.
+    /// as trade payables. Positive by nature: zero or negative leaves the days payable
+    /// outstanding not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub purchases: Option<Decimal>,
@@ -39,22 +41,25 @@ pub struct WorkingCapitalIncome {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WorkingCapitalBalances {
-    /// Trade receivables, in currency units.
+    /// Trade receivables, in currency units. Used as given, with its sign: zero gives a DSO of
+    /// 0 days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade_receivables: Option<Decimal>,
-    /// Inventories, in currency units.
+    /// Inventories, in currency units. Used as given, with its sign: zero gives a DIO of 0
+    /// days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub inventories: Option<Decimal>,
-    /// Trade payables, in currency units.
+    /// Trade payables, in currency units. Used as given, with its sign: zero gives a DPO of 0
+    /// days.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub trade_payables: Option<Decimal>,
 }
 
-/// Input of `ratios.working_capital` (version 2). Only `balances` and `day_basis` are
-/// required; each ratio is computed when its own amounts are given (SPEC-0007 R7).
+/// Input of `ratios.working_capital`. Only `balances` and `day_basis` are required; each ratio
+/// is computed when its own amounts are given (SPEC-0007 R7).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WorkingCapitalInput {
@@ -69,7 +74,8 @@ pub struct WorkingCapitalInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closing: Option<WorkingCapitalBalances>,
     /// Balance sheet at the start of the period, used with average balances; not used with
-    /// closing balances. Absent with average balances: no ratio is computed.
+    /// closing balances. Absent with average balances: every ratio needs it, so the input is
+    /// refused (`FM-E027`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<WorkingCapitalBalances>,
 }
@@ -77,11 +83,11 @@ pub struct WorkingCapitalInput {
 /// Output of `ratios.working_capital`, in days.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct WorkingCapitalOutput {
-    /// Trade receivables × days / revenue, days.
+    /// Trade receivables × days / revenue, days, one exact fraction rounded once.
     pub days_sales_outstanding: RatioValue,
-    /// Inventories × days / cost of sales, days.
+    /// Inventories × days / cost of sales, days, one exact fraction rounded once.
     pub days_inventory_outstanding: RatioValue,
-    /// Trade payables × days / purchases, days.
+    /// Trade payables × days / purchases, days, one exact fraction rounded once.
     pub days_payable_outstanding: RatioValue,
     /// DSO + DIO − DPO, days.
     pub cash_conversion_cycle: RatioValue,
@@ -102,12 +108,15 @@ pub fn working_capital(input: &WorkingCapitalInput) -> Result<(WorkingCapitalOut
         "balances and flows are used as given, so trade receivables and revenue must be stated \
          on the same VAT basis, and trade payables and purchases likewise",
     );
-    ex.convention("a ratio with a zero denominator is not defined");
+    ex.convention(
+        "a day ratio is the one fraction balance × days / flow; the cash conversion cycle is \
+         computed from the exact day ratios",
+    );
+    ratio_conventions(&mut ex, &["revenue", "cost of sales", "purchases"], &[]);
     ex.convention(MISSING_CONVENTION);
 
     let empty = WorkingCapitalBalances::default();
-    let close = input.closing.as_ref().unwrap_or(&empty);
-    let open = input.opening.as_ref();
+    let (close, open) = basis.sheets(input.closing.as_ref(), input.opening.as_ref(), &empty);
     let amount =
         |ex: &mut Explain, name, path, f: fn(&WorkingCapitalBalances) -> Option<Decimal>| {
             basis.amount(ex, name, path, f(close), open.and_then(f))
@@ -149,24 +158,17 @@ pub fn working_capital(input: &WorkingCapitalInput) -> Result<(WorkingCapitalOut
     let ccc = composite(
         &mut ex,
         "Cash conversion cycle",
+        "DSO + DIO − DPO",
         &[
             ("days sales outstanding", &dso),
             ("days inventory outstanding", &dio),
             ("days payable outstanding", &dpo),
         ],
-        |ex, v| {
-            let value = num::sub(num::add(v[0], v[1])?, v[2])?;
-            ex.step(
-                "Cash conversion cycle",
-                format!(
-                    "DSO + DIO − DPO = {} + {} − {}",
-                    text(v[0]),
-                    text(v[1]),
-                    text(v[2])
-                ),
-                value,
-            );
-            Ok(value)
+        |e, v| {
+            (
+                e[0].add(&e[1]).sub(&e[2]),
+                format!("{} + {} − {}", v[0], v[1], v[2]),
+            )
         },
     )?;
 
@@ -177,7 +179,7 @@ pub fn working_capital(input: &WorkingCapitalInput) -> Result<(WorkingCapitalOut
         days_payable_outstanding: nc.ratio("/days_payable_outstanding", dpo),
         cash_conversion_cycle: nc.ratio("/cash_conversion_cycle", ccc),
     };
-    ex.not_computed(nc.finish(WorkingCapital::ID)?);
+    nc.report(&mut ex, WorkingCapital::ID, amounts_given(input))?;
     Ok((output, ex))
 }
 
@@ -191,9 +193,10 @@ impl Method for WorkingCapital {
         "Days sales outstanding, days inventory outstanding, days payable outstanding and the \
         cash conversion cycle, on closing or average balances and a 360 or 365-day basis. Every \
         amount is optional: a ratio whose amounts are not all given is null and listed in \
-        diagnostics.not_computed with the inputs it lacks; a ratio with a zero denominator is \
-        null, with the reason in diagnostics.not_computed (not_defined).";
-    const VERSION: &'static str = "4";
+        diagnostics.not_computed with the inputs it lacks; a ratio whose flow (revenue, cost of \
+        sales, purchases) is zero or negative is null, with the reason in \
+        diagnostics.not_computed (not_defined).";
+    const VERSION: &'static str = "5";
     type Input = WorkingCapitalInput;
     type Output = WorkingCapitalOutput;
 

@@ -89,6 +89,9 @@ terms:
   tax shield: scudo fiscale
   tax rate: aliquota fiscale
   debt-to-equity ratio (D/E): rapporto tra debito e capitale proprio (D/E)
+  debt basis to equity (leverage form, debt_basis_to_equity): rapporto tra D e capitale proprio nella forma con leva finanziaria (D sulla base del debito scelta in debt_basis; distinto dal D/E della struttura finanziaria)
+  debt basis (leverage form): base del debito
+  positive by nature (denominator): positivo per natura
   debt weight: peso del debito
   target capital structure: struttura finanziaria obiettivo
   comparable companies (peers): società comparabili (peers)
@@ -197,6 +200,8 @@ terms:
   debt service cover ratio (DSCR): DSCR (indice di copertura del servizio del debito)
   loan life cover ratio (LLCR): LLCR (indice di copertura sulla durata del finanziamento)
   debt outstanding: debito residuo
+  debt schedule: piano di rimborso
+  valuation date (debt schedule): data di valutazione (inizio del primo periodo del piano di rimborso)
   covenant: covenant
   covenant test: verifica del covenant
   loan agreement: contratto di finanziamento

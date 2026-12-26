@@ -7,7 +7,16 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 6. Version 6 fixes the findings of the promotion review and audit: no
+Method version: 7. Version 7 computes the net financial position and the totals of the totals
+rule (the present value of the explicit flows, the value of operations, the total of the
+non-operating assets, the enterprise value, the totals of the claims, the equity value and the
+totals of a build-up) each as one exact sum of the values shown, rounded once: it differs from
+version 6 only when the amounts of a total together go beyond the 28 to 29 significant digits
+of the decimal type (see the [migration guide](../reference/migration.md#the-totals-rule)).
+The totals of a terminal technique nested in the method (for example the total
+assets of `tv.liquidation`) and the formulas of `tv.gordon` and `tv.h_model` follow their
+technique's own method, not the totals rule, until a separate pull request extends it.
+Version 6 fixes the findings of the promotion review and audit: no
 discount rate is `FM-E027`; a terminal rate is accepted only when the terminal value uses it;
 `terminal.technique` and `acquisition.solver` are enumerations and `terminal.output` names its
 technique; every `null` field of `terminal` and an undefined terminal value weight are listed
@@ -132,7 +141,7 @@ per period with `ebit`, `depreciation_and_amortisation`, `capital_expenditure`,
 expense and net borrowing are refused: FCFF is before financing; the equity DCF
 [`dcf.fcfe`](dcf-fcfe.md) takes them and discounts the FCFE at the cost of equity. Every step
 of the build-up is in the explain, prefixed "Build-up:", and its conventions name the version
-of the build-up (`dcf.free_cash_flows v4`). Under `zero`, the build-up limits the interest tax
+of the build-up (`dcf.free_cash_flows v5`). Under `zero`, the build-up limits the interest tax
 shield to the taxable income available (since its version 2); the FCFF excludes the interest, so
 the flows and values of `dcf.fcff` do not change. The WACC carries the tax benefit of debt
 instead: a cost of debt Kd × (1 − t) assumes the full shield every year. In years with a negative
@@ -312,7 +321,7 @@ are subtracted to reach equity value:
 | Line | Input | Sign |
 | --- | --- | --- |
 | Non-operating assets | `non_operating_assets`: `{"label", "value"}`, values zero or more | added |
-| Net financial position | `net_financial_position`: gross debt − cash + signed other items, as in SPEC-0007 | subtracted; positive for net debt |
+| Net financial position | `net_financial_position`: gross debt − cash + signed other items, as in SPEC-0007, one exact sum rounded once | subtracted; positive for net debt |
 | Debt-like items | `debt_like_items`: `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more; for example unfunded pension obligations or provisions | subtracted |
 | Non-controlling interests | `non_controlling_interests`: `{"label", "value", "measurement_basis", "basis_note"}`, values zero or more; the share of consolidated subsidiaries that belongs to other shareholders | subtracted |
 
@@ -335,10 +344,12 @@ reported next to the amount in `explain` and are never used in the calculation. 
 given among the `other_items` of the net financial position (for example lease liabilities) must
 not be repeated in `debt_like_items`: the engine does not check for double counting. A list
 that is not given takes the documented default `[]`, none, listed in `meta.defaults_applied`
-and reported as "none given"; a list given as `[]` is not a default. A net financial position that is not given is
-taken as zero, a documented default reported in `meta.defaults_applied` with a warning (see
-[Minimal input](#minimal-input)). Each line is an `explain` step with its label, each
-list has a total step, and the equity value step shows every term subtracted.
+and reported as "none given"; a list given as `[]` is not a default. A net financial position
+that is not given is taken as zero, a documented default reported in `meta.defaults_applied`
+with a warning (see [Minimal input](#minimal-input)). Each line is an `explain` step with its
+label, each list with a line has a total step ("Non-operating assets, total", "Debt-like
+items, total", "Non-controlling interests, total"), and the equity value step shows every term
+subtracted.
 
 ```python
 import fairmark as fm
@@ -595,7 +606,7 @@ long-term assumptions.
 | `FM-E019` | The terminal technique is on the equity basis: an exit multiple on `earnings` (P/E) or `book_value` (P/BV), or a normalised income or a liquidation with `basis` equity |
 | `FM-E024` | `cash_flow_terms` and `discount_rate_terms` differ and no expected inflation is given; the message states both fixes and, when one of the terms was not given, that it took its default (`nominal`) and how to state it |
 | `FM-E025` | A `given` stage with more or fewer flows or lines than its periods, rates or expected inflation per period not one per period, a base flow missing for a generated first stage or given for a `given` one; a misplaced base flow is reported with every other refusal, the count of the rates per period included |
-| `FM-E027` | No discount rate: neither `wacc` nor `wacc_per_period`; `missing_any_of` lists `["/wacc"]` and `["/wacc_per_period"]`, with `/terminal_wacc` in the second set when the terminal value uses a terminal rate |
+| `FM-E027` | No discount rate: neither `wacc` nor `wacc_per_period`; `missing_any_of` lists `["/wacc"]` and `["/wacc_per_period"]`, with `/terminal_wacc` in the second set when the terminal value uses a terminal rate; the message ends with "the inputs given compute no output" (SPEC-0007 R21) |
 | `FM-E001` | `entry_price` zero or negative (`reason` `range`), or `entry_price_basis` without `entry_price` (`reason` `requires`) |
 
 Every error names the field by its JSON pointer, for example `/stages/1/flows`, and states
@@ -617,7 +628,11 @@ formula, at most half a unit of its last digit from the exact value, at the end 
 and at mid period (the half period is a square root, also correctly rounded), at every horizon
 and at negative rates
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
-The value of the explicit period and the value of operations are the sums of the values shown.
+The value of the explicit period, the value of operations, the total of the non-operating
+assets, the enterprise value, the net financial position, the totals of the claims and the
+equity value are each the exact sum of the values shown on their lines, rounded once (the
+totals rule): adding those values exactly and rounding once gives the same digits. The totals
+of a nested terminal technique follow that technique's own method.
 Measured against an independent 50-digit computation: present values at mid period on seeded
 curves of 1 to 60 periods are within half a unit of their last digit, and the golden cases
 over 300 and 400 periods, at the end and at mid period, are checked to $10^{-20}$.

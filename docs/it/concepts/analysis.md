@@ -1,6 +1,6 @@
 ---
 source: concepts/analysis.md
-source_hash: 241a96c64cf9
+source_hash: 529028314b8f
 ---
 # Metodi di analisi
 
@@ -73,8 +73,10 @@ le scelte, come `timing`, e le liste intere.
 Quando l'analisi imposta una variabile, scrive il decimale come stringa JSON nella posizione
 indicata dal puntatore e lascia invariati tutti gli altri membri di `base_input`. Le stringhe
 mantengono il valore esatto: non interviene la virgola mobile binaria. Un input base che
-esprime un valore come numero `0.1` o come stringa `"0.1"` produce un `value` identico;
-`meta.input_hash` è diverso, perché l'hash copre la richiesta così come è scritta.
+esprime un valore come numero `0.1` o come stringa `"0.1"` produce un `value` identico e lo
+stesso `meta.input_hash`: l'hash copre l'input letto, nel quale entrambi sono lo stesso decimale.
+Il decimale conserva le cifre scritte, quindi `"2500.00"` e `"2500"` danno lo stesso `value` ma
+hash diversi.
 
 ## Costo limitato
 

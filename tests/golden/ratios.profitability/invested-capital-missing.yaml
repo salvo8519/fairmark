@@ -31,7 +31,7 @@ expect:
   /roe_three_factor/roe/value: '0.13000000000000000000000000000000000000000000000000'
   /roe_leverage/roi/value: 'null'
   /roe_leverage/cost_of_debt/value: 'null'
-  /roe_leverage/debt_to_equity/value: 'null'
+  /roe_leverage/debt_basis_to_equity/value: 'null'
   /roe_leverage/leverage_effect/value: 'null'
   /roe_leverage/pre_tax_roe/value: 'null'
   /roe_leverage/tax_rate/value: 'null'
@@ -42,7 +42,7 @@ expect_not_computed:
     /missing_any_of/0/0: /closing/invested_capital
   /value/roe_leverage/cost_of_debt:
     /missing_any_of/0/0: /leverage
-  /value/roe_leverage/debt_to_equity:
+  /value/roe_leverage/debt_basis_to_equity:
     /missing_any_of/0/0: /leverage
   /value/roe_leverage/leverage_effect:
     /missing_any_of/0/0: /leverage

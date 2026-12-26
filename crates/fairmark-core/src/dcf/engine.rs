@@ -19,7 +19,7 @@ use crate::error::{self, locate_overflow, FairmarkError, Found, MinimumInput, Re
 use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_converted_rate, check_growth, check_rate, MAX_PERIODS};
 use crate::method::Method;
-use crate::num::{add, div, mul, one_plus, sub, text};
+use crate::num::{add, div, mul, one_plus, sub, text, total};
 use crate::present_value as shared;
 use crate::rates::BuildingBlocks;
 use crate::rates::{real_nominal, FisherDirection, RealNominal, RealNominalInput};
@@ -1207,6 +1207,8 @@ fn resolve_schedule(
             FairmarkError::BelowMinimumInput(Box::new(MinimumInput {
                 method,
                 missing_any_of: vec![vec![single.clone()], per_period_set],
+                // The stages are given: the inputs given compute no output (SPEC-0007 R21).
+                amounts_given: true,
             }))
             .reads([single.clone(), per_period.clone(), terminal_at.clone()])
             .reads(decides_use),
@@ -2368,7 +2370,6 @@ fn run_pass(
     let projected = project(ex, &stages, input.base_flow)?;
     let mut curve = period_curve(&rates, period_timing(input.timing))?;
     let mut periods = Vec::with_capacity(n);
-    let mut pv_explicit = Decimal::ZERO;
     let mut blocks = BuildingBlocks::default();
     // The discount rate field given: a value beyond the decimal range names it first, then
     // the inputs of the flows (SPEC-0015 decision D27); with one rate per period the list.
@@ -2410,8 +2411,6 @@ fn run_pass(
             ));
         }
         blocks = blocks.and(shared::blocks(&curve.factors()[k]));
-        pv_explicit =
-            add(pv_explicit, pv.value).map_err(locate_overflow(&rate_field, &["/stages"]))?;
         periods.push(PeriodRow {
             period,
             stage: p.stage,
@@ -2439,6 +2438,9 @@ fn run_pass(
     });
     curve.convention(ex);
     blocks.report(ex);
+    // The totals rule (Decision 34): the exact sum of the present values shown, rounded once.
+    let pv_explicit = total(periods.iter().map(|p: &PeriodRow| p.present_value))
+        .map_err(locate_overflow(&rate_field, &["/stages"]))?;
     ex.step(
         "Present value of the explicit flows",
         "Σ present values",

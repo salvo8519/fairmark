@@ -37,9 +37,11 @@ the contract; CI enforces it on every commit.
    given is a datum, and enters every check it belongs to.
 6. **Fingerprinting.** `meta.input_hash` is the SHA-256 of the canonical parsed input, with
    its documented defaults filled in: an input that omits a field and the same input with
-   the default written out have the same hash and the same value. One default is reported
-   but not written into the input: the net financial position of `dcf.fcff` (zero, with a
-   warning), because a net financial position given as zero carries no warning.
+   the default written out have the same hash and the same value. Two defaults are reported
+   but not written into the input: the net financial position of `dcf.fcff` (zero, with the
+   warning `FM-W012`) and the `reserve_balance` of the debt schedule of `ratios.debt_service`
+   (zero, with the warning `FM-W014`), because a value given as zero carries no warning; an
+   input that gives either as zero therefore has another hash.
    `fairmark verify` re-runs a saved result and checks hash and value; the decimals of the
    saved value are compared in their
    [canonical text](audit-trail.md#one-text-for-a-decimal), so a result saved with trailing
@@ -77,13 +79,29 @@ is guaranteed depends on the operation:
   output `year_fraction` is the same ratio rounded once, half to even, to at most 28 decimal
   places; under Actual/Actual (ISDA) across years the two fractions and the whole years are
   added exactly before that one rounding.
-- **Totals.** A sum of present values (a net present value, the value of operations) is the
-  sum of the values shown, added in decimal arithmetic. It is not one rounding of the exact
-  total, so it can differ from it by a few units of its last digit. Recomputing it from the
-  values shown gives the same digits only when they are added one at a time in decimal
+- **Totals.** The totals that the explain shows line by line in `dcf.fcff` (version 7),
+  `dcf.fcfe` (version 5), `dcf.free_cash_flows` (version 5) and the `ratios.*` methods
+  (`ratios.debt_service` version 6, the others version 5), and only these, are the exact sum
+  of the values shown on their lines, rounded once, half to even (the totals rule, maintainer
+  decision of 2026-12-25). A reader who adds the lines shown exactly and rounds once gets the
+  same digits; no partial sum is rounded, and none can leave the decimal range when the total
+  fits. In a DCF these totals are the present value of the explicit flows, the value of
+  operations, the total of the non-operating assets, the enterprise value, the net financial
+  position, the totals of the debt-like items and of the non-controlling interests and the
+  equity value, and in each period the EBIT after taxes, the adjustments, the FCFF, the
+  interest after taxes and the FCFE (SPEC-0001 R56); in the ratio methods the margins, the sum
+  of equity and non-current liabilities, the net financial position, the present value of CFADS
+  and the headroom of a covenant, the tested value as shown minus the threshold or the reverse
+  (SPEC-0007 R17). The totals of a terminal technique nested in a DCF (for example the total
+  assets of `tv.liquidation`) and the formulas of `tv.gordon` and `tv.h_model` follow their
+  technique's own method, not this rule, until a separate pull request extends it. Each total
+  is one step: the present value of the
+  explicit flows is the exact sum of the present values of the periods shown, and the value of
+  operations the exact sum of that value and of the present value of the terminal value, as
+  its step writes them. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the net present value of
+  the capital budgeting indicators still add the values shown one at a time in decimal
   arithmetic (28 to 29 significant digits, each addition rounded once) in the order of the
-  flows; in a DCF, the present values of the periods in order, then the present value of the
-  terminal value. An exact sum, or another order, can differ in the last digit.
+  flows, so an exact sum of their values can differ from their total in the last digit.
 - **Signs decided exactly.** Where a result depends on the sign of a total, not on its value,
   the sign is that of the exact total, which the present value function holds as a rational:
   the recovery of `tvm.payback` is decided on the exact cumulative present value, so present
