@@ -27,9 +27,10 @@ FM-E001:
     `fairmark schema <method>` fornisce l''input completo'
   source: 25e17f8f12d0
 FM-E002:
-  meaning: Serie di flussi di cassa vuota
-  fix: Fornisci almeno un flusso di cassa
-  source: b3200ed8fd4e
+  meaning: Serie di flussi di cassa vuota, oppure un piano di rimborso senza periodi (`ratios.debt_service`,
+    il messaggio nomina `/debt_schedule/periods`)
+  fix: Fornisci almeno un flusso di cassa, oppure almeno un periodo del piano
+  source: afb5b7ffd713
 FM-E003:
   meaning: 'Tasso fuori intervallo: il tasso per periodo, o per periodo di capitalizzazione, è pari o
     inferiore a −100%; il messaggio indica il tasso con il suo JSON Pointer, per esempio `/wacc_per_period/3`
@@ -94,10 +95,12 @@ FM-E008:
     è localizzato su `/principal` (su `/rounding` quando lo stesso piano senza arrotondamento rientra
     nell''intervallo); un valore di `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.xmirr`,
     `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, `tvm.perpetuity`, `rates.real_nominal`,
-    `ratios.debt_service` o `series.project` oltre l''intervallo di un decimale è localizzato sull''input
+    `ratios.capital_structure`, `ratios.liquidity`, `ratios.debt_service` (un margine, una somma, una
+    posizione finanziaria netta) o `series.project` oltre l''intervallo di un decimale è localizzato sull''input
     che lo determina (`reason` `range`), con gli altri input indicati che ne determinano la grandezza
     in `pointers`: la segnalazione indica il campo da modificare; un fattore di sconto (`tvm.present_value`,
-    `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), un indice (`ratios.debt_service`), una crescita annua effettiva
+    `tvm.xnpv`, `dcf.fcff`, `dcf.fcfe`), un indice (`ratios.profitability`, `ratios.capital_structure`,
+    `ratios.liquidity`, `ratios.working_capital`, `ratios.debt_service`), una crescita annua effettiva
     (`series.project`) o una variazione tra due esercizi consecutivi (`statements.reorganise`, dalla versione
     4) oltre l''intervallo è invece `null`, elencato in `diagnostics.not_computed` con il codice di motivo
     `out_of_range` e gli input da modificare in `inputs_to_change_pointers` (per una variazione, gli stati
@@ -105,7 +108,7 @@ FM-E008:
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
     sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
     su un tasso, modifica quel tasso come indicano `expected` e `fix`'
-  source: bbef402b83a8
+  source: 1d49ccd8c87c
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;
@@ -255,9 +258,11 @@ FM-E027:
     input che gli servono (per `ratios.covenants`, nessun covenant può essere verificato o deciso dalla
     sua regola), quindi il risultato sarebbe fatto solo di null; il messaggio indica il metodo ed elenca
     gli insiemi alternativi di input, ciascuno dei quali basta, per esempio ``give at least one of these
-    sets of inputs: [`/closing/cash`] or [`/closing/current_assets`]``'
-  fix: Fornire tutti gli input di uno degli insiemi elencati; le sole scelte di metodo non calcolano nulla
-  source: 12eb2afca50c
+    sets of inputs: [`/closing/cash`] or [`/closing/current_assets`]``; termina con "the inputs given
+    compute no output", oppure con "the method choices alone compute nothing" quando l''input non fornisce
+    altro (SPEC-0007 R21)'
+  fix: Fornire tutti gli input di uno degli insiemi elencati
+  source: 90507fab5002
 FM-E028:
   meaning: 'Codice del catalogo sconosciuto: è stato richiesto un singolo codice che il catalogo non contiene;
     i codici che contiene sono elencati in `expected`'
@@ -343,9 +348,11 @@ FM-W013:
     non ce ne sono
   source: 1ddb9ca5d466
 FM-W014:
-  meaning: 'Saldo della riserva non fornito: il LLCR non considera alcun conto di riserva'
+  meaning: 'Saldo della riserva non fornito: il LLCR non considera alcun conto di riserva; quando il LLCR
+    non è definito (debito residuo nullo o negativo) il messaggio dice che l''ipotesi non cambia alcun
+    numero'
   fix: Indica il saldo della riserva in `/debt_schedule/reserve_balance`, oppure 0 se non c'è
-  source: ffa2152ce9cd
+  source: b7d6353a4f15
 FM-W015:
   meaning: Un B10 c o un B10 d diverso da zero è collocato sotto l'EBITDA dalla classificazione predefinita
     `operating`

@@ -1,7 +1,8 @@
 """Independent reference for SPEC-0007 R7 to R11 (ratios from partial input), Python `decimal`.
 
 Written from the formulas and the computability tables of `specs/0007-ratios-covenants/spec.md`
-(amendment of 2026-11-09), sharing no code with the Rust engine or with
+(amendment of 2026-11-09) and the table of denominators and numerators positive by nature of R15
+(amendments of 2026-12-24 and 2026-12-25), sharing no code with the Rust engine or with
 `scripts/reference_ratios.py`. Each function takes a method input as JSON-like data (amounts as
 strings, absent keys meaning "not given") and returns the expected outputs, keyed by their JSON
 pointer in the result value, and the list `not_computed` of `(output, missing)` pairs:
@@ -159,7 +160,13 @@ def report(outputs: dict[str, Val], defaults: list[str] | None = None) -> dict[s
         return {"error": "FM-E027", "sets": floor_sets([v.gaps for v in outputs.values()])}
     values = {k: v.value for k, v in outputs.items()}
     nc = [(k, v.missing) for k, v in outputs.items() if not v.known and not v.undefined]
-    return {"values": values, "not_computed": nc, "defaults": defaults or []}
+    undefined = [k for k, v in outputs.items() if v.undefined]
+    return {
+        "values": values,
+        "not_computed": nc,
+        "not_defined": undefined,
+        "defaults": defaults or [],
+    }
 
 
 def nfp_defaults(data: dict[str, Any]) -> list[str]:
@@ -209,19 +216,21 @@ def profitability(data: dict[str, Any]) -> dict[str, Any]:
         ebitda = with_definition(inc("ebitda"), data, "ebitda_definition")
         equity, assets = balance(data, "equity"), balance(data, "total_assets")
         base = balance(data, data["operating_return_base"])
-        on_ic = data["operating_return_base"] == "invested_capital"
-        roi = ratio(ebit, base, positive_den=on_ic)
-        net_margin = ratio(ni, revenue)
-        asset_turnover = ratio(revenue, assets)
-        multiplier = ratio(assets, equity, positive_den=True)
+        # R15: revenue, total assets, invested capital, equity and D are positive by nature.
+        roi = ratio(ebit, base, positive_den=True)
+        net_margin = ratio(ni, revenue, positive_den=True)
+        # Decision (b) of 2026-12-25: revenue and total assets are positive by nature also as
+        # numerators.
+        asset_turnover = ratio(revenue, assets, positive_den=True, positive_num=True)
+        multiplier = ratio(assets, equity, positive_den=True, positive_num=True)
         out = {
             "/roe": ratio(ni, equity, positive_den=True),
             "/roi": roi,
-            "/roa": ratio(ebit, assets),
-            "/ros": ratio(ebit, revenue),
-            "/ebitda_margin": ratio(ebitda, revenue),
-            "/ebit_margin": ratio(ebit, revenue),
-            "/capital_turnover": ratio(revenue, base),
+            "/roa": ratio(ebit, assets, positive_den=True),
+            "/ros": ratio(ebit, revenue, positive_den=True),
+            "/ebitda_margin": ratio(ebitda, revenue, positive_den=True),
+            "/ebit_margin": ratio(ebit, revenue, positive_den=True),
+            "/capital_turnover": ratio(revenue, base, positive_den=True, positive_num=True),
             "/roe_three_factor/net_margin": net_margin,
             "/roe_three_factor/asset_turnover": asset_turnover,
             "/roe_three_factor/equity_multiplier": multiplier,
@@ -232,7 +241,7 @@ def profitability(data: dict[str, Any]) -> dict[str, Any]:
         names = (
             "roi",
             "cost_of_debt",
-            "debt_to_equity",
+            "debt_basis_to_equity",
             "leverage_effect",
             "pre_tax_roe",
             "tax_rate",
@@ -243,7 +252,7 @@ def profitability(data: dict[str, Any]) -> dict[str, Any]:
             out.update({f"/roe_leverage/{n}": lacking("/leverage") for n in names})
             return report(out)
         debt = balance(data, "debt")
-        i = ratio(amount(data, "leverage", "financial_charges"), debt)
+        i = ratio(amount(data, "leverage", "financial_charges"), debt, positive_den=True)
         de = ratio(debt, equity, positive_den=True)
         t = ratio(amount(data, "leverage", "taxes"), amount(data, "leverage", "pre_tax_income"))
         effect = composite([roi, i, de], lambda r, c, d: (r - c) * d)
@@ -253,7 +262,7 @@ def profitability(data: dict[str, Any]) -> dict[str, Any]:
             {
                 "/roe_leverage/roi": roi,
                 "/roe_leverage/cost_of_debt": i,
-                "/roe_leverage/debt_to_equity": de,
+                "/roe_leverage/debt_basis_to_equity": de,
                 "/roe_leverage/leverage_effect": effect,
                 "/roe_leverage/pre_tax_roe": pre_tax,
                 "/roe_leverage/tax_rate": t,
@@ -276,11 +285,11 @@ def capital_structure(data: dict[str, Any]) -> dict[str, Any]:
                 "/net_financial_position": position,
                 "/debt_to_equity": ratio(gross, equity, positive_den=True),
                 "/nfp_to_equity": ratio(position, equity, positive_den=True),
-                "/equity_ratio": ratio(equity, assets),
+                "/equity_ratio": ratio(equity, assets, positive_den=True),
                 "/primary_structure_margin": arith(lambda e, f: e - f, equity, fixed),
                 "/secondary_structure_margin": arith(lambda lt, f: lt - f, long_term, fixed),
-                "/primary_fixed_asset_coverage": ratio(equity, fixed),
-                "/secondary_fixed_asset_coverage": ratio(long_term, fixed),
+                "/primary_fixed_asset_coverage": ratio(equity, fixed, positive_den=True),
+                "/secondary_fixed_asset_coverage": ratio(long_term, fixed, positive_den=True),
             },
             nfp_defaults(data),
         )
@@ -293,9 +302,9 @@ def liquidity(data: dict[str, Any]) -> dict[str, Any]:
         quick = arith(lambda a, b: a - b, ca, inv)
         return report(
             {
-                "/current_ratio": ratio(ca, cl),
-                "/quick_ratio": ratio(quick, cl),
-                "/cash_ratio": ratio(cash, cl),
+                "/current_ratio": ratio(ca, cl, positive_den=True),
+                "/quick_ratio": ratio(quick, cl, positive_den=True),
+                "/cash_ratio": ratio(cash, cl, positive_den=True),
                 "/net_working_capital": arith(lambda a, b: a - b, ca, cl),
                 "/treasury_margin": arith(lambda q, b: q - b, quick, cl),
             }
@@ -309,9 +318,12 @@ def working_capital(data: dict[str, Any]) -> dict[str, Any]:
         def inc(k: str) -> Val:
             return amount(data, "income_statement", k)
 
-        dso = ratio(balance(data, "trade_receivables"), inc("revenue"), days=days)
-        dio = ratio(balance(data, "inventories"), inc("cost_of_sales"), days=days)
-        dpo = ratio(balance(data, "trade_payables"), inc("purchases"), days=days)
+        def days_ratio(sheet: str, flow: str) -> Val:
+            return ratio(balance(data, sheet), inc(flow), positive_den=True, days=days)
+
+        dso = days_ratio("trade_receivables", "revenue")
+        dio = days_ratio("inventories", "cost_of_sales")
+        dpo = days_ratio("trade_payables", "purchases")
         return report(
             {
                 "/days_sales_outstanding": dso,

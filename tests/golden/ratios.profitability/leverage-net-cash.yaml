@@ -1,0 +1,46 @@
+method: ratios.profitability
+description: 'SPEC-0007 R15 (decision D1 of 2026-12-24): D on the net financial position basis at or
+  below zero (net cash) makes the cost of debt and the leverage form not defined'
+source: 'Derived by hand from the formulas of SPEC-0007, independently of the engine. D = -200 is the
+  denominator of i = financial charges / D, positive by nature: version 4 gave i = 100 / -200 = -0.5.
+  The leverage effect, the pre-tax ROE and the ROE of the leverage form are built on i and are not
+  defined. ROI = 500 / 4000 = 0.125; D / equity = -200 / 2000 = -0.1 (D is its numerator); t = 140 /
+  400 = 0.35; ROE = 260 / 2000 = 0.13. Entries: 13, the four not defined above and nine outputs missing revenue or total assets
+  (ROS, the EBIT and EBITDA margins, the capital turnover, ROA and the four of the three-factor form).'
+input:
+  balances: closing
+  operating_return_base: invested_capital
+  income_statement:
+    ebit: '500'
+    net_income: '260'
+  closing:
+    equity: '2000'
+    invested_capital: '4000'
+    debt: '-200'
+  leverage:
+    debt_basis: net_financial_position
+    financial_charges: '100'
+    taxes: '140'
+    pre_tax_income: '400'
+expect:
+  /roe/value: '0.13'
+  /roi/value: '0.125'
+  /roe_leverage/roi/value: '0.125'
+  /roe_leverage/cost_of_debt/value: 'null'
+  /roe_leverage/debt_basis_to_equity/value: '-0.1'
+  /roe_leverage/tax_rate/value: '0.35'
+  /roe_leverage/leverage_effect/value: 'null'
+  /roe_leverage/pre_tax_roe/value: 'null'
+  /roe_leverage/roe/value: 'null'
+tolerance: '0'
+expect_counts:
+  not_computed: '13'
+expect_not_computed:
+  /value/roe_leverage/cost_of_debt:
+    /reason_code: not_defined
+  /value/roe_leverage/leverage_effect:
+    /reason_code: not_defined
+  /value/roe_leverage/pre_tax_roe:
+    /reason_code: not_defined
+  /value/roe_leverage/roe:
+    /reason_code: not_defined

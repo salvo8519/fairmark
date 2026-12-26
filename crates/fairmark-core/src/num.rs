@@ -23,6 +23,39 @@ pub(crate) fn div(a: Decimal, b: Decimal) -> Result<Decimal> {
     a.checked_div(b).ok_or(FairmarkError::Overflow("division"))
 }
 
+/// A total shown line by line (the totals rule, SPEC-0001 Decision 34): the exact sum of the
+/// values on its lines, each with its sign, rounded once ([`crate::wide::Exact::sum`],
+/// [`crate::wide::ROUNDING_CONVENTION`]). A reader who adds the lines exactly and rounds once
+/// gets the same digits. Only the total can exceed the decimal range, never a partial sum:
+/// `FM-E008` when it does.
+pub(crate) fn total(terms: impl IntoIterator<Item = Decimal>) -> Result<Decimal> {
+    crate::wide::Exact::sum(terms)
+        .round()
+        .value()
+        .ok_or(FairmarkError::Overflow("addition"))
+}
+
+/// The convention of [`total`] in `explain.conventions` (constitution II): `totals` names the
+/// totals of the method that follow the rule.
+pub(crate) fn totals_convention(totals: &str) -> String {
+    format!(
+        "totals rule: {totals}, each the exact sum of the values shown on its lines, rounded \
+         once: {}",
+        crate::wide::ROUNDING_CONVENTION
+    )
+}
+
+/// A decimal written as the operand of a formula, after an operator: its canonical text,
+/// between parentheses when it is negative, so that a sign never follows an operator
+/// ("100 − (-5)", not "100 − -5").
+pub(crate) fn operand(value: Decimal) -> String {
+    if value.is_sign_negative() && !value.is_zero() {
+        format!("({})", text(value))
+    } else {
+        text(value).to_string()
+    }
+}
+
 /// `1 + r`.
 pub(crate) fn one_plus(r: Decimal) -> Result<Decimal> {
     add(Decimal::ONE, r)

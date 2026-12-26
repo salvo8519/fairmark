@@ -168,7 +168,7 @@ def test_results_report_the_method_status() -> None:
     assert out["meta"]["evaluated_method_status"] == "available"
     assert "is preview" not in " ".join(out["explain"]["conventions"])
     inner = fm.run("dcf.fcff", case["input"]["base_input"])
-    assert inner.meta["method_status"] == "available" and inner.meta["method_version"] == "6"
+    assert inner.meta["method_status"] == "available" and inner.meta["method_version"] == "7"
     # A method still preview: the analysis states it (FM-W016).
     pi = yaml.safe_load(
         (ROOT / "tests/golden/tvm.profitability_index/ten-percent.yaml").read_text(encoding="utf-8")

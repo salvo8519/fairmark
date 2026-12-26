@@ -1694,3 +1694,45 @@ fn adr0019_a_product_with_an_exact_zero_is_an_exact_zero() {
         assert_eq!(product.round(), Some(Rounded::Value(Decimal::ZERO)));
     }
 }
+
+// ---------------------------------------------------------------- the exact sum (SPEC-0001 R56)
+
+/// The totals rule: `Exact::sum` is the exact sum of decimals of any scale and sign, the
+/// value equal to the sum of the same terms as exact rationals. Expected values by hand:
+/// 10^28 + 0.4 − 0.4 = 10^28; 2^96 − 1 + 1 − 1 = 2^96 − 1; 0.1 + 0.02 − 0.003 = 0.117
+/// (scale 3); −1 − 2 = −3; no term is 0; 7.14826E-23 − 6.04660E-23 = 1.10166E-23.
+#[test]
+fn the_exact_sum_of_decimals_is_the_sum_of_the_exact_terms() {
+    let cases: [(&[&str], &str); 6] = [
+        (
+            &["10000000000000000000000000000", "0.4", "-0.4"],
+            "10000000000000000000000000000",
+        ),
+        (
+            &["79228162514264337593543950335", "1", "-1"],
+            "79228162514264337593543950335",
+        ),
+        (&["0.1", "0.02", "-0.003"], "0.117"),
+        (&["-1", "-2"], "-3"),
+        (&[], "0"),
+        (
+            &[
+                "0.0000000000000000000000714826",
+                "-0.0000000000000000000000604660",
+            ],
+            "0.0000000000000000000000110166",
+        ),
+    ];
+    for (terms, expected) in cases {
+        let values: Vec<Decimal> = terms.iter().map(|t| dec(t)).collect();
+        let by_terms = values
+            .iter()
+            .fold(Exact::of(Decimal::ZERO), |acc, v| acc.add(&Exact::of(*v)));
+        let sum = Exact::sum(values.iter().copied());
+        assert!(sum == by_terms, "{terms:?}");
+        assert_eq!(sum.round(), Rounded::Value(dec(expected)), "{terms:?}");
+    }
+    // Beyond the range only as a total: 2^96 − 1 + 1 does not fit.
+    let over = Exact::sum([dec("79228162514264337593543950335"), Decimal::ONE]);
+    assert_eq!(over.round(), Rounded::BeyondRange);
+}

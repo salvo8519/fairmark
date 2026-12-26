@@ -68,9 +68,9 @@ conventions:
   - balances at closing
   - 'EBITDA as given: reported EBITDA, no adjustments'
   - net financial position = gross debt − cash + other items, positive for net debt
-  - CFADS discounted at the end of each period at 0.06 per period, the cost of debt chosen by the analyst
+  - CFADS discounted to the valuation date, the start of the first period, at the end of each period at 0.06 per period, the cost of debt chosen by the analyst
   - 'warning FM-W014: no reserve balance given (`/debt_schedule/reserve_balance`): nothing is added to the present value of CFADS, so the LLCR assumes no debt service reserve account; give the reserve balance, or 0 for none'
-  - LLCR over the 2 periods of the schedule, debt outstanding at the start of the first period
+  - LLCR over the 2 periods of the schedule, debt outstanding at the valuation date, the start of the first period
   - 'interest as given: gross interest expense'
   - debt service as given
   - a ratio with a zero denominator is not defined
@@ -82,8 +82,11 @@ conventions:
     closing:
       net_financial_position: {gross_debt: '2200', cash: '300', other_items: []}
   expect:
-  - 'DSCR and LLCR not defined: no debt schedule given'
-  - 'not meaningful, so not defined: an interest cover when interest or its numerator (EBIT or EBITDA) is zero or negative'
+  - 'DSCR and LLCR not computed: debt schedule not given'
+  - 'a ratio is not defined when its numerator, positive by nature, is zero or negative; numerators positive by nature: EBIT and EBITDA (interest covers)'
+  - 'a ratio is not defined when its denominator, positive by nature, is zero or negative; denominators positive by nature: interest, EBITDA, debt service and debt outstanding'
+  - 'every other numerator, a balance item or an income amount, is used with its sign: a zero numerator gives a ratio of 0'
+  - 'every ratio, average, sum and margin is one exact fraction of the amounts given: each result is computed exactly and rounded once to a decimal (at most 28 decimal places, 96-bit mantissa), a tie to the even last digit'
 - input:
     balances: closing
     ebitda_definition: reported EBITDA, no adjustments

@@ -1,49 +1,51 @@
 //! `ratios.capital_structure`: is the company financed soundly? (SPEC-0007)
 
-use crate::num::text;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    combine, nfp_totals, other_items_defaults, over_equity, quotient, warn_defaults, BalanceBasis,
-    Balances, NfpComposition, NotComputedList, Ratio, RatioValue, MISSING_CONVENTION,
-    NFP_CONVENTION,
+    amounts_given, combine, nfp_balance, nfp_defaults, over_positive, ratio_conventions,
+    warn_defaults, BalanceBasis, Balances, NfpComposition, NotComputedList, Ratio, RatioValue,
+    WithNfp, MISSING_CONVENTION, NFP_CONVENTION,
 };
-use crate::error::Result;
+use crate::error::{amount_beyond, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
-use crate::num;
 
 /// Balance-sheet amounts at one date, in currency units. Every amount is optional: absent or
 /// null means not given, and the outputs that need it are not computed (never taken as zero).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CapitalStructureBalances {
-    /// Shareholders' equity, in currency units. May be negative.
+    /// Shareholders' equity, in currency units. May be negative: zero or negative leaves the
+    /// ratios over equity (D/E, NFP/E) not defined; it is used with its sign elsewhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub equity: Option<Decimal>,
-    /// Total assets, in currency units.
+    /// Total assets, in currency units. Positive by nature: zero or negative leaves the equity
+    /// ratio not defined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub total_assets: Option<Decimal>,
-    /// Fixed (non-current) assets, in currency units.
+    /// Fixed (non-current) assets, in currency units. Positive by nature: zero or negative
+    /// leaves the fixed-asset coverages not defined (the structure margins are computed).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub fixed_assets: Option<Decimal>,
     /// Non-current (medium and long-term) liabilities, financial and operating, in currency
-    /// units.
+    /// units. Used as given, with its sign, in the secondary margin and coverage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub non_current_liabilities: Option<Decimal>,
-    /// Net financial position with its composition, in currency units.
+    /// Net financial position with its composition, in currency units; positive for net debt,
+    /// negative for net cash, used with its sign in NFP / equity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net_financial_position: Option<NfpComposition>,
 }
 
-/// Input of `ratios.capital_structure` (version 2). Only `balances` is required; each output is
-/// computed when its own amounts are given (SPEC-0007 R7).
+/// Input of `ratios.capital_structure`. Only `balances` is required; each output is computed
+/// when its own amounts are given (SPEC-0007 R7).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CapitalStructureInput {
@@ -53,7 +55,8 @@ pub struct CapitalStructureInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closing: Option<CapitalStructureBalances>,
     /// Balance sheet at the start of the period, used with average balances; not used with
-    /// closing balances. Absent with average balances: no output is computed.
+    /// closing balances. Absent with average balances: every output needs it, so the input is
+    /// refused (`FM-E027`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opening: Option<CapitalStructureBalances>,
 }
@@ -96,17 +99,12 @@ pub fn capital_structure(
         "D/E uses gross debt only: cash and the other items of the net financial position are \
          excluded",
     );
-    ex.convention("a ratio with a zero denominator is not defined");
-    ex.convention("a ratio over equity is not defined when equity is zero or negative");
+    ratio_conventions(&mut ex, &["equity", "total assets", "fixed assets"], &[]);
     ex.convention(MISSING_CONVENTION);
 
     let empty = CapitalStructureBalances::default();
-    let close = input.closing.as_ref().unwrap_or(&empty);
-    let open = match input.balances {
-        Balances::Average => input.opening.as_ref(),
-        Balances::Closing => None,
-    };
-    let (closing_nfp, opening_nfp) = nfp_totals(
+    let (close, open) = basis.sheets(input.closing.as_ref(), input.opening.as_ref(), &empty);
+    let nfp = nfp_balance(
         &basis,
         &mut ex,
         close.net_financial_position.as_ref(),
@@ -131,66 +129,60 @@ pub fn capital_structure(
         "net_financial_position/gross_debt",
         |b| b.net_financial_position.as_ref().and_then(|n| n.gross_debt),
     )?;
-    let nfp = basis.resolve(&mut ex, "net financial position", closing_nfp, opening_nfp)?;
 
     let debt_to_equity =
-        over_equity("D/E", "gross debt / equity", &gross, &equity).evaluate(&mut ex)?;
-    let nfp_to_equity =
-        over_equity("NFP/E", "net financial position / equity", &nfp, &equity).evaluate(&mut ex)?;
-    let equity_ratio =
-        quotient("Equity ratio", "equity / total assets", &equity, &assets).evaluate(&mut ex)?;
+        over_positive("D/E", "gross debt / equity", &gross, &equity).evaluate(&mut ex)?;
+    let nfp_to_equity = over_positive("NFP/E", "net financial position / equity", &nfp, &equity)
+        .evaluate(&mut ex)?;
+    let equity_ratio = over_positive("Equity ratio", "equity / total assets", &equity, &assets)
+        .evaluate(&mut ex)?;
 
-    let primary_margin = combine("primary structure margin", [&equity, &fixed], |[e, f]| {
-        let margin = num::sub(e, f)?;
-        ex.step(
+    // Exact sums, rounded once (R17); the secondary margin is computed from the exact sum of
+    // equity and non-current liabilities.
+    let primary_margin = combine(
+        &mut ex,
+        (
+            "primary structure margin",
             "Primary structure margin",
-            format!(
-                "equity − fixed assets = {e} − {f}",
-                e = text(e),
-                f = text(f)
-            ),
-            margin,
-        );
-        Ok(margin)
-    })?;
+            "equity − fixed assets",
+        ),
+        [&equity, &fixed],
+        ["", "−"],
+        |x| x[0].sub(&x[1]),
+        amount_beyond!("primary structure margin"),
+    )?;
     let long_term = combine(
-        "equity and non-current liabilities",
+        &mut ex,
+        (
+            "equity and non-current liabilities",
+            "Equity and non-current liabilities",
+            "equity + non-current liabilities",
+        ),
         [&equity, &ncl],
-        |[e, n]| {
-            let sum = num::add(e, n)?;
-            ex.step(
-                "Equity and non-current liabilities",
-                format!("{e} + {n}", e = text(e), n = text(n)),
-                sum,
-            );
-            Ok(sum)
-        },
+        ["", "+"],
+        |x| x[0].add(&x[1]),
+        amount_beyond!("sum of equity and non-current liabilities"),
     )?;
     let secondary_margin = combine(
-        "secondary structure margin",
+        &mut ex,
+        (
+            "secondary structure margin",
+            "Secondary structure margin",
+            "equity + non-current liabilities − fixed assets",
+        ),
         [&long_term, &fixed],
-        |[lt, f]| {
-            let margin = num::sub(lt, f)?;
-            ex.step(
-                "Secondary structure margin",
-                format!(
-                    "equity + non-current liabilities − fixed assets = {lt} − {f}",
-                    lt = text(lt),
-                    f = text(f)
-                ),
-                margin,
-            );
-            Ok(margin)
-        },
+        ["", "−"],
+        |x| x[0].sub(&x[1]),
+        amount_beyond!("secondary structure margin"),
     )?;
-    let primary_coverage = quotient(
+    let primary_coverage = over_positive(
         "Primary fixed-asset coverage",
         "equity / fixed assets",
         &equity,
         &fixed,
     )
     .evaluate(&mut ex)?;
-    let secondary_coverage = quotient(
+    let secondary_coverage = over_positive(
         "Secondary fixed-asset coverage",
         "(equity + non-current liabilities) / fixed assets",
         &long_term,
@@ -200,17 +192,17 @@ pub fn capital_structure(
 
     let mut nc = NotComputedList::default();
     let output = CapitalStructureOutput {
-        net_financial_position: nc.amount("/net_financial_position", &nfp),
+        net_financial_position: nc.amount("/net_financial_position", &nfp)?,
         debt_to_equity: nc.ratio("/debt_to_equity", debt_to_equity),
         nfp_to_equity: nc.ratio("/nfp_to_equity", nfp_to_equity),
         equity_ratio: nc.ratio("/equity_ratio", equity_ratio),
-        primary_structure_margin: nc.amount("/primary_structure_margin", &primary_margin),
-        secondary_structure_margin: nc.amount("/secondary_structure_margin", &secondary_margin),
+        primary_structure_margin: nc.amount("/primary_structure_margin", &primary_margin)?,
+        secondary_structure_margin: nc.amount("/secondary_structure_margin", &secondary_margin)?,
         primary_fixed_asset_coverage: nc.ratio("/primary_fixed_asset_coverage", primary_coverage),
         secondary_fixed_asset_coverage: nc
             .ratio("/secondary_fixed_asset_coverage", secondary_coverage),
     };
-    ex.not_computed(nc.finish(CapitalStructure::ID)?);
+    nc.report(&mut ex, CapitalStructure::ID, amounts_given(input))?;
     Ok((output, ex))
 }
 
@@ -224,9 +216,10 @@ impl Method for CapitalStructure {
         "Debt to equity, net financial position to equity, equity ratio, primary and secondary \
         structure margins and fixed-asset coverage, with the net financial position and its \
         composition stated. Every amount is optional: an output whose amounts are not all given \
-        is null and listed in diagnostics.not_computed with the inputs it lacks; a ratio that \
-        is not meaningful is null, with the reason in diagnostics.not_computed (not_defined).";
-    const VERSION: &'static str = "4";
+        is null and listed in diagnostics.not_computed with the inputs it lacks; a ratio whose \
+        denominator (equity, total assets, fixed assets) is zero or negative is null, with the \
+        reason in diagnostics.not_computed (not_defined).";
+    const VERSION: &'static str = "5";
     type Input = CapitalStructureInput;
     type Output = CapitalStructureOutput;
 
@@ -235,22 +228,25 @@ impl Method for CapitalStructure {
     }
 
     /// `other_items` not given: none (R13). Reported, and the canonical input writes the empty
-    /// list, so the hash is that of version 1.
+    /// list, so an absent list and `[]` hash alike.
     fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
         defaults(input)
     }
 }
 
+impl WithNfp for CapitalStructureBalances {
+    fn nfp(&self) -> Option<&NfpComposition> {
+        self.net_financial_position.as_ref()
+    }
+}
+
 /// The documented defaults of an input (R13): `other_items` of each net financial position read.
 fn defaults(input: &CapitalStructureInput) -> Vec<DefaultApplied> {
-    fn nfp(b: &Option<CapitalStructureBalances>) -> Option<&NfpComposition> {
-        b.as_ref().and_then(|b| b.net_financial_position.as_ref())
-    }
-    let opening = match input.balances {
-        Balances::Average => nfp(&input.opening),
-        Balances::Closing => None,
-    };
-    other_items_defaults([("closing", nfp(&input.closing)), ("opening", opening)])
+    nfp_defaults(
+        input.balances,
+        input.closing.as_ref(),
+        input.opening.as_ref(),
+    )
 }
 
 #[cfg(test)]

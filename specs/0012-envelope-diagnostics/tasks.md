@@ -73,3 +73,9 @@ its approved files and `verify` in the same commit, so every commit passes `just
   in `spec.md`
 - [ ] T24 `code-reviewer` pass on the branch; `numerical-auditor` confirms AC16 (no value
   changed, golden keys moved only)
+
+## Decision 16 of 2026-12-25 (issue #552, pull request #555)
+- [x] T25 `ReasonCode::NotRepresentable` and `NotComputed::not_representable` in
+  `diagnostics.rs`, used by `ratios.covenants` (SPEC-0007 R19); the envelope snapshot
+  regenerated at version 2; `docs/en/concepts/audit-trail.md` and its Italian edition, the
+  migration guide and the Python docstrings name the code [R21, AC18]

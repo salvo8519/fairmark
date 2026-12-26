@@ -4,9 +4,12 @@ Answers the question "how much does working capital tie up?". Returns days sales
 days inventory outstanding, days payable outstanding and the cash conversion cycle, on a day
 basis chosen by the analyst.
 
-Method version: 4. Version 4 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 5. Version 5 fixes the findings of the promotion review and audit: a revenue,
+cost of sales or purchases given zero or negative makes its day ratio not defined (version 4
+gave, for a revenue of −1000, a DSO of −438 days); each day ratio is one exact fraction, so an
+amount of 10^27 gives its 365 days instead of an overflow; a ratio beyond the decimal range is
+listed `out_of_range` and the others are returned. See the
+[migration notes](../reference/migration.md#ratio-methods-ready-for-promotion).
 
 ## Formula
 
@@ -66,7 +69,7 @@ payables and purchases likewise.
 | `days_inventory_outstanding` | Inventories × days / cost of sales, days |
 | `days_payable_outstanding` | Trade payables × days / purchases, days |
 | `cash_conversion_cycle` | DSO + DIO − DPO, days; not defined when one of the three is not, not computed when one of the three is not computed |
-| `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; empty when every output is computed and defined |
+| `diagnostics.not_computed` | In the envelope, not in `value` (version 3, SPEC-0012): one entry per output not computed or ratio not defined, ordered by pointer, `{"pointer", "reason_code", "reason", "missing_any_of", "permitted"}`; `pointer` is the output from the envelope root (`/value/...`); `missing_input` lists in `missing_any_of` the one set of input pointers the output lacks; `not_defined` gives the reason a given term makes the ratio not defined; `out_of_range` names in `inputs_to_change_pointers` the inputs of a ratio beyond the decimal range; empty when every output is computed and defined |
 
 Ratios are objects `{"value": ...}`, as in every ratio group (version 3); the reason a ratio is not defined is its entry in `diagnostics.not_computed`.
 
@@ -98,7 +101,9 @@ listed.
 | Day basis | 360, 365 | required |
 | DSO, DIO, DPO denominators | revenue, cost of sales, purchases | fixed |
 | VAT | amounts used as given | fixed |
-| Not defined | zero denominator | fixed |
+| Not defined | revenue, cost of sales or purchases, positive by nature, zero or negative; the cash conversion cycle when a day ratio is not defined | fixed |
+| Zero amounts | a ratio is not defined only by the amounts of the row above; every other amount, in particular a balance item that can legitimately be zero (current assets, cash, inventories, receivables, payables, gross debt, equity as a numerator, D in D / equity, the net financial position), is used with its sign, and a zero numerator gives a ratio of 0 | fixed |
+| Arithmetic | each day ratio is one exact fraction, balance × days / flow, rounded once; the cash conversion cycle is computed from the exact day ratios and rounded once | fixed |
 
 ## Errors
 
@@ -106,18 +111,23 @@ listed.
 | --- | --- |
 | `FM-E001` | `balances` or `day_basis` missing; a day basis other than 360 or 365; an unknown field; an amount that is not a decimal |
 | `FM-E027` | Below the minimum input: no output has every input it needs; the message lists the alternative sets of inputs (any one is enough) |
-| `FM-E008` | Arithmetic overflow (inputs far outside a realistic range) |
 
 ## Accuracy
 
-Each ratio multiplies by the days before dividing once, exact up to the 28 significant digits of
-the decimal type.
+A value beyond the decimal range is never an error here: a day ratio beyond the range is `null` and
+listed `out_of_range` with its inputs. Each day ratio is the exact fraction balance × days / flow,
+rounded once: at most half a unit of its last digit, with up to 28 decimal places (fewer when the
+integer part leaves less room in the 96-bit mantissa of the decimal type), ties to the even digit.
+The cash conversion cycle is computed from the exact day ratios and rounded once, so its last digit
+can differ from the sum of the day ratios shown.
 
 ## Verified against
 
 - Golden cases in `tests/golden/ratios.working_capital/` (closing balances on 365 and on 360
   days, average balances on 360 days, zero purchases), whose expected values come from
   `scripts/reference_ratios.py` (Python decimal at 50 digits), with the closed form written in
-  each file.
+  each file; confirmed by the independent reference of the promotion audit of 2026-12-24.
+- Golden cases of the amendment of 2026-12-24, derived by hand in each file: a negative revenue
+  and amounts of 10^27 (tolerance 0).
 - A golden case without purchases and a seeded random comparison on partial inputs, against
   `scripts/reference_ratios_partial.py`.

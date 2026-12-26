@@ -1,0 +1,29 @@
+method: ratios.profitability
+description: 'SPEC-0007 R17 (decision D3 of 2026-12-24): the three-factor ROE is the exact product of
+  its factors rounded once, equal to the direct ROE'
+source: 'Derived by hand, independently of the engine (variant of the audit reproducer with revenue 1
+  in place of -1, which R15 makes a denominator not defined). ROE = 69554 / 894 = 34777 / 447 =
+  77.80089485458612975391498881431767...; a decimal of two integer digits keeps 27 decimal places
+  within its 96-bit mantissa (29 digits), so ROE = 77.800894854586129753914988814 (the 28th decimal,
+  3, rounds down). The exact product (69554 / 1) × (1 / 86368000) × (86368000 / 894) is the same
+  fraction, so the three-factor ROE is the same decimal; version 4 multiplied the three rounded
+  factors and could differ in the last digits. Net margin = 69554; asset turnover = 1 / 86368000 =
+  0.0000000115783623564283067803 (28 decimal
+  places); equity multiplier = 86368000 / 894 = 96608.50111856823266219239374 (23 decimal
+  places, 28 digits).'
+input:
+  balances: closing
+  operating_return_base: total_assets
+  income_statement:
+    revenue: '1'
+    net_income: '69554'
+  closing:
+    equity: '894'
+    total_assets: '86368000'
+expect:
+  /roe/value: '77.800894854586129753914988814'
+  /roe_three_factor/net_margin/value: '69554'
+  /roe_three_factor/asset_turnover/value: '0.0000000115783623564283067803'
+  /roe_three_factor/equity_multiplier/value: '96608.50111856823266219239374'
+  /roe_three_factor/roe/value: '77.800894854586129753914988814'
+tolerance: '0'
