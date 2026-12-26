@@ -395,8 +395,11 @@ Decisions of the maintainer of 2026-12-25:
   and by the schema; `XmirrInput.cash_flows` SHALL state its unit; the paragraph of the XMIRR
   page on every error in one report belongs to its Errors section (both editions); the Python
   helper `xmirr` SHALL carry Examples.
-- **R37** — Versions. The four methods SHALL stay at version 1, changed in place while
-  unreleased; `tvm.mirr` moves from version 3 to version 4 (the amendment of 2026-12-25 of
+- **R37** — Versions. `tvm.payback`, `tvm.profitability_index` and
+  `tvm.equivalent_annual_annuity` SHALL stay at version 1, changed in place while unreleased;
+  `tvm.xmirr` moves from version 1 to version 2, because the output fields of R34 are a breaking
+  change of its version 1 snapshot on `main`, which the contracts check keeps unchanged even
+  before a release (CI of 2026-12-26 on pull request #557, as on #545); `tvm.mirr` moves from version 3 to version 4 (the amendment of 2026-12-25 of
   SPEC-0015), `tvm.npv` from 4 to 5 (R39), `tvm.xnpv` from 3 to 4 (R40) and
   `tvm.present_value` from 3 to 4 (R42); `tvm.irr` from 6 to 7, `tvm.xirr` from 5 to 6,
   `dcf.fcff` from 7 to 8 and `dcf.fcfe` from 5 to 6 (R42: the function their solvers set to
@@ -724,8 +727,9 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
   value" of `tvm.npv` from version 5 writes its terms too (AC38, AC39).
 - [x] **AC35** (R32, R35) — The fix of the zero horizon and the conventions of R35 are asserted
   by unit tests.
-- [x] **AC36** (R37) — `history.json` of the four methods shows version 1 `unreleased`; that of
-  `tvm.mirr` shows version 4, `tvm.npv` version 5, `tvm.xnpv` version 4 and
+- [x] **AC36** (R37) — `history.json` of `tvm.payback`, `tvm.profitability_index` and
+  `tvm.equivalent_annual_annuity` shows version 1 `unreleased`, that of `tvm.xmirr` versions 1
+  and 2 `unreleased`, with version 1 as on `main`; that of `tvm.mirr` shows version 4, `tvm.npv` version 5, `tvm.xnpv` version 4 and
   `tvm.present_value` version 4, `tvm.irr` version 7, `tvm.xirr` version 6, `dcf.fcff` version
   8 and `dcf.fcfe` version 6 (R42).
 - [x] **AC37** (R38) — `tvm.mirr` with flows −10^-28, −10^-28, 1 at a finance rate of 1: the exact
@@ -791,8 +795,8 @@ itself (ADR 0014 G10.2), because each needs the flows the user gives.
 
 ## Interfaces
 - Contract: follows ADR 0014 G1 to G10 as amended by ADR 0019. No departure.
-- Method ids (version 1, `preview`): `tvm.payback`, `tvm.profitability_index`, `tvm.xmirr`,
-  `tvm.equivalent_annual_annuity`.
+- Method ids (`preview`): `tvm.payback`, `tvm.profitability_index`, `tvm.xmirr`,
+  `tvm.equivalent_annual_annuity`, at version 1, `tvm.xmirr` at version 2 (R37).
 - Minimum input (G10.1): `tvm.payback`, `cash_flows` and `interpolation` (the headline, the
   payback period, cannot be computed without the choice; G1 is met); `tvm.profitability_index` and
   `tvm.equivalent_annual_annuity`, `rate` and `cash_flows` (two flows or more);

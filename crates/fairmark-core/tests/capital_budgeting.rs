@@ -1091,18 +1091,19 @@ fn ac19_entry_price_errors() {
     );
 }
 
-/// R19, AC20: the four methods are registered at version 1 with status `preview`; the DCF
-/// methods keep their versions.
+/// R19, AC20: the four methods are registered with status `preview`, at version 1 except
+/// `tvm.xmirr` (version 2, SPEC-0016 R37); the DCF methods keep their versions.
 #[test]
 fn r19_versions_and_status() {
-    for id in [
-        "tvm.payback",
-        "tvm.profitability_index",
-        "tvm.xmirr",
-        "tvm.equivalent_annual_annuity",
+    // `tvm.xmirr` moved to version 2 by SPEC-0016 R37 (issue #556): its output fields of R34.
+    for (id, version) in [
+        ("tvm.payback", "1"),
+        ("tvm.profitability_index", "1"),
+        ("tvm.xmirr", "2"),
+        ("tvm.equivalent_annual_annuity", "1"),
     ] {
         let m = fairmark_core::method(id).unwrap_or_else(|e| panic!("{id}: {e}"));
-        assert_eq!(m.version, "1", "{id}");
+        assert_eq!(m.version, version, "{id}");
         assert_eq!(format!("{:?}", m.status).to_lowercase(), "preview", "{id}");
     }
     // Moved since by SPEC-0001, amendment of 2026-12-23 (issue #539).

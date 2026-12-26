@@ -720,6 +720,24 @@ What to change: nothing, unless a client reads the items taken as zero in
 statement not given, reads only the first entry of an error report, gives a blank or repeated
 year label, or compares `explain` line by line.
 
+## `tvm.xmirr` version 2
+
+`tvm.xmirr` is new after 0.1.0-alpha.2 and in preview; version 1 was never released, and its
+snapshots `v1.json` and `v1.output.json` are not edited (SPEC-0016 R34, R37; issue #556).
+
+- **Output.** Each entry of `flows` replaces `value` with `present_value_at_origin` (the present
+  value at the earliest date of a negative net amount) and `value_at_horizon` (the value at the
+  latest date of a positive net amount); the field that does not apply is `null` and listed in
+  `diagnostics.not_computed` as not applicable.
+- **Values.** The flows of one instant under the day count are netted, each net the exact sum of
+  its amounts rounded once; the growth comes from the sums before their rounding, as in
+  `tvm.mirr` version 4; the sums shown are the exact sums rounded once.
+- **Explain and errors.** The rate step writes the sums shown only when they give the rate within
+  one unit of its last digit; every input error of the flows, the horizon and the rates comes in
+  one report.
+
+What to change: read `present_value_at_origin` or `value_at_horizon` instead of `value`.
+
 ## `tvm.mirr` version 4
 
 Version 4 follows 0.1.0-alpha.2 and is not yet released (`introduced_in` `unreleased` in the

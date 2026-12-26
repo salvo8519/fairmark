@@ -1,13 +1,20 @@
 {
-  "current": "1",
+  "current": "2",
   "format": 1,
   "versions": {
     "1": {
       "file": "tvm.xmirr/v1.json",
       "introduced_in": "unreleased",
       "output_file": "tvm.xmirr/v1.output.json",
-      "output_sha256": "96ed791cb51bd313baea4762c004a00cbc5066572d9ebcbf8f26a98f0cff97a0",
-      "sha256": "de3c99658f2a7b8a7ab7a9c14cf273e9faacc9ea7de7b3f3a21bb156e6be9562"
+      "output_sha256": "3f627fccfc33affd3a6078ac1b2a1d1c62ca42406d4342b50941ca0ef53f0cbd",
+      "sha256": "edbde01f47c5924a4de495951104653643de677dc3c0d23c85f105281fcb0b7a"
+    },
+    "2": {
+      "file": "tvm.xmirr/v2.json",
+      "introduced_in": "unreleased",
+      "output_file": "tvm.xmirr/v2.output.json",
+      "output_sha256": "c2ad2f1ce1887f4f3cb110b567e433a1cbf09e0bb2ebf5c7a26a1ffd5501a2b2",
+      "sha256": "4e1f07678aba7c15e67b383eaabc120a135eba4589c25e78c2205e3275df92cd"
     }
   }
 }

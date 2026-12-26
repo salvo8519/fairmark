@@ -655,14 +655,15 @@ fn ac34_sums_write_their_terms() {
 
 // ---------------------------------------------------------------- versions (R37)
 
-/// AC36 (R37): the four methods stay at version 1; `tvm.mirr` is at version 4.
+/// AC36 (R37): three methods stay at version 1, `tvm.xmirr` moves to version 2 (its output
+/// fields of R34 are a breaking change of the version 1 snapshot); `tvm.mirr` is at version 4.
 #[test]
 fn ac36_versions() {
     for (method, version) in [
         ("tvm.payback", "1"),
         ("tvm.profitability_index", "1"),
         ("tvm.equivalent_annual_annuity", "1"),
-        ("tvm.xmirr", "1"),
+        ("tvm.xmirr", "2"),
         ("tvm.mirr", "4"),
         ("tvm.npv", "5"),
         ("tvm.xnpv", "4"),

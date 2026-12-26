@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 6aab625a4961
+source_hash: efc11f07eb5d
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -768,6 +768,26 @@ Che cosa modificare: nulla, salvo che un client legga le voci considerate pari a
 `meta.defaults_applied`, conti le voci di `diagnostics.not_computed` di una chiamata con un
 prospetto non fornito, legga solo la prima voce di un rapporto di errore, fornisca
 un'etichetta di esercizio vuota o ripetuta, o confronti `explain` riga per riga.
+
+## `tvm.xmirr` versione 2
+
+`tvm.xmirr` è nuovo dopo la 0.1.0-alpha.2 ed è in anteprima; la versione 1 non è mai stata
+rilasciata, e i suoi snapshot `v1.json` e `v1.output.json` non sono modificati (SPEC-0016 R34,
+R37; issue #556).
+
+- **Output.** Ogni elemento di `flows` sostituisce `value` con `present_value_at_origin` (il
+  valore attuale alla data più vicina di un importo netto negativo) e `value_at_horizon` (il
+  valore alla data più lontana di un importo netto positivo); il campo che non si applica è
+  `null` ed elencato in `diagnostics.not_computed` come non applicabile.
+- **Valori.** I flussi di uno stesso istante secondo la convenzione di calcolo dei giorni sono
+  compensati, ogni netto la somma esatta dei suoi importi arrotondata una sola volta; la crescita
+  viene dalle somme prima del loro arrotondamento, come in `tvm.mirr` versione 4; le somme
+  mostrate sono le somme esatte arrotondate una sola volta.
+- **Explain ed errori.** Il passaggio del tasso scrive le somme mostrate solo quando danno il
+  tasso entro un'unità della sua ultima cifra; ogni errore di input dei flussi, dell'orizzonte e
+  dei tassi arriva in un solo report.
+
+Cosa cambiare: leggere `present_value_at_origin` o `value_at_horizon` invece di `value`.
 
 ## `tvm.mirr` versione 4
 

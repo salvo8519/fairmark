@@ -6,7 +6,11 @@ reinvested at a reinvestment rate, over the time between the earliest and the la
 is the MIRR of [`tvm.mirr`](tvm-mirr.md) on calendar dates, with the day count and the
 compounding of [`tvm.xnpv`](tvm-xnpv.md), and it always has a single value.
 
-Method version: 1. The method is in preview (status `preview`).
+Method version: 2. The method is in preview (status `preview`). Version 2, not yet released,
+replaces the field `value` of each flow with `present_value_at_origin` and `value_at_horizon`
+and carries the fixes of the promotion review and audit (see the
+[migration guide](../reference/migration.md#tvmxmirr-version-2)); version 1, also unreleased,
+keeps its schema.
 
 ## Formula
 

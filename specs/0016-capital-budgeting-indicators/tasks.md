@@ -101,9 +101,10 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       should fix, both fixed). Methods whose digits can move in this pull request (the seeded
       comparison of 2026-12-26 saw them move in `tvm.npv`, `tvm.xnpv`, `tvm.present_value`,
       `tvm.irr` and `tvm.xirr`), each with a new version or at an unreleased version 1:
-      `tvm.mirr` (version 4), `tvm.npv` (5), `tvm.xnpv` (4), `tvm.present_value` (4), `tvm.irr` (7), `tvm.xirr` (6), `dcf.fcff` (8),
-      `dcf.fcfe` (6) and the four new methods at version 1 (`tvm.payback`,
-      `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, `tvm.xmirr`); no golden case
+      `tvm.mirr` (version 4), `tvm.xmirr` (2), `tvm.npv` (5), `tvm.xnpv` (4),
+      `tvm.present_value` (4), `tvm.irr` (7), `tvm.xirr` (6), `dcf.fcff` (8), `dcf.fcfe` (6) and
+      three new methods at version 1 (`tvm.payback`, `tvm.profitability_index`,
+      `tvm.equivalent_annual_annuity`); no golden case
       of `main` changed except the four files authorised on 2026-12-25 (commit b3511ee); no digit
       of `loans.number_of_instalments` or `series.project` moved.
 - [x] T16 Tick every acceptance criterion in `spec.md`; status moves to `Implementing` at the

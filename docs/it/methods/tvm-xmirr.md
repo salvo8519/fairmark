@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xmirr.md
-source_hash: 6b803a85efdf
+source_hash: 9a9602d4ed08
 ---
 # Tasso interno di rendimento modificato con date (`tvm.xmirr`)
 
@@ -11,7 +11,11 @@ l'ultima data. È il MIRR di [`tvm.mirr`](tvm-mirr.md) su date di calendario, co
 di calcolo dei giorni e la capitalizzazione di [`tvm.xnpv`](tvm-xnpv.md), e ha sempre un unico
 valore.
 
-Versione del metodo: 1. Il metodo è in anteprima (stato `preview`).
+Versione del metodo: 2. Il metodo è in anteprima (stato `preview`). La versione 2, non ancora
+rilasciata, sostituisce il campo `value` di ogni flusso con `present_value_at_origin` e
+`value_at_horizon` e porta le correzioni della review e dell'audit di promozione (vedi la
+[guida di migrazione](../reference/migration.md#tvmxmirr-versione-2)); la versione 1, anch'essa
+non rilasciata, conserva il suo schema.
 
 ## Formula
 

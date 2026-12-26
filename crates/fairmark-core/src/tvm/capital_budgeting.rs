@@ -1483,7 +1483,11 @@ impl Method for Xmirr {
         positive flows compounded to the latest date at a reinvestment rate, with the day count \
         and compounding of tvm.xnpv; the flows of one instant \
         under the day count are netted first.";
-    const VERSION: &'static str = "1";
+    // Version 2 (SPEC-0016 R37, issue #556): the output field `value` of each flow is replaced
+    // by `present_value_at_origin` and `value_at_horizon` (R34), a breaking output change of the
+    // version 1 snapshot on `main`, which the contracts check keeps unchanged even before a
+    // release; the other fixes of amendment A come with it.
+    const VERSION: &'static str = "2";
     type Input = XmirrInput;
     type Output = XmirrOutput;
 
