@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Approved — 2026-11-07, maintainer decisions recorded below. Amendment of 2026-12-24 (decisions D1 to D3, R15 to R25, AC14 to AC27; issue #552): approved by the maintainer on 2026-12-24 |
+| Status | Approved — 2026-11-07, maintainer decisions recorded below. Amendment of 2026-12-24 (decisions D1 to D3, R15 to R25, AC14 to AC27; issue #552): approved by the maintainer on 2026-12-24. Promoted from preview to available by the maintainer on 2026-12-26 (issue #568, T20) |
 | Milestone | M2 |
 | Owner | @salvo8519 |
 | Formula basis | Ratios commonly used in Italian and international credit and equity analysis; covenant definitions as written in loan agreements (each covenant states its own definition); verified on closed forms and published worked examples |
@@ -349,7 +349,8 @@ to D3 of 2026-12-24 and the defects found by the promotion review (B1, S1 to S10
 the promotion numerical audit (B1 to B3) of `ratios.profitability`, `ratios.capital_structure`,
 `ratios.liquidity`, `ratios.working_capital` and `ratios.covenants` version 4 and
 `ratios.debt_service` version 5 (commit 8acb85f), so that the six methods can be promoted from
-preview to available with stable contracts. Promotion itself is not part of this amendment. It
+preview to available. Promotion itself is not part of this amendment; issue #568 promoted them
+(maintainer decision of 2026-12-26). It
 adds R15 to R25 and AC14 to AC27 and amends R3, R10 and R13 where stated. Tier: numerical
 change. Commit scope: `ratios`.
 

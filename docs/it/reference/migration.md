@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 75fb1da85404
+source_hash: ffef4e26f4a8
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -340,8 +340,8 @@ verificano con la release che li ha prodotti.
 (SPEC-0007, emendamento del 2026-12-24, issue #552), correggono ogni rilievo della review e
 dell'audit di promozione. I risultati di input realistici non cambiano, salvo le ultime cifre del
 ROE scomposto e delle somme esatte, e gli indici su un denominatore o numeratore positivo per
-natura fornito pari a zero o negativo. I metodi restano `preview`; la loro promozione è una
-decisione separata del maintainer.
+natura fornito pari a zero o negativo. La loro promozione è stata una decisione separata: i sei
+metodi sono diventati disponibili con la issue #568 (decisione del maintainer del 2026-12-26).
 
 - **Importi positivi per natura (numerica).** Un indice il cui denominatore o numeratore è positivo
   per natura ed è fornito pari a zero o negativo è `null` con una voce `not_defined`, per esempio

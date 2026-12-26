@@ -77,6 +77,12 @@ const AVAILABLE: &[&str] = &[
     "dcf.fcfe",
     "dcf.free_cash_flows",
     "statements.reorganise",
+    "ratios.profitability",
+    "ratios.capital_structure",
+    "ratios.liquidity",
+    "ratios.working_capital",
+    "ratios.debt_service",
+    "ratios.covenants",
     "analysis.goal_seek",
     "analysis.sensitivity",
     "analysis.scenarios",
@@ -952,6 +958,17 @@ mod tests {
             method("statements.reorganise").unwrap().status,
             Status::Available
         );
+        // Promoted by the maintainer on 2026-12-26 (issue #568, SPEC-0007 T20).
+        for id in [
+            "ratios.profitability",
+            "ratios.capital_structure",
+            "ratios.liquidity",
+            "ratios.working_capital",
+            "ratios.debt_service",
+            "ratios.covenants",
+        ] {
+            assert_eq!(method(id).unwrap().status, Status::Available, "{id}");
+        }
         let json = serde_json::to_value(method("tvm.profitability_index").unwrap()).unwrap();
         assert_eq!(json["status"], "preview");
         let json = serde_json::to_value(method("tv.gordon").unwrap()).unwrap();
