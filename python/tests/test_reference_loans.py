@@ -501,8 +501,8 @@ def test_s4_final_adjustment_below_1e_18_while_the_growth_is_at_most_1e10(
 
 
 def test_s4_final_adjustment_beyond_the_range() -> None:
-    """About −11 at 5% over 1,200 periods, where (1 + i)^n is about 2.7 x 10^25: since version 5
-    (issue #561) −11.2829732488066003778435622, the simulation in Python `fractions` of the rows
+    """About -11 at 5% over 1,200 periods, where (1 + i)^n is about 2.7 x 10^25: since version 5
+    (issue #561) -11.2829732488066003778435622, the simulation in Python `fractions` of the rows
     (version 4, which rounded each balance from the one before it: about 397)."""
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": "0.05", "number_of_instalments": 1200}
