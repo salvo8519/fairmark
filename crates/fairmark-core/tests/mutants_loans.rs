@@ -19,32 +19,35 @@ fn step<'a>(out: &'a Value, label: &str) -> &'a Value {
 
 /// `number_of_instalments`: when the logarithms give one instalment too few, the balance
 /// recurrence adds it, and the final instalment is the amount owed on its payment date.
-/// An instalment just above the interest on the principal (20,000 × 0.05 = 1,000) repays it
-/// in 361 instalments, while n* = 359.99999999999999999998...: the recurrence goes up from
-/// 360. Expected values: Python `decimal` at 28 digits, b_1 = 21,000 and
-/// b_k = (b_(k−1) − a) × 1.05, first k with b_k − a ≤ 20,000 × 1e-20: k = 361, and b_361 of
-/// the order of 1e-15 (Python 1.37e-15, the engine 2.96e-16). That amount is a residual at
-/// the precision limit, multiplied by 1.05^361 (about 4.4e7) along the recurrence, so its
-/// digits depend on the rounding of each step: only its order is checked.
+/// 1 at a periodic rate of 5 (500%) repaid by 5.999999999999999999985: n* is 1 + 7.0 × 10^-21,
+/// within 10^-20 of 1, so the candidate is 1; but b_1 = 1 × 6 = 6 exceeds the instalment by
+/// 1.5 × 10^-20, more than the tolerance 1 × 10^-20, so the recurrence goes up to k = 2:
+/// b_2 = (6 − 5.999999999999999999985) × 6 = 9 × 10^-20, the final instalment (exact, by hand).
+/// Since issue #561 the amounts owed are exact, and the case of 20,000 at 5% repaid by
+/// 1000.0000235424873127452507414, where the rounded recurrence went up to 361, repays in 360
+/// (Python `fractions`): the logarithms were right.
 #[test]
 fn the_recurrence_adds_the_instalment_the_logarithms_miss() {
-    let input = json!({"principal": "20000", "periodic_rate": "0.05", "timing": "ordinary",
-                       "instalment": "1000.0000235424873127452507414"});
+    let input = json!({"principal": "1", "periodic_rate": "5", "timing": "ordinary",
+                       "instalment": "5.999999999999999999985"});
     let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
     let v = &out["value"];
-    assert_eq!(v["number_of_instalments"], 361);
-    let last = Decimal::from_str(v["final_instalment"].as_str().unwrap()).unwrap();
-    assert!(
-        last > Decimal::ZERO && last < Decimal::from_str("1e-14").unwrap(),
-        "{last}"
-    );
+    let n_star = Decimal::from_str(v["exact_number_of_periods"].as_str().unwrap()).unwrap();
+    assert!((n_star - Decimal::ONE).abs() <= Decimal::from_str("1e-20").unwrap());
+    assert_eq!(v["number_of_instalments"], 2);
+    assert_eq!(v["final_instalment"], "0.00000000000000000009");
     let formula = step(&out, "Final instalment (amount owed on its payment date)")["formula"]
         .as_str()
         .unwrap()
         .to_owned();
-    assert!(
-        formula.contains("for k = 2 to 361; final = b_361"),
-        "{formula}"
+    assert!(formula.contains("for k = 2 to 2; final = b_2"), "{formula}");
+    let input = json!({"principal": "20000", "periodic_rate": "0.05", "timing": "ordinary",
+                       "instalment": "1000.0000235424873127452507414"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["number_of_instalments"], 360);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "1000.0000235424873127106412629"
     );
 }
 

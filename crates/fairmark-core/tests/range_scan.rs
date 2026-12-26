@@ -641,7 +641,12 @@ fn d27_a_fisher_conversion_beyond_the_range_names_the_rate_and_the_inflation() {
     );
 }
 
-/// From the second scan: a linear growth step beyond the range names the linear rule.
+/// From the second scan: a linear rule from the largest decimal. Since version 4 (issue #561)
+/// each stated growth, from + (to − from) × j / steps, is computed exactly and rounded once: it
+/// lies between `from` and `to`, so it is never beyond the range (version 3 rounded
+/// (to − from) × j first, which left the range). The value of the first period,
+/// 100 × (1 + 0.8 × MAX − 0.1), is beyond it and names the base value, the rule and the
+/// timeline.
 #[test]
 fn d27_series_a_linear_step_beyond_the_range_names_the_rule() {
     let input = json!({
@@ -653,7 +658,7 @@ fn d27_series_a_linear_step_beyond_the_range_names_the_rule() {
     assert_range_report(
         "series.project",
         &r,
-        &["/growth/linear"],
+        &["/base_value", "/growth/linear", "/timeline"],
         RESULT_BEYOND_RANGE,
     );
 }
