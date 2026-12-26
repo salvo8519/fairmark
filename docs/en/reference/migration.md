@@ -321,7 +321,8 @@ the release that produced them.
 audit. The results of realistic inputs do not change, except the last digits of the decomposed
 ROE and of the exact sums, and the ratios on a denominator or numerator positive by nature that
 is given zero or negative.
-The methods stay `preview`; their promotion is a separate decision of the maintainer.
+Their promotion was a separate decision: the six methods became available with issue #568
+(maintainer decision of 2026-12-26).
 
 - **Amounts positive by nature (numerical).** A ratio whose denominator or numerator is
   positive by nature and is given zero or negative is `null` with a `not_defined` entry, for
