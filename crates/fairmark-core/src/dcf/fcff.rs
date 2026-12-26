@@ -857,7 +857,7 @@ mod tests {
             "explicit horizon N = 3 periods",
             "discount rate: one rate",
             "timing: mid period",
-            "terminal technique: tv.gordon version 2 on the enterprise basis",
+            "terminal technique: tv.gordon version 3 on the enterprise basis",
             "first terminal flow: the last explicit flow grown",
             "terminal discounting time: mid_period, t = N − 0.5",
             "bridge items measured at the valuation date",

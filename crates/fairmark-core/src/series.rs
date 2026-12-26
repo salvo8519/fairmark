@@ -1400,7 +1400,7 @@ mod tests {
             "from and including its start date to but excluding its end date",
             "end-of-month rule",
             "value timing: end of period",
-            "values: computed with 28 to 29 significant digits, not rounded",
+            "closed formulas: the value of each period (the value before it × (1 + growth))",
         ] {
             assert!(conventions.contains(item), "{item} not in\n{conventions}");
         }

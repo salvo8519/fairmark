@@ -816,6 +816,10 @@ pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Expl
     // (1 + r) / (1 + i) − 1 and (1 + r) × (1 + i) − 1, each one rational expression of the two
     // inputs computed exactly and rounded once: no 1 + r, 1 + i or quotient is rounded first
     // (ADR 0019 decision 8).
+    // 1 + r and 1 + i must each be a decimal: an inflation or a rate at the top of the decimal
+    // range is refused at its field, as before (the contract of `dcf.fcff` and `dcf.fcfe`).
+    num::one_plus(input.rate).map_err(&beyond)?;
+    num::one_plus(input.inflation).map_err(&beyond)?;
     let (one_r, one_i) = (
         Exact::one().add(&Exact::of(input.rate)),
         Exact::one().add(&Exact::of(input.inflation)),

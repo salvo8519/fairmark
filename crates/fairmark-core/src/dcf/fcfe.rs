@@ -666,7 +666,7 @@ mod tests {
             "stage 1: periods 1 to 3, given flows",
             "discount rate: one rate, 0.11, for every period and for the terminal value",
             "timing: end of period",
-            "terminal technique: tv.gordon version 2 on the equity basis",
+            "terminal technique: tv.gordon version 3 on the equity basis",
             "bridge items measured at the valuation date, as given",
             "bridge signs (equity basis)",
             "non-operating assets: none given",
