@@ -925,9 +925,13 @@ fn request_conventions(input: &ReorganiseInput, order: &[usize], ex: &mut Explai
          listed in `diagnostics.not_computed` with the pointers of the missing inputs (R6)",
     );
     ex.convention(
-        "checks are exact, with no tolerance, each side the exact sum of the amounts given, never \
-         a sum rounded to the decimal type, listed in `diagnostics.checks`; a relation with a \
-         side missing is reported as `not_checked` (R7, R65, Decision 2)",
+        "checks are exact, with no tolerance, listed in `diagnostics.checks`; a relation with a \
+         side missing is reported as `not_checked` (R7, Decision 2)",
+    );
+    ex.convention(
+        "each side of a check is the exact sum of the amounts given, never a sum rounded to the \
+         decimal type: a consistent statement is never refused and sides that differ are always \
+         refused (R65)",
     );
     ex.convention(crate::num::totals_convention(
         "every aggregate, subtotal and change computed from amounts",

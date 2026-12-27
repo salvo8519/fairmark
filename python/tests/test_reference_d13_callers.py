@@ -179,7 +179,7 @@ def test_tvm_mirr_values_and_root_meet_their_class() -> None:
 # ------------------------------------------------------------------ loans.number_of_instalments
 
 LOGARITHMS = re.compile(
-    r"= (\S+) \u00d7 (\S+) / (\S+), with ln\(1 \+ x\) / x for x = \u2212(\S+) and x = (\S+)$"
+    r"= (\S+) \u00d7 (\S+) / (\S+), with ln\(1 \+ x\) / x for x = (\S+) and x = (\S+)$"
 )
 
 
@@ -211,10 +211,12 @@ def test_loans_number_of_instalments_logarithms_are_within_one_unit() -> None:
         (step,) = [s for s in result["explain"]["steps"] if s["label"] == "Exact number of periods"]
         match = LOGARITHMS.search(step["formula"])
         assert match, step
-        _q, f_ratio, f_i, ratio, i = match.groups()
+        # The step writes each x as a signed decimal (review of pull request #570: never a
+        # minus sign before a negative number).
+        _q, f_ratio, f_i, x_text, i = match.groups()
         assert D(i) == rate, step
         assert_within_one_unit(f"ln(1 + x) / x, x = {i}", f_i, ln_1p_over_x(D(i)))
-        x = -D(ratio)
+        x = D(x_text)
         assert_within_one_unit(f"ln(1 + x) / x, x = {x}", f_ratio, ln_1p_over_x(x))
         checked += 1
     assert checked > SAMPLE // 2

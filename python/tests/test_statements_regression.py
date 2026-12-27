@@ -69,6 +69,9 @@ ADDED_CONVENTIONS = (
     # SPEC-0005 R63 (issue #561, version 6): the totals rule, stated; no value of the base
     # changes, which this test checks.
     "totals rule: every aggregate, subtotal and change computed from amounts",
+    # SPEC-0005 R65 (review round of pull request #570): the checks compare exact values,
+    # stated; no value of the base changes, which this test checks.
+    "each side of a check is the exact sum of the amounts given",
 )
 ADDED_STEP = re.compile(
     r"Change in (operating fixed assets|operating working capital|operating provisions|"
