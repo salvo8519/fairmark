@@ -75,6 +75,14 @@ and Windows (x86_64): no compiler needed. Requires Python 3.12 or newer.
 
 ## Quickstart
 
+From zero to a first result, one page each:
+[Claude Code](https://salvo8519.github.io/fairmark/guides/quickstart-claude-code/),
+[Codex](https://salvo8519.github.io/fairmark/guides/quickstart-codex/),
+[Python](https://salvo8519.github.io/fairmark/guides/quickstart-python/) and
+[n8n](https://salvo8519.github.io/fairmark/guides/quickstart-n8n/).
+
+In Python:
+
 ```python
 import fairmark as fm
 

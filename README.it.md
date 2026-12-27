@@ -1,4 +1,4 @@
-<!-- i18n source: README.md source_hash: 188e2b1deb50 -->
+<!-- i18n source: README.md source_hash: a3999e601bc2 -->
 <div align="center">
 
 <a href="https://salvo8519.github.io/fairmark/it/">
@@ -84,6 +84,14 @@ Wheel precompilate per Linux (x86_64 e arm64, glibc e musl), macOS (Intel e Appl
 e Windows (x86_64): non serve un compilatore. Richiede Python 3.12 o successivo.
 
 ## Guida rapida
+
+Da zero a un primo risultato, una pagina ciascuna:
+[Claude Code](https://salvo8519.github.io/fairmark/it/guides/quickstart-claude-code/),
+[Codex](https://salvo8519.github.io/fairmark/it/guides/quickstart-codex/),
+[Python](https://salvo8519.github.io/fairmark/it/guides/quickstart-python/) e
+[n8n](https://salvo8519.github.io/fairmark/it/guides/quickstart-n8n/).
+
+In Python:
 
 ```python
 import fairmark as fm
