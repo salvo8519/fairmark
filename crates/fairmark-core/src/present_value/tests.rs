@@ -284,8 +284,8 @@ fn the_exact_sum_over_two_bases_is_summed_term_by_term() {
 /// the bound is weakened by a cancellation, which [`ValueSum::add`] admits: 1 / 3 less
 /// 0.3333333333333333333333333333 is exactly 1 / (3 × 10^28) (Python `fractions`:
 /// `Fraction(1, 3) - Fraction(3333333333333333333333333333, 10**28)`), and the difference of the
-/// two terms held at 256 bits loses the 95 leading bits that cancel. The value held is within
-/// `2^-199` of the exact sum, the contract of `held`.
+/// two terms held at 256 bits loses the leading bits that cancel, about 93. The value held is
+/// within `2^-199` of the exact sum, the contract of `held`.
 #[test]
 fn a_sum_with_a_weak_bound_is_held_from_its_exact_form() {
     use crate::wide::Exact;
