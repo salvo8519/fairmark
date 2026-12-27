@@ -27,18 +27,6 @@ pub(crate) enum Partial {
     Missing(Vec<BTreeSet<String>>),
 }
 
-/// Two amounts are equal when they show the same value and have the same exact value, whether
-/// given or summed; two missing amounts when they lack the same inputs.
-impl PartialEq for Partial {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Missing(a), Self::Missing(b)) => a == b,
-            (Self::Missing(_), _) | (_, Self::Missing(_)) => false,
-            _ => self.value() == other.value() && self.exact() == other.exact(),
-        }
-    }
-}
-
 /// The sign of a term in a sum.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Sign {
@@ -154,7 +142,8 @@ impl Partial {
                             .collect::<Vec<_>>(),
                     );
                 }
-                Self::Known(_) | Self::Summed(..) if !any_missing => {
+                // A known term after a missing one adds to sums that the result never reads.
+                Self::Known(_) | Self::Summed(..) => {
                     let (v, e) = (
                         term.value().unwrap_or_default(),
                         term.exact().unwrap_or_else(|| Exact::sum([])),
@@ -170,7 +159,6 @@ impl Partial {
                         }
                     }
                 }
-                Self::Known(_) | Self::Summed(..) => {}
             }
         }
         Ok(if !any_missing {
@@ -316,9 +304,9 @@ mod tests {
     #[test]
     fn known_terms_are_added_exactly_with_their_signs() {
         let s = Partial::sum(&[(Sign::Plus, &k(10)), (Sign::Minus, &k(3))]).unwrap();
-        assert_eq!(s, k(7));
-        assert_eq!(Partial::plus_all([]).unwrap(), Partial::ZERO);
-        assert_eq!(k(4).negated().unwrap(), k(-4));
+        assert_eq!(s.value(), Some(Decimal::from(7)));
+        assert_eq!(Partial::plus_all([]).unwrap().value(), Some(Decimal::ZERO));
+        assert_eq!(k(4).negated().unwrap().value(), Some(Decimal::from(-4)));
     }
 
     #[test]
@@ -334,7 +322,7 @@ mod tests {
             ],
         )
         .unwrap();
-        assert_eq!(t, k(120));
+        assert_eq!(t.value(), Some(Decimal::from(120)));
         assert_eq!(
             ex.steps[0].formula,
             "operating fixed assets 100 + operating working capital 50 − operating provisions 30"
@@ -377,8 +365,12 @@ mod tests {
             net.missing(),
             [set(&["/total"]), set(&["/accumulated", "/gross"])]
         );
-        assert_eq!(Partial::or_derived(&Partial::lacking("/t"), &k(1)), k(1));
-        assert_eq!(Partial::or_derived(&k(2), &parts), k(2));
+        let derived = Partial::or_derived(&Partial::lacking("/t"), &k(1));
+        assert_eq!(derived.value(), Some(Decimal::ONE));
+        assert_eq!(
+            Partial::or_derived(&k(2), &parts).value(),
+            Some(Decimal::TWO)
+        );
         let s = Partial::sum(&[
             (Sign::Plus, &net),
             (Sign::Plus, &Partial::lacking("/other")),

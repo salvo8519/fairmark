@@ -1047,7 +1047,7 @@ fn exchange_gains_and_losses(
 pub(crate) const EXCHANGE_PARTS: &str = "exchange_gains_and_losses_of_which";
 
 /// The exchange gains and losses of C17-bis (R35), as known for the year.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub(crate) enum ExchangeParts {
     /// No part given.
     None,

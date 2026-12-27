@@ -449,6 +449,11 @@ impl RunningSum {
     /// [`RunningSum::new`]).
     pub(crate) fn add(&mut self, term: Decimal) {
         let (is_negative, mantissa, own) = Wide::from_decimal(term);
+        debug_assert!(
+            own <= self.scale,
+            "a term of scale {own} added to a sum of scale {}",
+            self.scale
+        );
         let aligned = mantissa.mul(&pow10(self.scale.saturating_sub(own)));
         if is_negative {
             self.negative = self.negative.add(&aligned);
