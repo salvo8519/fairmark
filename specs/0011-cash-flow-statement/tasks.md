@@ -1,7 +1,7 @@
 # SPEC-0011 — Tasks
 
-Draft of 2026-12-27 for issue #253. No task starts before the maintainer approves the spec and
-decides Open questions 17 to 25; T0 records that.
+Draft of 2026-12-27 for issue #253. Open questions 17 to 25 were answered by the maintainer on
+2026-12-27. No task starts before the maintainer approves the spec; T0 records that.
 
 Rules: test first; one task per commit; `[P]` tasks touch disjoint files and can run in
 parallel; tick a task only when `just check` passes. Test first across tasks (AGENTS.md,
@@ -12,9 +12,9 @@ full `just check` is the condition of T14. Commits cite the requirement ids, for
 Tier of the pull request: Substantial (a new method and its contract).
 
 ## Before the work
-- [ ] T0 The spec is `Approved`; Open questions 17 to 25 are decided and the text follows the
-      decisions; pull request #570 (issue #561) is merged, or the maintainer decided otherwise
-      (Open question 25). Done: the status line of `spec.md` says so.
+- [ ] T0 The spec is `Approved` and pull request #570 (issue #561) is merged (Open question
+      25). Done: the status line of `spec.md` says so and `statements.reorganise` is at
+      version 6 on `main`.
 
 ## Tests (write first, they must fail)
 - [ ] T1 Independent reference `scripts/reference_cash_flows.py`: Python `fractions` and
@@ -36,7 +36,8 @@ Tier of the pull request: Substantial (a new method and its contract).
       the floor and the error cases (AC12, AC13); one case per row of the computability table
       and per documented default (AC14); explain, conventions and recomputation of every step
       (AC15); zero, absent and leases not restated (AC18); the exchange warning with C17-bis
-      given, derived, zero and absent (AC19).
+      given, derived, zero and absent (AC19); a negative depreciation or interest expense as
+      reorganised (AC20); the ESMA inputs accepted with no effect on any line (AC21).
 - [ ] T5 [P] Rust tests `crates/fairmark-core/tests/cash_flows_exact.rs` (AC16, AC17), expected
       values from Python `fractions` recorded in the test; properties in
       `crates/fairmark-core/tests/properties.rs` (AC2, AC6, AC9, AC10).

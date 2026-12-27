@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft. Aligned on 2026-12-27 with `main` (commit f56e731) and with the engine-wide rules of 2026-12-25 and 2026-12-26: R1, R2, R7, R8, R11 and R16 to R22 amended, R23 to R26 and AC16 to AC19 added, sources verified on primary sources, Open questions 17 to 25 added. The sixteen answers of 2026-11-09 stay binding |
+| Status | Draft. Aligned on 2026-12-27 with `main` (commit f56e731) and with the engine-wide rules of 2026-12-25 and 2026-12-26: R1, R2, R7, R8, R11 and R16 to R22 amended, R23 to R26 and AC16 to AC21 added, sources verified on primary sources, Open questions 17 to 25 added and answered by the maintainer on 2026-12-27, each as recommended. The answers of 2026-11-09 (1 to 16) and of 2026-12-27 (17 to 25) are binding; the maintainer approves the full text separately |
 | Milestone | M2 (release 0.1.0); epic #34; issue #253 |
 | Owner | @salvo8519 |
 | Formula basis | The indirect method of OIC 10 (Appendix A, Schema 1) with the IAS 7 classification for the IFRS mapping, built from the changes between two reorganised balance sheets and the income statement of the later year; free cash flow to the firm as NOPAT − change in operating invested capital (Koller, Goedhart, Wessels, *Valuation*; SPEC-0001 R2). Verified against an independent exact decimal reference script and a synthetic two-year company built on the structure of OIC 10 Schema 1 and IAS 7 Illustrative Example A with changed numbers (maintainer decision of 2026-11-08 for #36). Every value is computed exactly and rounded once, and every total shown line by line is the exact sum of its lines (ADR 0019 decision 8; the totals rule, SPEC-0001 R56) |
@@ -146,8 +146,12 @@ final text of the OIC 10 amendment when it is published (Open questions 2 and 21
   `amounts_unit` per call, SPEC-0014 R19 and R20), with its types reused and not copied (G9),
   and three optional blocks: `classification` (R7), `movements` (R9) and
   `free_cash_flow_taxes` (R19). A year without its date, or an ambiguous amounts unit, SHALL be
-  refused as in that contract (G10.4). The inputs of that contract for the ESMA view
-  (`net_financial_position_views`, `esma_placements`) are the subject of Open question 24.
+  refused as in that contract (G10.4). The whole input of that contract SHALL be accepted, so
+  that one payload is valid for both methods: its inputs for the ESMA view
+  (`net_financial_position_views`, `esma_placements`) are validated as in that contract and
+  change no line of this statement, and WHEN either is given a convention SHALL say so and
+  that the reconciliation of R17 uses the functional net financial position (SPEC-0005 R29;
+  Open question 24).
 - **R3** — THE ENGINE SHALL sort the years by date and build one statement for each pair of
   consecutive years (consecutive as defined by SPEC-0005 R2, end-of-month rule included),
   labelled by the closing dates of both years; the flows SHALL be those of the financial year
@@ -316,12 +320,17 @@ final text of the OIC 10 amendment when it is published (Open questions 2 and 21
   `interest_expense` = `interest_and_other_financial_charges` of the later year and
   `net_borrowing` = change in `net_financial_position.gross_debt`; it SHALL record the method
   version of `dcf.free_cash_flows` used. WHEN it is not given, both SHALL be not computed with
-  the pointer `/free_cash_flow_taxes`; no tax rate SHALL be assumed. WHEN the typed function
-  refuses the lines this method built (a value beyond the decimal range, `FM-E008`; a line
-  that its type requires zero or more and that is negative as reorganised, Open question 23),
-  THE ENGINE SHALL NOT return that error, which would name a field the user never wrote: both
-  outputs SHALL be not computed with the reason code of R24 or of Open question 23, and the
-  statement SHALL be returned.
+  the pointer `/free_cash_flow_taxes`; no tax rate SHALL be assumed. WHEN
+  `depreciation_and_amortisation` or `interest_expense`, which `FreeCashFlowLines` requires
+  zero or more (SPEC-0001 R5), is negative as reorganised, THE ENGINE SHALL return
+  `free_cash_flow_lines`, `free_cash_flow_to_firm` and `free_cash_flow_to_equity` as null,
+  each listed with `reason_code` `not_applicable`, empty `missing_any_of` and `permitted`, and
+  a reason that names the amount and its sign; it SHALL NOT move the amount to
+  `other_adjustments`, SHALL NOT refuse the call and SHALL return the statement (Open
+  question 23). WHEN a
+  free cash flow exceeds the decimal range, it SHALL be not computed with `out_of_range`
+  (R24). An error of the typed function SHALL never be returned by this method: it would name
+  a field the user never wrote.
 
 ### Reporting, best effort, errors
 - **R20** — THE ENGINE SHALL report in `explain` one step per line with the amounts of both years
@@ -489,6 +498,7 @@ entry of the amount read (R21), or `out_of_range` (R24); never `not_defined` or
 | `non_cash_transactions` | `lease` adjustment, `revaluations`, B10 c, D18, D19, `shareholder_loans_converted_to_equity` | each item not computed when its input is missing; an empty list means none was given and is stated | none |
 | `net_financial_position_reconciliation` | A, B, C, the NFP composition of both years | not computed | `net_financial_position_reconciles` (against SPEC-0005 R37) |
 | `free_cash_flow_lines` | `operating_profit`, D&A, B10 c, revaluations, both years of operating fixed assets, the changes of SPEC-0005 R37 in operating working capital and operating provisions | each line not computed when its inputs are; the object is returned only when every required field of `FreeCashFlowLines` is computed | `fcff_identity` (property) |
+| `free_cash_flow_lines`, `free_cash_flow_to_firm`, `free_cash_flow_to_equity` with a line that must be zero or more negative as reorganised | `depreciation_and_amortisation` zero or more; `interest_expense` zero or more | not computed, `not_applicable`, with a reason naming the amount and its sign; never relabelled, never an error (R19; Open question 23) | none |
 | `free_cash_flow_to_firm` | `free_cash_flow_lines`, `free_cash_flow_taxes` | not computed with `/free_cash_flow_taxes`; no default (reported taxes are not taxes on EBIT) | none |
 | `free_cash_flow_to_equity` | as above, `interest_and_other_financial_charges`, gross debt of both years | not computed | none |
 | Convention `classification.interest_and_dividends` | none | documented default `operating`, in `meta.defaults_applied`, warning `classification_default` (it determines A, B and C) (Open questions 2 and 21) | none |
@@ -588,14 +598,23 @@ stated otherwise.
   `exchange_effect_not_separated` once per pair; C17-bis given as zero, C17-bis derived as zero
   (gains equal to losses) and C17-bis neither given nor derivable give none; the limitation is
   in the conventions in all five cases.
+- **AC20** (R19; Open question 23) — Unit tests: a pair whose reorganised depreciation and
+  amortisation is negative gives `free_cash_flow_lines` and both free cash flows null with
+  `not_applicable` and a reason naming the amount and its sign, the statement complete, no
+  error and no entry in `other_adjustments`; a negative interest expense gives the same three
+  outputs null, with the same code.
+- **AC21** (R2; Open question 24) — Contract test: every golden input of
+  `statements.reorganise` that gives `net_financial_position_views` or `esma_placements` and
+  two or more years is accepted unchanged by this method; every line equals the one obtained
+  without those two fields, and the convention of R2 is stated only when one is given.
 
 ## Interfaces
 - Contract: follows ADR 0014 G1 to G10. Departures: none intended. The contract work that
   answer 10 named is on `main`: the envelope with `diagnostics` (#259), structured errors
   (#258), null equals absent (#266), dated years and the amounts unit (#263) and the changes
-  between years of SPEC-0005 R23 and R37 (#36), all closed. The method is implemented on the
-  `statements.reorganise` version in force at that time: version 5 on `main`, version 6 once
-  pull request #570 (issue #561) is merged (Open question 25).
+  between years of SPEC-0005 R23 and R37 (#36), all closed. The method is implemented after
+  pull request #570 (issue #561) is merged, on `statements.reorganise` version 6, whose sums
+  keep their exact values (Open question 25).
 - Minimum input (floor, ADR 0014 G10): two years with closing dates one financial year apart, the
   amounts unit, the cash of both years and the profit or loss of the later year. Headline output:
   the statement of the pair (A, B, C and the change in cash). Alternative minimum sets listed in
@@ -630,7 +649,8 @@ stated otherwise.
   conditions in this spec and in the tests. (`accrual_basis_cash_amounts` is dropped: Open
   question 3 admits no accrual default.)
 - Reason codes of `diagnostics.not_computed` used: `missing_input`, `choice_required`,
-  `not_applicable` (taken from the entries of the reorganised amounts, R21) and `out_of_range`
+  `not_applicable` (taken from the entries of the reorganised amounts, R21; and for the free
+  cash flows of R19 when a line that must be zero or more is negative) and `out_of_range`
   (R24). Not used: `not_defined`, `not_representable` (R25).
 - Check ids: `change_in_cash_equals_flows`, `net_financial_position_reconciles`,
   `working_capital_lines_sum`, `disposals_within_investment`, `loans_within_change`; status
@@ -745,9 +765,9 @@ Not verified in this revision, each stays "to verify" and reaches no public page
 ## Open questions
 Questions 1 to 16 were answered by the maintainer on 2026-11-09 (PR #278); the answers are
 binding for the text, and the notes dated 2026-12-27 under them record what `main` and the
-sources show today without changing any answer. Questions 17 to 25 are new and open: each has
-its options and a recommendation. The spec stays Draft until the maintainer approves the full
-text.
+sources show today without changing any answer. Questions 17 to 25 were raised on 2026-12-27
+and answered by the maintainer the same day; those answers are binding too. No question is
+open. The spec stays Draft until the maintainer approves the full text.
 
 - [x] **1. Method form.** New method `statements.cash_flows` on the same input as
       `statements.reorganise` (Option B).
@@ -804,9 +824,10 @@ text.
       paragraph 29, allows both starting points; Proposal 1 of the draft keeps only the profit
       before taxes ([S1], [S3]). The answer covers both.
 
-New questions of 2026-12-27 (open; the bold title says "Open" until the maintainer decides):
+Questions of 2026-12-27, answered by the maintainer the same day, each as recommended. The
+answer is binding; the options are kept as the record of what was considered.
 
-- [ ] **17. Open: `implied_net_investment`.** Answer 12 expected it among the changes of
+- [x] **17. `implied_net_investment`.** Answer 12 expected it among the changes of
       SPEC-0005; decision I1 of SPEC-0005, approved on 2026-12-21, does not return it and
       leaves the investment to this spec.
       Options: (a) record I1 as prevailing: this method derives the net investment in fixed
@@ -814,34 +835,37 @@ New questions of 2026-12-27 (open; the bold title says "Open" until the maintain
       conventions, and SPEC-0005 is not changed; (b) amend SPEC-0005 to return
       `implied_net_investment`, a new output field and a new version of a method that is
       available.
-      Recommendation: (a). An investment implied from two balance sheets is an estimate that
-      depends on disposals, write-downs and revaluations; it belongs with the method that takes
-      those movements and states those conventions, and a reorganisation should return only
-      what the statements give. The text of this revision follows (a).
-- [ ] **18. Open: section B under `by_source` without the cash amounts.** Answer 3 names A and C
+      Answer (maintainer, 2026-12-27): (a).
+      An investment implied from two balance sheets is an estimate that depends on disposals,
+      write-downs and revaluations; it belongs with the method that takes those movements and
+      states those conventions, and a reorganisation should return only what the statements give.
+- [x] **18. Section B under `by_source` without the cash amounts.** Answer 3 names A and C
       as not computed. Under `by_source` B contains interest and dividends received.
       Options: (a) B is not computed as well, and the change in cash is still returned;
       (b) B is computed without those two lines and says so.
-      Recommendation: (a). A total that lacks a line it is defined to contain is not that
-      total; (b) would show an investing flow that changes when the analyst adds the amounts.
-      The text of this revision follows (a).
-- [ ] **19. Open: amounts beyond the decimal range.** R16 and R17 called every difference an
+      Answer (maintainer, 2026-12-27): (a).
+      A total that lacks a line it is defined to contain is not that total; (b) would show an
+      investing flow that changes when the analyst adds the amounts.
+     
+- [x] **19. Amounts beyond the decimal range.** R16 and R17 called every difference an
       internal invariant (`FM-E012`), and the engine refused sizes with `FM-E008`.
       Options: (a) the rule of SPEC-0005 R38 item 4: the line and the totals that contain it
       are null with `out_of_range`, the checks that read them are `not_checked`, the rest is
       returned, never `FM-E008` or `FM-E012` (R24); (b) refuse the call with `FM-E008`.
-      Recommendation: (a). An input that the reorganisation accepts should not be refused by
-      the statement built on it, and a size beyond the range is not a defect of the engine. In
-      practice it concerns only amounts above 10^28 currency units.
-- [ ] **20. Open: `lease_principal_repaid` without a `lease` adjustment.**
+      Answer (maintainer, 2026-12-27): (a).
+      An input that the reorganisation accepts should not be refused by the statement built on it,
+      and a size beyond the range is not a defect of the engine. In practice it concerns only
+      amounts above 10^28 currency units.
+- [x] **20. `lease_principal_repaid` without a `lease` adjustment.**
       Options: (a) zero by construction, returned as 0 with a convention, not in
       `meta.defaults_applied` (R25 item 4); (b) null with `not_applicable`; (c) a documented
       default listed in `meta.defaults_applied`.
-      Recommendation: (a). When no lease is restated the statement follows the accounts of an
-      OIC preparer: the payments are a cost within operating activities and no principal is
-      repaid in financing. The amount is a fact, not an assumption about a missing datum, so it
-      is neither a default nor an output not computed; financing activities stay computed.
-- [ ] **21. Open: the default `operating` after the OIC 10 amendment.** Verified on 2026-12-27
+      Answer (maintainer, 2026-12-27): (a).
+      When no lease is restated the statement follows the accounts of an OIC preparer: the
+      payments are a cost within operating activities and no principal is repaid in financing. The
+      amount is a fact, not an assumption about a missing datum, so it is neither a default nor an
+      output not computed; financing activities stay computed.
+- [x] **21. The default `operating` after the OIC 10 amendment.** Verified on 2026-12-27
       on the site of the OIC: the draft of 20 May 2026 was in consultation until 31 July 2026;
       the project page lists no final document; the effective date in the draft is a
       placeholder ([S3]). The text in force is OIC 10 of December 2016, paragraphs 41 and 42
@@ -850,19 +874,20 @@ New questions of 2026-12-27 (open; the bold title says "Open" until the maintain
       Options: (a) keep the default `operating`, with its warning, until the final text is
       published and effective, then propose the change again with the text and the link;
       (b) make `by_source` the default now; (c) no default: the convention becomes required.
-      Recommendation: (a). The default follows the standard in force for the companies this
-      method serves; a draft is not practice yet. Answer 2 is not changed. When the final OIC
-      10 is effective the default should follow it, as a numerical change with a new version.
-- [ ] **22. Open: the definition of `change_in_cash`.** R16 defined it as A + B + C, while
+      Answer (maintainer, 2026-12-27): (a).
+      The default follows the standard in force for the companies this method serves; a draft is
+      not practice yet. Answer 2 is not changed. When the final OIC 10 is effective the default
+      should follow it, as a numerical change with a new version.
+- [x] **22. The definition of `change_in_cash`.** R16 defined it as A + B + C, while
       answer 3 returns it when A and C are not computed.
       Options: (a) `change_in_cash` = `cash_at_end` − `cash_at_start`, from the two balance
       sheets, and A + B + C is the other side of the check `change_in_cash_equals_flows`;
       (b) `change_in_cash` = A + B + C, null whenever a section is null.
-      Recommendation: (a). It is the only reading under which answer 3 holds, it gives the
-      analyst the one figure that is always certain, and it makes the check a comparison of two
-      independent amounts, as OIC 10 Schema 1 presents it (the flows, then cash at the start and
-      at the end). The text of this revision follows (a).
-- [ ] **23. Open: a line of `FreeCashFlowLines` that must be zero or more and is negative as
+      Answer (maintainer, 2026-12-27): (a).
+      It is the only reading under which answer 3 holds, it gives the analyst the one figure that
+      is always certain, and it makes the check a comparison of two independent amounts, as OIC 10
+      Schema 1 presents it (the flows, then cash at the start and at the end).
+- [x] **23. A line of `FreeCashFlowLines` that must be zero or more and is negative as
       reorganised.** `depreciation_and_amortisation` and `interest_expense` are refused by
       `dcf.free_cash_flows` when negative (SPEC-0001 R5); capital expenditure already has its
       rule (R18).
@@ -870,28 +895,30 @@ New questions of 2026-12-27 (open; the bold title says "Open" until the maintain
       `not_applicable` and a reason that names the amount and its sign, and the statement is
       returned; (b) the negative amount is moved to `other_adjustments` with a label, as for a
       net disinvestment; (c) the call is refused.
-      Recommendation: (a). A negative depreciation or a negative interest expense is an
-      anomaly of the accounts that the analyst should look at, not a flow to relabel; the
-      engine does not reinterpret it (ADR 0014 G10.3) and does not refuse a statement that is
-      otherwise complete.
-- [ ] **24. Open: the ESMA inputs of the reorganisation.** The `statements.reorganise` input
+      Answer (maintainer, 2026-12-27): (a).
+      A negative depreciation or a negative interest expense is an anomaly of the accounts that
+      the analyst should look at, not a flow to relabel; the engine does not reinterpret it (ADR
+      0014 G10.3) and does not refuse a statement that is otherwise complete.
+- [x] **24. The ESMA inputs of the reorganisation.** The `statements.reorganise` input
       has `net_financial_position_views` and `esma_placements`; no line of this statement reads
       the ESMA view.
       Options: (a) the whole input of the reorganisation is accepted, so that the same payload
       is valid for both methods, and a convention states that the ESMA view changes no line of
       this statement; (b) the two fields are not part of this input and are refused as unknown
       fields.
-      Recommendation: (a). The promise of this method to agents is one payload for both tools
-      (ADR 0014 G9); the reconciliation uses the functional net financial position, the only
-      one that feeds other methods (SPEC-0005 R29), and the convention makes that visible.
-- [ ] **25. Open: order of work with pull request #570.** The checks of R23 item 4 read the
+      Answer (maintainer, 2026-12-27): (a).
+      The promise of this method to agents is one payload for both tools (ADR 0014 G9); the
+      reconciliation uses the functional net financial position, the only one that feeds other
+      methods (SPEC-0005 R29), and the convention makes that visible.
+- [x] **25. Order of work with pull request #570.** The checks of R23 item 4 read the
       exact values of the sums of the reorganisation, which exist only once #570 (issue #561,
       `statements.reorganise` version 6) is merged.
       Options: (a) implement after #570, on version 6; (b) implement on version 5 and adapt
       when #570 is merged.
-      Recommendation: (a). It avoids writing the exact comparison twice and a second review of
-      the same code; the golden cases are not affected, since their amounts are far below the
-      size where the two versions differ.
+      Answer (maintainer, 2026-12-27): (a).
+      It avoids writing the exact comparison twice and a second review of the same code; the
+      golden cases are not affected, since their amounts are far below the size where the two
+      versions differ.
 
 ## Appendix A — Lines of the statement
 "Reclassified": computable when the year is in the reclassified form. Signs: positive for an

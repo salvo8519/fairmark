@@ -2,8 +2,7 @@
 
 Draft of 2026-12-27, written for issue #253 while the spec is still `Draft`. It becomes
 binding when the maintainer approves the spec; until then no method code is written (AGENTS.md).
-It assumes Open questions 17 to 25 of the spec decided as recommended; a different decision
-changes the parts that name the question.
+It follows the answers of the maintainer of 2026-12-27 to Open questions 17 to 25 of the spec.
 
 ## Design
 One new module in `crates/fairmark-core/src/statements/`, `cash_flows.rs`, beside the
@@ -35,8 +34,10 @@ reorganisation it reads. No financial logic outside the core (constitution IV).
   compare amounts the user gave.
 - **Free cash flows.** `FreeCashFlowLines` of `dcf/free_cash_flows.rs` is built per pair and
   passed to the typed function `dcf::free_cash_flows` when `free_cash_flow_taxes` is given
-  (R19). An `FM-E008` of that function, and a line that its type refuses (Open question 23),
-  become outputs not computed of this method; they are never returned as errors.
+  (R19). The method checks the lines before the call: a line that must be zero or more and is
+  negative gives the free cash flows as not computed with `not_applicable` (Open question
+  23), and a free cash flow beyond the range gives `out_of_range`; an error of that function
+  is never returned.
 - **Registry.** One line in `registry.rs`: `statements.cash_flows`, version 1, preview (ADR
   0012). Entry `"0011"` in `specs/method-evidence.yaml`.
 - **Adapters.** Python helper `cash_flows` in `python/fairmark/statements.py`; the CLI, the MCP
@@ -119,8 +120,9 @@ VI; maintainer decisions of 2026-11-08 and 2026-12-21, I3). The numbers of the e
 - **The identity A + B + C = change in cash rests on two residual lines.** A term assigned to
   two lines, or to none, breaks it for every input. The property test on random valid inputs
   (AC9) and the table of lines, where each aggregate has exactly one row, are the guard.
-- **Version of the reorganisation.** Implemented before pull request #570 is merged, the
-  method would compare exact values that version 5 does not expose (Open question 25).
+- **Version of the reorganisation.** The method is implemented after pull request #570 is
+  merged, on version 6 (Open question 25): version 5 does not expose the exact values that the
+  checks compare.
 - **The consultation draft of OIC 10.** A final text changes the default of R7 (Open question
   21) and adds lines (grants, cash pooling, operating working capital). Each is a later
   version of this method only; the table of lines keeps that change small.
