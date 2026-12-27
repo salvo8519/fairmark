@@ -2845,6 +2845,23 @@ adjustment at a time, so the amount named in a refusal could differ from the exa
   is held exactly. A consistent statement never fails an identity, whatever the number of digits
   its amounts need together; a difference is a defect (`FM-E012`). The defect existed on `main`.
 
+- **R65** (extends R64 to every check; maintainer rule of 2026-12-26, numerical audit of pull
+  request #570) — THE ENGINE SHALL compare exact values in every relation refused with
+  `FM-E026` (R7, R9, R10, R25, R26, R28, R35, the totals of a reclassified year against their
+  derivation) and in the identity of the funds invested against the sources (R12): each side is
+  the exact sum of the amounts given, never a sum rounded to the decimal type, and what remains
+  of a source, of a line of payables to group companies and of the exchange gains and losses is
+  held exactly after each entry. A consistent statement is never refused, whatever the number of
+  digits its amounts need together; a statement whose sides differ, by any amount, is always
+  refused with `FM-E026`, never accepted and never `FM-E012`. A refusal shows each side as its
+  exact value rounded once and the difference as the exact difference rounded once, so the
+  difference is never shown as 0. This supersedes "side of a check" in R63: the amounts shown
+  still follow the totals rule of R63. An amount shown is therefore the exact sum of the lines
+  shown, rounded once, and can differ in its last digits from the exact sum of the amounts
+  given when those amounts need more digits together than a decimal holds: net income shown can
+  then differ from item 21 as given, and total funds invested shown from total sources shown,
+  while the relation is reconciled on the exact values. The methodology page states this.
+
 ### Acceptance criteria (continued)
 - **AC59** (R63) — `crates/fairmark-core/tests/exact_values.rs`: financial debt 10^28, cash 0.4
   and current financial assets 0.4 give a net financial position of
@@ -2860,6 +2877,14 @@ adjustment at a time, so the amount named in a refusal could differ from the exa
   10^-25 or a net income off by 1 and accepts a sum shown rounded whose exact value is the
   statutory one (it kills the mutant `statutory_identity -> Ok(())` of the nightly run of
   2026-12-26).
+
+- **AC61** (R65) — `crates/fairmark-core/tests/statements_exact_checks.rs`, the reproducers of
+  the audit, each decided with Python `fractions`: a balance sheet with both sides
+  2000000000000000000000000001.56 and an income statement with profit before tax
+  7000000000000000000000000000.09 less taxes 0.09 equal to item 21 are accepted; the same
+  balance sheets with equity 0.02 higher are refused with `FM-E026` and "difference -0.02";
+  non-recurring parts that exceed services of 7 × 10^27 by 0.01 are refused with "difference
+  0.01".
 
 ### Interfaces (changes)
 `statements.reorganise` 5 → 6. No input or output field changes. No golden case changes.

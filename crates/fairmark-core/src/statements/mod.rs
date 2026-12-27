@@ -629,6 +629,9 @@ pub(crate) struct YearBody {
     pub adjustments_applied: Vec<AppliedAdjustment>,
     pub checks: BTreeMap<&'static str, Check>,
     pub not_computed: NotComputed,
+    /// The exact total funds invested and total sources, when both are computed: the relation
+    /// between two years compares their exact changes (R39, R65).
+    pub totals: Option<(crate::wide::Exact, crate::wide::Exact)>,
 }
 
 /// Conventions written while a year is computed.
@@ -922,11 +925,12 @@ fn request_conventions(input: &ReorganiseInput, order: &[usize], ex: &mut Explai
          listed in `diagnostics.not_computed` with the pointers of the missing inputs (R6)",
     );
     ex.convention(
-        "checks are exact, with no tolerance, listed in `diagnostics.checks`; a relation with a \
-         side missing is reported as `not_checked` (R7, Decision 2)",
+        "checks are exact, with no tolerance, each side the exact sum of the amounts given, never \
+         a sum rounded to the decimal type, listed in `diagnostics.checks`; a relation with a \
+         side missing is reported as `not_checked` (R7, R65, Decision 2)",
     );
     ex.convention(crate::num::totals_convention(
-        "every aggregate, subtotal and change computed from amounts, and every side of a check",
+        "every aggregate, subtotal and change computed from amounts",
     ));
     if statutory {
         ex.convention("amounts as presented in the statutory layouts (R3, Decision 3)");
@@ -1039,6 +1043,8 @@ fn years(
     let mut years = Vec::with_capacity(input.years.len());
     // R38: the entries not computed of each balance sheet, kept for the changes.
     let mut kept = Vec::with_capacity(input.years.len());
+    // R65: the exact totals of each balance sheet, kept for the relation of the changes.
+    let mut totals = Vec::with_capacity(input.years.len());
     // SPEC-0013 R9: the checks of the years, written after those of the pairs (pointer order).
     let mut year_checks = Vec::new();
     for (position, &i) in order.iter().enumerate() {
@@ -1103,6 +1109,7 @@ fn years(
         };
         let balance_sheet: Vec<NotComputedEntry> = balance_sheet.into_iter().map(named).collect();
         kept.push(balance_sheet.clone());
+        totals.push(body.totals);
         ex.not_computed(
             balance_sheet
                 .into_iter()
@@ -1134,11 +1141,13 @@ fn years(
         .iter()
         .zip(&order)
         .zip(&kept)
-        .map(|((output, &i), not_computed)| changes::YearRead {
+        .zip(&totals)
+        .map(|(((output, &i), not_computed), totals)| changes::YearRead {
             output,
             input: i,
             name: year_name(input, i),
             not_computed,
+            totals: totals.as_ref(),
         })
         .collect();
     let (changes, pair_checks) = changes::compute(input, &read, &mut ex)?;

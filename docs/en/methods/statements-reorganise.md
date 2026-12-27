@@ -16,10 +16,10 @@ tax, income taxes and net income), with the reconciliation of its two IFRS 18 al
 with A − B. Between consecutive years it returns the exact changes of the balance sheet amounts
 (`changes`, see [Changes between years](#changes-between-years)).
 
-Method version: 6. Version 6 computes every aggregate, subtotal and side of a check with the totals
-rule, and what remains of a source after the adjustments as the exact difference, and checks the
-identities with A − B on exact values, so a consistent statement never fails them, each exactly and
-rounded once (issue #561; see the [migration
+Method version: 6. Version 6 computes every aggregate and subtotal with the totals rule, holds what
+remains of a source after the adjustments exactly, and checks every relation and identity on exact
+values, the exact sums of the amounts given: a consistent statement is never refused and one whose
+sides differ, by any amount, is always refused with `FM-E026` (issue #561; see the [migration
 guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4, never
 released, adds `changes` to the result, the relation of each pair of years to `diagnostics.checks`
 and the conventions and steps of the changes, and gives zero parts to a zero amount without its
@@ -356,8 +356,9 @@ lines, interest costs of the employee severance indemnity, C15, C16 and D) with 
 actually read (`source_pointers`: both D18 and D19 when both are read; the B10 a to c group, with the
 fix, when B10 c is read as none; for an adjustment, the amount of the entry it moves, for
 example `/adjustments/0/payments` or `/adjustments/1/interest_cost`), and end at the
-subtotal, exactly. Profit before tax equals A − B ± C ± D and net income equals item 21, except
-for the lease difference, payments − depreciation − interest (E4).
+subtotal, exactly. On exact values, profit before tax equals A − B ± C ± D and net income equals
+item 21, except for the lease difference, payments − depreciation − interest (E4); the amounts
+shown are those values within the rounding stated under [Accuracy](#accuracy).
 
 ## Changes between years
 
@@ -387,7 +388,8 @@ $$
 
 - **Amounts as returned.** Each change subtracts the amounts the two years return in `years`,
   after treatments, overrides, adjustments and defaults, whatever the form of each year. One
-  exact subtraction, no rounding, in the unit of the amounts.
+  subtraction of the amounts shown, in the unit of the amounts: exact whenever a decimal holds
+  the difference, rounded once otherwise (see [Accuracy](#accuracy)).
 - **Sign.** A change has the sign of the difference itself: positive when the later amount is
   larger. `change_in_operating_working_capital` is positive for an increase, the sign of
   `change_in_net_working_capital` of [`dcf.free_cash_flows`](dcf-free-cash-flows.md);
@@ -980,7 +982,7 @@ they are not given ([Best effort](#best-effort)): each is stated in a convention
 | Years | sorted by `date`, in any order given, and returned in chronological order with their input positions; consecutive years one financial year apart: the same month and day one calendar year later, 28 February after 29 February, or both month ends (28 February 2023, 29 February 2024) | the only order; one line lists the dates and their input positions |
 | Amounts unit | `units`, `thousands` or `millions`, echoed; no amount is scaled | none; the line states that no unit was stated |
 | Missing input | output null, listed in `diagnostics.not_computed` | never zero, never an error |
-| Checks | exact, only when both sides are given | `not_checked` otherwise |
+| Checks | on exact values, each side the exact sum of the amounts given, only when both sides are given | `not_checked` otherwise |
 | Layout | `ordinary`, `abridged`, `micro_entity` | echoed; no number depends on it |
 | Provisions B, employee severance indemnity C | operating provisions; debt-like by adjustment | default |
 | Net financial position | C.III and all of C.IV inside; operating cash out by adjustment | default |
@@ -1019,8 +1021,11 @@ they are not given ([Best effort](#best-effort)): each is stated in a convention
 
 ## Checks
 
-Each relation is checked exactly when both sides are given, and `FM-E026` gives both amounts,
-the difference, the pointers and the fix when they differ. Every relation of every year is
+Each relation is checked exactly when both sides are given: each side is the exact sum of the
+amounts given, never a sum rounded to the decimal type, so a consistent statement is never
+refused and sides that differ, by any amount, are always refused, with no tolerance. `FM-E026`
+gives both amounts, each the exact value of its side rounded once, the exact difference rounded
+once (never 0), the pointers and the fix. Every relation of every year is
 checked before the call returns an error, so one call reports every inconsistency between
 totals and parts, each as an entry of `error.errors` in the canonical order (decision L5 of
 2026-12-23): two years with a wrong total give two entries. An invalid input (`FM-E001`) in any
@@ -1056,8 +1061,10 @@ years: the change in total funds invested equals the change in total sources
 (`change_in_funds_invested_equals_change_in_sources`), checked when both are computed.
 
 The layers of the statutory income statement are built from the same items as its totals, so
-profit before tax equals A − B ± C ± D and net income equals item 21, apart from the lease
-restatements, and each reconciliation adds up exactly; a difference is a defect (`FM-E012`).
+on exact values profit before tax equals A − B ± C ± D and net income equals item 21, apart from
+the lease restatements, and each reconciliation adds up exactly; a difference is a defect
+(`FM-E012`). These identities, and total funds invested against total sources, are compared on
+exact values, not on the amounts shown ([Accuracy](#accuracy)).
 
 In the statutory form total funds invested equal the sources whenever every item is given,
 because the identity follows from the relations above. When they differ, the items given do not
@@ -1123,9 +1130,27 @@ that the totals reconcile exactly.
 
 ## Accuracy
 
-Additions and subtractions of decimals only, exact; no multiplication, division or rounding.
-A change between years whose difference exceeds the decimal range is not computed
-(`out_of_range`) and the rest of the result is returned; it is never rounded and never refused.
+Additions and subtractions only; no multiplication or division.
+
+- **Checks.** Every relation, identity and remainder of a source is computed and compared on
+  exact values, the exact sums of the amounts given: no rounding enters a check.
+- **Amounts shown.** An aggregate or subtotal shown is the exact sum of the lines its step
+  writes, rounded once, half to even, to the decimal type (the totals rule). It is exact, with no
+  rounding at all, whenever every subtotal of the year, written with the largest number of
+  decimal places among the amounts given, has at most 28 significant digits: for amounts with
+  two decimal places, subtotals below 10^26.
+- **Beyond that size.** A subtotal that needs more digits is rounded to 28 or 29 significant
+  digits, by at most half a unit of its last digit, and a subtotal built on it adds its own
+  rounding. An amount shown can then differ in its last digits from the exact sum of the
+  amounts given: net income shown can differ from item 21 as given, and total funds invested
+  shown from total sources shown, while the relation is reconciled on the exact values. For
+  example revenue of 7 × 10^27 with purchases 0.86, other financial income 0.95 and income
+  taxes 0.09 has item 21 of 7000000000000000000000000000 and shows a net income of
+  6999999999999999999999999999.9.
+- **Changes between years.** A change is one subtraction of two amounts shown, rounded once
+  when a decimal does not hold the difference. A change whose difference exceeds the decimal
+  range is not computed (`out_of_range`) and the rest of the result is returned; it is never
+  refused.
 
 ## Verified against
 

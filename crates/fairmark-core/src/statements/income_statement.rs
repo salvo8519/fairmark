@@ -1043,7 +1043,7 @@ fn exchange_of_year(
     checks: &mut Checks,
     y: &Year,
     ex: &mut Explain,
-) -> Result<Option<(Decimal, Decimal)>> {
+) -> Result<Option<(Partial, Partial)>> {
     let parts = super::checks::exchange_parts(checks, &y.is, &y.base)?;
     // R54: the relations of R35 were already checked with the year's balance sheet relations.
     checks.stop()?;
@@ -1053,14 +1053,15 @@ fn exchange_of_year(
             losses,
             derived,
         } => {
+            let shown = |part: &Partial| text(part.value().unwrap_or_default());
             if let Some((field, value)) = derived {
                 let (name, formula) = if field == "exchange_gains_and_losses" {
                     (
                         "C17-bis",
                         format!(
                             "exchange gains {} − exchange losses {}",
-                            text(gains),
-                            text(losses)
+                            shown(&gains),
+                            shown(&losses)
                         ),
                     )
                 } else if field == "exchange_losses" {
@@ -1068,7 +1069,7 @@ fn exchange_of_year(
                         "Exchange losses",
                         format!(
                             "exchange gains {} − C17-bis {}",
-                            text(gains),
+                            shown(&gains),
                             text(y.is.exchange_gains_and_losses.unwrap_or_default())
                         ),
                     )
@@ -1078,7 +1079,7 @@ fn exchange_of_year(
                         format!(
                             "C17-bis {} + exchange losses {}",
                             text(y.is.exchange_gains_and_losses.unwrap_or_default()),
-                            text(losses)
+                            shown(&losses)
                         ),
                     )
                 };
@@ -1126,11 +1127,7 @@ fn adjustments(
     notes: &mut Notes,
 ) -> Result<Moves> {
     let mut checks = Checks::new(y.name);
-    let mut exchange = exchange_of_year(&mut checks, y, ex)?
-        .map(|(gains, losses)| (Residual::of(gains), Residual::of(losses)));
-    // What remains in each source after the adjustments taken from it: the amount given less
-    // the amounts taken, exact and rounded once (the totals rule).
-    let mut taken: BTreeMap<Agg, Residual> = BTreeMap::new();
+    let mut exchange = exchange_of_year(&mut checks, y, ex)?;
     let mut mv = Moves {
         remaining: Agg::ALL.iter().map(|a| (*a, y.given(*a))).collect(),
         investing: Vec::new(),
@@ -1189,23 +1186,20 @@ fn adjustments(
         // are checked by `signed_part`; a part zero or more without the parts is the rule of
         // R10, which R28 equals for it, so an existing refusal keeps its words (R34).
         if adj.signed_amount() && (exchange.is_some() || amount.is_sign_negative()) {
-            let source = left.map(|l| taken.get(&agg).cloned().unwrap_or_else(|| Residual::of(l)));
-            signed_part(&checks, k, adj, amount, source, &mut exchange, y)?;
-        } else if let Some(left) = left {
-            let exceeds = match taken.get(&agg) {
-                Some(rest) => rest.is_exceeded_by(amount),
-                None => amount > left,
-            };
-            if exceeds && !amount.is_zero() {
+            signed_part(&checks, k, adj, amount, &rem, &mut exchange, y)?;
+        } else if left.is_some() {
+            // What remains in a source is held exactly after each adjustment and compared
+            // exactly (R63, R64); a refusal shows it rounded once.
+            let part = Side::new(
+                format!("adjustment {k} '{}'", adj.label()),
+                vec![at.clone()],
+                Some(amount),
+            );
+            let source = Side::of("what remains in its source", read.clone(), &rem);
+            if part.exceeds(&source) && !amount.is_zero() {
                 return Err(checks.error(
-                    &Side::new(
-                        format!("adjustment {k} '{}'", adj.label()),
-                        vec![at],
-                        Some(amount),
-                    ),
-                    amount,
-                    &Side::new("what remains in its source", read, Some(left)),
-                    left,
+                    &part,
+                    &source,
                     "an adjustment moves at most what remains in its source after the \
                      adjustments listed before it (R10): lower the amount or check the \
                      source",
@@ -1217,13 +1211,8 @@ fn adjustments(
         }
         let took = if left.is_some() || interest_cost {
             match left {
-                Some(left) => {
-                    let rest = taken.entry(agg).or_insert_with(|| Residual::of(left));
-                    rest.take(amount);
-                    mv.remaining.insert(
-                        agg,
-                        Partial::from_exact(crate::wide::Exact::sum(rest.terms()))?,
-                    );
+                Some(_) => {
+                    mv.remaining.insert(agg, rem.less(amount)?);
                 }
                 None => notes.convention(format!(
                     "adjustment {k} '{}' ({}): interest cost moved to the financing result; \
@@ -1417,8 +1406,8 @@ fn signed_part(
     k: usize,
     adj: &Adjustment,
     amount: Decimal,
-    source: Option<Residual>,
-    exchange: &mut Option<(Residual, Residual)>,
+    source: &Partial,
+    exchange: &mut Option<(Partial, Partial)>,
     y: &Year,
 ) -> Result<()> {
     let at = format!("/adjustments/{k}/amount");
@@ -1441,28 +1430,26 @@ fn signed_part(
                 "what remains of the exchange gains",
             )
         };
+        // The size of the part against what remains, exact after each entry.
         let size = amount.abs();
-        let remains = rest.value()?;
-        if rest.is_exceeded_by(size) {
+        let taken = Side::new(part.name.clone(), part.pointers.clone(), Some(size));
+        let remains = Side::of(name, vec![y.p(field)], rest);
+        if taken.exceeds(&remains) {
             return Err(checks.error(
-                &part,
-                size,
-                &Side::new(name, vec![y.p(field)], Some(remains)),
-                remains,
+                &taken,
+                &remains,
                 "a non-recurring part of C17-bis moves at most what remains of the exchange \
                  gains (positive) or losses (negative) after the entries listed before it (R35): \
                  lower the amount or check the part",
             )?);
         }
-        rest.take(size);
+        *rest = rest.less(size)?;
         return Ok(());
     }
-    let Some(source) = source else {
+    // The sign and the size of what remains are decided on its exact value.
+    let Some(remains) = source.exact() else {
         return Ok(());
     };
-    // The sign and the size of what remains are decided on its exact value.
-    let left = source.value()?;
-    let remains = crate::wide::Exact::sum(source.terms());
     let same_sign = !remains.is_zero() && remains.is_negative() == amount.is_sign_negative();
     let larger = crate::wide::Exact::of(amount.abs()).compare(&if remains.is_negative() {
         remains.neg()
@@ -1472,56 +1459,16 @@ fn signed_part(
     if !amount.is_zero() && (!same_sign || larger.is_gt()) {
         return Err(checks.error(
             &part,
-            amount,
-            &Side::new(
+            &Side::of(
                 "what remains of C17-bis",
                 vec![y.p("exchange_gains_and_losses")],
-                Some(left),
+                source,
             ),
-            left,
             "a non-recurring part of C17-bis has its sign and at most its size after the entries \
              listed before it (R28): give the part with the sign of C17-bis, at most its size",
         )?);
     }
     Ok(())
-}
-
-/// What remains of an amount after the amounts taken from it, one at a time in the order of
-/// the adjustments: the exact amount less the exact sum of the amounts taken, rounded once
-/// where it is shown or compared (the totals rule, `num::total`), so that no partial
-/// difference is rounded.
-#[derive(Debug, Clone)]
-struct Residual {
-    given: Decimal,
-    taken: Vec<Decimal>,
-}
-
-impl Residual {
-    fn of(given: Decimal) -> Self {
-        Self {
-            given,
-            taken: Vec::new(),
-        }
-    }
-
-    fn take(&mut self, amount: Decimal) {
-        self.taken.push(amount);
-    }
-
-    fn terms(&self) -> impl Iterator<Item = Decimal> + '_ {
-        std::iter::once(self.given).chain(self.taken.iter().map(|a| -*a))
-    }
-
-    fn value(&self) -> Result<Decimal> {
-        crate::num::total(self.terms())
-    }
-
-    /// True when `amount` exceeds what remains, decided on the exact value.
-    fn is_exceeded_by(&self, amount: Decimal) -> bool {
-        crate::wide::Exact::sum(self.terms())
-            .compare(&crate::wide::Exact::of(amount))
-            .is_lt()
-    }
 }
 
 /// A term of a step, owned.
@@ -2633,12 +2580,23 @@ mod tests {
     #[test]
     fn a_residual_is_exact_and_rounded_once() {
         let d = |s: &str| Decimal::from_str(s).unwrap();
-        let mut rest = Residual::of(d("1000000000000000000000000000"));
-        rest.take(d("0.04"));
-        rest.take(d("0.04"));
-        assert_eq!(rest.value().unwrap(), d("999999999999999999999999999.9"));
-        assert!(rest.is_exceeded_by(d("1000000000000000000000000000")));
-        assert!(!rest.is_exceeded_by(d("999999999999999999999999999.9")));
+        let rest = Partial::Known(d("1000000000000000000000000000"))
+            .less(d("0.04"))
+            .unwrap()
+            .less(d("0.04"))
+            .unwrap();
+        assert_eq!(rest.value(), Some(d("999999999999999999999999999.9")));
+        let remains = Side::of("what remains", Vec::new(), &rest);
+        let amount = |s: &str| Side::new("an amount", Vec::new(), Some(d(s)));
+        assert!(amount("1000000000000000000000000000").exceeds(&remains));
+        assert!(!amount("999999999999999999999999999.9").exceeds(&remains));
+        // Less 999999999999999999999999999.9 again, exactly 0.02 remains (Python `fractions`);
+        // one subtraction at a time left 0.1.
+        let last = rest.less(d("999999999999999999999999999.9")).unwrap();
+        assert_eq!(last.value(), Some(d("0.02")));
+        let remains = Side::of("what remains", Vec::new(), &last);
+        assert!(!amount("0.02").exceeds(&remains));
+        assert!(amount("0.03").exceeds(&remains));
     }
 
     /// SPEC-0005 R64 (maintainer decision of 2026-12-26): the statutory identity compares exact

@@ -80,12 +80,12 @@ fn net_financial_position(
                     let parts = Partial::sum(&[(Plus, &current), (Plus, &non_current)])?;
                     checks.equal(
                         "net_financial_position_maturity",
-                        Side::new(
+                        Side::of(
                             "net financial position",
                             independent_used.clone(),
-                            independent.value(),
+                            &independent,
                         ),
-                        Side::new("its current + non-current parts", parts_used, parts.value()),
+                        Side::of("its current + non-current parts", parts_used, &parts),
                         BY.fix,
                     )?;
                     (independent, independent_used)
@@ -319,8 +319,8 @@ pub(crate) fn reclassified(
     )?;
     checks.equal(
         "funds_invested_equals_sources",
-        Side::new("total funds invested", tfi_used, tfi.value()),
-        Side::new("total sources", ts_used, ts.value()),
+        Side::of("total funds invested", tfi_used, &tfi),
+        Side::of("total sources", ts_used, &ts),
         "in a reorganised balance sheet the funds invested equal the sources (R12): correct \
          the total that differs from the statement",
     )?;
@@ -422,6 +422,7 @@ pub(crate) fn reclassified(
         adjustments_applied: Vec::new(),
         checks: checks.map,
         not_computed: out.finish(),
+        totals: tfi.exact().zip(ts.exact()),
     })
 }
 
@@ -500,10 +501,10 @@ fn current_non_current(
             checks.equal(
                 "current_non_current_inventories",
                 Side::new("inventories", vec![at("inventories")], Some(v)),
-                Side::new(
+                Side::of(
                     "inventories of the operating working capital",
                     vec![p("operating_working_capital/inventories")],
-                    owc_inventories.value(),
+                    &owc_inventories,
                 ),
                 FIX_INVENTORIES,
             )?;

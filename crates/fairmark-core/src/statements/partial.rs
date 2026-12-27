@@ -106,6 +106,16 @@ impl Partial {
         Self::from_exact(Exact::of(a).sub(&Exact::of(b)))
     }
 
+    /// What remains of a known amount after `amount` is taken from it: the exact value less
+    /// `amount`, rounded once where it is shown, so that no partial difference is rounded
+    /// (SPEC-0005 R63). A missing amount stays missing.
+    pub(crate) fn less(&self, amount: Decimal) -> Result<Partial> {
+        match self.exact() {
+            Some(exact) => Self::from_exact(exact.sub(&Exact::of(amount))),
+            None => Ok(self.clone()),
+        }
+    }
+
     pub(crate) fn is_known(&self) -> bool {
         matches!(self, Self::Known(_) | Self::Summed(..))
     }

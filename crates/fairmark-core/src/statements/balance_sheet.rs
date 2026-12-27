@@ -30,6 +30,7 @@ use crate::error::{FairmarkError, Reconciliation, Result};
 use crate::explain::Explain;
 use crate::ratios::{NetFinancialPosition, NfpItem};
 use crate::tv::Line;
+use crate::wide::Exact;
 
 use Sign::{Minus, Plus};
 
@@ -111,15 +112,14 @@ fn shares_of(
         Choice::Whole(d) => vec![share(d, value)],
         Choice::Split(parts) => {
             let split_pointer = format!("{pointer}/split");
-            let sum = crate::num::total(parts.iter().map(|part| part.amount))?;
             match value.value() {
-                Some(v) => checks.equal(
+                Some(_) => checks.equal(
                     relation,
-                    Side::new(aggregate.0, vec![aggregate.1], Some(v)),
-                    Side::new(
+                    Side::of(aggregate.0, vec![aggregate.1], value),
+                    Side::sum(
                         "the parts of the split",
                         vec![split_pointer.clone()],
-                        Some(sum),
+                        parts.iter().map(|part| part.amount),
                     ),
                     "the parts of a split sum to the aggregate of the year (R9): correct an \
                      amount of the split",
@@ -197,8 +197,6 @@ fn split_maturities(
         beyond_parts.push(beyond);
         given.push(at);
     }
-    // The exact sum of the parts given, rounded once (`num::total`).
-    let sum = crate::num::total(beyond_parts)?;
     let every_part = complete && !given.is_empty();
     if every_part {
         checks.map.insert(
@@ -211,7 +209,8 @@ fn split_maturities(
     } else {
         checks.not_checked(PARTS, given.iter().chain(&to_give).cloned().collect());
     }
-    let parts_side = Side::new("the parts beyond one year", given.clone(), Some(sum));
+    // The exact sum of the parts given.
+    let parts_side = Side::sum("the parts beyond one year", given.clone(), beyond_parts);
     let node_side = Side::new(
         "shareholder loans beyond one year",
         vec![node_pointer.to_owned()],
@@ -221,8 +220,8 @@ fn split_maturities(
                correct a part or the loans' amount beyond one year";
     match node_beyond {
         Some(_) if every_part => checks.equal(SUM, parts_side, node_side, fix)?,
-        Some(node) if sum > node => {
-            let error = checks.error(&parts_side, sum, &node_side, node, fix)?;
+        Some(_) if parts_side.exceeds(&node_side) => {
+            let error = checks.error(&parts_side, &node_side, fix)?;
             checks.refuse(error);
         }
         _ => {
@@ -374,8 +373,10 @@ impl Reader {
             e.profit_or_loss_for_the_year,
             e.negative_reserve_for_own_shares,
         ];
-        Ok(match checks::sum_all(&parts)? {
-            Some(v) => Partial::Known(v),
+        // The exact sum of the Roman numerals, kept beside the amount shown (R64).
+        let given: Option<Vec<Partial>> = parts.iter().map(|v| v.map(Partial::Known)).collect();
+        Ok(match given {
+            Some(numerals) => Partial::plus_all(&numerals)?,
             // The total given, or every Roman numeral (SPEC-0014 audit N1).
             None => {
                 let keys = [
@@ -963,10 +964,11 @@ pub(crate) fn statutory(
             (Plus, "debt-like items", &dl_total),
         ],
     )?;
-    match (tfi.value(), total_sources.value()) {
+    // R12 compares exact values, never the amounts shown (SPEC-0005 R64).
+    match (tfi.exact(), total_sources.exact()) {
         (Some(uses), Some(sources)) => {
-            if uses != sources {
-                return Err(identity_error(&bs, &base, year, uses, sources)?);
+            if !uses.compare(&sources).is_eq() {
+                return Err(identity_error(&bs, &base, year, &uses, &sources)?);
             }
             // Both sides are outputs computed from every item of the year, not inputs, so the
             // relation names no pointer; its status counts the items taken as zero stated in the
@@ -1060,6 +1062,7 @@ pub(crate) fn statutory(
         adjustments_applied: applied,
         checks: checks.map,
         not_computed: out.finish(),
+        totals: tfi.exact().zip(total_sources.exact()),
     })
 }
 
@@ -2258,8 +2261,8 @@ fn identity_error(
     bs: &StatutoryBalanceSheet,
     base: &str,
     year: &str,
-    uses: Decimal,
-    sources: Decimal,
+    uses: &Exact,
+    sources: &Exact,
 ) -> Result<FairmarkError> {
     let pointers: Vec<String> = TAKEN_AS_ZERO
         .iter()
@@ -2278,10 +2281,10 @@ fn identity_error(
                 "total funds invested of the reorganised balance sheet ({year}), from the assets \
                  given"
             ),
-            left: uses,
+            left: crate::num::once(uses, "addition")?,
             right_name: "the sources, from the liabilities and equity given".to_owned(),
-            right: sources,
-            difference: crate::num::sub(uses, sources)?,
+            right: crate::num::once(sources, "addition")?,
+            difference: crate::num::once(&uses.sub(sources), "subtraction")?,
             fix: format!(
                 "the assets and the liabilities and equity given do not balance with these items \
                  taken as zero: {}; an amount given differs, or one of these items taken as zero \
@@ -2448,13 +2451,17 @@ fn take(
         .ok_or(FairmarkError::Internal(
             "statements: unknown adjustment source",
         ))?;
-    let (Some(left), Some(left_exact)) = (rem.value(), rem.exact()) else {
+    if !rem.is_known() {
         return Ok(rem);
-    };
+    }
     // What remains is held exactly after each adjustment and compared exactly (issue #561); its
     // value shown in a refusal is rounded once.
-    let amount_exact = crate::wide::Exact::of(amount);
-    if amount_exact.compare(&left_exact).is_gt() && !amount.is_zero() {
+    let taken = Side::new(
+        format!("adjustment {} '{}'", who.0, who.1),
+        vec![who.2],
+        Some(amount),
+    );
+    if taken.exceeds(&Side::of("", Vec::new(), &rem)) && !amount.is_zero() {
         // R36: C.III holding hedging derivative assets moves at most C.III less them, and the
         // error names both (review finding S4).
         let (name, pointers) = if source == Source::CurrentFinancialAssets && r.hedging {
@@ -2466,19 +2473,13 @@ fn take(
             ("what remains in its source", vec![r.p(source.key())])
         };
         return Err(checks.error(
-            &Side::new(
-                format!("adjustment {} '{}'", who.0, who.1),
-                vec![who.2],
-                Some(amount),
-            ),
-            amount,
-            &Side::new(name.to_owned(), pointers, Some(left)),
-            left,
+            &taken,
+            &Side::of(name.to_owned(), pointers, &rem),
             "an adjustment moves at most what remains in its source after the adjustments \
              listed before it (R10): lower the amount or check the source",
         )?);
     }
-    remaining.insert(source, Partial::from_exact(left_exact.sub(&amount_exact))?);
+    remaining.insert(source, rem.less(amount)?);
     Ok(Partial::Known(amount))
 }
 
@@ -2486,7 +2487,7 @@ fn take(
 /// of the year against their lines.
 #[derive(Default)]
 struct GroupLines {
-    left: BTreeMap<Counterparty, Decimal>,
+    left: BTreeMap<Counterparty, Partial>,
     pointers: Vec<String>,
     entries: usize,
     unchecked: bool,
@@ -2547,31 +2548,37 @@ fn intercompany(
     group.pointers.extend([amount_at.clone(), line_at.clone()]);
     let line_left = match payables.and_then(|p| line.line(p)) {
         Some(given) => {
-            let left = *group.left.entry(line).or_insert(given);
-            if a.amount > left {
+            // What remains of the line, exact after each entry (R64).
+            let left = group
+                .left
+                .entry(line)
+                .or_insert(Partial::Known(given))
+                .clone();
+            let entry = Side::new(
+                format!("adjustment {k} '{}'", adj.label()),
+                vec![amount_at],
+                Some(a.amount),
+            );
+            let line_side = Side::of(
+                format!(
+                    "what remains of the payables to group companies {}",
+                    line.reference()
+                ),
+                vec![line_at.clone()],
+                &left,
+            );
+            if entry.exceeds(&line_side) {
                 return Err(checks.error(
-                    &Side::new(
-                        format!("adjustment {k} '{}'", adj.label()),
-                        vec![amount_at],
-                        Some(a.amount),
-                    ),
-                    a.amount,
-                    &Side::new(
-                        format!(
-                            "what remains of the payables to group companies {}",
-                            line.reference()
-                        ),
-                        vec![line_at],
-                        Some(left),
-                    ),
-                    left,
+                    &entry,
+                    &line_side,
                     "an intercompany financing moves at most what remains of the line it names \
                      after the entries listed before it (R26): lower the amount or check the line",
                 )?);
             }
-            let rest = crate::num::sub(left, a.amount)?;
+            let rest = left.less(a.amount)?;
+            let shown = rest.value();
             group.left.insert(line, rest);
-            Some(rest)
+            shown
         }
         None => {
             group.unchecked = true;

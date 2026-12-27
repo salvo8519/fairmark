@@ -1,0 +1,57 @@
+{
+  "years": [
+    {
+      "label": "2024",
+      "date": "2024-12-31",
+      "statutory": {
+        "layout": "ordinary",
+        "balance_sheet": {
+          "subscribed_capital_unpaid": "0",
+          "intangible_assets": {
+            "total": "0"
+          },
+          "tangible_assets": {
+            "total": "2000000000000000000000000000"
+          },
+          "financial_fixed_assets": "0",
+          "inventories": "0.63",
+          "receivables": {
+            "total": "0"
+          },
+          "current_financial_assets": "0",
+          "cash": "0.93",
+          "prepayments_and_accrued_income": {
+            "total": "0"
+          },
+          "equity": {
+            "total": "0.56"
+          },
+          "provisions": {
+            "total": "0"
+          },
+          "employee_severance_indemnity": {
+            "total": "0"
+          },
+          "payables": {
+            "total": "2000000000000000000000000001",
+            "financial_debt": {
+              "total": "2000000000000000000000000000"
+            },
+            "shareholder_loans": {
+              "total": "0"
+            },
+            "trade": "1"
+          },
+          "accruals_and_deferred_income": {
+            "total": "0"
+          }
+        }
+      }
+    }
+  ],
+  "treatments": {
+    "financial_fixed_assets": "non_operating",
+    "shareholder_loans": "financial_debt",
+    "derivative_liabilities": "financial_liability"
+  }
+}

@@ -480,3 +480,7 @@ audit's reference and the hand derivations of the golden files.
 - [x] T106 Maintainer decision of 2026-12-26: the identities with A − B on exact values (the exact
   value beside each sum, `Partial::Summed`), tests AC60 and the unit test of the statutory
   identity, the methodology page and the migration guide [R64, AC60]
+- [x] T107 Numerical audit of pull request #570: every relation of `FM-E026` and the identity of
+  R12 on exact values (`Side` and `Read` hold the exact sum of the amounts given; the exact
+  remainder is `Partial::less`, one implementation), the refusal with the exact difference,
+  tests AC61, the methodology page [R65, AC61]
