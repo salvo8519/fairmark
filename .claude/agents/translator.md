@@ -2,6 +2,7 @@
 name: translator
 description: Translates and refreshes documentation from the English source into another maintained language (Italian today), using the project glossary, then stamps each page. Use when scripts/i18n.py reports stale or missing translations.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: sonnet
 ---
 
 <!-- Generated from .agents/agents/translator.md by scripts/sync_agents.py. Edit the source, not this file. -->

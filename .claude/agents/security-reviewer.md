@@ -2,6 +2,7 @@
 name: security-reviewer
 description: Reviews changes for supply-chain and security risks — new dependencies, GitHub Actions workflows and permissions, secrets handling, unsafe code, network access in the core. Use when dependencies, workflows or adapters change, and before releases. Read-only.
 tools: Read, Grep, Glob, Bash
+model: opus
 ---
 
 <!-- Generated from .agents/agents/security-reviewer.md by scripts/sync_agents.py. Edit the source, not this file. -->

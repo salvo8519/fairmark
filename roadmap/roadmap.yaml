@@ -290,6 +290,7 @@ milestones:
           - { issue: 149, title: "Preview status defined, checked and exposed to agents", status: done }
           - { issue: 161, title: "Decision record: release notes for Italian readers", tags: [parallel, maintainer], status: done }
           - { issue: 163, title: "Release notes in Italian, translated with each fragment (ADR 0011)", status: done }
+          - { issue: 573, title: "A model for each agent role and the plan of sprint S04", status: done }
       - title: "Launch"
         issue: 64
         labels: ["area:docs"]

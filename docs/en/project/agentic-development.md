@@ -85,6 +85,24 @@ Skills package the workflows the roles follow: `session-start` and `session-end`
 `run-sprint`, `roadmap-update`, `release` and others. The main session is the orchestrator: it
 delegates to the roles and keeps the overview, because a role cannot start another role.
 
+## A model for each role
+
+Each role runs on the model that fits its work (maintainer decision of 2026-12-27). The
+default is the `model` key of the role in `.agents/agents/`, mirrored to Claude Code only: the
+other agent systems name their models differently and keep their own choice.
+
+| Model | Work | Roles |
+| --- | --- | --- |
+| Claude Fable (`fable`) | Long, reasoning-heavy, high-risk | `core-engineer`, `spec-writer`, `numerical-auditor` |
+| Claude Opus (`opus`) | Ordinary work where quality matters | `architect`, `test-engineer`, `code-reviewer`, `security-reviewer`, `ci-investigator`, `release-manager`, `sprint-planner` |
+| Claude Sonnet (`sonnet`) | Well-defined, mechanical | `docs-writer`, `translator` |
+
+The default follows the heaviest work of a role, so the orchestrator names another model when
+it delegates lighter work: `opus` for a fix, a method promotion or a routine audit given to a
+Fable role, `sonnet` for mechanical CI or roadmap work. A model named at delegation wins over
+the role. The orchestrator itself runs on Opus, chosen when the session starts, and gives the
+methodology audit to Fable.
+
 ## Memory in three tiers
 
 Agents forget everything between sessions. What survives them is stored in plain text, in the

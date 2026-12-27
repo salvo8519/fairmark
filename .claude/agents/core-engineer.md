@@ -2,6 +2,7 @@
 name: core-engineer
 description: Implements tasks in the Rust core (crates/fairmark-core) from an approved spec's tasks.md, test-first, following AGENTS.md hard rules. Use for implementation work on methods, explain, registry and errors.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: fable
 ---
 
 <!-- Generated from .agents/agents/core-engineer.md by scripts/sync_agents.py. Edit the source, not this file. -->
