@@ -278,6 +278,43 @@ fn the_exact_sum_over_two_bases_is_summed_term_by_term() {
     );
 }
 
+/// Missed mutant of the nightly run on `main` (`ValueSum::held`, `>=` replaced by `<`): a sum
+/// of class 1 whose bound at the fixed width is weaker than `2^-200` is held from its exact
+/// form, never from the fixed width. Sums of one sign keep a bound of `2^-200` or tighter, so
+/// the bound is weakened by a cancellation, which [`ValueSum::add`] admits: 1 / 3 less
+/// 0.3333333333333333333333333333 is exactly 1 / (3 × 10^28) (Python `fractions`:
+/// `Fraction(1, 3) - Fraction(3333333333333333333333333333, 10**28)`), and the difference of the
+/// two terms held at 256 bits loses the 95 leading bits that cancel. The value held is within
+/// `2^-199` of the exact sum, the contract of `held`.
+#[test]
+fn a_sum_with_a_weak_bound_is_held_from_its_exact_form() {
+    use crate::wide::Exact;
+    let third = CompoundingFactor::periodic(dec("2"), Decimal::ONE).unwrap();
+    let mut sum = ValueSum::default();
+    sum.add(dec("1"), &third, true);
+    sum.add(
+        dec("-0.3333333333333333333333333333"),
+        &CompoundingFactor::one(),
+        true,
+    );
+    let expected = Exact::one()
+        .div(&Exact::of(dec("30000000000000000000000000000")))
+        .unwrap();
+    assert!(sum.exact_value().compare(&expected).is_eq());
+    let held = sum.held().unwrap().to_exact().unwrap();
+    let error = held.sub(&expected);
+    let magnitude = if error.compare(&Exact::of(Decimal::ZERO)).is_lt() {
+        error.neg()
+    } else {
+        error
+    };
+    let scaled = magnitude.mul(&Exact::of(Decimal::TWO).powi(199));
+    assert!(
+        scaled.compare(&expected).is_le(),
+        "the value held is not within 2^-199 of the exact sum"
+    );
+}
+
 /// Mutants of the advisory run of #557 (`exact_sum_of`): a factor that is a product of
 /// different period rates (a curve) is never read as a power of its last base. 132 / (1.1 ×
 /// 1.2) = 100 exactly; read as 132 / 1.2 it would be 110.
