@@ -9,7 +9,8 @@ within 10 minutes; mutation testing of a pull request becomes advisory and is en
 nightly run on `main` and by the release gate. D1 and the blocking part of D2 are superseded by
 that amendment; the earlier text is kept as history. Amended 2026-12-22 (maintainer decision,
 issue #518; see "Amendment of 2026-12-22" at the end): the macOS tests run only for a release,
-no longer after every merge on `main`.
+no longer after every merge on `main`. Amended 2026-12-27 (maintainer decision; see
+"Amendment of 2026-12-27" at the end): the gate no longer fails on a draft pull request.
 
 ## Context
 
@@ -371,7 +372,8 @@ core for 30 to 70 minutes more.
   *Mutation testing · changed lines of the core* still fails on a missed mutant, but merging
   does not wait for it.
 - *Mutation testing · gate* keeps its name, so the ruleset needs no change, and no longer waits
-  for the mutation job: it fails on a draft ("mark ready") and passes on a ready pull request.
+  for the mutation job: it fails on a draft ("mark ready") and passes on a ready pull request
+  (superseded for drafts by the amendment of 2026-12-27).
 - The advisory run must not take the runners that the gates need: at most 6 shards (`[pr]` of
   `budget.toml`), 30-minute shards up to 108 mutants and 60-minute shards up to 228. Two pull
   requests at once still leave 8 of the 20 Linux jobs of the account for their gates. Above 228
@@ -443,7 +445,7 @@ required; (a) and (b) cover the same lines after merge.
   opens the failure issue.
 − A missed mutant can reach `main` and stays there until the next change fixes it (at most one
   night to be reported).
-− A draft still shows a failed gate, by design.
+− A draft still shows a failed gate, by design (superseded by the amendment of 2026-12-27).
 − Up to 16 shards run every night when the core changed. The advisory runs of pull requests
   hold at most 6 runners each; a larger change is tested in part on the pull request and in full
   only by the nightly run.
@@ -513,3 +515,33 @@ read from `ci.yml`, so they cannot drift.
 No principle changes. I (deterministic on every platform) stays verified on macOS before each
 release. IX: when and where macOS runs is written in the workflows, the documentation and this
 record.
+
+## Amendment of 2026-12-27: the gate succeeds on a draft
+
+Maintainer decision of 2026-12-27. It supersedes the behaviour of the gate on drafts (D2, A2);
+everything else is unchanged.
+
+### Context
+
+Every push to a draft pull request failed *Mutation testing · gate*, by design, and GitHub sent
+a failure e-mail for a state that needs no action. The reason for failing closed (D2: a green
+required check must not stand for a mutation run that did not happen) ended with the amendment
+of 2026-12-21: the gate no longer stands for a mutation run on any pull request.
+
+### Decision
+
+- *Mutation testing · gate* succeeds on every pull request. On a draft, its log and job summary
+  say "Draft: mutation run starts when marked ready". On a ready pull request they name the
+  advisory check and the nightly run, as before. A value of the draft state other than `false`
+  is reported as a draft, never as ready.
+- The job *Mutation testing · changed lines of the core* is unchanged: skipped on a draft,
+  started by `ready_for_review` and by every later push, advisory.
+- The name of the gate, the ruleset and `.github/required-checks.txt` do not change.
+
+### Consequences
+
++ A push to a draft sends no failure e-mail when the other checks pass.
+− The required check no longer marks a draft as not ready. A draft cannot be merged, and
+  marking it ready starts CI again, the gate and the mutation run included.
+− The gate is a required check that cannot fail on a pull request. It is kept so that the
+  ruleset needs no change; removing it is a separate decision of the maintainer.
