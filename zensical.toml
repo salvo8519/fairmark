@@ -26,6 +26,10 @@ nav = [
   { "Getting started" = [
     "getting-started/installation.md",
     "getting-started/quickstart.md",
+    "guides/quickstart-claude-code.md",
+    "guides/quickstart-codex.md",
+    "guides/quickstart-python.md",
+    "guides/quickstart-n8n.md",
     "getting-started/first-valuation-with-an-agent.md",
   ] },
   { "Guides" = [

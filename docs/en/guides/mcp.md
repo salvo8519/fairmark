@@ -39,6 +39,10 @@ and set the URL to `http://<host>:8765/mcp`. The agent then sees every Fairmark 
 The server binds to `127.0.0.1` by default. Expose it on a network only behind your own
 authentication (reverse proxy, VPN): the HTTP mode has no built-in access control.
 
+Bound to `127.0.0.1`, the server answers only requests addressed to that name: a client in a
+container gets HTTP 421 `Invalid Host header`. The [n8n quickstart](quickstart-n8n.md) covers
+this case.
+
 ## Fewer or smaller tools
 
 By default the server lists every tool with its full schema. Two options reduce what the
