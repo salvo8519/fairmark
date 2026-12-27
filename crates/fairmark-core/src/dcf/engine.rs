@@ -722,7 +722,7 @@ pub(crate) fn terminal_weight(
         format!(
             "{pv_terminal} / {denominator}",
             pv_terminal = text(pv_terminal),
-            denominator = text(denominator)
+            denominator = crate::num::operand(denominator)
         ),
         w,
     );
@@ -1755,10 +1755,11 @@ fn project(
                     ex.step(
                         format!("Period {k}: growth"),
                         format!(
-                            "{from} + ({to} − {from}) × {j} / {m}",
+                            "{from} + ({to} − {taken}) × {j} / {m}",
                             from = text(from),
+                            taken = crate::num::operand(from),
                             to = text(to),
-                            m = text(m)
+                            m = crate::num::operand(m)
                         ),
                         g,
                     );
@@ -1799,7 +1800,11 @@ fn project(
                     let flow = crate::num::grown(prev, g).map_err(&beyond)?;
                     ex.step(
                         format!("Period {k}: flow"),
-                        format!("{prev} × (1 + {g})", prev = text(prev), g = text(g)),
+                        format!(
+                            "{prev} × (1 + {g})",
+                            prev = text(prev),
+                            g = crate::num::operand(g)
+                        ),
                         flow,
                     );
                     (flow, at.clone())
@@ -1850,7 +1855,7 @@ fn implied_last_growth(ex: &mut Explain, projected: &[Projected]) {
             Ok(g) => {
                 ex.step(
                     "Implied growth of the last given period",
-                    format!("{} / {} − 1", text(last.flow), text(p)),
+                    format!("{} / {} − 1", text(last.flow), crate::num::operand(p)),
                     g,
                 );
                 None
@@ -1858,7 +1863,7 @@ fn implied_last_growth(ex: &mut Explain, projected: &[Projected]) {
             Err(_) => Some(format!(
                 "the quotient F_N / F_(N−1) = {} / {} is beyond the decimal range",
                 text(last.flow),
-                text(p)
+                crate::num::operand(p)
             )),
         },
     };
@@ -2173,12 +2178,6 @@ fn period_timing(t: Timing) -> PeriodTiming {
     }
 }
 
-/// Runs the engine: validates every choice, projects the flows, discounts them, computes and
-/// discounts the terminal value. The caller adds its basis convention and its bridge.
-///
-/// `found` holds the refusals of the caller's own checks (the bridge lines). The checks of the
-/// input go on after a refusal and every refusal is reported (ADR 0014 G5), in the order of
-/// the checks; a check that needs a refused input is skipped.
 /// The convention of the closed formulas of the projection (ADR 0019 decision 8, SPEC-0001
 /// R57), written by `dcf.fcff` and `dcf.fcfe`.
 pub(crate) fn formulas_convention() -> String {
@@ -2188,6 +2187,12 @@ pub(crate) fn formulas_convention() -> String {
     )
 }
 
+/// Runs the engine: validates every choice, projects the flows, discounts them, computes and
+/// discounts the terminal value. The caller adds its basis convention and its bridge.
+///
+/// `found` holds the refusals of the caller's own checks (the bridge lines). The checks of the
+/// input go on after a refusal and every refusal is reported (ADR 0014 G5), in the order of
+/// the checks; a check that needs a refused input is skipped.
 pub(crate) fn run(input: &EngineInput<'_>, ex: &mut Explain, found: Found) -> Result<EngineOutput> {
     run_pass(input, ex, found, Pass::Compute)?.ok_or(FairmarkError::Internal(
         "the compute pass stopped after the checks",

@@ -478,6 +478,25 @@ fn d27_series_a_value_beyond_the_range_names_the_base_value() {
     );
 }
 
+/// Numerical audit S3 of pull request #570: with `annual_compound` and periods that divide a
+/// year, the growth is converted as by `rates.convert`, which reported a growth whose base
+/// 1 + g exceeds the range at its own field, `/rate`, with no other pointer. The largest
+/// decimal, 2^96 − 1 = 79228162514264337593543950335, has 1 + g = 2^96, beyond the range: the
+/// report names the stated growth, the basis and the timeline.
+#[test]
+fn s3_series_a_growth_whose_base_is_beyond_the_range_names_the_stated_growth() {
+    let r = report(
+        "series.project",
+        &series("100", MAX, Some("annual_compound"), 4, "quarterly"),
+    );
+    assert_range_report(
+        "series.project",
+        &r,
+        &["/growth/constant/growth", "/growth_basis", "/timeline"],
+        RESULT_BEYOND_RANGE,
+    );
+}
+
 /// The effective annual growth of a bimonthly rate of 166666 is about 2 × 10^31: `null`, listed
 /// for each row, while the values fit.
 #[test]

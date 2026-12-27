@@ -118,7 +118,8 @@ pub(crate) fn total_convention(total: &str, lines: &str) -> String {
 /// A decimal written as the operand of a formula, after an operator: its canonical text,
 /// between parentheses when it is negative, so that a sign never follows an operator
 /// ("100 − (-5)", not "100 − -5").
-pub(crate) fn operand(value: Decimal) -> String {
+pub(crate) fn operand(value: impl std::borrow::Borrow<Decimal>) -> String {
+    let value = *value.borrow();
     if value.is_sign_negative() && !value.is_zero() {
         format!("({})", text(value))
     } else {

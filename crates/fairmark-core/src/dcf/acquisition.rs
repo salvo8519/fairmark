@@ -233,7 +233,7 @@ fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> 
             "{} + ({} − {})",
             text(-price),
             text(compared),
-            text(dcf.discounted)
+            crate::num::operand(dcf.discounted)
         ),
         at_zero,
     );
@@ -436,7 +436,7 @@ pub(crate) fn evaluate(
         Ok(npv) => {
             ex.step(
                 "Acquisition: NPV",
-                format!("{} − {}", text(compared), text(price)),
+                format!("{} − {}", text(compared), crate::num::operand(price)),
                 npv,
             );
             out.npv = Some(npv);

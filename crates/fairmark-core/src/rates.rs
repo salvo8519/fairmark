@@ -846,16 +846,16 @@ pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Expl
             num::quotient(&one_r.sub(&one_i), &one_i, "division").map_err(&beyond)?,
             format!(
                 "(1 + {}) / (1 + {}) − 1",
-                text(input.rate),
-                text(input.inflation)
+                crate::num::operand(input.rate),
+                crate::num::operand(input.inflation)
             ),
         ),
         FisherDirection::ToNominal => (
             num::once(&one_r.mul(&one_i).sub(&Exact::one()), "multiplication").map_err(&beyond)?,
             format!(
                 "(1 + {}) × (1 + {}) − 1",
-                text(input.rate),
-                text(input.inflation)
+                crate::num::operand(input.rate),
+                crate::num::operand(input.inflation)
             ),
         ),
     };
@@ -1250,6 +1250,17 @@ mod tests {
             checked += 1;
         }
         assert!(checked >= 30, "only {checked} powers checked");
+    }
+
+    /// Missed mutant of the advisory run (the guard `!minus_one` of [`pow`]): a fractional
+    /// power less 1 is not a building block, so it is the internal error `FM-E012`, never a
+    /// power returned without the 1 taken off. 1.21^0.5 is exactly 1.1 (by hand), which the
+    /// same call returns when the 1 is not asked for.
+    #[test]
+    fn a_fractional_power_less_one_is_not_a_building_block() {
+        let refused = pow(d("0.21"), d("0.5"), true).unwrap_err();
+        assert_eq!(refused.code(), "FM-E012");
+        assert_eq!(pow(d("0.21"), d("0.5"), false).unwrap(), d("1.1"));
     }
 
     /// Class 3: the continuous growth `e^(r t)` and discount factor `e^(−r t)`.

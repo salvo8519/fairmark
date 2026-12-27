@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 2e2986087a0a
+source_hash: 5f4e7aea071c
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -10,9 +10,13 @@ residuo esattamente a zero. Si usa quando il debitore può sostenere una certa r
 domanda è quanto dura il finanziamento.
 
 Versione del metodo: 4. La versione 4 calcola il numero esatto di periodi dai valori che il suo
-passaggio scrive e ogni importo dovuto della ricorrenza del debito residuo, quindi la rata finale è
-l'importo dovuto esatto arrotondato una sola volta, ciascuno in modo esatto e arrotondato una sola
-volta (issue #561; vedi la [guida alla
+passaggio scrive e tiene in modo esatto ogni importo dovuto della ricorrenza del debito residuo,
+quindi la rata finale è l'importo dovuto esatto arrotondato una sola volta. Con essa il numero
+delle rate può cambiare: 20.000 al 5% per periodo rimborsati con rate di
+1000,0000235424873127452507414 richiedono 360 rate, l'ultima di 1000,0000235424873127106412629,
+dove la versione 3, che arrotondava ogni importo dovuto, dava 361 rate con un'ultima rata di circa
+$10^{-15}$. `FM-E021` è deciso sulla quota interessi esatta del primo periodo (issue #561; vedi la
+[guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
 versione 3 calcola ogni rapporto $\ln(1 + x)/x$ con il logaritmo dell'unica implementazione del
 motore, a 256 bit e arrotondato una sola volta, invece di una serie sui decimali, e con rata
@@ -116,7 +120,7 @@ invece di una rata in più pari a una frazione di centesimo.
 | --- | --- |
 | `FM-E001` | Capitale pari a 0 o negativo, più di 10000 rate necessarie, forma di tasso incompleta o doppia, un campo `balloon_amount`, oppure un campo mancante o sconosciuto |
 | `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r \le -m$, confrontato sul tasso così come fornito); il messaggio indica il campo, `/periodic_rate` o `/rate` |
-| `FM-E021` | La rata è pari a 0 o negativa, oppure non supera $i\,P'$, la quota interessi del primo periodo, qualunque sia il segno del tasso: il debito residuo non arriva mai a zero |
+| `FM-E021` | La rata è pari a 0 o negativa, oppure non supera $i\,P'$, la quota interessi del primo periodo, qualunque sia il segno del tasso: il debito residuo non arriva mai a zero. Il confronto è esatto, sul prodotto di $i$ e di $P'$ come mostrato, non sugli interessi arrotondati a un decimale: una rata superiore agli interessi esatti è accettata anche quando gli interessi mostrati si arrotondano a essa |
 | `FM-E008` | Con `reason` `range`: un tasso della forma (a) che non può essere convertito, su `/rate`, come in [`rates.convert`](rates-convert.md#errori); il capitale un periodo prima della prima rata, $P / (1 + i)$, oltre l'intervallo dei decimali, su `/principal`, con i campi del tasso e `/timing` in `pointers`. Un numero esatto di periodi oltre l'intervallo corrisponde al rifiuto di più di 10000 rate, `FM-E001` |
 
 ## Precisione
@@ -134,7 +138,13 @@ $5 \times 10^{-24}$, al massimo $2 \times 10^{-27}$ del suo valore. Più la rata
 all'interesse, più l'errore cresce: $1 - i P'/A$ è piccolo e l'ultima cifra di $P'/A$ pesa in
 proporzione a $(1 + i)^{n^*}$. Per 829.357,22 allo 0,69% con rata anticipata di 5.683,35,
 $(1 + i)^{n^*}$ è circa $1{,}9 \times 10^{7}$ e $n^*$ differisce di circa $3{,}3 \times 10^{-19}$.
-`python/tests/test_reference_loans.py` verifica questi valori. Il numero delle rate e l'ultima
+`python/tests/test_reference_loans.py` verifica questi valori. Proprio al limite, quando
+$i \times q$ si arrotonda a 1 o più, la forma sopra non ha logaritmo e $n^*$ è
+$-\ln((A - i P')/A) / \ln(1 + i)$, i due logaritmi e il loro quoziente a 256 bit, arrotondato una
+sola volta; il suo passaggio lo dichiara. Lì pesa soprattutto $P'$, arrotondato una sola volta:
+per $10^{27}$ con rata anticipata al 2,563% per periodo rimborsati con rate di
+24989518637325351247525910,904, che superano gli interessi esatti di 0,000367, $n^*$ è circa
+2623,4 e la ricorrenza dà $N = 2615$. Il numero delle rate e l'ultima
 rata non dipendono da questa precisione: $N$ è confermato dalla ricorrenza del debito residuo, e
 ogni importo dovuto della ricorrenza è il suo valore esatto a partire da $b_1$, in forma chiusa,
 quindi l'ultima rata è l'importo dovuto esatto arrotondato una sola volta (SPEC-0009 R34). Su 400

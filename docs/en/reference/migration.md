@@ -460,25 +460,53 @@ versions. Recomputing any step from what it writes now gives its value.
 | `coc.beta_relever`, `coc.beta_peers` | 3 | the leverage factor, the levered and unlevered betas, the median and the sum of the betas |
 | `statements.reorganise` | 6 | every aggregate and subtotal; what remains of a source after the adjustments; every relation and identity checked on exact values, the exact sums of the amounts given |
 
-- **Values.** A value changes in its last digit where the earlier versions rounded inside a formula
-  or a partial sum. For example a Gordon terminal value with a flow of
-  69772.755671500000000000000007, a rate of 9 and a growth of 10^-28 is
+- **Values, last digit.** Most values change only in their last digit, where the earlier
+  versions rounded inside a formula or a partial sum. For example a Gordon terminal value with a
+  flow of 69772.755671500000000000000007, a rate of 9 and a growth of 10^-28 is
   7752.5284079444444444444444461, where version 2 gave 7752.528407944444444444444446; a monthly
   growth of 0.198 has the effective annual growth 7.7394040104568885961612677274, where version 3
-  gave 7.739404010456888596161267727. One method changes earlier than the last digit:
-  `loans.number_of_instalments` rounded every amount owed of its balance recurrence, so its final
-  instalment could differ from the exact one from about the 20th significant digit (48310.1 at
-  0.001739192908556241331787973 repaid by 212.2480531: 2.6896843895113554987789211189, where version
-  3 gave 2.6896843895113554987789155555). `statements.reorganise` no longer fails with `FM-E012`
-  when its net financial position and the sum of its composition were rounded differently. A partial
-  result beyond the decimal range no longer raises `FM-E008` when the value fits.
-  `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon`, `rates.convert` and
-  `dcf.free_cash_flows` do not change. One golden case pins a version and moves with it; no expected
-  value changes. The contracts are unchanged.
+  gave 7.739404010456888596161267727. A partial result beyond the decimal range no longer raises
+  `FM-E008` when the value fits. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`,
+  `tv.limited_horizon`, `rates.convert` and `dcf.free_cash_flows` do not change. One golden case
+  pins a version and moves with it; no expected value changes. The contracts are unchanged. The
+  loans and the statements change more than that, as follows.
+- **`loans.number_of_instalments`: the final instalment and the number of instalments.** Version
+  3 rounded every amount owed of its balance recurrence; version 4 holds each exactly. The final
+  instalment can differ from about the 20th significant digit (48310.1 at
+  0.001739192908556241331787973 repaid by 212.2480531: 2.6896843895113554987789211189, where
+  version 3 gave 2.6896843895113554987789155555). The number of instalments itself can change:
+  20,000 at 5% a period repaid by 1000.0000235424873127452507414 takes 360 instalments, the last
+  of 1000.0000235424873127106412629, where version 3 gave 361, the last of about 10^-15. `FM-E021`
+  is decided on the exact interest of the first period, i × P': an instalment above it is
+  accepted also when the interest shown rounds up to the instalment, where version 3 refused it.
+- **`loans.amortisation_schedule`: the balances, the final adjustment and the range.** Each
+  closing balance is the principal less the principal portions so far, held exactly and rounded
+  once; version 4 rounded each balance from the one before it. The principal portions add up to
+  the principal within the margin of SPEC-0009 AC14, not always exactly: on 512 seeded schedules
+  their exact sum differs from the principal in 118, by at most 2.2 × 10^-27 of the principal
+  (version 4: in 246). The final adjustment changes where (1 + i)^n is large: for 150,000 at 5%
+  a period over 1,200 periods it is about −11, where version 4 gave 397. The totals are exact
+  sums rounded once, so a schedule at the top of the decimal range that version 4 returned,
+  because it added the rows one at a time with a rounding each, can now be `FM-E008`: a
+  principal of 50080293103587675113970109883 at 0.01% a period over 10,000 periods.
+- **`statements.reorganise`: every check on exact values.** Each side of a relation, of the
+  identity of the funds invested against the sources and of every other check is the exact sum of
+  the amounts given. A consistent statement is never refused: version 5 failed with `FM-E012`, or
+  refused it with `FM-E026`, when its amounts needed more than 28 digits together. A statement
+  whose sides differ is always refused with `FM-E026`: version 5 accepted a difference below the
+  last digit that a sum of 29 digits holds (for example 0.02 on totals of 2 × 10^27). The refusal
+  shows the exact difference rounded once, never 0. The amounts shown follow the totals rule and
+  can differ in their last digits from the exact sums when the amounts need more than 28 digits
+  together ([Accuracy](../methods/statements-reorganise.md#accuracy)).
+- **`series.project`: the field of a growth beyond the range.** With `annual_compound` and periods
+  that divide a year, a stated growth g whose 1 + g exceeds the decimal range is `FM-E008` at the
+  stated growth, with `/growth_basis` and `/timeline` in `pointers`; version 3 reported it at
+  `/rate`, a field of `rates.convert`.
 - **Explain.** Each method names its closed formulas and totals in `explain.conventions`, with
   the rounding of the exact fraction. `series.project` replaces the convention "values: computed
-  with 28 to 29 significant digits, not rounded" with that line. A negative value written after
-  an operator in a total is written between parentheses.
+  with 28 to 29 significant digits, not rounded" with that line. In the methods of this section a
+  negative value written after an operator is written between parentheses, for example
+  `100 / (0.09 − (-0.02))`.
 - **What to change.** Nothing; a result of an earlier version is verified with the release
   that produced it. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the capital budgeting
   indicators follow the totals rule with their own versions

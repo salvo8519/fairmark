@@ -551,3 +551,35 @@ fn statements_identities_compare_exact_values() {
         "{pbt}"
     );
 }
+
+/// Review of pull request #570 (sign notation): a negative value written after an operator is
+/// written between parentheses, through the one helper `num::operand`, so that a sign never
+/// follows an operator. A Gordon value of 100 at a rate of 0.09 with a growth of −0.02 is
+/// 100 / 0.11 = 909.0909090909090909090909091, the 28 digits a decimal holds at this size (by
+/// hand: the period 09 repeats, and the 29th digit, 9, rounds the last one up); a
+/// cost of equity of 0.03 + 1.2 × 0.05 with a size premium of −0.01 is 0.08 (by hand).
+#[test]
+fn a_negative_operand_after_an_operator_is_in_parentheses() {
+    let out = ok(
+        "tv.gordon",
+        &json!({"rate": "0.09", "growth": "-0.02", "next_flow": "100"}),
+    );
+    assert_eq!(
+        step(&out, "Terminal value at N")["formula"],
+        "100 / (0.09 − (-0.02))"
+    );
+    assert_eq!(
+        at(&out, "/value/terminal_value"),
+        d("909.0909090909090909090909091")
+    );
+    let out = ok(
+        "coc.cost_of_equity",
+        &json!({"risk_free_rate": "0.03", "equity_risk_premium": "0.05", "levered_beta": "1.2",
+                "size_premium": "-0.01"}),
+    );
+    assert_eq!(
+        step(&out, "Cost of equity")["formula"],
+        "0.03 + 0.06 + 0 + (-0.01) + 0"
+    );
+    assert_eq!(at(&out, "/value/cost_of_equity"), d("0.08"));
+}

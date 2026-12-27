@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 9d1a60a855f6
+source_hash: 4e0d84f0d535
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -181,8 +181,10 @@ esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il
 ogni caso quello esatto. Misurato con una build di release su 150.000 a un tasso periodico di 28
 decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000
 periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il
-solo calcolo esatto), e 7 ms, 10 ms e 80 ms per un piano alla francese (8 ms, 13 ms e 98 ms
-nella versione 3). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
+solo calcolo esatto), e 8 ms, 11 ms e 71 ms per un piano alla francese nella versione 5 di
+`loans.amortisation_schedule`, che tiene anche in modo esatto la somma delle quote capitale
+(misurato il 2026-12-27; 7 ms, 10 ms e 80 ms nella sua versione 4 e 8 ms, 13 ms e 98 ms nella sua
+versione 3, ciascuno sulla macchina della propria misura). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
 di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
 
 Nella forma (a), quando la

@@ -546,5 +546,16 @@ first.
 - **AC16** (R25) — `crates/fairmark-core/tests/exact_values.rs`: a monthly growth of 0.198 has
   the effective annual growth 7.7394040104568885961612677274 (Python `fractions`), version 4.
 
+- **AC17** (R26) — `crates/fairmark-core/tests/range_scan.rs`: `annual_compound` over quarterly
+  periods with a stated growth of 79228162514264337593543950335, whose 1 + g is 2^96, is
+  `FM-E008` at `/growth/constant/growth` with `/growth_basis` and `/timeline` in `pointers`.
+
+### Review round of 2026-12-27 (pull request #570)
+- **R26** (numerical audit S3 of pull request #570) — WHEN the conversion of `annual_compound`
+  over periods that divide a year cannot hold the growth over one year, 1 + g, THE ENGINE SHALL
+  report `FM-E008` at the stated growth, with `/growth_basis` when given and `/timeline` in
+  `pointers`, as for every other value beyond the range of `series.project`, never at `/rate`,
+  a field of `rates.convert`.
+
 ### Interfaces (changes)
 `series.project` 3 → 4. No input or output field changes. No golden case changes.

@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 57fb99f5f2fb
+source_hash: 5dfdf8bc7d04
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -13,7 +13,13 @@ netta, o per riconciliare un piano con quello della banca.
 
 Versione del metodo: 5. La versione 5 calcola ogni debito residuo come capitale meno le quote
 capitale fin lì, i totali delle righe e l'aggiustamento finale con la regola dei totali, ciascuno in
-modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
+modo esatto e arrotondato una sola volta. Rispetto alla versione 4 cambiano le ultime cifre dei
+debiti residui; l'aggiustamento finale cambia nei finanziamenti lunghi a tassi elevati (150.000 al
+5% per periodo su 1.200 periodi: circa −11, dove la versione 4 dava 397); le quote capitale
+sommano al capitale entro il margine indicato in [Precisione](#precisione), non sempre
+esattamente; e un piano al limite superiore dell'intervallo dei decimali che la versione 4
+restituiva può essere `FM-E008`, perché un totale è una sola somma esatta (issue #561; vedi la
+[guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
 versione 4 aggiunge `rounding.applies_to`: con `every_amount` anche la quota interessi di ogni
 periodo è arrotondata, così un piano può essere confrontato al centesimo con uno che arrotonda ogni
@@ -268,8 +274,10 @@ esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il
 ogni caso quello esatto. Misurato con una build di release su 150.000 a un tasso periodico di 28
 decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000
 periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il
-solo calcolo esatto), e 7 ms, 10 ms e 80 ms per un piano alla francese (8 ms, 13 ms e 98 ms
-nella versione 3). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
+solo calcolo esatto), e 8 ms, 11 ms e 71 ms per un piano alla francese nella versione 5, che
+tiene anche in modo esatto la somma delle quote capitale (misurato il 2026-12-27; 7 ms, 10 ms e
+80 ms nella versione 4 e 8 ms, 13 ms e 98 ms nella versione 3, ciascuno sulla macchina della
+propria misura). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
 di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
 
 Ogni periodo usa una moltiplicazione e due sottrazioni, ciascuna arrotondata al massimo una

@@ -9,8 +9,13 @@ financial position, or to reconcile a schedule with the bank's.
 
 Method version: 5. Version 5 computes each closing balance as the principal less the principal
 portions so far, and the totals of the rows and the final adjustment with the totals rule, each
-exactly and rounded once (issue #561; see the [migration
-guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4 adds
+exactly and rounded once. Against version 4 the last digits of the balances change; the final
+adjustment changes on long loans at high rates (150,000 at 5% a period over 1,200 periods: about
+−11, where version 4 gave 397); the principal portions add up to the principal within the margin
+stated under [Accuracy](#accuracy), not always exactly; and a schedule at the top of the decimal
+range that version 4 returned can be `FM-E008`, since a total is one exact sum (issue #561; see
+the [migration guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version
+4 adds
 `rounding.applies_to`: with `every_amount` the interest portion of each period is rounded too, so a
 schedule can be compared cent by cent with one that rounds every amount
 ([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also without `applies_to`, it
@@ -258,7 +263,9 @@ when that bound cannot decide the rounding (ADR 0019): the result is the exact o
 case. Measured in a release build on 150,000 at a periodic rate of 28 decimal places, one
 evaluation including the start of the process: about 4 ms at 360, 1,000 and 10,000 periods for
 `loans.instalment` (as before version 4; about 0.9 s at 10,000 periods by the exact path
-alone), and 7 ms, 10 ms and 80 ms for a French schedule (8 ms, 13 ms and 98 ms in version 3).
+alone), and 8 ms, 11 ms and 71 ms for a French schedule in version 5, which also holds the sum
+of the principal portions exactly (measured on 2026-12-27; 7 ms, 10 ms and 80 ms in version 4 and
+8 ms, 13 ms and 98 ms in version 3, each on the machine of its own measurement).
 The cost applies to every evaluation, so it is multiplied by the evaluations of
 `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and `analysis.tornado`.
 

@@ -862,6 +862,27 @@ the product first.
   2.6 × 10^-21, outside AC14); the property grid of AC14 passes
   (`loans::tests::schedule_properties_hold_on_a_grid`).
 
+- **AC31** (R36) — `crates/fairmark-core/tests/mutants_loans.rs`: 10^27 in advance at a periodic
+  rate of 0.02563 repaid by 24989518637325351247525910.904 (the exact interest is
+  24989518637325351247525910.903633, which rounds to the instalment) is repaid in 2615
+  instalments, the last of 16813069909771889857472349.31 (Python `fractions`, the recurrence
+  iterated exactly), with n* within one unit of the last digit of 2623.4044122005392531718175538
+  (Python `decimal` at 80 digits); one unit of the last digit lower, the instalment is `FM-E021`.
+
+### Review round of 2026-12-27 (pull request #570)
+- **R36** (amends R8; numerical audit and code review of pull request #570) — THE ENGINE SHALL
+  decide `FM-E021` of `loans.number_of_instalments` on the exact product i × P' of the values
+  shown, never on the interest rounded to a decimal: an instalment above the exact interest
+  repays the loan. WHEN i × (P' / A) rounds to 1 or more, the form of n* with the quotient shown
+  has no logarithm, and THE ENGINE SHALL compute n* as −ln((A − i × P') / A) / ln(1 + i), the two
+  logarithms and their quotient at the working width, rounded once (class 3), and say so in the
+  step. The number of instalments is decided by the balance recurrence in every case; the search
+  upwards ends at the limit of the instalments allowed. A balance of exactly zero before the last
+  period of a schedule rounded with `every_amount` is not below zero. A refusal of a balance
+  below zero by less than a decimal shows says so, never "negative (0)". In the methods of this
+  amendment a negative value written after an operator is written between parentheses
+  (`num::operand`).
+
 ### Interfaces (changes)
 `loans.instalment` 4 → 5, `loans.amortisation_schedule` 4 → 5, `loans.number_of_instalments`
 3 → 4. No input or output field changes. No golden case changes.

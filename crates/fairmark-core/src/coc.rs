@@ -101,15 +101,15 @@ fn beta_formula_text(
         BetaDirection::Relever => format!(
             "{b} + ({b} − {bd}) × {k}",
             b = text(b),
-            bd = text(bd),
-            k = text(k)
+            bd = crate::num::operand(bd),
+            k = crate::num::operand(k)
         ),
         BetaDirection::Unlever => {
             format!(
                 "({b} + {bd} × {k}) / (1 + {k})",
                 b = text(b),
-                bd = text(bd),
-                k = text(k)
+                bd = crate::num::operand(bd),
+                k = crate::num::operand(k)
             )
         }
     }
@@ -118,7 +118,11 @@ fn beta_formula_text(
 /// Leverage factor written out: (1 − t) × D/E for Hamada, D/E for Harris-Pringle.
 fn leverage_text(formula: BetaFormula, de: Decimal, t: Decimal) -> String {
     match formula {
-        BetaFormula::Hamada => format!("(1 − {t}) × {de}", t = text(t), de = text(de)),
+        BetaFormula::Hamada => format!(
+            "(1 − {t}) × {de}",
+            t = crate::num::operand(t),
+            de = crate::num::operand(de)
+        ),
         BetaFormula::HarrisPringle => format!("{de} (tax rate not used)", de = text(de)),
     }
 }
@@ -424,7 +428,7 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
         format!(
             "({} + {}) / 2, values {} and {} of {n} sorted",
             text(sorted[n / 2 - 1]),
-            text(sorted[n / 2]),
+            crate::num::operand(sorted[n / 2]),
             n / 2,
             n / 2 + 1
         )
@@ -695,13 +699,21 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
     let market = mul(beta, erp)?;
     ex.step(
         "Market risk component",
-        format!("{beta} × {erp}", beta = text(beta), erp = text(erp)),
+        format!(
+            "{beta} × {erp}",
+            beta = text(beta),
+            erp = crate::num::operand(erp)
+        ),
         market,
     );
     let country = mul(crp, lambda)?;
     ex.step(
         "Country risk component",
-        format!("{crp} × {lambda}", crp = text(crp), lambda = text(lambda)),
+        format!(
+            "{crp} × {lambda}",
+            crp = text(crp),
+            lambda = crate::num::operand(lambda)
+        ),
         country,
     );
     ex.convention(crate::num::totals_convention("the cost of equity"));
@@ -711,10 +723,10 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
         format!(
             "{rf} + {market} + {country} + {size} + {specific}",
             rf = text(rf),
-            market = text(market),
-            country = text(country),
-            size = text(size),
-            specific = text(specific)
+            market = crate::num::operand(market),
+            country = crate::num::operand(country),
+            size = crate::num::operand(size),
+            specific = crate::num::operand(specific)
         ),
         ke,
     );

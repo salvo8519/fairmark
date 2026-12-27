@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 7650cd145de1
+source_hash: 5a73a22b45aa
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -490,26 +490,57 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
 | `coc.beta_relever`, `coc.beta_peers` | 3 | il fattore di leva, i beta levered e unlevered, la mediana e la somma dei beta |
 | `statements.reorganise` | 6 | ogni aggregato e subtotale; ciò che resta di una fonte dopo le rettifiche; ogni relazione e identità verificata su valori esatti, le somme esatte degli importi forniti |
 
-- **Valori.** Un valore cambia nell'ultima cifra dove le versioni precedenti arrotondavano dentro
-  una formula o una somma parziale. Per esempio un valore terminale di Gordon con un flusso di
-  69772.755671500000000000000007, un tasso di 9 e una crescita di 10^-28 è
-  7752.5284079444444444444444461, dove la versione 2 dava 7752.528407944444444444444446; una
-  crescita mensile di 0.198 ha la crescita annua effettiva 7.7394040104568885961612677274, dove la
-  versione 3 dava 7.739404010456888596161267727. Un metodo cambia prima dell'ultima cifra:
-  `loans.number_of_instalments` arrotondava ogni importo dovuto della ricorrenza del debito residuo,
-  quindi la sua rata finale poteva differire da quella esatta da circa la ventesima cifra
-  significativa (48310.1 al tasso 0.001739192908556241331787973 rimborsato con 212.2480531:
-  2.6896843895113554987789211189, dove la versione 3 dava 2.6896843895113554987789155555).
-  `statements.reorganise` non fallisce più con `FM-E012` quando la posizione finanziaria netta e la
-  somma della sua composizione erano arrotondate in modo diverso. Un risultato parziale oltre
-  l'intervallo dei decimali non solleva più `FM-E008` quando il valore vi rientra.
-  `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon`, `rates.convert` e
-  `dcf.free_cash_flows` non cambiano. Un caso golden fissa una versione e cambia con essa; nessun
-  valore atteso cambia. I contratti sono invariati.
+- **Valori, ultima cifra.** La maggior parte dei valori cambia solo nell'ultima cifra, dove le
+  versioni precedenti arrotondavano dentro una formula o una somma parziale. Per esempio un valore
+  terminale di Gordon con un flusso di 69772.755671500000000000000007, un tasso di 9 e una
+  crescita di 10^-28 è 7752.5284079444444444444444461, dove la versione 2 dava
+  7752.528407944444444444444446; una crescita mensile di 0.198 ha la crescita annua effettiva
+  7.7394040104568885961612677274, dove la versione 3 dava 7.739404010456888596161267727. Un
+  risultato parziale oltre l'intervallo dei decimali non solleva più `FM-E008` quando il valore vi
+  rientra. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon`,
+  `rates.convert` e `dcf.free_cash_flows` non cambiano. Un caso golden fissa una versione e cambia
+  con essa; nessun valore atteso cambia. I contratti sono invariati. I finanziamenti e i prospetti
+  cambiano di più, come segue.
+- **`loans.number_of_instalments`: la rata finale e il numero delle rate.** La versione 3
+  arrotondava ogni importo dovuto della ricorrenza del debito residuo; la versione 4 li tiene in
+  modo esatto. La rata finale può differire da circa la ventesima cifra significativa (48310.1 al
+  tasso 0.001739192908556241331787973 rimborsato con 212.2480531: 2.6896843895113554987789211189,
+  dove la versione 3 dava 2.6896843895113554987789155555). Può cambiare il numero stesso delle
+  rate: 20.000 al 5% per periodo rimborsati con rate di 1000.0000235424873127452507414 richiedono
+  360 rate, l'ultima di 1000.0000235424873127106412629, dove la versione 3 ne dava 361, l'ultima
+  di circa 10^-15. `FM-E021` è deciso sulla quota interessi esatta del primo periodo, i × P': una
+  rata che la supera è accettata anche quando gli interessi mostrati si arrotondano alla rata,
+  dove la versione 3 la rifiutava.
+- **`loans.amortisation_schedule`: i debiti residui, la rettifica finale e l'intervallo.** Ogni
+  debito residuo di fine periodo è il capitale meno le quote capitale fino a quel periodo, tenuto
+  in modo esatto e arrotondato una sola volta; la versione 4 arrotondava ogni debito residuo dal
+  precedente. Le quote capitale sommano al capitale entro il margine di SPEC-0009 AC14, non
+  sempre esattamente: su 512 piani con seme fisso la loro somma esatta differisce dal capitale in
+  118, al più di 2.2 × 10^-27 del capitale (versione 4: in 246). La rettifica finale cambia dove
+  (1 + i)^n è grande: per 150.000 al 5% per periodo su 1.200 periodi è circa −11, dove la
+  versione 4 dava 397. I totali sono somme esatte arrotondate una sola volta, quindi un piano al
+  limite superiore dell'intervallo dei decimali che la versione 4 restituiva, perché sommava le
+  righe una alla volta arrotondando ogni volta, può ora essere `FM-E008`: un capitale di
+  50080293103587675113970109883 allo 0.01% per periodo su 10.000 periodi.
+- **`statements.reorganise`: ogni verifica su valori esatti.** Ogni lato di una relazione,
+  dell'identità tra i fondi investiti e le fonti e di ogni altra verifica è la somma esatta degli
+  importi forniti. Un bilancio coerente non è mai rifiutato: la versione 5 falliva con `FM-E012`,
+  o lo rifiutava con `FM-E026`, quando i suoi importi richiedevano insieme più di 28 cifre. Un
+  bilancio i cui lati differiscono è sempre rifiutato con `FM-E026`: la versione 5 accettava una
+  differenza inferiore all'ultima cifra che una somma di 29 cifre contiene (per esempio 0.02 su
+  totali di 2 × 10^27). Il rifiuto mostra la differenza esatta arrotondata una sola volta, mai
+  0. Gli importi mostrati seguono la regola dei totali e possono differire nelle ultime cifre
+  dalle somme esatte quando gli importi richiedono insieme più di 28 cifre
+  ([Accuratezza](../methods/statements-reorganise.md#accuratezza)).
+- **`series.project`: il campo di una crescita oltre l'intervallo.** Con `annual_compound` e
+  periodi che dividono l'anno, una crescita indicata g il cui 1 + g supera l'intervallo dei
+  decimali è `FM-E008` alla crescita indicata, con `/growth_basis` e `/timeline` in `pointers`;
+  la versione 3 la segnalava su `/rate`, un campo di `rates.convert`.
 - **Explain.** Ogni metodo nomina le sue formule chiuse e i suoi totali in
   `explain.conventions`, con l'arrotondamento della frazione esatta. `series.project` sostituisce
   la convenzione "values: computed with 28 to 29 significant digits, not rounded" con quella
-  riga. Un valore negativo scritto dopo un operatore in un totale è scritto tra parentesi.
+  riga. Nei metodi di questa sezione un valore negativo scritto dopo un operatore è scritto tra
+  parentesi, per esempio `100 / (0.09 − (-0.02))`.
 - **Che cosa modificare.** Nulla; un risultato di una versione precedente si verifica con la
   release che lo ha prodotto. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` e gli indicatori di
   capital budgeting seguono la regola dei totali con le loro versioni

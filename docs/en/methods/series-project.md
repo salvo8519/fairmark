@@ -175,7 +175,7 @@ Under `period_1` the growth fields of period 1 are absent: no growth step leads 
 | Linear step | $g_j = g_\text{from} + (g_\text{to} - g_\text{from}) \times j / s$ | fixed |
 | Growth basis | `per_period`, `annual_compound`, `annual_simple` | required with periods other than 12 months |
 | Value timing | `end_of_period`, `beginning_of_period` | required with a schedule |
-| Projection | $V_k = V_{k-1}(1 + g_k)$, period by period, no rounding | fixed |
+| Projection | $V_k = V_{k-1}(1 + g_k)$, period by period, each value computed exactly from the value before it as shown and its growth, and rounded once to the decimal type; no rounding to a number of decimal places | fixed |
 | Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 A negative base value is projected, with warning `FM-W002` at `/base_value` in
@@ -191,7 +191,7 @@ the rows, so the number of steps does not grow with the number of periods.
 | Code | When |
 | --- | --- |
 | `FM-E001` | A growth rate of −1 or lower, as given or after conversion, named by its pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); a `per_period` list without exactly $s$ rates, with the expected and actual count and the base period; `growth_basis` missing with periods other than 12 months, an annual basis without a period length or with a length that neither divides 12 nor is a multiple of 12; `timing` with a `periods` timeline or missing with a `schedule`; both `frequency` and `period_months`; `number_of_periods` outside 1 to 10000 |
-| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: at `/base_value`, with the stated growth and `/timeline` in `pointers`; a growth per period of a period longer than a year at the stated growth, with `/growth_basis` and `/timeline`; a linear step at `/growth/linear` |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: at `/base_value`, with the stated growth and `/timeline` in `pointers`; a growth per period of a period longer than a year at the stated growth, with `/growth_basis` and `/timeline`; with `annual_compound` and periods that divide a year, a stated growth $g$ whose $1 + g$ is beyond the range, at the stated growth, with `/growth_basis` and `/timeline`; a linear step at `/growth/linear` |
 | `FM-E009` | A date of the `schedule` timeline out of range, named at `/timeline/schedule/...` as in [`dates.schedule`](dates-schedule.md) |
 
 ## Accuracy

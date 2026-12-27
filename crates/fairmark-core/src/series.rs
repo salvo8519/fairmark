@@ -391,7 +391,7 @@ fn convert(g: Decimal, c: Conversion) -> Result<Reported> {
                 format!(
                     "{nominal} / {m}, with {nominal} = {m} × ((1 + {g})^(1/{m}) − 1)",
                     nominal = text(nominal),
-                    g = text(g)
+                    g = crate::num::operand(g)
                 ),
             )
         }
@@ -401,7 +401,7 @@ fn convert(g: Decimal, c: Conversion) -> Result<Reported> {
         ),
         Conversion::CompoundPower { k } => (
             power_minus_one(g, k)?,
-            format!("(1 + {g})^{k} − 1", g = text(g)),
+            format!("(1 + {g})^{k} − 1", g = crate::num::operand(g)),
         ),
         Conversion::SimpleMultiple { k } => (
             num::mul(g, Decimal::from(k))?,
@@ -486,8 +486,9 @@ fn stated_rates(rule: &GrowthRule, steps: u32, n: u32, base: BasePeriod) -> Resu
                         rate: num::linear_step(from, to, j, steps)?,
                         pointer: "/growth/linear".to_owned(),
                         formula: format!(
-                            "{from} + ({to} − {from}) × {j} / {steps}",
+                            "{from} + ({to} − {taken}) × {j} / {steps}",
                             from = text(from),
+                            taken = crate::num::operand(from),
                             to = text(to)
                         ),
                     })
@@ -544,7 +545,7 @@ fn rule_convention(rule: &GrowthRule, steps: u32) -> String {
             "growth rule: linear from {} to {} over {steps} growth steps, g_j = {} + ({} − {}) × \
              j / {steps}, j = 1..{steps}: {} is the growth before the first step, {} is reached \
              in the last step",
-            text(l.from_growth), text(l.to_growth), text(l.from_growth), text(l.to_growth), text(l.from_growth), text(l.from_growth),
+            text(l.from_growth), text(l.to_growth), text(l.from_growth), text(l.to_growth), crate::num::operand(l.from_growth), text(l.from_growth),
             text(l.to_growth)
         )
         }
@@ -727,8 +728,22 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     let mut applied = Vec::with_capacity(stated.len());
     for s in &stated {
         let converted_with: Vec<&str> = basis.iter().copied().chain(["/timeline"]).collect();
+        // The conversion of `annual_compound` is the one of `rates.convert`, which reports a
+        // growth whose base 1 + g exceeds the range at its own field, `/rate`: here the field is
+        // the stated growth, with the basis and the timeline (audit S3 of pull request #570).
         let rate = convert(s.rate, conversion)
-            .map_err(error::locate_overflow(&s.pointer, &converted_with))?;
+            .map_err(|e| match e {
+                FairmarkError::RateNotRepresentable {
+                    limit:
+                        error::RateLimit::BaseBeyondRange { .. }
+                        | error::RateLimit::GrowthBeyondRange { .. },
+                    ..
+                } => FairmarkError::Overflow("growth per period"),
+                other => other,
+            })
+            .map_err(error::locate_overflow(&s.pointer, &converted_with))
+            // Any other limit of the conversion names the stated growth too.
+            .map_err(error::rate_field(&s.pointer, None))?;
         check_converted_growth(rate.value, &s.pointer, &format!("`{how}`"))?;
         applied.push(rate);
     }
@@ -756,7 +771,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                 last_value_formula = format!(
                     "{previous} × (1 + {g})",
                     previous = text(previous),
-                    g = text(g)
+                    g = crate::num::operand(g)
                 );
                 if first_value_formula.is_none() {
                     first_value_formula = Some(last_value_formula.clone());

@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: 04e076bc03d1
+source_hash: b39554f79f28
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -188,7 +188,7 @@ conduce.
 | Passo lineare | $g_j = g_\text{from} + (g_\text{to} - g_\text{from}) \times j / s$ | fisso |
 | Growth basis | `per_period`, `annual_compound`, `annual_simple` | obbligatoria con periodi diversi da 12 mesi |
 | Data dei valori | `end_of_period`, `beginning_of_period` | obbligatoria con uno `schedule` |
-| Proiezione | $V_k = V_{k-1}(1 + g_k)$, periodo per periodo, senza arrotondamento | fissa |
+| Proiezione | $V_k = V_{k-1}(1 + g_k)$, periodo per periodo, ogni valore calcolato in modo esatto dal valore precedente come mostrato e dalla sua crescita, e arrotondato una sola volta al tipo decimale; nessun arrotondamento a un numero di cifre decimali | fissa |
 | Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Un base value negativo viene proiettato, con l'avvertenza `FM-W002` a `/base_value` in
@@ -205,7 +205,7 @@ di periodi.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Un tasso di crescita pari a −1 o inferiore, come indicato o dopo la conversione, indicato con il suo pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); una lista `per_period` senza esattamente $s$ tassi, con il numero atteso ed effettivo e il base period; `growth_basis` mancante con periodi diversi da 12 mesi, una base annua senza lunghezza del periodo o con una durata che non divide 12 e non è multipla di 12; `timing` indicato con una `timeline` di tipo `periods` o mancante con uno `schedule`; sia `frequency` sia `period_months`; `number_of_periods` fuori dall'intervallo da 1 a 10000 |
-| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: su `/base_value`, con la crescita indicata e `/timeline` in `pointers`; una crescita per periodo di un periodo più lungo di un anno alla crescita indicata, con `/growth_basis` e `/timeline`; un passo lineare su `/growth/linear` |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: su `/base_value`, con la crescita indicata e `/timeline` in `pointers`; una crescita per periodo di un periodo più lungo di un anno alla crescita indicata, con `/growth_basis` e `/timeline`; con `annual_compound` e periodi che dividono l'anno, una crescita indicata $g$ il cui $1 + g$ è oltre l'intervallo, alla crescita indicata, con `/growth_basis` e `/timeline`; un passo lineare su `/growth/linear` |
 | `FM-E009` | Una data della `timeline` di tipo `schedule` fuori intervallo, indicata in `/timeline/schedule/...` come in [`dates.schedule`](dates-schedule.md) |
 
 ## Precisione

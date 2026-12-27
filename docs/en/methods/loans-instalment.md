@@ -170,7 +170,10 @@ when that bound cannot decide the rounding (ADR 0019): the result is the exact o
 case. Measured in a release build on 150,000 at a periodic rate of 28 decimal places, one
 evaluation including the start of the process: about 4 ms at 360, 1,000 and 10,000 periods for
 `loans.instalment` (as before version 4; about 0.9 s at 10,000 periods by the exact path
-alone), and 7 ms, 10 ms and 80 ms for a French schedule (8 ms, 13 ms and 98 ms in version 3).
+alone), and 8 ms, 11 ms and 71 ms for a French schedule in version 5 of
+`loans.amortisation_schedule`, which also holds the sum of the principal portions exactly
+(measured on 2026-12-27; 7 ms, 10 ms and 80 ms in its version 4 and 8 ms, 13 ms and 98 ms in its
+version 3, each on the machine of its own measurement).
 The cost applies to every evaluation, so it is multiplied by the evaluations of
 `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and `analysis.tornado`.
 

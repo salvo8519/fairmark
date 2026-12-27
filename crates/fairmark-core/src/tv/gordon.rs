@@ -139,7 +139,11 @@ pub fn gordon(input: &GordonInput) -> Result<(GordonOutput, Explain)> {
             let next = grown(last, g)?;
             ex.step(
                 "Flow at N + 1",
-                format!("{last} × (1 + {g})", last = text(last), g = text(g)),
+                format!(
+                    "{last} × (1 + {g})",
+                    last = text(last),
+                    g = crate::num::operand(g)
+                ),
                 next,
             );
             (next, FlowBasis::LastFlowGrown)
@@ -164,7 +168,7 @@ pub fn gordon(input: &GordonInput) -> Result<(GordonOutput, Explain)> {
             "{next} / ({r} − {g})",
             next = text(next),
             r = text(r),
-            g = text(g)
+            g = crate::num::operand(g)
         ),
         tv,
     );

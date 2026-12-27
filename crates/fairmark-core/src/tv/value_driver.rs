@@ -126,7 +126,11 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
     let rr = div(g, ronic)?;
     ex.step(
         "Reinvestment rate",
-        format!("{g} / {ronic}", g = text(g), ronic = text(ronic)),
+        format!(
+            "{g} / {ronic}",
+            g = text(g),
+            ronic = crate::num::operand(ronic)
+        ),
         rr,
     );
     if rr > Decimal::ONE {
@@ -146,7 +150,11 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
     )?;
     ex.step(
         "Free cash flow at N + 1",
-        format!("{nopat} × (1 − {rr})", nopat = text(nopat), rr = text(rr)),
+        format!(
+            "{nopat} × (1 − {rr})",
+            nopat = text(nopat),
+            rr = crate::num::operand(rr)
+        ),
         fcf,
     );
     let value_of_growth = match ronic.cmp(&r) {
@@ -164,7 +172,11 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
         let tv = div(nopat, r)?;
         ex.step(
             "Terminal value at N (RONIC = r)",
-            format!("{nopat} / {r}", nopat = text(nopat), r = text(r)),
+            format!(
+                "{nopat} / {r}",
+                nopat = text(nopat),
+                r = crate::num::operand(r)
+            ),
             tv,
         );
         tv
@@ -189,7 +201,7 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
                 "{fcf} / ({r} − {g})",
                 fcf = text(fcf),
                 r = text(r),
-                g = text(g)
+                g = crate::num::operand(g)
             ),
             tv,
         );

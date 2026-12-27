@@ -94,3 +94,7 @@ Test first: T24 to T26 were written before the engine change and failed on it.
 - [x] T33 Maintainer decision of 2026-12-26 (option (b)): exact closing balances with
   `wide::RunningSum`, the convention, test AC30, the methodology page and the migration guide
   [R35, AC30]
+- [x] T34 Review round of pull request #570: `FM-E021` on the exact interest and n* at the
+  boundary, the bounded search upwards, the tests of the missed mutants (the search downwards,
+  a balance of zero under `every_amount`), the sign notation, the pages, the migration guide and
+  the release notes with every effect of versions 4 and 5 [R36, AC31]

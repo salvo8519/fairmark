@@ -131,7 +131,11 @@ pub fn normalised_income(
             let tv = div(income, i)?;
             ex.step(
                 "Terminal value at N",
-                format!("{income} / {i}", income = text(income), i = text(i)),
+                format!(
+                    "{income} / {i}",
+                    income = text(income),
+                    i = crate::num::operand(i)
+                ),
                 tv,
             );
             tv
@@ -154,7 +158,7 @@ pub fn normalised_income(
                     "{income} / ({i} − {g})",
                     income = text(income),
                     i = text(i),
-                    g = text(g)
+                    g = crate::num::operand(g)
                 ),
                 tv,
             );

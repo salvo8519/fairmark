@@ -212,3 +212,68 @@ fn d27_an_overflow_with_a_balloon_names_the_balloon_amount() {
         "{report}"
     );
 }
+
+/// Review of pull request #570 (missed mutants of the Down branch of `number_of_instalments`)
+/// and its numerical audit (the condition of `FM-E021` decided exactly). A loan of 10^27 with
+/// payments in advance at a periodic rate of 0.02563, repaid by 24989518637325351247525910.904:
+/// P' = P / 1.02563 is 975010481362674648752474089.1 rounded once, and i × P' is exactly
+/// 24989518637325351247525910.903633, below the instalment, although it rounds to it. So the
+/// loan is repaid, where the interest rounded first gave `FM-E021`. The logarithms give n* near
+/// 2623.4, eight instalments too many next to this boundary (P' is rounded, and the share of the
+/// instalment left after the interest is about 10^-29 of it), and the recurrence moves down:
+/// with b_1 = P and b_k = (b_(k−1) − A) × 1.02563, the first k whose amount owed exceeds A by
+/// at most 10^-20 × P is 2615, and b_2615 rounded once is 16813069909771889857472349.31
+/// (Python `fractions`, the recurrence iterated exactly).
+#[test]
+fn the_recurrence_removes_the_instalments_the_logarithms_add() {
+    let input = json!({"principal": "1000000000000000000000000000", "periodic_rate": "0.02563",
+                       "timing": "due", "instalment": "24989518637325351247525910.904"});
+    let out = run("loans.number_of_instalments", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let v = &out["value"];
+    let n_star = Decimal::from_str(v["exact_number_of_periods"].as_str().unwrap()).unwrap();
+    // i × (P' / A) rounds to 1, so n* is −ln((A − i × P') / A) / ln(1 + i) on the values shown:
+    // 2623.4044122005392531718175538 (Python `decimal` at 80 digits), within one unit of the
+    // last digit.
+    let expected = Decimal::from_str("2623.4044122005392531718175538").unwrap();
+    let unit = Decimal::from_str("0.0000000000000000000000001").unwrap();
+    assert!((n_star - expected).abs() <= unit, "{n_star}");
+    let formula = step(&out, "Exact number of periods")["formula"]
+        .as_str()
+        .unwrap();
+    assert!(formula.contains("rounds to 1 or more"), "{formula}");
+    assert_eq!(v["number_of_instalments"], 2615);
+    assert_eq!(v["final_instalment"], "16813069909771889857472349.31");
+    // One unit of the last digit lower, the instalment equals the exact interest less
+    // 0.000633: it never repays the loan.
+    let input = json!({"principal": "1000000000000000000000000000", "periodic_rate": "0.02563",
+                       "timing": "due", "instalment": "24989518637325351247525910.903"});
+    let refused = run("loans.number_of_instalments", &input.to_string()).unwrap_err();
+    assert_eq!(refused.code(), "FM-E021");
+}
+
+/// Review of pull request #570 (missed mutants of `Amounts::closing` under `every_amount`): a
+/// balance of exactly zero before the last period is not below zero. 0.02 over 3 periods at a
+/// rate of zero, every amount rounded to the cent: the instalment is 0.02 / 3 rounded, 0.01,
+/// so the balances are 0.01, 0 and 0 and the last instalment is 0 (by hand).
+#[test]
+fn a_balance_of_zero_before_the_last_period_is_not_refused() {
+    let input = json!({"principal": "0.02", "periodic_rate": "0", "number_of_instalments": 3,
+                       "timing": "ordinary", "amortisation_type": "french",
+                       "rounding": {"decimal_places": 2, "mode": "half_up",
+                                    "applies_to": "every_amount"}});
+    let out = run("loans.amortisation_schedule", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let rows = out["value"]
+        .as_object()
+        .unwrap()
+        .values()
+        .find_map(Value::as_array)
+        .expect("the rows of the schedule");
+    let balances: Vec<&str> = rows
+        .iter()
+        .map(|r| r["outstanding_balance"].as_str().unwrap())
+        .collect();
+    assert_eq!(balances, ["0.01", "0", "0"]);
+    assert_eq!(rows[2]["instalment"], "0");
+}

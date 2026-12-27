@@ -2467,7 +2467,7 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
             "{} / ({r} − {g})",
             text(input.payment),
             r = text(r),
-            g = text(g)
+            g = num::operand(g)
         ),
         pv,
     );
@@ -2475,7 +2475,7 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
         let due = num::grown(pv, r).map_err(located)?;
         ex.step(
             "Present value, due",
-            format!("{pv} × (1 + {r})", pv = text(pv), r = text(r)),
+            format!("{pv} × (1 + {r})", pv = text(pv), r = num::operand(r)),
             due,
         );
         pv = due;

@@ -606,7 +606,7 @@ fn level_instalment(
     ex: &mut Explain,
 ) -> Result<Quotient> {
     if i.is_zero() {
-        let formula = format!("({p} − {b}) / {n}", p = text(p), b = text(b));
+        let formula = format!("({p} − {b}) / {n}", p = text(p), b = crate::num::operand(b));
         let a = Quotient::of(Amount::Ratio { p, b, n }, formula)?;
         ex.step(
             "Instalment (rate zero, limit form)",
@@ -674,10 +674,10 @@ fn exact_level_instalment(
     let formula = format!(
         "({p} × (1 + {i})^{n} − {b}) × {i} / ((1 + {i})^{n} − 1){due}",
         p = text(p),
-        b = text(b),
-        i = text(i),
+        b = crate::num::operand(b),
+        i = crate::num::operand(i),
         due = if due {
-            format!(" / (1 + {})", text(i))
+            format!(" / (1 + {})", crate::num::operand(i))
         } else {
             String::new()
         },
@@ -838,7 +838,11 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
     .map_err(&beyond)?;
     ex.step(
         "Total paid",
-        format!("{n} × {a} + {b}", a = text(a), b = text(b)),
+        format!(
+            "{n} × {a} + {b}",
+            a = crate::num::operand(a),
+            b = crate::num::operand(b)
+        ),
         total_paid,
     );
     let total_interest = num::sub(total_paid, input.principal).map_err(&beyond)?;
@@ -846,7 +850,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
         "Total interest",
         format!(
             "{total_paid} − {}",
-            text(input.principal),
+            crate::num::operand(input.principal),
             total_paid = text(total_paid)
         ),
         total_interest,
@@ -995,8 +999,14 @@ pub fn number_of_instalments(
     let interest = num::mul(i, p_eff).map_err(&beyond)?;
     // One condition, one code: an instalment that never repays the loan is FM-E021 whatever
     // the sign of the rate (with a negative rate and an instalment <= 0 the balance never
-    // reaches zero either). Decision 3, maintainer, 2026-11-08.
-    if a <= interest || a <= Decimal::ZERO {
+    // reaches zero either). Decision 3, maintainer, 2026-11-08. The condition is decided on
+    // the exact product i × P' of the values shown, never on the interest rounded to a decimal:
+    // an instalment above the exact interest repays the loan, also when the interest shown
+    // rounds up to it (numerical audit of pull request #570).
+    let covers_interest = Exact::of(a)
+        .compare(&Exact::of(i).mul(&Exact::of(p_eff)))
+        .is_gt();
+    if !covers_interest || a <= Decimal::ZERO {
         return Err(FairmarkError::LoanNeverRepaid {
             instalment: a,
             interest,
@@ -1024,14 +1034,18 @@ pub fn number_of_instalments(
         let e = num::div(p, a).map_err(n_star_beyond)?;
         ex.step(
             "Exact number of periods (rate zero, limit form)",
-            format!("{p} / {a}", p = text(p), a = text(a)),
+            format!("{p} / {a}", p = text(p), a = crate::num::operand(a)),
             e,
         );
         e
     } else {
         ex.step(
             "Interest of the first period on P'",
-            format!("{i} × {p_eff}", i = text(i), p_eff = text(p_eff)),
+            format!(
+                "{i} × {p_eff}",
+                i = text(i),
+                p_eff = crate::num::operand(p_eff)
+            ),
             interest,
         );
         // n* = −ln(1 − i q) / ln(1 + i) with q = P' / A, written as
@@ -1039,33 +1053,69 @@ pub fn number_of_instalments(
         let q = num::div(p_eff, a).map_err(n_star_beyond)?;
         ex.step(
             "P' / A",
-            format!("{p_eff} / {a}", p_eff = text(p_eff), a = text(a)),
+            format!(
+                "{p_eff} / {a}",
+                p_eff = text(p_eff),
+                a = crate::num::operand(a)
+            ),
             q,
         );
         let ratio = num::mul(i, q).map_err(n_star_beyond)?;
-        let f_ratio = ln_1p_over_x(-ratio)?;
-        let f_i = ln_1p_over_x(i)?;
-        // q × f_ratio / f_i from the values its step writes, exactly, rounded once.
-        let e = num::quotient(
-            &Exact::of(q).mul(&Exact::of(f_ratio)),
-            &Exact::of(f_i),
-            "division",
-        )
-        .map_err(n_star_beyond)?;
-        ex.step(
-            "Exact number of periods",
-            format!(
-                "−ln(1 − {i} × {q}) / ln(1 + {i}) = {q} × {f_ratio} / {f_i}, \
-                 with ln(1 + x) / x for x = −{ratio} and x = {i}",
-                i = text(i),
-                q = text(q),
-                f_ratio = text(f_ratio),
-                f_i = text(f_i),
-                ratio = text(ratio)
-            ),
-            e,
-        );
-        e
+        if ratio >= Decimal::ONE {
+            // The instalment exceeds the exact interest i × P' by less than the quotient shown
+            // holds: i × q rounds to 1 or more, and the form above has no logarithm. n* is then
+            // taken from the exact share of the instalment left after the interest,
+            // (A − i × P') / A, above zero by the check of FM-E021 (class 3: the two
+            // logarithms and their quotient at the working width, rounded once).
+            let left = Exact::of(a).sub(&Exact::of(i).mul(&Exact::of(p_eff)));
+            let share = left.div(&Exact::of(a));
+            let base = Exact::one().add(&Exact::of(i));
+            let e = share
+                .and_then(|share| wide::ln(&share))
+                .zip(wide::ln(&base))
+                .and_then(|(numerator, denominator)| numerator.neg().div(&denominator))
+                .and_then(|n_star| n_star.round().value())
+                .ok_or(FairmarkError::Overflow("logarithm"))
+                .map_err(n_star_beyond)?;
+            ex.step(
+                "Exact number of periods",
+                format!(
+                    "−ln(({a} − {i} × {p_eff}) / {a}) / ln(1 + {i}), the exact share of the \
+                     instalment left after the interest: {i} × {q} rounds to 1 or more",
+                    a = text(a),
+                    i = text(i),
+                    p_eff = crate::num::operand(p_eff),
+                    q = crate::num::operand(q)
+                ),
+                e,
+            );
+            e
+        } else {
+            let f_ratio = ln_1p_over_x(-ratio)?;
+            let f_i = ln_1p_over_x(i)?;
+            // q × f_ratio / f_i from the values its step writes, exactly, rounded once.
+            let e = num::quotient(
+                &Exact::of(q).mul(&Exact::of(f_ratio)),
+                &Exact::of(f_i),
+                "division",
+            )
+            .map_err(n_star_beyond)?;
+            ex.step(
+                "Exact number of periods",
+                format!(
+                    "−ln(1 − {i} × {q}) / ln(1 + {i}) = {q} × {f_ratio} / {f_i}, \
+                     with ln(1 + x) / x for x = {x} and x = {rate}",
+                    i = num::operand(i),
+                    rate = text(i),
+                    q = num::operand(q),
+                    f_ratio = crate::num::operand(f_ratio),
+                    f_i = crate::num::operand(f_i),
+                    x = text(-ratio)
+                ),
+                e,
+            );
+            e
+        }
     };
     let exact_text = text(exact).to_string();
     let too_many = || too_many(&exact_text);
@@ -1118,13 +1168,16 @@ pub fn number_of_instalments(
             count -= 1;
         }
     } else {
-        // Up: the amount owed at N still exceeds the instalment.
-        while !repaid(count)? {
-            if count >= MAX_PERIODS {
-                return Err(too_many());
+        // Up: the amount owed at N still exceeds the instalment. The search ends at the limit
+        // of the instalments allowed.
+        let mut next = None;
+        for k in candidate.saturating_add(1)..=MAX_PERIODS {
+            if repaid(k)? {
+                next = Some(k);
+                break;
             }
-            count += 1;
         }
+        count = next.ok_or_else(too_many)?;
     }
     let owed = match round_once(&owed_at(count)).map(|(rounded, _)| rounded) {
         Some(rounded) => rounded.value(),
@@ -1146,7 +1199,11 @@ pub fn number_of_instalments(
     ex.step(
         "Final instalment (amount owed on its payment date)",
         format!(
-            "b_1 = {first}, b_k = (b_(k−1) − {a}) × (1 + {i}) for k = 2 to {count}; final = b_{count}", first = text(first), a = text(a), i = text(i)
+            "b_1 = {first}, b_k = (b_(k−1) − {a}) × (1 + {i}) for k = 2 to {count}; \
+             final = b_{count}",
+            first = text(first),
+            a = crate::num::operand(a),
+            i = crate::num::operand(i)
         ),
         owed,
     );
@@ -1193,6 +1250,10 @@ impl Expression for Owed {
     }
 }
 
+/// The closed form of the amount owed divides by the rate only when the rate is not zero, so
+/// it always has a value: one without a value is a defect.
+const NO_AMOUNT_OWED: &str = "loans: the closed form of the amount owed has no value";
+
 impl Owed {
     /// True when the exact value is zero or below: decided on the value rounded once, and on
     /// the exact value when the rounding cannot tell its sign (below the precision or beyond
@@ -1203,12 +1264,8 @@ impl Owed {
             Some(_) => self
                 .value::<Exact>()
                 .map(|exact| exact.is_negative())
-                .ok_or(FairmarkError::Internal(
-                    "a rate of zero divides the recurrence",
-                )),
-            None => Err(FairmarkError::Internal(
-                "a rate of zero divides the recurrence",
-            )),
+                .ok_or(FairmarkError::Internal(NO_AMOUNT_OWED)),
+            None => Err(FairmarkError::Internal(NO_AMOUNT_OWED)),
         }
     }
 }
@@ -1620,7 +1677,11 @@ fn schedule(
             )
         }
         AmortisationType::FixedAmortisationSchedule => {
-            let formula = format!("({p} − {b}) / ({n} − {g})", p = text(p), b = text(b));
+            let formula = format!(
+                "({p} − {b}) / ({n} − {g})",
+                p = text(p),
+                b = crate::num::operand(b)
+            );
             let c = Quotient::of(
                 Amount::Ratio {
                     p,
@@ -1692,8 +1753,8 @@ fn schedule(
                     format!(
                         "{instalment} − {b} − {a}",
                         instalment = text(instalment),
-                        b = text(b),
-                        a = text(a)
+                        b = crate::num::operand(b),
+                        a = crate::num::operand(a)
                     ),
                 ),
                 Regular::PrincipalPortion(c) => (
@@ -1701,8 +1762,8 @@ fn schedule(
                     format!(
                         "({principal} − {b}) − {c}, the principal portion above the regular one",
                         principal = text(principal),
-                        b = text(b),
-                        c = text(c)
+                        b = crate::num::operand(b),
+                        c = crate::num::operand(c)
                     ),
                 ),
                 Regular::InterestOnly => (
@@ -1710,7 +1771,7 @@ fn schedule(
                     format!(
                         "{principal} − {p}, the principal repaid as scheduled",
                         principal = text(principal),
-                        p = text(p)
+                        p = crate::num::operand(p)
                     ),
                 ),
             };
@@ -1746,7 +1807,7 @@ fn schedule(
                 format!(
                     "{interest} + {principal}",
                     interest = text(interest_amount),
-                    principal = text(principal)
+                    principal = crate::num::operand(principal)
                 ),
                 instalment,
             );
@@ -1777,11 +1838,17 @@ fn schedule(
             }
             let (closing, below_zero) = amounts.closing(&mut owed, opening, principal)?;
             if rounded && below_zero {
+                // A balance below zero by less than a decimal shows is rounded to 0: the message
+                // says so, never "negative (0)".
+                let shown = if closing.is_zero() {
+                    "below zero by less than the precision of a decimal".to_owned()
+                } else {
+                    text(closing).to_string()
+                };
                 return Err(FairmarkError::RoundingTooCoarse(format!(
-                    "with `rounding` the outstanding balance would become negative ({closing}) in \
+                    "with `rounding` the outstanding balance would become negative ({shown}) in \
                      period {k} of {n}: raise `rounding.decimal_places` (up to \
-                     {MAX_DECIMAL_PLACES}) or omit `rounding`",
-                    closing = text(closing)
+                     {MAX_DECIMAL_PLACES}) or omit `rounding`"
                 )));
             }
             // The first period, and the first amortising period after a grace period, with the
@@ -1926,12 +1993,20 @@ impl InterestRule {
     ) -> Result<()> {
         let label = format!("Period {k}: interest portion");
         let formula = match self {
-            Self::Unrounded => format!("{i} × {opening}", i = text(i), opening = text(opening)),
+            Self::Unrounded => format!(
+                "{i} × {opening}",
+                i = text(i),
+                opening = crate::num::operand(opening)
+            ),
             Self::EveryAmount { rounding, rate } if before_rounding => {
                 let unrounded = rate.unrounded(opening)?;
                 ex.step(
                     format!("{label} before rounding"),
-                    format!("{} × {opening}", rate.text, opening = text(opening)),
+                    format!(
+                        "{} × {opening}",
+                        rate.text,
+                        opening = crate::num::operand(opening)
+                    ),
                     unrounded,
                 );
                 format!(
@@ -1944,7 +2019,7 @@ impl InterestRule {
                 "round({} × {opening}, {})",
                 rate.text,
                 rounding.describe(),
-                opening = text(opening)
+                opening = crate::num::operand(opening)
             ),
         };
         ex.step(label, formula, interest);
@@ -2209,12 +2284,20 @@ fn first_period_steps(
             format!("{interest} (interest only)", interest = text(interest)),
         ),
         Regular::Instalment(a) => (
-            format!("{a} − {interest}", a = text(a), interest = text(interest)),
+            format!(
+                "{a} − {interest}",
+                a = text(a),
+                interest = crate::num::operand(interest)
+            ),
             format!("{a} (constant)", a = text(a)),
         ),
         Regular::PrincipalPortion(c) => (
             format!("{c} (constant)", c = text(c)),
-            format!("{c} + {interest}", c = text(c), interest = text(interest)),
+            format!(
+                "{c} + {interest}",
+                c = text(c),
+                interest = crate::num::operand(interest)
+            ),
         ),
     };
     ex.step(
@@ -2232,7 +2315,7 @@ fn first_period_steps(
         format!(
             "{opening} − {principal}",
             opening = text(opening),
-            principal = text(principal)
+            principal = crate::num::operand(principal)
         ),
         closing,
     );
