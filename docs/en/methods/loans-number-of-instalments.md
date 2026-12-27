@@ -5,10 +5,10 @@ whole number of instalments and the amount of the last instalment that brings th
 outstanding balance exactly to zero. Use it when the borrower can afford a given instalment
 and the question is how long the loan lasts.
 
-Method version: 4. Version 4 computes the exact number of periods from the values its step writes
-and holds every amount owed of the balance recurrence exactly, so the final instalment is the exact
-amount owed rounded once. The number of instalments can change with it: 20,000 at 5% a period
-repaid by 1000.0000235424873127452507414 takes 360 instalments, the last of
+Method version: 4. Version 4 computes the exact number of periods from the exact share of the
+instalment left after the interest, with no quotient rounded first, and holds every amount owed of
+the balance recurrence exactly, so the final instalment is the exact amount owed rounded once.
+The number of instalments can change with it: 20,000 at 5% a period repaid by 1000.0000235424873127452507414 takes 360 instalments, the last of
 1000.0000235424873127106412629, where version 3, which rounded every amount owed, gave 361 with a
 last instalment of about $10^{-15}$. `FM-E021` is decided on the exact condition of the balance
 recurrence (issue #561; see the [migration
@@ -38,7 +38,8 @@ P / (1 + i) & \text{in advance}
 n^* = \frac{P}{A} \text{ when } i = 0
 $$
 
-The number of instalments is $N = \lceil n^* \rceil$. The last instalment is the amount owed on
+The number of instalments is $N = \lceil n^* \rceil$, confirmed by the recurrence below. The last
+instalment is the amount owed on
 its payment date, from the recurrence of the outstanding balance:
 
 $$
@@ -114,35 +115,37 @@ instead of one more instalment of a fraction of a cent.
 | --- | --- |
 | `FM-E001` | Principal 0 or negative, more than 10000 instalments needed, an incomplete or double rate form, a `balloon_amount` field, or a field missing or unknown |
 | `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
-| `FM-E021` | The instalment is 0 or below, or does not exceed $i\,P'$, the interest of the first period, whatever the sign of the rate: the balance never reaches zero. The comparison is exact and is the condition of the balance recurrence itself: with $b_1$ the first amount owed ($P(1 + i)$ rounded once in arrears, $P$ in advance), the amounts owed fall when $A(1 + i) > i\,b_1$, that is $A > i\,P/(1 + i)$ in advance. Neither $P'$ rounded nor the interest rounded decides it: an instalment above that amount is accepted also when the interest shown rounds up to it, and one at or below it is refused also when the interest shown rounds below it |
-| `FM-E008` | With `reason` `range`: a rate of form (a) that cannot be converted, at `/rate`, as in [`rates.convert`](rates-convert.md#errors); the principal one period before the first instalment, $P / (1 + i)$, beyond the decimal range, at `/principal`, with the rate fields and `/timing` in `pointers`. An exact number of periods beyond the range is the refusal of more than 10000 instalments, `FM-E001` |
+| `FM-E021` | The instalment is 0 or below, or does not exceed $i\,b_1/(1 + i)$, the interest of the first period, where $b_1$ is the first amount owed ($P(1 + i)$ rounded once in arrears, $P$ in advance), whatever the sign of the rate: the amounts owed never fall. The comparison is exact. The message and the fix give that amount, computed exactly and rounded towards zero, so one unit of its last digit more is accepted |
+| `FM-E008` | With `reason` `range`: a rate of form (a) that cannot be converted, at `/rate`, as in [`rates.convert`](rates-convert.md#errors); the first amount owed in arrears, $P(1 + i)$, or the amount the instalment must exceed, $i\,b_1/(1 + i)$, beyond the decimal range, at `/principal`, with the rate fields and `/timing` in `pointers`. An exact number of periods beyond the range is the refusal of more than 10000 instalments, `FM-E001` |
 
 ## Accuracy
 
-$n^*$ is computed as $q \times \dfrac{\ln(1 - i q)/(-i q)}{\ln(1 + i)/i}$ with $q = P'/A$. Each
-ratio $\ln(1 + x)/x$ is the logarithm of the exact value $1 + x$, computed at 256 bits with a
-fixed number of terms and divided by $x$ at that width, then rounded once: within one unit of
-its last digit, also for small rates of either sign
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). In
-advance, $P' = P / (1 + i)$ is the correctly rounded value. Measured against the closed form
-at 80 digits on 440 seeded loans (seed 20261217: horizons up to 9,000 periods with
+$n^*$ is computed from the exact share of the instalment left after the interest on $b_1$,
+$n^* = -\ln\big((A(1 + i) - i\,b_1)/(A(1 + i))\big) / \ln(1 + i)$, which is the formula above
+with $P' = b_1/(1 + i)$. The share is a rational number held exactly: no quotient is rounded
+before the logarithms. The two logarithms and their quotient are computed at 256 bits with a
+fixed number of terms and rounded once, so $n^*$ is within one unit of its last digit, for
+small rates of either sign and at every distance from the instalment that never repays the loan
+([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). Its
+step writes exactly what is computed. In advance $b_1 = P$ is the principal as given. In
+arrears $b_1 = P(1 + i)$ is rounded once to 28 or 29 digits, as its step shows, and $n^*$ is
+the number of periods of the recurrence that starts from that $b_1$; against the formula on
+$P$ not rounded it differs by that one rounding, which weighs in proportion to
+$A/(A - i P)$ when the instalment barely exceeds the interest. Measured against the closed
+form at 80 digits on 440 seeded loans (seed 20261217: horizons up to 9,000 periods with
 $(1 + i)^{n^*}$ from 1/100 to 100, periodic rates from −2.99% to 2.99%, zero, and
 $\pm 10^{-9}$ and $\pm 10^{-11}$, both timings), $n^*$ differs by at most
-$5 \times 10^{-24}$, at most $2 \times 10^{-27}$ of its value. Closer to the interest the
-error grows: $1 - i P'/A$ is small and the last digit of $P'/A$ weighs in proportion to
-$(1 + i)^{n^*}$. For 829,357.22 at 0.69% in advance with an instalment of 5,683.35,
-$(1 + i)^{n^*}$ is about $1.9 \times 10^{7}$ and $n^*$ differs by about
-$3.3 \times 10^{-19}$. `python/tests/test_reference_loans.py` asserts these figures. At the
-boundary itself, when $i \times q$ rounds to 1 or more, the form above has no logarithm and
-$n^*$ is taken from the exact share of the instalment left after the interest on $b_1$,
-$-\ln\big((A(1 + i) - i\,b_1)/(A(1 + i))\big) / \ln(1 + i)$, the two logarithms and their
-quotient at 256 bits, rounded once; its step says so, and that value is within one unit of its
-last digit. For $10^{27}$ in advance at 2.563% a period repaid by
-24989518637325351247525910.904 it is 2614.6700112713238806960143486 and $N = 2615$. Just
-before that boundary the form with $q$ is ill-conditioned, since $q$ is rounded: for
-$5 \times 10^{21}$ in advance at 30% a period repaid by 1153846153846153846153.84616 the step
-gives $n^* = 230.603$ where the exact share gives 230.580; both give $N = 231$. $n^*$ is where
-the search for $N$ starts, never what decides it. The
+$5 \times 10^{-25}$, at most $6 \times 10^{-29}$ of its value. For 829,357.22 at 0.69% in
+advance with an instalment of 5,683.35, where $(1 + i)^{n^*}$ is about $1.9 \times 10^{7}$, it
+is within $10^{-25}$; for 150 at 2.563% in advance repaid by 3.748427795598802687128886636,
+which exceeds the interest by $4.7 \times 10^{-28}$, it is 2538.7777103070489265102833354 and
+$N = 2539$ (version 3 and the first form of version 4, which rounded the quotient $P'/A$
+first, differed by $3.3 \times 10^{-19}$ in the first case and showed 2547.6 in the second).
+`python/tests/test_reference_loans.py` and `crates/fairmark-core/tests/mutants_loans.rs`
+assert these figures. $N$ is $\lceil n^* \rceil$ unless the balance recurrence, which decides,
+moves it (an $n^*$ within $10^{-20}$ of a whole number, the tolerance on the last amount owed,
+or the last digit of $n^*$ next to a whole number): the step "Number of instalments" then says
+so. The
 number of instalments and the final instalment do not depend on that accuracy: $N$ is
 confirmed by the balance recurrence, and every amount owed of the recurrence is its exact value
 from $b_1$, in closed form, so the final instalment is the exact amount owed rounded once

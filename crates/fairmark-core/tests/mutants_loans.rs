@@ -41,6 +41,15 @@ fn the_recurrence_adds_the_instalment_the_logarithms_miss() {
         .unwrap()
         .to_owned();
     assert!(formula.contains("for k = 2 to 2; final = b_2"), "{formula}");
+    // The step says that the recurrence moved N away from ⌈n*⌉ (fourth round of pull request
+    // #570).
+    let moved = step(&out, "Number of instalments")["formula"]
+        .as_str()
+        .unwrap();
+    assert!(
+        moved.contains("⌉ = 1, moved to 2 by the balance recurrence"),
+        "{moved}"
+    );
     let input = json!({"principal": "20000", "periodic_rate": "0.05", "timing": "ordinary",
                        "instalment": "1000.0000235424873127452507414"});
     let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
@@ -83,13 +92,14 @@ fn conventions(out: &Value) -> Vec<String> {
 
 /// Constitution II, SPEC-0015 decisions D12 and D13: `loans.number_of_instalments` with a
 /// rate per period (no conversion) reports the series when the rate is not zero (the two
-/// logarithms) and not when it is (the limit form P / A), and the one rounding only when the
-/// instalments are due (the principal one period before the first, a division rounded once).
+/// logarithms) and not when it is (the limit form P / A). Since the fourth round of pull
+/// request #570 it divides no principal by 1 + i, so the one rounding of the building blocks
+/// is not reported on its own: the closed formulas have their convention.
 #[test]
 fn d12_number_of_instalments_names_the_building_blocks_it_used() {
     for (rate, timing, rounding, series) in [
         ("0.01", "ordinary", false, true),
-        ("0.01", "due", true, true),
+        ("0.01", "due", false, true),
         ("0", "ordinary", false, false),
     ] {
         let input = json!({"principal": "10000", "periodic_rate": rate, "timing": timing,
@@ -241,10 +251,12 @@ fn fm_e021_is_the_exact_condition_of_the_recurrence() {
     let expected = Decimal::from_str("2614.6700112713238806960143486").unwrap();
     let unit = Decimal::from_str("0.0000000000000000000000001").unwrap();
     assert!((n_star - expected).abs() <= unit, "{n_star}");
-    let formula = step(&out, "Exact number of periods")["formula"]
-        .as_str()
-        .unwrap();
-    assert!(formula.contains("rounds to 1 or more"), "{formula}");
+    assert_eq!(
+        step(&out, "Exact number of periods")["formula"],
+        "−ln((24989518637325351247525910.904 × (1 + 0.02563) − 0.02563 × \
+         1000000000000000000000000000) / (24989518637325351247525910.904 × (1 + 0.02563))) / \
+         ln(1 + 0.02563)"
+    );
     assert_eq!(v["number_of_instalments"], 2615);
     assert_eq!(v["final_instalment"], "16813069909771889857472349.31");
     // One unit of the last digit lower, the instalment is below i × P / (1 + i): never repaid.
@@ -277,6 +289,16 @@ fn fm_e021_is_the_exact_condition_of_the_recurrence() {
     // logarithms gave n* = 2603 and the search ended at the limit with `FM-E001`.
     let never = run_loan("150", "0.02563", "3.7484277955988026871288866355").unwrap_err();
     assert_eq!(never.code(), "FM-E021");
+    // The refusal names the amount the instalment must exceed, i × b_1 / (1 + i) rounded
+    // towards zero: 3.84450 / 1.02563 = 3.74842779559880268712888663553…, so
+    // 3.7484277955988026871288866355 (Python `fractions`), the instalment itself here; one
+    // unit of its last digit more is the loan accepted below.
+    assert!(
+        never
+            .to_string()
+            .contains("must exceed 3.7484277955988026871288866355"),
+        "{never}"
+    );
     let out = run_loan("150", "0.02563", "3.7484277955988026871288866356")
         .unwrap_or_else(|e| panic!("{} {e}", e.code()));
     assert_eq!(out["value"]["number_of_instalments"], 2615);
@@ -291,6 +313,67 @@ fn fm_e021_is_the_exact_condition_of_the_recurrence() {
     )
     .unwrap_err();
     assert_eq!(never.code(), "FM-E021");
+    // Its amount to exceed is 20490049947978092186750.438055 too (Python `fractions`, rounded
+    // towards zero), and one unit of its last digit more is repaid in 2616 instalments (the
+    // closed form of the recurrence, bisected exactly).
+    assert!(
+        never
+            .to_string()
+            .contains("must exceed 20490049947978092186750.438055"),
+        "{never}"
+    );
+    let out = run_loan(
+        "819945763876112785388094.1",
+        "0.02563",
+        "20490049947978092186750.438056",
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 2616);
+}
+
+/// Fourth round of pull request #570, review blocking 2: n* is taken from the exact share of
+/// the instalment left after the interest in every case, so it is right next to the boundary
+/// too. 150 at 0.02563 in advance repaid by 3.748427795598802687128886636: the exact n* is
+/// 2538.7777103070489265102833354 (Python `decimal` at 90 digits on the share taken with
+/// `fractions`) and N is 2539; the form with the quotient P' / A rounded first showed
+/// 2547.6048.
+#[test]
+fn n_star_is_exact_next_to_the_boundary() {
+    let input = json!({"principal": "150", "periodic_rate": "0.02563", "timing": "due",
+                       "instalment": "3.748427795598802687128886636"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    let v = &out["value"];
+    let n_star = Decimal::from_str(v["exact_number_of_periods"].as_str().unwrap()).unwrap();
+    let expected = Decimal::from_str("2538.7777103070489265102833354").unwrap();
+    let unit = Decimal::from_str("0.0000000000000000000000001").unwrap();
+    assert!((n_star - expected).abs() <= unit, "{n_star}");
+    assert_eq!(v["number_of_instalments"], 2539);
+    let formula = step(&out, "Number of instalments")["formula"]
+        .as_str()
+        .unwrap();
+    assert!(formula.starts_with("⌈2538.777710307"), "{formula}");
+    assert!(
+        formula.contains("confirmed by the balance recurrence"),
+        "{formula}"
+    );
+}
+
+/// Numerical audit S1 of the fourth round: a loan of 9991 instalments next to the boundary.
+/// 150,000 in arrears at 0.0034469485218691528261124614 repaid by
+/// 517.04227828037353247786336849 took 67 seconds in a debug build: every probe of the search
+/// fell back to the exact powers, because A (1 + i) − i b_1 cancelled at the fixed width. The
+/// closed form takes that difference exactly, and the answer comes at once. N = 9991 is the
+/// value of the audit's reference (the recurrence on exact integers).
+#[test]
+fn a_long_loan_next_to_the_boundary_is_answered_at_once() {
+    let input = json!({"principal": "150000", "timing": "ordinary",
+                       "periodic_rate": "0.0034469485218691528261124614",
+                       "instalment": "517.04227828037353247786336849"});
+    let started = std::time::Instant::now();
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["number_of_instalments"], 9991);
+    // Generous for a debug build on a loaded machine; the call took 67 s before.
+    assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
 }
 
 /// Review of pull request #570 (missed mutants of `Amounts::closing` under `every_amount`): a

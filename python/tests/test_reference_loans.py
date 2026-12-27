@@ -611,7 +611,8 @@ def exact_number_of_periods(principal: D, i: D, a: D, timing: str) -> D:
 def test_s4_exact_number_of_periods_against_80_digits() -> None:
     """On 440 seeded loans (horizons up to 9,000 periods with (1 + i)^n* from 1/100 to 100,
     periodic rates from -2.99% to 2.99%, zero and +-10^-9 and +-10^-11, both timings), n*
-    differs from the 80-digit value by at most 5 x 10^-24, at most 2 x 10^-27 of its value."""
+    differs from the 80-digit value by at most 5 x 10^-25, at most 6 x 10^-29 of its value
+    (5 x 10^-24 and 2 x 10^-27 with the quotient P' / A rounded first, before SPEC-0009 R36)."""
     rng = random.Random(TERM_SEED)
     worst_absolute, worst_relative, longest_seen = D(0), D(0), D(0)
     for _ in range(TERMS):
@@ -654,13 +655,15 @@ def test_s4_exact_number_of_periods_against_80_digits() -> None:
             longest_seen = max(longest_seen, exact)
     print(f"\nS4 n*: {TERMS} loans, worst {worst_absolute:.2E}, {worst_relative:.2E} relative")
     assert longest_seen > 8000, longest_seen
-    assert worst_absolute <= D("5e-24"), worst_absolute
-    assert worst_relative <= D("2e-27"), worst_relative
+    assert worst_absolute <= D("5e-25"), worst_absolute
+    assert worst_relative <= D("6e-29"), worst_relative
 
 
 def test_s4_exact_number_of_periods_when_the_instalment_barely_covers_the_interest() -> None:
     """829,357.22 at 0.69% in advance with an instalment of 5,683.35: 1 - i P' / A is about
-    5.2 x 10^-8, (1 + i)^n* about 1.9 x 10^7, and n* differs by about 3.3 x 10^-19."""
+    5.2 x 10^-8 and (1 + i)^n* about 1.9 x 10^7. n* is taken from the exact share of the
+    instalment left after the interest (SPEC-0009 R36), so it is within one unit of its last
+    digit, 10^-25; the form with the quotient P' / A rounded first differed by 3.3 x 10^-19."""
     principal, i, a = D("829357.22"), D("0.0069"), D("5683.35")
     out = fm.run(
         "loans.number_of_instalments",
@@ -674,7 +677,7 @@ def test_s4_exact_number_of_periods_when_the_instalment_barely_covers_the_intere
     exact = exact_number_of_periods(principal, i, a, "due")
     with localcontext(EIGHTY):
         assert f"{(1 + i) ** exact:.1E}" == "1.9E+7"
-        assert f"{abs(out.exact_number_of_periods - exact):.1E}" == "3.3E-19"
+        assert abs(out.exact_number_of_periods - exact) <= D("1e-25")
 
 
 FINAL_SEED = 20261218

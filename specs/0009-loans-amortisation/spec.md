@@ -355,8 +355,8 @@ bancaditalia.it, and the citations SHALL point to those files, not to copies.
    does; exactly one of the annual rate with compounding and payment frequency, or the
    periodic rate (R1, R1a).
 4. **Timing**: schedules support payments in arrears only; payments in advance are not
-   supported (decision of version 1, unchanged since). `loans.instalment` and `tvm.future_value` keep both timings
-   (R2, R18).
+   supported (decision of version 1, unchanged since). `loans.instalment` and
+   `tvm.future_value` keep both timings (R2, R18).
 5. **Balloon and number of instalments**: `loans.number_of_instalments` does not accept a
    balloon amount in version 1 (R8).
 6. **Future value**: `tvm.future_value` is accepted; there is no separate outstanding-balance
@@ -828,7 +828,7 @@ the product first.
 ### Requirements (EARS)
 - **R33** — THE ENGINE SHALL compute the total paid n × A + B, from the instalment as returned,
   and the exact number of periods q × f_ratio / f_i, from the values its step writes, exactly and
-  rounded once; the totals of `loans.amortisation_schedule` and its final adjustment with the
+  rounded once (the exact number of periods is superseded by R36 item 1); the totals of `loans.amortisation_schedule` and its final adjustment with the
   totals rule (in integer units under `every_amount`, as before).
 - **R34** (amends R7; maintainer decision of 2026-12-26) — THE ENGINE SHALL compute every amount
   owed of the balance recurrence of `loans.number_of_instalments` as the exact value of the
@@ -852,8 +852,9 @@ the product first.
   601444489560064346537091256.25 (version 4: …256.26); the principal portions of the schedule of
   the problem total 726069002117942170573040437.
 - **AC29** (R34) — The loan of the problem has 291 instalments and a final instalment of
-  2.6896843895113554987789211189; the exact number of periods is the nearest decimal to
-  q × f_ratio / f_i of its step.
+  2.6896843895113554987789211189; the exact number of periods is within one unit of the last
+  digit of 290.01266149845910318574575130 (Python `decimal` at 90 digits on the exact share of
+  R36 item 1, which supersedes the quotient q × f_ratio / f_i).
 
 - **AC30** (R35) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
   `fractions`: 150,000 at 0% over 1,200 periods with 2 periods of grace has the closing balance
@@ -863,16 +864,22 @@ the product first.
   (`loans::tests::schedule_properties_hold_on_a_grid`).
 
 - **AC31** (R36) — `crates/fairmark-core/tests/mutants_loans.rs`, expected values from Python
-  `fractions` (the recurrence iterated exactly) and `decimal` at 90 digits (n*). In advance:
-  10^27 at 0.02563 repaid by 24989518637325351247525910.904 has n* within one unit of the last
-  digit of 2614.6700112713238806960143486, 2615 instalments and a final instalment of
-  16813069909771889857472349.31, and one unit of the last digit lower it is `FM-E021`; 1000 at
-  0.05 repaid by 47.61904761904761904761904762 has 1355 instalments, the last of
-  19.740778790706331283379794989; 150 at 0.02563 repaid by 3.7484277955988026871288866355 is
-  `FM-E021`, at once, and repaid by 3.7484277955988026871288866356 has 2615 instalments, the
-  last of 2.5219604864657834786208523965; 819945763876112785388094.1 at 0.02563 repaid by
-  20490049947978092186750.438055 is `FM-E021`. The unit test
-  `first_repaid_bisects_from_the_candidate` bounds the evaluations of the search at 30.
+  `fractions` (the recurrence iterated exactly, or its closed form bisected) and `decimal` at 90
+  digits (n*). In advance: 10^27 at 0.02563 repaid by 24989518637325351247525910.904 has n*
+  within one unit of the last digit of 2614.6700112713238806960143486, 2615 instalments and a
+  final instalment of 16813069909771889857472349.31, and one unit of the last digit lower it is
+  `FM-E021`; 1000 at 0.05 repaid by 47.61904761904761904761904762 has 1355 instalments, the last
+  of 19.740778790706331283379794989; 150 at 0.02563 repaid by 3.7484277955988026871288866355 is
+  `FM-E021` naming that same amount as the one to exceed, and repaid by
+  3.7484277955988026871288866356 has 2615 instalments, the last of
+  2.5219604864657834786208523965; 819945763876112785388094.1 at 0.02563 repaid by
+  20490049947978092186750.438055 is `FM-E021` naming that amount, and one unit more is repaid
+  in 2616 instalments; 150 at 0.02563 repaid by 3.748427795598802687128886636 has n* within one
+  unit of 2538.7777103070489265102833354 and 2539 instalments. In arrears: 150,000 at
+  0.0034469485218691528261124614 repaid by 517.04227828037353247786336849 has 9991 instalments,
+  answered at once. The unit test `first_repaid_bisects_from_the_candidate` bounds the
+  evaluations of the search at 30. On 400 seeded loans at the boundary (seed 570201) the code,
+  the number of instalments and the final instalment are those of an exact reference.
 
 ### Review rounds of 2026-12-27 (pull request #570)
 - **R36** (amends R8; maintainer rule of 2026-12-26: decisions on exact values) — THE ENGINE
@@ -886,17 +893,31 @@ the product first.
   that are repaid (1000 at 0.05 in advance repaid by 47.61904761904761904761904762) and let
   through loans that are not (150 at 0.02563 in advance repaid by
   3.7484277955988026871288866355, whose search never ended).
-  1. WHEN i × (P' / A), with the quotient as shown, rounds to 1 or more, the form of n* with
-     that quotient has no logarithm, and THE ENGINE SHALL compute n* from the exact share of
-     the instalment left after the interest on b_1,
-     −ln((A × (1 + i) − i × b_1) / (A × (1 + i))) / ln(1 + i), the two logarithms and their
-     quotient at the working width, rounded once (class 3), and say so in the step.
-  2. Otherwise n* keeps its form with the quotient P' / A as shown (R7). That form is
-     ill-conditioned next to the boundary: 1 − i × P' / A is then small and the last digit of
-     the quotient weighs in proportion to (1 + i)^n*. For 5 × 10^21 in advance at 0.3 repaid
-     by 1153846153846153846153.84616, which exceeds i × P / (1 + i) by 6.2 × 10^-6, the step
-     gives n* = 230.603 where the exact share gives 230.580 (Python `decimal` at 60 digits);
-     both give 231 instalments. n* is therefore where the search starts, never what decides.
+  1. THE ENGINE SHALL compute n*, at a rate other than zero, in one form and in every case,
+     from the exact share of the instalment left after the interest on b_1:
+     n* = −ln((A × (1 + i) − i × b_1) / (A × (1 + i))) / ln(1 + i). The share is a rational
+     held exactly; only the two logarithms and their quotient are taken at the working width,
+     rounded once (class 3), so n* is within one unit of its last digit at every distance from
+     the boundary of `FM-E021`, and its step writes what is computed. This replaces the form
+     with the quotient P' / A rounded first (R7, R33) and the second branch of the third
+     round: that form was off by whole periods next to the boundary (150 at 0.02563 in advance
+     repaid by 3.748427795598802687128886636: 2547.6 shown, 2538.7777103070489265102833354
+     exact, 2539 instalments).
+  2. The limit of n*. In advance b_1 = P is given, and n* is the number of periods of the
+     formula of R7. In arrears b_1 = P × (1 + i) is rounded once, as its step shows, and n* is
+     the number of periods of the recurrence that starts from that b_1; against the formula on
+     P not rounded it differs by that one rounding, which weighs in proportion to
+     A / (A − i × P) next to the boundary. N is ⌈n*⌉ unless the recurrence, which decides,
+     moves it: the step "Number of instalments" then says from which candidate.
+  2a. The refusal `FM-E021` gives, in its message and its fix, the amount the instalment must
+     exceed, i × b_1 / (1 + i), computed exactly and rounded towards zero: the instalment
+     equal to it is refused and one unit of its last digit more is accepted.
+  2b. Each amount owed is b_k = (A × (1 + i) − left × (1 + i)^(k−1)) / i, with
+     left = A × (1 + i) − i × b_1 held exactly, the closed form about the fixed point of the
+     recurrence: the fixed width keeps its bound at every k, so the search costs one power at
+     256 bits a probe, and the exact arithmetic is the fallback of a rounding or a sign that
+     the bound cannot decide (ADR 0019 P2). A loan of 9991 instalments next to the boundary is
+     answered in hundredths of a second.
   3. The number of instalments is decided by the balance recurrence in every case: "repaid by
      instalment k" holds from N on, so N is found by bisection from the candidate, in a number
      of evaluations that grows with the logarithm of the limit; a loan that needs more than

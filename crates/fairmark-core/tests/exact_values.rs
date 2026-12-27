@@ -323,32 +323,16 @@ fn final_instalment_is_the_exact_recurrence() {
         d("2.6896843895113554987789211189")
     );
     assert_eq!(version(&out), "4");
-    // n* is q × f_ratio / f_i of the values its step writes, rounded once.
-    let formula = step(&out, "Exact number of periods")["formula"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let operands: Vec<&str> = formula
-        .split(" = ")
-        .nth(1)
-        .unwrap()
-        .split(", with")
-        .next()
-        .unwrap()
-        .split([' ', '×', '/'])
-        .filter(|t| !t.is_empty())
-        .collect();
-    assert_eq!(operands.len(), 3, "{formula}");
-    let (q, f_ratio, f_i) = (d(operands[0]), d(operands[1]), d(operands[2]));
+    // n* from the exact share of the instalment left after the interest on b_1 as shown,
+    // (A (1 + i) − i b_1) / (A (1 + i)): 290.01266149845910318574575130 (Python `decimal` at 90
+    // digits on the share taken with `fractions`), within one unit of the last digit. With
+    // b_1 not rounded it is 290.01266149845910318574575130 to the same digits.
     let n_star = step_value(&out, "Exact number of periods");
-    // The quotient of the exact product: compared through the product, which `Decimal` holds
-    // exactly here (at most 28 significant digits each, 56 places would not fit), so the test
-    // checks that the value is the nearest decimal to q × f_ratio / f_i.
-    let unit = Decimal::new(1, n_star.scale());
-    let low = (n_star - unit / Decimal::TWO) * f_i;
-    let high = (n_star + unit / Decimal::TWO) * f_i;
-    let product = q * f_ratio;
-    assert!(low <= product && product <= high, "{formula}: {n_star}");
+    let expected = d("290.01266149845910318574575130");
+    assert!(
+        (n_star - expected).abs() <= d("0.00000000000000000000000001"),
+        "{n_star}"
+    );
 }
 
 /// The totals of the rows: the exact sums rounded once. The principal portions of a french

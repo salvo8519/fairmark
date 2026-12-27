@@ -178,18 +178,9 @@ def test_tvm_mirr_values_and_root_meet_their_class() -> None:
 
 # ------------------------------------------------------------------ loans.number_of_instalments
 
-LOGARITHMS = re.compile(
-    r"= (\S+) \u00d7 (\S+) / (\S+), with ln\(1 \+ x\) / x for x = (\S+) and x = (\S+)$"
-)
-
-
-def ln_1p_over_x(x: D) -> D:
-    with localcontext(REFERENCE):
-        return (1 + x).ln() / x
-
-
-def test_loans_number_of_instalments_logarithms_are_within_one_unit() -> None:
-    """`loans::ln_1p_over_x`: both `ln(1 + x) / x` of the explain, small rates included."""
+def test_loans_number_of_instalments_n_star_is_within_one_unit() -> None:
+    """The exact number of periods: the two logarithms on the exact share of the instalment
+    left after the interest on b_1 (SPEC-0009 R36), small rates included."""
     rng = random.Random(SEED + 4)
     checked = 0
     for _ in range(SAMPLE):
@@ -208,16 +199,16 @@ def test_loans_number_of_instalments_logarithms_are_within_one_unit() -> None:
             "timing": rng.choice(["ordinary", "due"]),
         }
         result = run("loans.number_of_instalments", payload)
-        (step,) = [s for s in result["explain"]["steps"] if s["label"] == "Exact number of periods"]
-        match = LOGARITHMS.search(step["formula"])
-        assert match, step
-        # The step writes each x as a signed decimal (review of pull request #570: never a
-        # minus sign before a negative number).
-        _q, f_ratio, f_i, x_text, i = match.groups()
-        assert D(i) == rate, step
-        assert_within_one_unit(f"ln(1 + x) / x, x = {i}", f_i, ln_1p_over_x(D(i)))
-        x = D(x_text)
-        assert_within_one_unit(f"ln(1 + x) / x, x = {x}", f_ratio, ln_1p_over_x(x))
+        steps = {s["label"]: s for s in result["explain"]["steps"]}
+        # b_1 as the step shows it: P (1 + i) rounded once in arrears, P in advance.
+        first = D(steps["First amount owed, b_1"]["value"])
+        with localcontext(REFERENCE):
+            paid = instalment * (1 + rate)
+            share = (paid - rate * first) / paid
+            reference = -share.ln() / (1 + rate).ln()
+        assert_within_one_unit(
+            f"n* of {payload}", steps["Exact number of periods"]["value"], reference
+        )
         checked += 1
     assert checked > SAMPLE // 2
 

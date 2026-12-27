@@ -132,15 +132,22 @@ pub enum FairmarkError {
     BalloonOutOfRange(String),
 
     #[error(
-        "`instalment` ({}) never repays the loan: it must be greater than 0 and \
-         than the interest of the first period ({}), which is periodic rate × principal \
-         for payments in arrears and periodic rate × principal / (1 + periodic rate) for \
-         payments in advance; raise `instalment`",
+        "`instalment` ({}) never repays the loan: it must be greater than 0 and must exceed \
+         {}, the interest of the first period, periodic rate × b_1 / (1 + periodic rate), \
+         computed exactly and rounded towards zero, where b_1 is the first amount owed: \
+         principal × (1 + periodic rate) for payments in arrears, the principal for payments \
+         in advance; raise `instalment` above {}",
         text(.instalment),
-        text(.interest)
+        text(.interest),
+        text(never_repaid_floor(*.interest))
     )]
     LoanNeverRepaid {
+        /// The instalment given, in currency units.
         instalment: Decimal,
+        /// The amount the instalment must exceed, in currency units: the interest of the
+        /// first period on the exact condition of the balance recurrence, periodic rate ×
+        /// b_1 / (1 + periodic rate), computed exactly and rounded towards zero, so that one
+        /// unit of its last digit more repays the loan (SPEC-0009 R36).
         interest: Decimal,
     },
 
@@ -585,6 +592,12 @@ impl MinimumInput {
             .collect::<Vec<_>>()
             .join(" or ")
     }
+}
+
+/// The amount an instalment must be above to repay a loan (`FM-E021`): the interest of the
+/// first period, or zero when that interest is negative (a negative rate).
+fn never_repaid_floor(interest: Decimal) -> Decimal {
+    interest.max(Decimal::ZERO)
 }
 
 /// The two sides of a relation of the financial statements that differ (`FM-E026`).
@@ -1853,10 +1866,13 @@ impl FairmarkError {
                 ),
                 ..Details::default()
             },
-            Self::LoanNeverRepaid { .. } => Details {
+            Self::LoanNeverRepaid { interest, .. } => Details {
                 pointer: Some("/instalment".to_owned()),
                 reason: Some(range),
-                fix: Some("raise `instalment` above the interest of the first period".to_owned()),
+                fix: Some(format!(
+                    "raise `instalment` above {}, the interest of the first period",
+                    text(never_repaid_floor(*interest))
+                )),
                 ..Details::default()
             },
             // The rounding chosen is too coarse for the loan: an input condition, found while the

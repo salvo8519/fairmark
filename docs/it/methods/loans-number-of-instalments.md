@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 77569b5cfaee
+source_hash: 07af2440cf9a
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -9,14 +9,14 @@ periodi, il numero intero delle rate e l'importo dell'ultima rata, che porta il 
 residuo esattamente a zero. Si usa quando il debitore può sostenere una certa rata e la
 domanda è quanto dura il finanziamento.
 
-Versione del metodo: 4. La versione 4 calcola il numero esatto di periodi dai valori che il suo
-passaggio scrive e tiene in modo esatto ogni importo dovuto della ricorrenza del debito residuo,
-quindi la rata finale è l'importo dovuto esatto arrotondato una sola volta. Con essa il numero
-delle rate può cambiare: 20.000 al 5% per periodo rimborsati con rate di
+Versione del metodo: 4. La versione 4 calcola il numero esatto di periodi dalla quota esatta
+della rata che resta dopo gli interessi, senza arrotondare prima alcun quoziente, e tiene in modo
+esatto ogni importo dovuto della ricorrenza del debito residuo, quindi la rata finale è
+l'importo dovuto esatto arrotondato una sola volta. Con essa il numero delle rate può cambiare: 20.000 al 5% per periodo rimborsati con rate di
 1000,0000235424873127452507414 richiedono 360 rate, l'ultima di 1000,0000235424873127106412629,
 dove la versione 3, che arrotondava ogni importo dovuto, dava 361 rate con un'ultima rata di circa
-$10^{-15}$. `FM-E021` è deciso sulla condizione esatta della ricorrenza del debito residuo (issue #561; vedi la
-[guida alla
+$10^{-15}$. `FM-E021` è deciso sulla condizione esatta della ricorrenza del debito residuo
+(issue #561; vedi la [guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
 versione 3 calcola ogni rapporto $\ln(1 + x)/x$ con il logaritmo dell'unica implementazione del
 motore, a 256 bit e arrotondato una sola volta, invece di una serie sui decimali, e con rata
@@ -44,8 +44,8 @@ P / (1 + i) & \text{rata anticipata}
 n^* = \frac{P}{A} \text{ quando } i = 0
 $$
 
-Il numero delle rate è $N = \lceil n^* \rceil$. L'ultima rata è l'importo dovuto alla sua data
-di pagamento, dalla ricorrenza del debito residuo:
+Il numero delle rate è $N = \lceil n^* \rceil$, confermato dalla ricorrenza qui sotto. L'ultima
+rata è l'importo dovuto alla sua data di pagamento, dalla ricorrenza del debito residuo:
 
 $$
 b_1 = P\,(1 + i) \text{ (posticipata) oppure } P \text{ (anticipata)}, \qquad
@@ -120,36 +120,39 @@ invece di una rata in più pari a una frazione di centesimo.
 | --- | --- |
 | `FM-E001` | Capitale pari a 0 o negativo, più di 10000 rate necessarie, forma di tasso incompleta o doppia, un campo `balloon_amount`, oppure un campo mancante o sconosciuto |
 | `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r \le -m$, confrontato sul tasso così come fornito); il messaggio indica il campo, `/periodic_rate` o `/rate` |
-| `FM-E021` | La rata è pari a 0 o negativa, oppure non supera $i\,P'$, la quota interessi del primo periodo, qualunque sia il segno del tasso: il debito residuo non arriva mai a zero. Il confronto è esatto ed è la condizione della ricorrenza del debito residuo stessa: con $b_1$ il primo importo dovuto ($P(1 + i)$ arrotondato una sola volta con rata posticipata, $P$ con rata anticipata), gli importi dovuti scendono quando $A(1 + i) > i\,b_1$, cioè $A > i\,P/(1 + i)$ con rata anticipata. Non lo decidono né $P'$ arrotondato né gli interessi arrotondati: una rata superiore a quell'importo è accettata anche quando gli interessi mostrati si arrotondano a essa, e una pari o inferiore è rifiutata anche quando gli interessi mostrati si arrotondano sotto di essa |
-| `FM-E008` | Con `reason` `range`: un tasso della forma (a) che non può essere convertito, su `/rate`, come in [`rates.convert`](rates-convert.md#errori); il capitale un periodo prima della prima rata, $P / (1 + i)$, oltre l'intervallo dei decimali, su `/principal`, con i campi del tasso e `/timing` in `pointers`. Un numero esatto di periodi oltre l'intervallo corrisponde al rifiuto di più di 10000 rate, `FM-E001` |
+| `FM-E021` | La rata è pari a 0 o negativa, oppure non supera $i\,b_1/(1 + i)$, la quota interessi del primo periodo, dove $b_1$ è il primo importo dovuto ($P(1 + i)$ arrotondato una sola volta con rata posticipata, $P$ con rata anticipata), qualunque sia il segno del tasso: gli importi dovuti non scendono mai. Il confronto è esatto. Il messaggio e la correzione riportano quell'importo, calcolato in modo esatto e arrotondato verso zero, quindi un'unità in più della sua ultima cifra è accettata |
+| `FM-E008` | Con `reason` `range`: un tasso della forma (a) che non può essere convertito, su `/rate`, come in [`rates.convert`](rates-convert.md#errori); il primo importo dovuto con rata posticipata, $P(1 + i)$, o l'importo che la rata deve superare, $i\,b_1/(1 + i)$, oltre l'intervallo dei decimali, su `/principal`, con i campi del tasso e `/timing` in `pointers`. Un numero esatto di periodi oltre l'intervallo corrisponde al rifiuto di più di 10000 rate, `FM-E001` |
 
 ## Precisione
 
-$n^*$ si calcola come $q \times \dfrac{\ln(1 - i q)/(-i q)}{\ln(1 + i)/i}$ con $q = P'/A$. Ogni
-rapporto $\ln(1 + x)/x$ è il logaritmo del valore esatto $1 + x$, calcolato a 256 bit con un
-numero fisso di termini e diviso per $x$ con la stessa ampiezza, poi arrotondato una sola volta:
-entro un'unità della sua ultima cifra, anche per tassi piccoli, positivi o negativi
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Con
-rata anticipata, $P' = P / (1 + i)$ è il valore correttamente arrotondato. Misure contro la
-formula chiusa a 80 cifre su 440 finanziamenti con seme fisso (seme 20261217: orizzonti fino a
-9.000 periodi con $(1 + i)^{n^*}$ da 1/100 a 100, tassi periodici da −2,99% a 2,99%, zero, e
-$\pm 10^{-9}$ e $\pm 10^{-11}$, rata posticipata e anticipata): $n^*$ differisce al massimo di
-$5 \times 10^{-24}$, al massimo $2 \times 10^{-27}$ del suo valore. Più la rata si avvicina
-all'interesse, più l'errore cresce: $1 - i P'/A$ è piccolo e l'ultima cifra di $P'/A$ pesa in
-proporzione a $(1 + i)^{n^*}$. Per 829.357,22 allo 0,69% con rata anticipata di 5.683,35,
-$(1 + i)^{n^*}$ è circa $1{,}9 \times 10^{7}$ e $n^*$ differisce di circa $3{,}3 \times 10^{-19}$.
-`python/tests/test_reference_loans.py` verifica questi valori. Proprio al limite, quando
-$i \times q$ si arrotonda a 1 o più, la forma sopra non ha logaritmo e $n^*$ è preso dalla
-quota esatta della rata che resta dopo gli interessi su $b_1$,
-$-\ln\big((A(1 + i) - i\,b_1)/(A(1 + i))\big) / \ln(1 + i)$, i due logaritmi e il loro
-quoziente a 256 bit, arrotondato una sola volta; il suo passaggio lo dichiara, e quel valore è
-entro un'unità della sua ultima cifra. Per $10^{27}$ con rata anticipata al 2,563% per periodo
-rimborsati con rate di 24989518637325351247525910,904 è 2614,6700112713238806960143486 e
-$N = 2615$. Appena prima di quel limite la forma con $q$ è mal condizionata, perché $q$ è
-arrotondato: per $5 \times 10^{21}$ con rata anticipata al 30% per periodo rimborsati con rate
-di 1153846153846153846153,84616 il passaggio dà $n^* = 230{,}603$ dove la quota esatta dà
-230,580; entrambi danno $N = 231$. $n^*$ è il punto da cui parte la ricerca di $N$, mai ciò che
-lo decide. Il numero delle rate e l'ultima
+$n^*$ si calcola dalla quota esatta della rata che resta dopo gli interessi su $b_1$,
+$n^* = -\ln\big((A(1 + i) - i\,b_1)/(A(1 + i))\big) / \ln(1 + i)$, che è la formula sopra con
+$P' = b_1/(1 + i)$. La quota è un numero razionale tenuto in modo esatto: nessun quoziente è
+arrotondato prima dei logaritmi. I due logaritmi e il loro quoziente sono calcolati a 256 bit
+con un numero fisso di termini e arrotondati una sola volta, quindi $n^*$ è entro un'unità
+della sua ultima cifra, per tassi piccoli, positivi o negativi, e a ogni distanza dalla rata
+che non rimborsa mai il finanziamento
+([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Il
+suo passaggio scrive esattamente ciò che è calcolato. Con rata anticipata $b_1 = P$ è il
+capitale come fornito. Con rata posticipata $b_1 = P(1 + i)$ è arrotondato una sola volta a 28
+o 29 cifre, come mostra il suo passaggio, e $n^*$ è il numero di periodi della ricorrenza che
+parte da quel $b_1$; rispetto alla formula su $P$ non arrotondato differisce di quell'unico
+arrotondamento, che pesa in proporzione a $A/(A - i P)$ quando la rata supera appena gli
+interessi. Misure contro la formula chiusa a 80 cifre su 440 finanziamenti con seme fisso (seme
+20261217: orizzonti fino a 9.000 periodi con $(1 + i)^{n^*}$ da 1/100 a 100, tassi periodici da
+−2,99% a 2,99%, zero, e $\pm 10^{-9}$ e $\pm 10^{-11}$, rata posticipata e anticipata): $n^*$
+differisce al massimo di $5 \times 10^{-25}$, al massimo $6 \times 10^{-29}$ del suo valore.
+Per 829.357,22 allo 0,69% con rata anticipata di 5.683,35, dove $(1 + i)^{n^*}$ è circa
+$1{,}9 \times 10^{7}$, è entro $10^{-25}$; per 150 al 2,563% con rata anticipata di
+3,748427795598802687128886636, che supera gli interessi di $4{,}7 \times 10^{-28}$, è
+2538,7777103070489265102833354 e $N = 2539$ (la versione 3 e la prima forma della versione 4,
+che arrotondavano prima il quoziente $P'/A$, differivano di $3{,}3 \times 10^{-19}$ nel primo
+caso e mostravano 2547,6 nel secondo). `python/tests/test_reference_loans.py` e
+`crates/fairmark-core/tests/mutants_loans.rs` verificano questi valori. $N$ è
+$\lceil n^* \rceil$ salvo quando la ricorrenza del debito residuo, che decide, lo sposta (un
+$n^*$ entro $10^{-20}$ da un numero intero, la tolleranza sull'ultimo importo dovuto, o
+l'ultima cifra di $n^*$ accanto a un numero intero): il passaggio "Number of instalments" allora
+lo dichiara. Il numero delle rate e l'ultima
 rata non dipendono da questa precisione: $N$ è confermato dalla ricorrenza del debito residuo, e
 ogni importo dovuto della ricorrenza è il suo valore esatto a partire da $b_1$, in forma chiusa,
 quindi l'ultima rata è l'importo dovuto esatto arrotondato una sola volta (SPEC-0009 R34). Su 400

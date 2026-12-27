@@ -680,6 +680,42 @@ impl Exact {
         round_ratio(self.negative, &self.numerator, &self.denominator)
     }
 
+    /// The value in the arithmetic `T`, for a value with at most 56 decimal places (a sum or a
+    /// product of two decimals): built from its whole number of units of 10^-56, in limbs of
+    /// 28 digits added from the top, so the fixed width forms it without a cancellation and
+    /// keeps a tight bound, whatever cancellation produced the exact value. `None` for a
+    /// value with more decimal places.
+    pub(crate) fn in_arithmetic<T: Rational>(&self) -> Option<T> {
+        const LIMB_DIGITS: u32 = 28;
+        let (mut units, remainder) = self
+            .numerator
+            .mul(&pow10(2 * LIMB_DIGITS))
+            .div_rem(&self.denominator)?;
+        if !remainder.is_zero() {
+            return None;
+        }
+        let limb = pow10(LIMB_DIGITS);
+        let limb_value = T::of(Decimal::from_i128_with_scale(10_i128.pow(LIMB_DIGITS), 0));
+        let mut limbs = Vec::new();
+        while !units.is_zero() {
+            let (rest, digits) = units.div_rem(&limb)?;
+            // Below 10^28, so within 96 bits.
+            let digits = i128::try_from(digits.to_u128()?).ok()?;
+            limbs.push(Decimal::from_i128_with_scale(digits, 0));
+            units = rest;
+        }
+        let mut value = T::of(Decimal::ZERO);
+        for digits in limbs.iter().rev() {
+            value = value.mul(&limb_value).add(&T::of(*digits));
+        }
+        let value = value.div(&limb_value)?.div(&limb_value)?;
+        Some(if self.negative {
+            T::of(Decimal::ZERO).sub(&value)
+        } else {
+            value
+        })
+    }
+
     /// The exact value as canonical decimal text (ADR 0019 C1), with every digit, whatever
     /// its size: for a sum or a difference of decimals, which has at most 28 decimal places,
     /// the text is the number itself, also beyond the range of a decimal. A value with more
