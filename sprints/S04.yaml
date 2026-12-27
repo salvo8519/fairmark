@@ -1,0 +1,64 @@
+id: S04
+goal: "Close the engine for v0.1: exact values everywhere, OIC 10 spec, quieter CI"
+start: 2026-12-27
+end: 2027-01-09
+milestone: "M3 · Agent layer and v0.1 release"
+status: active
+# S03 closed with #253 open: its spec work continues here, its implementation is not planned in
+# this sprint.
+lanes:
+  # #561 (pull request #570): every shown value exact and rounded once. Tier numerical change:
+  # code-reviewer and numerical-auditor before merge; golden cases outside the approval named by
+  # the maintainer are a stop.
+  - name: core-numerics
+    issues: [561]
+    paths:
+      - "crates/"
+      - "schemas/"
+      - "specs/0001-dcf-complete/"
+      - "specs/0002-time-value-foundations/"
+      - "specs/0003-cost-of-capital/"
+      - "specs/0005-statements-reclassification/"
+      - "specs/0006-terminal-value/"
+      - "specs/0009-loans-amortisation/"
+      - "specs/0010-timeline-and-series/"
+      - "tests/golden/"
+      - "tests/contracts/"
+      - "tests/mutants/"
+      - "tests/tool_examples/"
+      - "python/fairmark/tool_examples/"
+      - "python/tests/test_api.py"
+      - "python/tests/test_output_schemas.py"
+      - "python/tests/test_providers.py"
+      - "python/tests/test_reference_*.py"
+      - "python/tests/test_statements_regression.py"
+      - "scripts/reference_*.py"
+      - "docs/en/concepts/determinism.md"
+      - "docs/it/concepts/determinism.md"
+      - "docs/en/methods/"
+      - "docs/it/methods/"
+      - "docs/en/reference/migration.md"
+      - "docs/it/reference/migration.md"
+    generates: []
+  # #253: spec work only, the alignment of SPEC-0011 (spec-writer, approved by the maintainer).
+  - name: methodology
+    issues: [253]
+    paths:
+      - "specs/0011-cash-flow-statement/"
+    generates: []
+  # #571: the mutation testing gate passes on a draft. #573: a model for each agent role and
+  # this plan. Tier small. #571 first: both may touch `.agents/`, so they merge in this order.
+  - name: tooling
+    issues: [571, 573]
+    paths:
+      - ".agents/"
+      - ".github/workflows/ci.yml"
+      - ".github/required-checks.txt"
+      - "scripts/sync_agents.py"
+      - "python/tests/scripts/"
+      - "docs/en/project/adr/0021-mutation-testing-once-per-ready-pull-request.md"
+      - "docs/en/project/mutation-testing.md"
+      - "docs/en/project/agentic-development.md"
+      - "docs/it/project/agentic-development.md"
+      - "sprints/"
+    generates: [agents]

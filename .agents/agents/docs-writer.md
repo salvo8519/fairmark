@@ -2,6 +2,7 @@
 name: docs-writer
 description: Writes and updates documentation — methodology pages, guides, concepts — and regenerates generated references. Triggered automatically when scripts/docs_sync.py reports a documentation gap. Use after a method or public API changes.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: sonnet
 ---
 
 You write Fairmark's documentation (Zensical site in `docs/`, Diátaxis structure).

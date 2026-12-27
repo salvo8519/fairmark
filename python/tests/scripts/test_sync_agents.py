@@ -124,6 +124,10 @@ def test_every_agent_system_gets_its_role_format(
         ("---\nname: reviewer\ntools: Read\n---\nx\n", "'description' is required"),
         ("---\nname: other\ndescription: d\ntools: Read\n---\nx\n", "differs from the file"),
         ("---\nname: reviewer\ndescription: d\ntools: Read, WebFetch\n---\nx\n", "WebFetch"),
+        (
+            "---\nname: reviewer\ndescription: d\ntools: Read\nmodel: opsu\n---\nx\n",
+            "unknown model 'opsu'",
+        ),
     ],
 )
 def test_a_role_that_cannot_be_translated_fails(
@@ -132,6 +136,29 @@ def test_a_role_that_cannot_be_translated_fails(
     (roles / ".agents/agents/reviewer.md").write_text(source, encoding="utf-8")
     with pytest.raises(SystemExit, match=re.escape(message)):
         run(monkeypatch)
+
+
+@pytest.mark.parametrize("model", ["fable", "opus", "sonnet", "inherit", "claude-opus-5-5"])
+def test_the_model_reaches_the_claude_code_mirror_only(
+    roles: Path, monkeypatch: pytest.MonkeyPatch, model: str
+) -> None:
+    (roles / ".agents/agents/reviewer.md").write_text(
+        f"---\nname: reviewer\ndescription: d\ntools: Read\nmodel: {model}\n---\n\nx\n",
+        encoding="utf-8",
+    )
+    run(monkeypatch)
+    claude = (roles / ".claude/agents/reviewer.md").read_text(encoding="utf-8")
+    assert front(claude)["model"] == model
+    for mirror in (".cursor/agents/reviewer.md", ".github/agents/reviewer.agent.md"):
+        assert "model" not in front((roles / mirror).read_text(encoding="utf-8"))
+    codex = tomllib.loads((roles / ".codex/agents/reviewer.toml").read_text(encoding="utf-8"))
+    assert "model" not in codex
+
+
+def test_every_repository_role_declares_its_model() -> None:
+    for source in sorted((sync_agents.SRC / "agents").glob("*.md")):
+        head, _ = sync_agents.split_front_matter(source.read_text(encoding="utf-8"))
+        assert yaml.safe_load(head).get("model") in {"fable", "opus", "sonnet"}, source.name
 
 
 def test_a_file_added_by_hand_to_a_role_mirror_fails_the_check(

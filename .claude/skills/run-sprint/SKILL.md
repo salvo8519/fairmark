@@ -6,7 +6,9 @@ description: Orchestrate an approved sprint — delegate every issue to the spec
 <!-- Generated from .agents/skills/run-sprint/SKILL.md by scripts/sync_agents.py. Edit the source, not this file. -->
 
 The main session is the orchestrator: subagents cannot start other subagents, so you
-delegate and keep the overview.
+delegate and keep the overview. Each role runs on its own model; name another one at
+delegation when the work is lighter or heavier than the role's usual one
+(docs/en/project/agentic-development.md, "A model for each role").
 
 ## Preconditions
 - `sprints/SNN.yaml` exists with `status: active` and passes

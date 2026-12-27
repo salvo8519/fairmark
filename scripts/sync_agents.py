@@ -3,7 +3,8 @@
 `.agents/` is the single source of truth (ADR 0015):
   .agents/skills/<name>/SKILL.md   Agent Skills (open standard, agentskills.io)
   .agents/agents/<name>.md         role definitions: front matter `name`, `description`,
-                                   `tools` (Claude Code names), then the instructions
+                                   `tools` (Claude Code names) and optionally `model` (a
+                                   Claude Code value), then the instructions
 
 Skills need a mirror only where an agent system does not read `.agents/skills/`: Codex,
 Cursor, Gemini CLI and GitHub Copilot read it natively; Claude Code reads `.claude/skills/`.
@@ -18,9 +19,11 @@ Roles have one format per agent system, so each gets a generated mirror:
 
 A role without `Write` or `Edit` among its tools is read-only: Codex runs it in the read-only
 sandbox, Cursor with `readonly: true`, Copilot without the `edit` tool. An unknown tool name,
-a missing field or a name that differs from the file name fails the generation: nothing is
-guessed. Every generated folder belongs to this script: a file there without a source fails
-`--check` and is removed when regenerating. Never edit a mirror by hand.
+a missing field, a name that differs from the file name or an unknown `model` fails the
+generation: nothing is guessed. `model` reaches the Claude Code mirror only, because the other
+systems name their models differently. Every generated folder belongs to this script: a file
+there without a source fails `--check` and is removed when regenerating. Never edit a mirror by
+hand.
 
     python scripts/sync_agents.py          # regenerate
     python scripts/sync_agents.py --check  # fail if out of sync (CI)
@@ -30,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import sys
 from collections.abc import Callable
@@ -55,6 +59,9 @@ COPILOT_TOOLS = {
     "Edit": "edit",
     "Bash": "execute",
 }
+# Values of `model` that Claude Code accepts besides a full model id (`claude-...`).
+CLAUDE_MODELS = {"fable", "opus", "sonnet", "haiku", "inherit"}
+MODEL_ID = re.compile(r"claude-[a-z0-9-]+")
 
 
 class RoleError(ValueError):
@@ -93,6 +100,13 @@ def read_role(src: Path) -> dict[str, object]:
     unknown = sorted(set(tools) - COPILOT_TOOLS.keys())
     if unknown:
         raise RoleError(f"{where}: unknown tools {unknown}; known: {sorted(COPILOT_TOOLS)}")
+    if "model" in meta:
+        model = str(meta["model"])
+        if model not in CLAUDE_MODELS and not MODEL_ID.fullmatch(model):
+            raise RoleError(
+                f"{where}: unknown model '{model}'; known: {sorted(CLAUDE_MODELS)} or a full "
+                "model id"
+            )
     return {
         "name": meta["name"],
         "description": " ".join(str(meta["description"]).split()),

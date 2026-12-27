@@ -2,6 +2,7 @@
 name: ci-investigator
 description: Diagnoses failing GitHub Actions runs and proposes the smallest correct fix. Use when CI is red on a branch or on main.
 tools: Read, Grep, Glob, Bash
+model: opus
 ---
 
 <!-- Generated from .agents/agents/ci-investigator.md by scripts/sync_agents.py. Edit the source, not this file. -->

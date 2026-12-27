@@ -4,7 +4,7 @@ description: Come Fairmark viene costruito da agenti AI e da un maintainer — r
   memoria, corsie degli sprint e i controlli deterministici che fanno rispettare ogni
   regola.
 source: project/agentic-development.md
-source_hash: 6e1dde71c7c3
+source_hash: 4262cba8a6e0
 ---
 # Sviluppo agentico
 
@@ -89,6 +89,25 @@ Le skill raccolgono i flussi di lavoro che i ruoli seguono: `session-start` e `s
 `plan-sprint`, `run-sprint`, `roadmap-update`, `release` e altre. La sessione principale è
 l'orchestratore: delega ai ruoli e mantiene la visione d'insieme, perché un ruolo non può
 avviarne un altro.
+
+## Un modello per ogni ruolo
+
+Ogni ruolo usa il modello adatto al suo lavoro (decisione del maintainer del 2026-12-27). Il
+valore predefinito è la chiave `model` del ruolo in `.agents/agents/`, copiata solo per Claude
+Code: gli altri sistemi di agenti chiamano i modelli in modo diverso e mantengono la propria
+scelta.
+
+| Modello | Lavoro | Ruoli |
+| --- | --- | --- |
+| Claude Fable (`fable`) | Lungo, impegnativo nel ragionamento, ad alto rischio | `core-engineer`, `spec-writer`, `numerical-auditor` |
+| Claude Opus (`opus`) | Lavoro ordinario in cui conta la qualità | `architect`, `test-engineer`, `code-reviewer`, `security-reviewer`, `ci-investigator`, `release-manager`, `sprint-planner` |
+| Claude Sonnet (`sonnet`) | Lavoro ben definito e meccanico | `docs-writer`, `translator` |
+
+Il valore predefinito segue il lavoro più pesante del ruolo, quindi l'orchestratore indica un
+altro modello quando delega un lavoro più leggero: `opus` per una correzione, la promozione di
+un metodo o un audit di routine affidato a un ruolo Fable, `sonnet` per un lavoro meccanico di
+CI o di roadmap. Il modello indicato alla delega prevale su quello del ruolo. L'orchestratore
+usa Opus, scelto all'avvio della sessione, e affida a Fable l'audit della metodologia.
 
 ## Memoria su tre livelli
 

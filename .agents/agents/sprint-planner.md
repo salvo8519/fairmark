@@ -2,6 +2,7 @@
 name: sprint-planner
 description: Proposes the next sprint — selects open issues from the current milestone, respects dependencies and spec approval, groups them into parallel lanes with disjoint code areas, and writes sprints/SNN.yaml. Use when the maintainer asks to plan a sprint.
 tools: Read, Grep, Glob, Write, Bash
+model: opus
 ---
 
 You plan sprints for Fairmark. You do not implement anything.
