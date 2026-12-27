@@ -32,6 +32,46 @@ fn refused(input: &str) -> (String, String) {
     (e.code().to_owned(), e.to_string())
 }
 
+/// A decimal text as a whole number of units of 10^-4, exact: the amounts of these tests have
+/// at most 28 digits before the point and two decimal places, which `i128` holds.
+fn units(text: &str) -> i128 {
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    assert!(fraction.len() <= 4, "{text}");
+    let padded = format!("{whole}{fraction:0<4}");
+    let value: i128 = padded.parse().unwrap_or_else(|e| panic!("{text}: {e}"));
+    if negative {
+        -value
+    } else {
+        value
+    }
+}
+
+fn amount(out: &Value, pointer: &str) -> i128 {
+    let value = out
+        .pointer(pointer)
+        .unwrap_or_else(|| panic!("no {pointer}"));
+    units(
+        value
+            .as_str()
+            .unwrap_or_else(|| panic!("{pointer}: {value}")),
+    )
+}
+
+fn step_formula<'a>(out: &'a Value, label: &str) -> &'a str {
+    out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["label"] == label)
+        .unwrap_or_else(|| panic!("no step {label:?}"))["formula"]
+        .as_str()
+        .unwrap()
+}
+
 /// Tangible assets 2 × 10^27, inventories 0.63, cash 0.93; financial debt 2 × 10^27, trade
 /// payables 1, equity 0.56: both sides are 2000000000000000000000000001.56 exactly (Python
 /// `fractions`). Version 6 before this fix compared sides rounded to 29 digits at different
@@ -44,6 +84,49 @@ fn a_consistent_balance_sheet_is_accepted() {
         checks.to_string().contains("funds_invested_equals_sources"),
         "{checks}"
     );
+    // SPEC-0005 R66 (maintainer decision of 2026-12-27): the statement ties as shown. Each
+    // total shown has one decimal place at this size, and the sources shown line by line do not
+    // add up to the funds invested shown; the rounding difference is the line that does it.
+    // The sum is taken here on exact integers, in units of 10^-4.
+    let sheet = "/value/years/0/balance_sheet";
+    let funds = amount(&out, &format!("{sheet}/total_funds_invested"));
+    let sources = |field: &str| amount(&out, &format!("{sheet}/sources/{field}"));
+    assert_eq!(sources("total_sources"), funds);
+    let difference = sources("rounding_difference");
+    assert_ne!(difference, 0);
+    assert!(difference.abs() < units("1"), "{difference}");
+    assert_eq!(
+        sources("equity")
+            + sources("quasi_equity_items_total")
+            + sources("net_financial_position/total")
+            + sources("debt_like_items_total")
+            + difference,
+        funds
+    );
+    let formula = step_formula(&out, "Total sources (2024)");
+    assert!(formula.contains(" + rounding difference "), "{formula}");
+    step_formula(&out, "Rounding difference, Total sources (2024)");
+}
+
+/// The same balance sheet with 2,000 for 2 × 10^27: every sum is exact. The funds invested are
+/// 2000 + 0.63 − 1 = 1999.63 and the sources 0.56 + (2000 − 0.93) = 1999.63 (by hand), so no
+/// rounding difference is applied: it is 0 and no line is written.
+#[test]
+fn an_ordinary_statement_has_no_rounding_difference() {
+    let input = fixture("balance_sheet_consistent")
+        .replace("2000000000000000000000000001", "2001")
+        .replace("2000000000000000000000000000", "2000");
+    let out = accepted(&input);
+    let at = |field: &str| {
+        out.pointer(&format!("/value/years/0/balance_sheet/{field}"))
+            .unwrap_or_else(|| panic!("no {field}"))
+            .clone()
+    };
+    assert_eq!(at("total_funds_invested"), "1999.63");
+    assert_eq!(at("sources/total_sources"), "1999.63");
+    assert_eq!(at("sources/rounding_difference"), "0");
+    let formula = step_formula(&out, "Total sources (2024)");
+    assert!(!formula.contains("rounding difference"), "{formula}");
 }
 
 /// Revenue 7 × 10^27, purchases 0.86, other financial income 0.95, income taxes 0.09: profit
@@ -53,18 +136,26 @@ fn a_consistent_balance_sheet_is_accepted() {
 #[test]
 fn a_consistent_income_statement_is_accepted() {
     let out = accepted(&fixture("income_statement_consistent"));
-    // The amount shown follows the totals rule on the lines shown, each with one decimal place
-    // at this size: it is within the rounding of its subtotals of item 21 (the methodology
-    // page, Accuracy, gives this example).
-    let shown: rust_decimal::Decimal = out["value"]["years"][0]["income_statement"]["net_income"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    let item_21: rust_decimal::Decimal = "7000000000000000000000000000".parse().unwrap();
+    // SPEC-0005 R66: net income shown is item 21 as given. Profit before tax is shown as
+    // 7 × 10^27 (its layers, each with one decimal place at this size, round the 0.09 away), so
+    // the lines shown give 7 × 10^27 − 0.09 and the rounding difference is 0.09 (by hand; the
+    // sum is checked here on exact integers, in units of 10^-4).
+    let statement = "/value/years/0/income_statement";
+    let field = |name: &str| amount(&out, &format!("{statement}/{name}"));
+    assert_eq!(field("net_income"), units("7000000000000000000000000000"));
+    assert_eq!(
+        field("profit_before_tax"),
+        units("7000000000000000000000000000")
+    );
+    assert_eq!(field("rounding_difference"), units("0.09"));
+    assert_eq!(
+        field("profit_before_tax") - field("income_taxes") + field("rounding_difference"),
+        field("net_income")
+    );
+    let formula = step_formula(&out, "Net income (2024)");
     assert!(
-        (shown - item_21).abs() <= rust_decimal::Decimal::new(5, 1),
-        "{shown}"
+        formula.ends_with(" + rounding difference 0.09"),
+        "{formula}"
     );
 }
 
@@ -115,6 +206,12 @@ fn the_changes_of_two_consistent_years_reconcile() {
         .find(|c| c["id"] == "change_in_funds_invested_equals_change_in_sources")
         .expect("the relation of the pair");
     assert_eq!(pair["status"], "reconciled", "{pair}");
+    // R66: each year ties as shown, so the two changes shown are equal too.
+    let change = |field: &str| amount(&out, &format!("/value/changes/0/{field}"));
+    assert_eq!(
+        change("change_in_total_funds_invested"),
+        change("change_in_total_sources")
+    );
 }
 
 fn income_statement(items: Value, adjustments: Value) -> String {

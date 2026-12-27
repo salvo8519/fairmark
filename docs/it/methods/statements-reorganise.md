@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 26f4ac06f018
+source_hash: f06ced3227f6
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -329,7 +329,9 @@ con, per un esercizio in forma civilistica:
   che comprende gli interessi sulle disponibilità liquide e sui crediti finanziari della
   posizione finanziaria netta, è nell'investing result (categoria investing di IFRS 18), quindi
   il financing result è al lordo di quegli interessi;
-- utile netto = risultato prima delle imposte − voce 20, imposte come fornite.
+- utile netto = risultato prima delle imposte − voce 20, imposte come fornite, + la differenza
+  da arrotondamento (`rounding_difference`, pari a zero salvo quando gli importi richiedono
+  insieme più cifre di quante un decimale ne contenga; vedi [Accuratezza](#accuratezza)).
 
 I due subtotali corrispondono ai subtotali richiesti da IFRS 18, "operating profit or loss" e
 "profit or loss before financing and income taxes", secondo le convenzioni di questa pagina (la
@@ -395,8 +397,9 @@ righe del leasing, rivalutazioni del TFR, C15, C16 e D) con i pointer effettivam
 quando B10 c è letta come assente; per una rettifica, l'importo della voce che sposta, per
 esempio `/adjustments/0/payments` o `/adjustments/1/interest_cost`), e arrivano al subtotale, in modo esatto. Sui valori esatti, il
 risultato prima delle imposte è uguale ad A − B ± C ± D e l'utile netto alla voce 21, salvo la
-differenza dei leasing, canoni − ammortamento − interessi (E4); gli importi mostrati sono quei
-valori entro l'arrotondamento indicato in [Accuratezza](#accuratezza).
+differenza dei leasing, canoni − ammortamento − interessi (E4). Anche l'utile netto mostrato è
+uguale alla voce 21, fino all'ultima cifra, con la differenza da arrotondamento di
+[Accuratezza](#accuratezza) quando serve.
 
 ## Variazioni tra esercizi
 
@@ -963,7 +966,7 @@ dell'esercizio nell'input, `/years/<i>`), `form`, `layout`, poi:
 | `balance_sheet.non_operating_assets` | Importi etichettati nel tipo di `dcf.fcff`, esclusi dal capitale investito; con il loro totale |
 | `balance_sheet.sources.debt_like_items` | Ogni `{label, value, measurement_basis, basis_note}` del bridge di `dcf.fcff`: `measurement_basis` `book_value` (il valore contabile), `basis_note` `null`, perché il valore contabile non richiede una nota |
 | `balance_sheet.total_funds_invested` | Capitale investito + attività non operative |
-| `balance_sheet.sources` | `equity`, `quasi_equity_items`, `net_financial_position`, `debt_like_items` (al valore contabile), `total_sources` |
+| `balance_sheet.sources` | `equity`, `quasi_equity_items`, `net_financial_position`, `debt_like_items` (al valore contabile), `rounding_difference` (differenza da arrotondamento, sempre presente, normalmente 0; vedi [Accuratezza](#accuratezza)), `total_sources` |
 | `balance_sheet.sources.net_financial_position` | `position` (tipo di SPEC-0007), `total`, `current`, `non_current`, `composition` per origine; `esma_view` quando richiesta (si veda [ESMA view](#formula)) |
 | `balance_sheet.excess_cash` | C.IV al netto della liquidità operativa |
 | `current_non_current` | `fixed_assets`, `current_assets`, `inventories`, `cash`, `total_assets` (al netto della voce A), `current_liabilities`, `non_current_liabilities`; dai totali B, C e dal totale attivo quando forniti |
@@ -1071,6 +1074,7 @@ esercizio (decisione L1 del 2026-12-23).
 | Fondi investiti e fonti tra esercizi | Δ total funds invested = Δ total sources, elencata come relazione; una differenza è un difetto | fisso, indicato |
 | Coppie diverse per forma, schema, override o rettifiche | calcolate dagli importi come restituiti; la differenza indicata per la coppia | fisso, indicato |
 | Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
+| Differenza da arrotondamento | l'utile netto e total sources portano la riga `rounding_difference`, l'importo che li rende uguali, come mostrati, alla voce 21 e a total funds invested; 0 salvo quando gli importi richiedono insieme più cifre di quante un decimale ne contenga | fissa, riportata |
 
 ## Verifiche
 
@@ -1122,8 +1126,9 @@ I livelli del conto economico civilistico sono costruiti con le stesse voci dei 
 quindi sui valori esatti il risultato prima delle imposte è uguale ad A − B ± C ± D e l'utile
 netto alla voce 21, salvo le rappresentazioni dei leasing, e ogni riconciliazione quadra in modo
 esatto; una differenza è un difetto (`FM-E012`). Queste identità, e total funds invested
-rispetto a total sources, sono confrontate su valori esatti, non sugli importi mostrati
-([Accuratezza](#accuratezza)).
+rispetto a total sources, sono confrontate su valori esatti; negli importi mostrati, l'utile
+netto e total sources portano una differenza da arrotondamento quando le righe mostrate non
+sommano a essi ([Accuratezza](#accuratezza)).
 
 Nella forma civilistica total funds invested è uguale alle fonti ogni volta che tutte le voci
 sono fornite, perché l'identità discende dalle relazioni precedenti. Quando differiscono, le
@@ -1211,12 +1216,27 @@ Solo addizioni e sottrazioni; nessuna moltiplicazione o divisione.
   inferiori a 10^26.
 - **Oltre quella dimensione.** Un subtotale che richiede più cifre è arrotondato a 28 o 29
   cifre significative, al più di mezza unità della sua ultima cifra, e un subtotale costruito
-  su di esso aggiunge il proprio arrotondamento. Un importo mostrato può allora differire nelle
-  ultime cifre dalla somma esatta degli importi forniti: l'utile netto mostrato può differire
-  dalla voce 21 fornita, e total funds invested mostrato da total sources mostrato, mentre la
-  relazione è riconciliata sui valori esatti. Per esempio ricavi di 7 × 10^27 con acquisti
-  0,86, altri proventi finanziari 0,95 e imposte sul reddito 0,09 hanno una voce 21 di
-  7000000000000000000000000000 e mostrano un utile netto di 6999999999999999999999999999,9.
+  su di esso aggiunge il proprio arrotondamento. Un subtotale mostrato può allora differire
+  nelle ultime cifre dalla somma esatta degli importi forniti.
+- **Differenza da arrotondamento.** Due totali sono uguali sui valori esatti e si leggono l'uno
+  contro l'altro: l'utile netto con la voce 21, e total sources con total funds invested. Perché
+  siano uguali anche come mostrati, fino all'ultima cifra, ciascuno porta una riga
+  `rounding_difference`, la differenza da arrotondamento, come fa la prassi italiana per i
+  bilanci in unità di euro (la riserva da arrotondamento nel patrimonio netto e le differenze
+  da arrotondamento nel conto economico). `income_statement.net_income` è l'utile netto esatto
+  arrotondato una sola volta, la voce 21 come fornita quando il bilancio la fornisce (salvo le
+  rappresentazioni dei leasing), e `income_statement.rounding_difference` è quell'importo meno
+  risultato prima delle imposte − imposte sul reddito come mostrati.
+  `balance_sheet.sources.total_sources` è `total_funds_invested` come mostrato, e
+  `balance_sheet.sources.rounding_difference` è quell'importo meno le fonti mostrate riga per
+  riga. Ciascuna è sempre presente: 0 per ogni bilancio le cui somme un decimale contiene in
+  modo esatto, e 0 quando il suo totale non è calcolato. Quando non è 0 il passaggio del totale
+  scrive la riga "rounding difference", così il passaggio quadra, e un passaggio ne dà la
+  formula. Per esempio ricavi di 7 × 10^27 con acquisti 0,86, altri proventi finanziari 0,95 e
+  imposte sul reddito 0,09 hanno una voce 21 di 7000000000000000000000000000: il risultato
+  prima delle imposte è mostrato come 7000000000000000000000000000, la differenza da
+  arrotondamento è 0,09 e l'utile netto è 7000000000000000000000000000. Gli altri subtotali non
+  portano una riga simile.
 - **Variazioni tra esercizi.** Una variazione è una sola sottrazione di due importi mostrati,
   arrotondata una sola volta quando un decimale non contiene la differenza. Una variazione la
   cui differenza supera l'intervallo dei decimali non è calcolata (`out_of_range`) e il resto

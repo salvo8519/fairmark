@@ -238,22 +238,104 @@ pub(crate) fn total(
     let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
     let result = Partial::sum(&signed)?;
     if let Some(value) = result.value() {
-        let mut formula = String::new();
-        for (k, (sign, name, term)) in terms.iter().enumerate() {
-            let v = term.value().unwrap_or_default();
-            match (k, sign) {
-                (0, Sign::Plus) => formula.push_str(&format!("{name} {v}", v = text(v))),
-                (0, Sign::Minus) => formula.push_str(&format!("− {name} {v}", v = text(v))),
-                (_, Sign::Plus) => formula.push_str(&format!(" + {name} {v}", v = text(v))),
-                (_, Sign::Minus) => formula.push_str(&format!(" − {name} {v}", v = text(v))),
-            }
-        }
-        if terms.is_empty() {
-            formula.push_str("none");
-        }
-        ex.step(label, formula, value);
+        ex.step(label, formula_of(terms), value);
     }
     Ok(result)
+}
+
+/// The terms of a step with their values shown: "a 10 + b 20 − c 5", or "none".
+fn formula_of(terms: &[(Sign, &str, &Partial)]) -> String {
+    let mut formula = String::new();
+    for (k, (sign, name, term)) in terms.iter().enumerate() {
+        let v = term.value().unwrap_or_default();
+        match (k, sign) {
+            (0, Sign::Plus) => formula.push_str(&format!("{name} {v}", v = text(v))),
+            (0, Sign::Minus) => formula.push_str(&format!("− {name} {v}", v = text(v))),
+            (_, Sign::Plus) => formula.push_str(&format!(" + {name} {v}", v = text(v))),
+            (_, Sign::Minus) => formula.push_str(&format!(" − {name} {v}", v = text(v))),
+        }
+    }
+    if terms.is_empty() {
+        formula.push_str("none");
+    }
+    formula
+}
+
+/// A total with its rounding difference (SPEC-0005 R66).
+pub(crate) struct Tied {
+    /// The total: it shows the target when both are known.
+    pub total: Partial,
+    /// The rounding difference applied to the total: the target shown less the exact sum of the
+    /// lines shown; zero whenever a decimal holds that sum, and zero when the total or the
+    /// target is not computed, since none is applied then.
+    pub rounding_difference: Decimal,
+}
+
+/// The label of the line of a rounding difference in a step.
+pub(crate) const ROUNDING_DIFFERENCE: &str = "rounding difference";
+
+/// The convention of the rounding differences (SPEC-0005 R66), stated once.
+pub(crate) const ROUNDING_DIFFERENCE_CONVENTION: &str =
+    "rounding difference: a total shown is the exact sum of the lines shown, rounded once, so \
+     with amounts that need more digits together than a decimal holds two totals that are equal \
+     exactly could be shown apart in their last digit; net income and total sources then carry \
+     a line `rounding_difference`, the amount that makes net income shown equal the exact net \
+     income rounded once (item 21 as given, apart from the lease restatements) and total \
+     sources shown equal total funds invested shown; it is zero otherwise (R66)";
+
+/// The signed sum of `terms` tied to `target`, an amount equal to it on exact values that is
+/// shown elsewhere (SPEC-0005 R66, maintainer decision of 2026-12-27): the total shows the
+/// target, and the rounding difference is the target shown less the exact sum of the lines
+/// shown, so that the step, written with that line when it is not zero, still adds up to the
+/// last digit (the totals rule). The exact value of the total is the exact sum of the exact
+/// terms, without the rounding difference. When the total or the target is missing, the total
+/// is the plain one of [`total`] and no rounding difference is applied: it is zero.
+pub(crate) fn tied_total(
+    ex: &mut Explain,
+    label: &str,
+    terms: &[(Sign, &str, &Partial)],
+    target: &Partial,
+) -> Result<Tied> {
+    let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
+    let sum = Partial::sum(&signed)?;
+    let (Some(exact), Some(shown)) = (sum.exact(), target.value()) else {
+        return Ok(Tied {
+            total: total(ex, label, terms)?,
+            rounding_difference: Decimal::ZERO,
+        });
+    };
+    // The exact sum of the lines as shown, each with its sign.
+    let lines = Exact::sum(terms.iter().map(|(sign, _, term)| {
+        let value = term.value().unwrap_or_default();
+        match sign {
+            Sign::Plus => value,
+            Sign::Minus => -value,
+        }
+    }));
+    // The target and the lines shown have at most 28 decimal places and differ by a few units
+    // of the last digit of the total: the difference is a decimal, with no rounding.
+    let difference = num::once(&Exact::of(shown).sub(&lines), "subtraction")?;
+    if difference.is_zero() {
+        total(ex, label, terms)?;
+    } else {
+        ex.step(
+            format!("Rounding difference, {label}"),
+            format!(
+                "{shown} − ({lines}), the amount shown less the exact sum of the lines shown",
+                shown = text(shown),
+                lines = formula_of(terms)
+            ),
+            difference,
+        );
+        let rounding = Partial::Known(difference);
+        let mut with_difference = terms.to_vec();
+        with_difference.push((Sign::Plus, ROUNDING_DIFFERENCE, &rounding));
+        total(ex, label, &with_difference)?;
+    }
+    Ok(Tied {
+        total: Partial::Summed(shown, exact),
+        rounding_difference: difference,
+    })
 }
 
 /// A reconciliation (R19, R32): `terms` (the start first, then its lines) against `end`.

@@ -293,7 +293,9 @@ with, for a statutory year:
   indemnity, when given (P2). C16, which includes the interest on cash and on the
   financial receivables of the net financial position, is in the investing result (the IFRS 18
   investing category), so the financing result is gross of that interest;
-- net income = profit before tax − item 20, taxes as given.
+- net income = profit before tax − item 20, taxes as given, + the rounding difference
+  (`rounding_difference`, zero unless the amounts need more digits together than a decimal
+  holds; see [Accuracy](#accuracy)).
 
 The two subtotals correspond to the subtotals required by IFRS 18, "operating profit or loss"
 and "profit or loss before financing and income taxes", under the conventions of this page
@@ -357,8 +359,9 @@ actually read (`source_pointers`: both D18 and D19 when both are read; the B10 a
 fix, when B10 c is read as none; for an adjustment, the amount of the entry it moves, for
 example `/adjustments/0/payments` or `/adjustments/1/interest_cost`), and end at the
 subtotal, exactly. On exact values, profit before tax equals A − B ± C ± D and net income equals
-item 21, except for the lease difference, payments − depreciation − interest (E4); the amounts
-shown are those values within the rounding stated under [Accuracy](#accuracy).
+item 21, except for the lease difference, payments − depreciation − interest (E4). Net income
+as shown equals item 21 too, to the last digit, with the rounding difference of
+[Accuracy](#accuracy) when it is needed.
 
 ## Changes between years
 
@@ -913,7 +916,7 @@ of the year in the input, `/years/<i>`), `form`, `layout`, then:
 | `balance_sheet.non_operating_assets` | Labelled amounts in the `dcf.fcff` type, outside invested capital; with their total |
 | `balance_sheet.sources.debt_like_items` | Each `{label, value, measurement_basis, basis_note}` of the `dcf.fcff` bridge: `measurement_basis` `book_value` (the carrying amount), `basis_note` `null`, since the carrying amount needs no note |
 | `balance_sheet.total_funds_invested` | Invested capital + non-operating assets |
-| `balance_sheet.sources` | `equity`, `quasi_equity_items`, `net_financial_position`, `debt_like_items` (at book value), `total_sources` |
+| `balance_sheet.sources` | `equity`, `quasi_equity_items`, `net_financial_position`, `debt_like_items` (at book value), `rounding_difference` (always present, normally 0; see [Accuracy](#accuracy)), `total_sources` |
 | `balance_sheet.sources.net_financial_position` | `position` (SPEC-0007 type), `total`, `current`, `non_current`, `composition` by source; `esma_view` when requested (see [ESMA view](#formula)) |
 | `balance_sheet.excess_cash` | C.IV less operating cash |
 | `current_non_current` | `fixed_assets`, `current_assets`, `inventories`, `cash`, `total_assets` (less item A), `current_liabilities`, `non_current_liabilities`; from total B, total C and total assets when given |
@@ -1018,6 +1021,7 @@ they are not given ([Best effort](#best-effort)): each is stated in a convention
 | Funds invested and sources between years | Δ total funds invested = Δ total sources, listed as a relation; a difference is a defect | fixed, stated |
 | Pairs that differ in form, layout, overrides or adjustments | computed from the amounts as returned; the difference stated for the pair | fixed, stated |
 | Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
+| Rounding difference | net income and total sources carry the line `rounding_difference`, the amount that makes them equal as shown to item 21 and to total funds invested; 0 unless the amounts need more digits together than a decimal holds | fixed, reported |
 
 ## Checks
 
@@ -1064,7 +1068,8 @@ The layers of the statutory income statement are built from the same items as it
 on exact values profit before tax equals A − B ± C ± D and net income equals item 21, apart from
 the lease restatements, and each reconciliation adds up exactly; a difference is a defect
 (`FM-E012`). These identities, and total funds invested against total sources, are compared on
-exact values, not on the amounts shown ([Accuracy](#accuracy)).
+exact values; as shown, net income and total sources carry a rounding difference when the lines
+shown do not add up to them ([Accuracy](#accuracy)).
 
 In the statutory form total funds invested equal the sources whenever every item is given,
 because the identity follows from the relations above. When they differ, the items given do not
@@ -1141,12 +1146,24 @@ Additions and subtractions only; no multiplication or division.
   two decimal places, subtotals below 10^26.
 - **Beyond that size.** A subtotal that needs more digits is rounded to 28 or 29 significant
   digits, by at most half a unit of its last digit, and a subtotal built on it adds its own
-  rounding. An amount shown can then differ in its last digits from the exact sum of the
-  amounts given: net income shown can differ from item 21 as given, and total funds invested
-  shown from total sources shown, while the relation is reconciled on the exact values. For
+  rounding. A subtotal shown can then differ in its last digits from the exact sum of the
+  amounts given.
+- **Rounding difference.** Two totals are equal on exact values and are read against each
+  other: net income with item 21, and total sources with total funds invested. So that they are
+  equal as shown too, to the last digit, each carries a line `rounding_difference`, as Italian
+  practice does for statements in units of euro (the rounding reserve in equity and the rounding
+  differences in the income statement). `income_statement.net_income` is the exact net income
+  rounded once, item 21 as given when the statement gives it (apart from the lease
+  restatements), and `income_statement.rounding_difference` is that amount less profit before
+  tax − income taxes as shown. `balance_sheet.sources.total_sources` is `total_funds_invested`
+  as shown, and `balance_sheet.sources.rounding_difference` is that amount less the sources
+  shown line by line. Each is always present: 0 for any statement whose sums a decimal holds
+  exactly, and 0 when its total is not computed. When it is not 0 the step of the total writes
+  the line "rounding difference", so the step adds up, and a step gives its formula. For
   example revenue of 7 × 10^27 with purchases 0.86, other financial income 0.95 and income
-  taxes 0.09 has item 21 of 7000000000000000000000000000 and shows a net income of
-  6999999999999999999999999999.9.
+  taxes 0.09 has item 21 of 7000000000000000000000000000: profit before tax is shown as
+  7000000000000000000000000000, the rounding difference is 0.09 and net income is
+  7000000000000000000000000000. The other subtotals carry no such line.
 - **Changes between years.** A change is one subtraction of two amounts shown, rounded once
   when a decimal does not hold the difference. A change whose difference exceeds the decimal
   range is not computed (`out_of_range`) and the rest of the result is returned; it is never

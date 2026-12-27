@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 5a73a22b45aa
+source_hash: 11b3ab08f01b
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -499,7 +499,8 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   risultato parziale oltre l'intervallo dei decimali non solleva più `FM-E008` quando il valore vi
   rientra. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon`,
   `rates.convert` e `dcf.free_cash_flows` non cambiano. Un caso golden fissa una versione e cambia
-  con essa; nessun valore atteso cambia. I contratti sono invariati. I finanziamenti e i prospetti
+  con essa; nessun valore atteso cambia. I contratti sono invariati, salvo due campi di output
+  aggiunti a `statements.reorganise`. I finanziamenti e i prospetti
   cambiano di più, come segue.
 - **`loans.number_of_instalments`: la rata finale e il numero delle rate.** La versione 3
   arrotondava ogni importo dovuto della ricorrenza del debito residuo; la versione 4 li tiene in
@@ -529,9 +530,14 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   bilancio i cui lati differiscono è sempre rifiutato con `FM-E026`: la versione 5 accettava una
   differenza inferiore all'ultima cifra che una somma di 29 cifre contiene (per esempio 0.02 su
   totali di 2 × 10^27). Il rifiuto mostra la differenza esatta arrotondata una sola volta, mai
-  0. Gli importi mostrati seguono la regola dei totali e possono differire nelle ultime cifre
-  dalle somme esatte quando gli importi richiedono insieme più di 28 cifre
-  ([Accuratezza](../methods/statements-reorganise.md#accuratezza)).
+  0. Gli importi mostrati seguono la regola dei totali. Si aggiungono due campi,
+  `income_statement.rounding_difference` e `balance_sheet.sources.rounding_difference`, la
+  differenza da arrotondamento: sempre presenti, 0 per ogni bilancio le cui somme un decimale
+  contiene in modo esatto, e altrimenti l'importo che rende l'utile netto mostrato uguale alla
+  voce 21 e total sources mostrato uguale a total funds invested mostrato, fino all'ultima
+  cifra, come fa la prassi italiana con le differenze da arrotondamento dei bilanci in unità di
+  euro ([Accuratezza](../methods/statements-reorganise.md#accuratezza)). Un client che legge il
+  risultato con un elenco chiuso di campi deve ammetterli.
 - **`series.project`: il campo di una crescita oltre l'intervallo.** Con `annual_compound` e
   periodi che dividono l'anno, una crescita indicata g il cui 1 + g supera l'intervallo dei
   decimali è `FM-E008` alla crescita indicata, con `/growth_basis` e `/timeline` in `pointers`;

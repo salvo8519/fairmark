@@ -593,6 +593,7 @@ struct Layers {
     profit_before_tax: Partial,
     income_taxes: Partial,
     net_income: Partial,
+    rounding_difference: Decimal,
 }
 
 /// What the income statement of one year adds to the year's output.
@@ -1881,14 +1882,22 @@ fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
         ],
     )?;
     let income_taxes = y.leaf(is.income_taxes, "income_taxes");
-    let net_income = step(
-        ex,
-        format!("Net income ({name})"),
-        &[
-            t(Plus, "profit before tax", &profit_before_tax),
-            t(Minus, "income taxes (item 20)", &income_taxes),
-        ],
-    )?;
+    // R66: net income shows its exact value rounded once, item 21 as given when the statement
+    // gives it (apart from the lease restatements); the rounding difference is the line that
+    // makes the step add up when the lines shown do not.
+    let net_terms = [
+        (Plus, "profit before tax", &profit_before_tax),
+        (Minus, "income taxes (item 20)", &income_taxes),
+    ];
+    let exact_net_income = Partial::sum(&[net_terms[0], net_terms[1]].map(|(s, _, p)| (s, p)))?;
+    let target = match exact_net_income.exact() {
+        Some(exact) => Partial::from_exact(exact)?,
+        None => exact_net_income,
+    };
+    let super::partial::Tied {
+        total: net_income,
+        rounding_difference,
+    } = super::partial::tied_total(ex, &format!("Net income ({name})"), &net_terms, &target)?;
     Ok(Layers {
         revenue,
         value_of_production,
@@ -1915,6 +1924,7 @@ fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
         profit_before_tax,
         income_taxes,
         net_income,
+        rounding_difference,
     })
 }
 
@@ -2187,6 +2197,7 @@ pub(crate) fn statutory(
         ),
         profit_before_tax: out.amount(b, "profit_before_tax", &l.profit_before_tax),
         income_taxes: out.amount(b, "income_taxes", &l.income_taxes),
+        rounding_difference: l.rounding_difference,
         net_income: out.amount(b, "net_income", &l.net_income),
         reconciliations: Reconciliations {
             operating_profit: out.list(b, "reconciliations/operating_profit", op.0, &op.1),
@@ -2540,6 +2551,9 @@ pub(crate) fn reclassified(
         ),
         profit_before_tax: out.amount(b, "profit_before_tax", &pbt),
         income_taxes: out.amount(b, "income_taxes", &taxes),
+        // R66: the totals of a reclassified year are given, or derived from amounts given in
+        // one step, so net income shown is the sum of its lines shown: no rounding difference.
+        rounding_difference: Decimal::ZERO,
         net_income: out.amount(b, "net_income", &net_income),
         reconciliations: Reconciliations {
             operating_profit: out.list(

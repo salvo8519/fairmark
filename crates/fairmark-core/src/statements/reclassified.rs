@@ -295,16 +295,13 @@ pub(crate) fn reclassified(
         non_current,
         position_why,
     } = net_financial_position(&bs, &p, &mut checks, year, ex)?;
-    let ts_derived = total(
-        ex,
-        &format!("Total sources ({year})"),
-        &[
-            (Plus, "equity", &equity),
-            (Plus, "quasi-equity items", &q_total),
-            (Plus, "net financial position", &nfp_total),
-            (Plus, "debt-like items", &dl_total),
-        ],
-    )?;
+    let source_terms = [
+        (Plus, "equity", &equity),
+        (Plus, "quasi-equity items", &q_total),
+        (Plus, "net financial position", &nfp_total),
+        (Plus, "debt-like items", &dl_total),
+    ];
+    let ts_derived = Partial::sum(&source_terms.map(|(s, _, p)| (s, p)))?;
     let mut ts_components = vec![p("equity"), p("quasi_equity_items")];
     ts_components.extend(nfp_used);
     ts_components.push(p("debt_like_items"));
@@ -324,6 +321,23 @@ pub(crate) fn reclassified(
         "in a reorganised balance sheet the funds invested equal the sources (R12): correct \
          the total that differs from the statement",
     )?;
+    // R66: a total of the sources that is derived shows the amount of total funds invested,
+    // with the rounding difference as the line that makes its step add up; a total given is
+    // shown as given, and equals total funds invested, so its rounding difference is zero.
+    let sources_label = format!("Total sources ({year})");
+    let (ts, sources_rounding) = if bs.total_sources.is_some() {
+        total(ex, &sources_label, &source_terms)?;
+        (ts, Decimal::ZERO)
+    } else {
+        let tied = super::partial::tied_total(ex, &sources_label, &source_terms, &tfi)?;
+        if tied.total.is_known() {
+            (tied.total, tied.rounding_difference)
+        } else {
+            // Not computed: the total keeps the ways to give it, and no rounding difference
+            // is applied.
+            (ts, Decimal::ZERO)
+        }
+    };
     let excess_cash = match &position {
         Some(pos) => total(
             ex,
@@ -396,6 +410,7 @@ pub(crate) fn reclassified(
                 &dl_total,
             ),
             debt_like_items_total: out.amount(b, "sources/debt_like_items_total", &dl_total),
+            rounding_difference: sources_rounding,
             total_sources: out.amount(b, "sources/total_sources", &ts),
         },
         excess_cash: out.amount(b, "excess_cash", &excess_cash),

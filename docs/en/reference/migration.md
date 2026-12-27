@@ -468,7 +468,8 @@ versions. Recomputing any step from what it writes now gives its value.
   gave 7.739404010456888596161267727. A partial result beyond the decimal range no longer raises
   `FM-E008` when the value fits. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`,
   `tv.limited_horizon`, `rates.convert` and `dcf.free_cash_flows` do not change. One golden case
-  pins a version and moves with it; no expected value changes. The contracts are unchanged. The
+  pins a version and moves with it; no expected value changes. The contracts are unchanged, except for two output fields added to
+  `statements.reorganise`. The
   loans and the statements change more than that, as follows.
 - **`loans.number_of_instalments`: the final instalment and the number of instalments.** Version
   3 rounded every amount owed of its balance recurrence; version 4 holds each exactly. The final
@@ -495,9 +496,14 @@ versions. Recomputing any step from what it writes now gives its value.
   refused it with `FM-E026`, when its amounts needed more than 28 digits together. A statement
   whose sides differ is always refused with `FM-E026`: version 5 accepted a difference below the
   last digit that a sum of 29 digits holds (for example 0.02 on totals of 2 × 10^27). The refusal
-  shows the exact difference rounded once, never 0. The amounts shown follow the totals rule and
-  can differ in their last digits from the exact sums when the amounts need more than 28 digits
-  together ([Accuracy](../methods/statements-reorganise.md#accuracy)).
+  shows the exact difference rounded once, never 0. The amounts shown follow the totals rule.
+  Two fields are added, `income_statement.rounding_difference` and
+  `balance_sheet.sources.rounding_difference`: always present, 0 for any statement whose sums a
+  decimal holds exactly, and otherwise the amount that makes net income shown equal item 21 and
+  total sources shown equal total funds invested shown, to the last digit, as Italian practice
+  does with the rounding differences of statements in units of euro
+  ([Accuracy](../methods/statements-reorganise.md#accuracy)). A client that reads the result
+  with a closed list of fields must admit them.
 - **`series.project`: the field of a growth beyond the range.** With `annual_compound` and periods
   that divide a year, a stated growth g whose 1 + g exceeds the decimal range is `FM-E008` at the
   stated growth, with `/growth_basis` and `/timeline` in `pointers`; version 3 reported it at

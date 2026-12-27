@@ -420,8 +420,15 @@ pub struct Sources {
     pub debt_like_items: Option<Vec<BridgeClaim>>,
     /// Σ debt-like items, in currency units.
     pub debt_like_items_total: Option<Decimal>,
-    /// Equity + quasi-equity + net financial position + debt-like items, in currency units,
-    /// signed.
+    /// The rounding difference of the sources, in currency units, signed (SPEC-0005 R66): the
+    /// amount that makes `total_sources` equal `total_funds_invested` as shown when the lines
+    /// shown, each rounded once, do not add up to it in their last digit. Zero whenever a
+    /// decimal holds the sums of the year exactly, so zero for any statement in ordinary
+    /// amounts, and zero when `total_sources` or `total_funds_invested` is not computed: none
+    /// is applied then.
+    pub rounding_difference: Decimal,
+    /// Equity + quasi-equity + net financial position + debt-like items + the rounding
+    /// difference, in currency units, signed.
     pub total_sources: Option<Decimal>,
 }
 
@@ -572,7 +579,15 @@ pub struct IncomeStatement {
     pub profit_before_tax: Option<Decimal>,
     /// Item 20 as given, in currency units, signed (positive for a tax charge).
     pub income_taxes: Option<Decimal>,
-    /// Profit before tax − income taxes, in currency units, signed.
+    /// The rounding difference of net income, in currency units, signed (SPEC-0005 R66): the
+    /// amount that makes `net_income` equal the exact net income rounded once when the lines
+    /// shown, each rounded once, do not add up to it in their last digit. Zero whenever a
+    /// decimal holds the sums of the year exactly, so zero for any statement in ordinary
+    /// amounts, and zero when `net_income` is not computed: none is applied then.
+    pub rounding_difference: Decimal,
+    /// Profit before tax − income taxes + the rounding difference, in currency units, signed:
+    /// the exact net income rounded once, item 21 as given when the statement gives it (apart
+    /// from the lease restatements).
     pub net_income: Option<Decimal>,
     /// The reconciliations of `operating_profit` and `profit_before_financing_and_taxes` with
     /// A − B (statutory form only).
@@ -940,6 +955,7 @@ fn request_conventions(input: &ReorganiseInput, order: &[usize], ex: &mut Explai
         ex.convention("amounts as presented in the statutory layouts (R3, Decision 3)");
     }
     income_statement::conventions(input, ex);
+    ex.convention(partial::ROUNDING_DIFFERENCE_CONVENTION);
     ex.convention(NFP_CONVENTION);
     esma::conventions(input, ex);
     if statutory {

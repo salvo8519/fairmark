@@ -809,7 +809,7 @@
           ]
         },
         "net_income": {
-          "description": "Profit before tax − income taxes, in currency units, signed.",
+          "description": "Profit before tax − income taxes + the rounding difference, in currency units, signed:\nthe exact net income rounded once, item 21 as given when the statement gives it (apart\nfrom the lease restatements).",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -884,6 +884,11 @@
             "null"
           ]
         },
+        "rounding_difference": {
+          "description": "The rounding difference of net income, in currency units, signed (SPEC-0005 R66): the\namount that makes `net_income` equal the exact net income rounded once when the lines\nshown, each rounded once, do not add up to it in their last digit. Zero whenever a\ndecimal holds the sums of the year exactly, so zero for any statement in ordinary\namounts, and zero when `net_income` is not computed: none is applied then.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
         "value_added": {
           "description": "Value added: value of production − external costs, in currency units, signed.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
@@ -922,6 +927,7 @@
         "interest_and_other_financial_charges",
         "profit_before_tax",
         "income_taxes",
+        "rounding_difference",
         "net_income",
         "reconciliations"
       ],
@@ -1392,8 +1398,13 @@
             "null"
           ]
         },
+        "rounding_difference": {
+          "description": "The rounding difference of the sources, in currency units, signed (SPEC-0005 R66): the\namount that makes `total_sources` equal `total_funds_invested` as shown when the lines\nshown, each rounded once, do not add up to it in their last digit. Zero whenever a\ndecimal holds the sums of the year exactly, so zero for any statement in ordinary\namounts, and zero when `total_sources` or `total_funds_invested` is not computed: none\nis applied then.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
         "total_sources": {
-          "description": "Equity + quasi-equity + net financial position + debt-like items, in currency units,\nsigned.",
+          "description": "Equity + quasi-equity + net financial position + debt-like items + the rounding\ndifference, in currency units, signed.",
           "pattern": "^-?\\d+(\\.\\d+)?$",
           "type": [
             "string",
@@ -1408,6 +1419,7 @@
         "net_financial_position",
         "debt_like_items",
         "debt_like_items_total",
+        "rounding_difference",
         "total_sources"
       ],
       "type": "object"

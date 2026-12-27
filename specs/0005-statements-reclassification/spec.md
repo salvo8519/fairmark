@@ -2858,9 +2858,39 @@ adjustment at a time, so the amount named in a refusal could differ from the exa
   difference is never shown as 0. This supersedes "side of a check" in R63: the amounts shown
   still follow the totals rule of R63. An amount shown is therefore the exact sum of the lines
   shown, rounded once, and can differ in its last digits from the exact sum of the amounts
-  given when those amounts need more digits together than a decimal holds: net income shown can
-  then differ from item 21 as given, and total funds invested shown from total sources shown,
-  while the relation is reconciled on the exact values. The methodology page states this.
+  given when those amounts need more digits together than a decimal holds. The two totals that
+  a reader compares, net income with item 21 and total sources with total funds invested, are
+  tied as shown by R66.
+
+- **R66** (maintainer decision of 2026-12-27) — THE ENGINE SHALL keep the totals rule of R63 and
+  show an explicit rounding difference where two totals that are equal on exact values would be
+  shown apart in their last digit, as Italian practice does for financial statements in units of
+  euro (the rounding reserve in equity and the rounding differences in the income statement).
+  1. In the reorganised income statement of a statutory year, `income_statement.net_income` is
+     the exact net income rounded once, item 21 as given when the statement gives it (apart from
+     the lease restatements of R19), and `income_statement.rounding_difference` is that amount
+     less the exact sum of the lines shown, profit before tax − income taxes.
+  2. In the reorganised balance sheet, `balance_sheet.sources.total_sources` is the amount shown
+     of `total_funds_invested`, and `balance_sheet.sources.rounding_difference` is that amount
+     less the exact sum of the lines shown of the sources (equity, quasi-equity items, net
+     financial position, debt-like items). The difference is on the side of the sources, where
+     practice puts the rounding reserve. In a reclassified year it applies to a total of the
+     sources that is derived; a total given is shown as given.
+  3. Each field is a computed amount, always present: zero whenever a decimal holds the sums
+     exactly (any statement in ordinary amounts), and zero when its total is not computed, since
+     no rounding difference is applied then; it is never `null` and never listed in
+     `diagnostics.not_computed`.
+  4. When it is not zero, the step of the total writes the line "rounding difference" with its
+     amount, so the step still adds up to the last digit, and a step "Rounding difference, …"
+     gives its formula; when it is zero no line and no step are written. One convention states
+     the rule for every result.
+  5. The exact value of each total is unchanged, so every check of R65 is unchanged. The fields
+     are additive: `statements.reorganise` stays at version 6.
+  Source: Italian practice for statements in units of euro, as stated by the maintainer (OIC:
+  rounding reserve in equity, rounding differences in the income statement). The OIC document
+  and paragraph are to verify: fondazioneoic.eu was not reachable from the environment of
+  2026-12-27, so no paragraph is cited. The reorganised income statement places the line after
+  income taxes, before net income, so that no layer above it changes.
 
 ### Acceptance criteria (continued)
 - **AC59** (R63) — `crates/fairmark-core/tests/exact_values.rs`: financial debt 10^28, cash 0.4
@@ -2886,5 +2916,16 @@ adjustment at a time, so the amount named in a refusal could differ from the exa
   non-recurring parts that exceed services of 7 × 10^27 by 0.01 are refused with "difference
   0.01".
 
+- **AC62** (R66) — `crates/fairmark-core/tests/statements_exact_checks.rs`: the consistent income
+  statement of AC61 shows a net income of 7000000000000000000000000000, item 21, with a profit
+  before tax shown of 7000000000000000000000000000, taxes 0.09 and a rounding difference of 0.09
+  (by hand), and its step ends with "+ rounding difference 0.09"; the consistent balance sheet
+  of AC61 shows total sources equal to total funds invested, the lines of the sources and the
+  rounding difference adding up to it on exact integers; two consistent years show equal changes
+  of the two totals; the same balance sheet with 2,000 for 2 × 10^27 has both totals 1999.63 and
+  a rounding difference of 0, with no line in the step. The reference at 50 digits
+  (`scripts/reference_statements.py`) returns 0 for both fields on every seeded call.
+
 ### Interfaces (changes)
-`statements.reorganise` 5 → 6. No input or output field changes. No golden case changes.
+`statements.reorganise` 5 → 6. Two output fields are added, `income_statement.rounding_difference`
+and `balance_sheet.sources.rounding_difference` (additive, R66). No input or output field changes. No golden case changes.

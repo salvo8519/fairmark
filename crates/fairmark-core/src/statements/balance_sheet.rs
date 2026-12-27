@@ -20,7 +20,7 @@ use super::input::{
     ShareholderLoansDestination as Sl, ShareholderLoansOverride, StatutoryBalanceSheet,
     TotalOrParts, WithMaturity, TAKEN_AS_ZERO,
 };
-use super::partial::{source_not_available, total, Partial, Sign};
+use super::partial::{source_not_available, tied_total, total, Partial, Sign, Tied};
 use super::{
     AppliedAdjustment, Assignment, BalanceSheet, CurrentNonCurrent, Destination,
     NetFinancialPositionBlock, NfpComponent, Notes, OperatingBlock, Origin, Sources, YearBody,
@@ -954,18 +954,15 @@ pub(crate) fn statutory(
         ex,
     )?;
     let cash_terms = [(Plus, "C.IV", &c4), (Minus, "operating cash", &op_cash)];
-    let total_sources = total(
-        ex,
-        &format!("Total sources ({year})"),
-        &[
-            (Plus, "equity", &equity),
-            (Plus, "quasi-equity items", &q_total),
-            (Plus, "net financial position", &nfp.total),
-            (Plus, "debt-like items", &dl_total),
-        ],
-    )?;
+    let source_terms = [
+        (Plus, "equity", &equity),
+        (Plus, "quasi-equity items", &q_total),
+        (Plus, "net financial position", &nfp.total),
+        (Plus, "debt-like items", &dl_total),
+    ];
+    let exact_sources = Partial::sum(&source_terms.map(|(s, _, p)| (s, p)))?;
     // R12 compares exact values, never the amounts shown (SPEC-0005 R64).
-    match (tfi.exact(), total_sources.exact()) {
+    match (tfi.exact(), exact_sources.exact()) {
         (Some(uses), Some(sources)) => {
             if !uses.compare(&sources).is_eq() {
                 return Err(identity_error(&bs, &base, year, &uses, &sources)?);
@@ -983,6 +980,12 @@ pub(crate) fn statutory(
         }
         _ => checks.not_checked("funds_invested_equals_sources", Vec::new()),
     }
+    // R66: the sources equal the funds invested exactly, so total sources shows the amount of
+    // total funds invested; the rounding difference is the line that makes its step add up.
+    let Tied {
+        total: total_sources,
+        rounding_difference: sources_rounding,
+    } = tied_total(ex, &format!("Total sources ({year})"), &source_terms, &tfi)?;
     let excess_cash = total(ex, &format!("Excess cash ({year})"), &cash_terms)?;
 
     // Current and non-current (R15).
@@ -1048,6 +1051,7 @@ pub(crate) fn statutory(
             esma_lines,
             dl,
             dl_total: &dl_total,
+            sources_rounding,
             total_sources: &total_sources,
             excess_cash: &excess_cash,
             cnc: &cnc,
@@ -1085,6 +1089,7 @@ struct Computed<'a> {
     esma_lines: Option<esma::Lines>,
     dl: Option<Vec<BridgeClaim>>,
     dl_total: &'a Partial,
+    sources_rounding: Decimal,
     total_sources: &'a Partial,
     excess_cash: &'a Partial,
     cnc: &'a CurrentNonCurrentAmounts,
@@ -1173,6 +1178,7 @@ fn outputs(out: &mut Outputs, v: Computed) -> (BalanceSheet, CurrentNonCurrent) 
                 "sources/debt_like_items_total",
                 &absent(v.dl_total),
             ),
+            rounding_difference: v.sources_rounding,
             total_sources: out.amount(bsb, "sources/total_sources", v.total_sources),
         },
         excess_cash: out.amount(bsb, "excess_cash", v.excess_cash),

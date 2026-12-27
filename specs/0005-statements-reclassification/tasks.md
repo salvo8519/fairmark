@@ -484,3 +484,7 @@ audit's reference and the hand derivations of the golden files.
   R12 on exact values (`Side` and `Read` hold the exact sum of the amounts given; the exact
   remainder is `Partial::less`, one implementation), the refusal with the exact difference,
   tests AC61, the methodology page [R65, AC61]
+- [x] T108 Maintainer decision of 2026-12-27: the rounding difference of net income and of the
+  sources (`partial::tied_total`, one implementation), the two output fields, the step and the
+  convention, the reference script, tests AC62, the pages, the glossary, the migration guide and
+  the release notes [R66, AC62]

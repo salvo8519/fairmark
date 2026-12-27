@@ -1805,7 +1805,9 @@ fn few_totals_lists_every_income_statement_output_not_computed() {
             "income_from_operating_investments",
             "non_recurring_result",
             "personnel_costs",
-            "revenue"
+            "revenue",
+            // SPEC-0005 R66: always present, zero when no rounding difference is applied.
+            "rounding_difference"
         ]
     );
 }
