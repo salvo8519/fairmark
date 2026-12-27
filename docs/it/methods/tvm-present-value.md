@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-present-value.md
-source_hash: d708f4ebb14a
+source_hash: 42b78cfd42d1
 ---
 # Valore attuale di flussi periodici (`tvm.present_value`)
 
@@ -11,7 +11,12 @@ di ciascun flusso, e la loro somma. Serve quando il costo del capitale varia lun
 del piano, o quando la collocazione temporale dei flussi all'interno di ciascun periodo deve
 essere esplicita.
 
-Versione del metodo: 3. La versione 3 divide ogni flusso per il suo fattore di capitalizzazione
+Versione del metodo: 4. La versione 4 calcola il totale come somma esatta dei valori attuali
+mostrati, arrotondata una sola volta (la regola dei totali), i valori attuali dei passaggi
+precedenti: il totale può spostarsi nelle ultime cifre rispetto alla versione 3, che li sommava uno
+alla volta in aritmetica decimale, e una somma
+parziale fuori dall'intervallo dei decimali non è più un errore quando il totale vi rientra. La
+versione 3 divide ogni flusso per il suo fattore di capitalizzazione
 esatto, arrotondato una sola volta, invece di moltiplicarlo per un fattore di sconto arrotondato;
 ogni fattore di sconto riportato è il valore correttamente arrotondato. I risultati possono
 variare nelle ultime cifre, verso il valore esatto. L'explain di una curva di tassi diversi è una
@@ -151,7 +156,9 @@ Ogni valore attuale e ogni fattore di sconto riportato è il valore correttament
 della sua formula, al massimo mezza unità della sua ultima cifra dal valore esatto, a fine, a
 inizio e a metà periodo: il mezzo periodo è una radice quadrata, anch'essa correttamente
 arrotondata ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
-Il totale è la somma dei valori attuali mostrati. Misure contro un riferimento indipendente a 50
+Il totale è la somma esatta dei valori attuali mostrati, arrotondata una sola volta: 100, 1, 1,
+1 al 10%, a fine periodo, danno 93.16986544634929308107369715, dove la versione 3 dava
+93.16986544634929308107369714. Misure contro un riferimento indipendente a 50
 cifre: ciascuno dei 26.172 fattori di sconto di curve con seme fisso da 1 a 60 periodi, con le tre
 collocazioni temporali, è il valore correttamente arrotondato, e così ogni valore attuale del caso
 di riferimento di 300 periodi al 10%; 6.084 valori attuali a metà periodo, di questo metodo e di

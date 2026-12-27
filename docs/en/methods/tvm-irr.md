@@ -6,7 +6,11 @@ more than one rate solves the equation, and states whether the rate it returns i
 unique. For flows on calendar dates use [`tvm.xirr`](tvm-xirr.md); to state the finance and
 reinvestment rates explicitly use [`tvm.mirr`](tvm-mirr.md).
 
-Method version: 6. Version 6 reports `solver` as a fixed list of values, `newton`, `bisection`
+Method version: 7. Version 7 sets to zero the net present value of `tvm.npv` version 5, the
+exact sum of the present values rounded once (the totals rule), so `npv_at_irr` stays the
+`npv` of `tvm.npv` at the returned rate; `npv_at_irr` and the last digit of `irr` can move
+([migration](../reference/migration.md#the-irr-of-the-totals-rule)). Version 6 reports `solver` as a
+fixed list of values, `newton`, `bisection`
 or `grid_exact_root`, the names [`dcf.fcff`](dcf-fcff.md) and [`dcf.fcfe`](dcf-fcfe.md) use for
 the same solver; version 5 wrote the text "grid (exact root)" for an exact grid root. No number
 changes ([migration](../reference/migration.md#the-ratio-given-and-one-name-per-solver)). Version 5 evaluates the net present value with the function of
@@ -161,6 +165,11 @@ so `npv_at_irr` equals the `npv` of `tvm.npv` at the returned rate, digit for di
 $10^{-18}$ is a stopping rule on the step of the rate, not an error bound: for a simple root
 the returned rate is accurate to about that step, and near a double root (two rates very
 close together) accuracy is lower. The golden cases are checked to $10^{-12}$.
+
+Present values below the decimal precision are 0 (each present value is rounded once): at
+extreme scales, for example a tiny flow far in the future at a high trial rate, they flatten
+the function, so the rate returned is then a root of the NPV of the rounded present values,
+which the exact NPV can miss by the size of the terms rounded to 0.
 
 ## Verified against
 

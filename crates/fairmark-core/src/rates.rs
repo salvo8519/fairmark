@@ -207,39 +207,47 @@ pub(crate) fn rate_from_growth(growth: &Exact, periods: u32, per_year: u32) -> R
     root_rate(growth, &exponent, per_year)
 }
 
-/// Φ(q, T) of SPEC-0016 R8: the rate of `compounding` that grows 1 into `growth` over `years`,
-/// an exact time in years above zero (a ratio of a day count). `m (q^(1 / (m T)) − 1)` with
-/// `m` periods a year, by [`root_rate`] with the exact exponent `1 / (m T)`; `ln(q) / T` under
-/// continuous compounding, a series of `wide.rs` rounded once. A whole `m T` gives the digits
-/// of [`rate_from_growth`] over `m T` periods: the exponent is the same rational, and the
-/// series reads only its value.
+/// Φ(q, T) of SPEC-0016 R8 and the root of `tvm.mirr` (SPEC-0015 R20): the rate of
+/// `compounding` that grows 1 into `growth` over `years`, an exact time above zero (a whole
+/// number of periods, or a ratio of a day count), rounded once, with the outcome of the
+/// rounding: a value, below the precision, or beyond the range (SPEC-0015 R21). `None` for a
+/// growth of zero or below, or an exponent whose powers `wide.rs` cannot form.
+/// `m (q^(1 / (m T)) − 1)` with `m` periods a year, by [`root_rate`] with the exact exponent
+/// `1 / (m T)`; `ln(q) / T` under continuous compounding, a series of `wide.rs` rounded once.
+/// A whole `m T` gives the digits of [`rate_from_growth`] over `m T` periods: the exponent is
+/// the same rational, and the series reads only its value.
+///
+/// `growth` is the quotient of two sums before their rounding, held at the working width of
+/// `wide.rs` (SPEC-0015 R20): within `2^-196` of the exact quotient in relative terms
+/// (`present_value::growth_of`).
 ///
 /// Guarantee: within one unit of the last representable digit, for every growth above zero
-/// and every time above zero. With `m` periods a year, see [`root_rate`]. Under continuous
-/// compounding `ln q` is held within `2^-242` of itself in relative terms, `T` and the
-/// quotient within `u = 2^-254` each, so the value before the rounding is within `2^-240` of
-/// `ln(q) / T` in relative terms, far below a quarter unit of the last representable digit.
-pub(crate) fn rate_from_growth_over(
+/// and every time above zero. With `m` periods a year, see [`root_rate`]: a relative error
+/// `δ ≤ 2^-196` of the growth moves `ln q` by at most `2 δ` in absolute terms and the root by at
+/// most `732 δ < 2^-186` of itself, which the proof of [`root_rate`] admits in place of its
+/// `2^-200`. Under continuous compounding `ln q` is held within `2^-242 |ln q|` of the
+/// logarithm of the growth held, which is within `2 δ` of `ln` of the exact growth; with `T` at
+/// least 1/366 of a year, the quotient by `T` (exact before its truncation of `u = 2^-254`) is
+/// within `2 δ / T + 2^-242 |ln q| / T + u |rate| ≤ 732 × 2^-196 + 2^-241 |rate|`, that is within
+/// `2^-186` in absolute terms plus `2^-241` of the rate: below a quarter of a unit of the last
+/// representable digit, which is at least `10^-28 > 2^-94` and at least `2^-96` of the value.
+pub(crate) fn rate_of_growth(
     growth: &Exact,
     years: &Exact,
     compounding: Compounding,
-) -> Result<Decimal> {
-    let overflow = FairmarkError::Overflow("rate from a growth");
+) -> Option<Rounded> {
     match compounding.per_year() {
         Some(m) => {
-            let exponent = Exact::one()
-                .div(&years.mul(&Exact::of(Decimal::from(m))))
-                .ok_or(overflow)?;
-            root_rate(growth, &exponent, m)
+            let exponent = Exact::one().div(&years.mul(&Exact::of(Decimal::from(m))))?;
+            root_rounded(growth, &exponent, m)
         }
         None => {
             if growth.compare(&Exact::one()).is_eq() {
-                return Ok(Decimal::ZERO);
+                return Some(Rounded::Value(Decimal::ZERO));
             }
             wide::ln(growth)
                 .and_then(|ln| ln.div(&Series::of(years)))
-                .and_then(|rate| rate.round().value())
-                .ok_or(overflow)
+                .map(|rate| rate.round())
         }
     }
 }
@@ -247,7 +255,8 @@ pub(crate) fn rate_from_growth_over(
 /// `per_year × (growth^exponent − 1)` for a growth above zero and an exact exponent above
 /// zero: the one implementation of the root of a growth (ADR 0019 P2, SPEC-0015 decision D13).
 /// The root, the subtraction and the product are carried at the working width of `wide.rs` and
-/// rounded once (class 3). A growth of exactly 1 is the rate 0.
+/// rounded once (class 3). A growth of exactly 1 is the rate 0. A value below the precision or
+/// beyond the range is `FM-E008` here; [`root_rounded`] reports which.
 ///
 /// Guarantee: within one unit of the last representable digit of the exact value, for every
 /// growth above zero, an exponent `1 / (per_year × T)` with `T` at least one day of a day count
@@ -263,20 +272,28 @@ pub(crate) fn rate_from_growth_over(
 ///
 /// In both cases the value before the rounding is within a quarter unit of `x`, and the one
 /// rounding adds at most half a unit: the result is one of the two decimals next to `x`. The
-/// callers pass a decimal or the quotient of two decimals, whose logarithm is below 140 in
-/// absolute value, and an exponent of at most 366 (one day under Actual/365 or Actual/360 at
-/// annual compounding is 1/365 or 1/360; `per_year × T` is never smaller): the argument of
-/// the exponential stays below `140 × 366 < 2^16`, far within the `2^32` that `wide::pow`
-/// requires.
+/// same holds with `R` within `2^-186` of itself (a growth held within `2^-196`,
+/// [`rate_of_growth`]): the bounds become `2^-178` and `2^-184`. The callers pass a decimal, the
+/// quotient of two decimals or the quotient of two sums held at the working width, whose
+/// logarithm is below `2^16` in absolute value, and an exponent of at most 366 (one day under
+/// Actual/365 or Actual/360 at annual compounding is 1/365 or 1/360; `per_year × T` is never
+/// smaller): the argument of the exponential stays below `2^25`, within the `2^32` that
+/// `wide::pow` requires.
 fn root_rate(growth: &Exact, exponent: &Exact, per_year: u32) -> Result<Decimal> {
-    let overflow = FairmarkError::Overflow("rate from a growth");
+    root_rounded(growth, exponent, per_year)
+        .and_then(Rounded::value)
+        .ok_or(FairmarkError::Overflow("rate from a growth"))
+}
+
+/// [`root_rate`] with the outcome of its one rounding; `None` for a growth of zero or below.
+fn root_rounded(growth: &Exact, exponent: &Exact, per_year: u32) -> Option<Rounded> {
     if growth.compare(&Exact::one()).is_eq() {
-        return Ok(Decimal::ZERO);
+        return Some(Rounded::Value(Decimal::ZERO));
     }
-    let root = wide::pow(growth, exponent).ok_or(overflow.clone())?;
+    let root = wide::pow(growth, exponent)?;
     let one = Series::of(&Exact::one());
     let times = Series::of(&Exact::of(Decimal::from(per_year)));
-    root.sub(&one).mul(&times).round().value().ok_or(overflow)
+    Some(root.sub(&one).mul(&times).round())
 }
 
 /// `1 + rate / m`, rounded once, for a rate in its domain: `FM-E003` when `rate <= -m`

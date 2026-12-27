@@ -250,7 +250,9 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..error("FM-E004")
     },
     CodeEntry {
-        meaning: "IRR or XIRR solver did not converge; the message names the solver",
+        meaning: "IRR or XIRR solver did not converge; the message names the solver, and for \
+            `tvm.xirr` the flow of an instant of several flows whose present value leaves the \
+            decimal range at the trial rates, when that is the cause (at its amount)",
         fix: "The rate may lie outside the decimal range or far from `guess`: give a `guess` \
             near the expected rate",
         methods: methods!(analyses, "tvm.irr", "tvm.xirr"),
@@ -260,7 +262,9 @@ pub const CATALOGUE: &[CodeEntry] = &[
     CodeEntry {
         meaning: "`cash_flows` lacks the signs the method needs: no positive or no negative \
             amount for `tvm.irr`, `tvm.xirr`, `tvm.mirr` and `tvm.xmirr` (after the flows of one \
-            date are netted, for `tvm.xirr` and `tvm.xmirr`, and the message says so); no \
+            instant under the day count are netted, for `tvm.xirr` and `tvm.xmirr`, and the \
+            message says so; `pointers` then names the dates of the flows netted together and \
+            `/day_count` when given, and the fix names those dates); no \
             negative amount for `tvm.payback`, which has nothing to recover",
         reasons: &[Reason::Sign],
         fix: "IRR, XIRR, MIRR and XMIRR need both outflows and inflows; a payback needs an \

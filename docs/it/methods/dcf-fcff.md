@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcff.md
-source_hash: d02a545b661d
+source_hash: b8b8a882560c
 ---
 # DCF, flussi di cassa operativi (`dcf.fcff`)
 
@@ -13,7 +13,11 @@ dei tassi, la collocazione temporale dei flussi, il valore terminale e il moment
 viene attualizzato. Una scelta non fornita assume un valore predefinito documentato, riportato
 nel risultato.
 
-Versione del metodo: 7. La versione 7 calcola la posizione finanziaria netta e i totali della regola
+Versione del metodo: 8. La versione 8 calcola il TIR di un'acquisizione sul valore attuale
+netto della regola dei totali, quello di `tvm.irr` versione 7: con `entry_price`, il TIR e il
+valore attuale netto a quel tasso possono spostarsi nelle ultime cifre; nient'altro cambia
+([migrazione](../reference/migration.md#il-tir-della-regola-dei-totali)). La versione 7 calcola la
+posizione finanziaria netta e i totali della regola
 dei totali (il valore attuale dei flussi espliciti, il value of operations, il totale delle attività
 non operative, l'enterprise value, i totali dei debt-like items e delle partecipazioni di minoranza,
 l'equity value e i totali di una costruzione dei flussi) ciascuno come un'unica somma esatta dei
@@ -416,7 +420,14 @@ hanno valore zero:
 - ogni flusso dei periodi espliciti al suo tempo di attualizzazione ($k$, o $k - 0.5$ con la
   convenzione di metà periodo);
 - il valore terminale al suo tempo di attualizzazione ($N$, o $N - 0.5$), come entrata fissa:
-  il valore che il DCF ha calcolato al proprio tasso, mai ricalcolato a un tasso di prova.
+  il valore che il DCF ha calcolato al proprio tasso, mai ricalcolato a un tasso di prova. Quando
+  condivide il tempo dell'ultimo flusso esplicito (a fine periodo, o a metà periodo con il valore
+  terminale a $N - 0.5$), i due formano un solo flusso, la loro somma esatta arrotondata una sola
+  volta, che una riga di convenzione dichiara.
+
+La funzione che il solutore porta a zero è il VAN di questi flussi secondo la regola dei totali:
+ogni valore attuale arrotondato una sola volta e la loro somma esatta arrotondata una sola volta,
+il VAN di [`tvm.npv`](tvm-npv.md) a fine periodo; una riga di convenzione lo dichiara.
 
 L'altra lettura del rendimento, il tasso di attualizzazione al quale il valore del DCF con il
 valore terminale ricalcolato è pari al prezzo, è [`analysis.goal_seek`](analysis-goal-seek.md)
@@ -587,7 +598,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | Segni delle voci del passaggio all'equity value | attività non operative aggiunte; posizione finanziaria netta (positiva per un indebitamento netto), debt-like items e partecipazioni di minoranza sottratti | fissi |
 | Criterio di valutazione dei debt-like items e delle partecipazioni di minoranza | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (con `basis_note`); dichiarato dall'analista, riportato, non usato nel calcolo | obbligatorio per ogni voce |
 | Prezzo di ingresso | confrontato con l'enterprise value o con l'equity value, come indica `entry_price_basis` | nessuno: una scelta |
-| TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa; l'altra lettura è `analysis.goal_seek` | fissa |
+| TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa (sommato all'ultimo flusso esplicito quando ne condivide il tempo: la loro somma esatta arrotondata una sola volta, un solo flusso); la funzione portata a zero è il VAN della regola dei totali, ogni valore attuale arrotondato una sola volta e la loro somma esatta arrotondata una sola volta; l'altra lettura è `analysis.goal_seek` | fissa |
 
 Le avvertenze sono riportate in `diagnostics.warnings`, ciascuna con il suo codice e il suo
 pointer e ripetuta in `explain.conventions` ([riferimento delle avvertenze](../reference/warnings.md)),

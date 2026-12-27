@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: c8de407ba80a
+source_hash: 943420b0a8b5
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -13,7 +13,11 @@ finanziamenti al netto dei rimborsi), quindi non si sottrae alcuna posizione fin
 Ogni scelta che modifica il valore è un input esplicito, come in [`dcf.fcff`](dcf-fcff.md), che
 usa lo stesso motore.
 
-Versione del metodo: 5. La versione 5 calcola i totali della regola dei totali (il valore attuale
+Versione del metodo: 6. La versione 6 calcola il TIR di un'acquisizione sul valore attuale
+netto della regola dei totali, come [`dcf.fcff`](dcf-fcff.md) versione 8: con `entry_price`, il
+TIR e il valore attuale netto a quel tasso possono spostarsi nelle ultime cifre; nient'altro
+cambia ([migrazione](../reference/migration.md#il-tir-della-regola-dei-totali)). La versione 5
+calcola i totali della regola dei totali (il valore attuale
 dei flussi espliciti, il valore attuale dei FCFE espliciti e del valore terminale, il totale delle
 attività non operative, lo stesso più le attività non operative, i totali dei debt-like items e
 delle partecipazioni di minoranza, l'equity value e i totali di una costruzione dei flussi) ciascuno
@@ -383,7 +387,7 @@ cifra.
 | Segni delle voci | attività non operative aggiunte; debt-like items e partecipazioni di minoranza sottratti | fissi |
 | Criterio di valutazione dei debt-like items e delle partecipazioni di minoranza | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (con `basis_note`); riportato, non usato nel calcolo | obbligatorio per ogni voce |
 | Prezzo di ingresso | il prezzo dell'equity, confrontato con l'equity value | `equity`, elencato in `meta.defaults_applied` |
-| TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa; l'altra lettura è `analysis.goal_seek` | fissa |
+| TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa (sommato all'ultimo flusso esplicito quando ne condivide il tempo: la loro somma esatta arrotondata una sola volta, un solo flusso); la funzione portata a zero è il VAN della regola dei totali, ogni valore attuale arrotondato una sola volta e la loro somma esatta arrotondata una sola volta; l'altra lettura è `analysis.goal_seek` | fissa |
 
 Le avvertenze di `dcf.fcff` si applicano invariate, in `diagnostics.warnings` con la loro eco in
 `explain.conventions` (crescita su un flusso negativo, un `linear_decline` la cui crescita sale,

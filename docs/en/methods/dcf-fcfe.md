@@ -7,7 +7,11 @@ interests. Debt is already in the flows, through interest and net borrowing, so 
 financial position is subtracted. Every choice that changes the value is an explicit input, as
 in [`dcf.fcff`](dcf-fcff.md), which shares the same engine.
 
-Method version: 5. Version 5 computes the totals of the totals rule (the present value of the
+Method version: 6. Version 6 computes the IRR of an acquisition on the net present value of
+the totals rule, as [`dcf.fcff`](dcf-fcff.md) version 8: with `entry_price`, the IRR and the
+net present value at that rate can move in their last digits; nothing else changes
+([migration](../reference/migration.md#the-irr-of-the-totals-rule)). Version 5 computes the totals
+of the totals rule (the present value of the
 explicit flows, the present value of the explicit FCFE and the terminal value, the total of the
 non-operating assets, the same plus the non-operating assets, the totals of the claims, the equity
 value and the totals of a build-up) each as one exact sum of the values shown, rounded once: it
@@ -361,7 +365,7 @@ the equity value of `dcf.fcff` without a net financial position, to the last dig
 | Bridge signs | non-operating assets added; debt-like items and non-controlling interests subtracted | fixed |
 | Measurement basis of debt-like items and non-controlling interests | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (with `basis_note`); reported, not used in the calculation | required per item |
 | Entry price | the price of the equity, compared with the equity value | `equity`, listed in `meta.defaults_applied` |
-| IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow; the other reading is `analysis.goal_seek` | fixed |
+| IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow (added to the last explicit flow when they share its time: their exact sum rounded once, one flow); the function set to zero is the NPV of the totals rule, each present value rounded once and their exact sum rounded once; the other reading is `analysis.goal_seek` | fixed |
 
 The warnings of `dcf.fcff` apply unchanged, in `diagnostics.warnings` with their echo in
 `explain.conventions` (growth on a negative flow, a `linear_decline` whose growth rises,

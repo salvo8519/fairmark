@@ -101,6 +101,10 @@ specs:
       - tvm.profitability_index
       - tvm.xmirr
       - tvm.equivalent_annual_annuity
+    # T15: the independent reference of the promotion audit (numerical-auditor, 2026-12-24)
+    # confirms all 26 golden cases of the four methods (issue #556, SPEC-0016 R33); the audits
+    # of 2026-12-26 (numerical-auditor, at 684f483 and fccba08) and the reviews of 2026-12-26
+    # (code-reviewer, at 684f483 and fccba08) are recorded in T14 and T15, every finding fixed.
     numerical_audit: T15
     code_review: T14
 

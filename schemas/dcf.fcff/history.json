@@ -1,5 +1,5 @@
 {
-  "current": "7",
+  "current": "8",
   "format": 1,
   "versions": {
     "1": {
@@ -46,6 +46,13 @@
       "output_file": "dcf.fcff/v7.output.json",
       "output_sha256": "967ab441778ddf7a5560c88fd513ca7e6f2d4f2a146871a8201ba6213a46c8a9",
       "sha256": "170f00e712d867d3e020af135ba7f413a92e7cc6adf1b5a11bb02ba6e1d4cb78"
+    },
+    "8": {
+      "file": "dcf.fcff/v8.json",
+      "introduced_in": "unreleased",
+      "output_file": "dcf.fcff/v8.output.json",
+      "output_sha256": "e9ac6dc2e9122f71372f2901a7b300cf5186e12e19579ed3dbd8605af2d86bfe",
+      "sha256": "be9c2001e38e7859173b84f93b2964e6259187755de7eafe1eb5c15b4fc1faf6"
     }
   }
 }

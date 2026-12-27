@@ -24,11 +24,13 @@ $$
 
 A cumulative value of exactly zero at $k$ gives $k$ under both options. With a rate $r$ per
 period the discounted payback applies the same rule to $PV_t = CF_t / (1 + r)^t$ and their
-cumulative sums. The recovery, and a cumulative value negative again, are decided on the exact
-cumulative value, never on the sum of the rounded values shown: present values of exactly 1/3
-each that sum to exactly the investment recover it at their period, as the definition says,
-although their rounded sum is short of it by $10^{-28}$. The linear period is computed from the
-same exact values and rounded once. `explain` shows every cumulative value as a sum, every present value as a
+cumulative sums. Each cumulative value shown is the exact cumulative value rounded once, never
+the sum of the rounded values, and the recovery, and a cumulative value negative again, are
+decided on the same exact values: present values of exactly 1/3 each that sum to exactly the
+investment recover it at their period and show a cumulative value of 0, as the definition says,
+although the sum of their rounded values is short of it by $10^{-28}$. A cumulative value below
+the decimal precision is shown as 0, its step marked, and its sign is stated where it decides.
+The linear period is computed from the same exact values and rounded once. `explain` shows every cumulative value as a sum, every present value as a
 division and the interpolation with its numbers.
 
 ## Example
@@ -70,12 +72,12 @@ assert never.payback_period is None and never.recovered is False
 
 | Field | Meaning |
 | --- | --- |
-| `cumulative_cash_flows` | $C_k$ of each period |
-| `payback_period` | Payback period, in periods from $t = 0$; `null` when not recovered |
-| `recovered` | True when the cumulative cash flow reaches zero within the horizon |
+| `cumulative_cash_flows` | $C_k$ of each period, the exact sum rounded once |
+| `payback_period` | Payback period, in periods from $t = 0$; `null` when not recovered (`not_defined`) or when a linear period is below the decimal precision (`out_of_range`) |
+| `recovered` | True when the cumulative cash flow, after it first fell below zero, is at least zero again within the horizon (false for `[0, -100]`) |
 | `cumulative_negative_again` | True when the cumulative cash flow falls below zero again after the recovery; `null` when not recovered |
 | `cumulative_negative_again_period` | The first such period; `null` when there is none |
-| `present_values`, `cumulative_present_values` | With `rate`: each $PV_t$, as [`tvm.npv`](tvm-npv.md) returns it, and their cumulative sums |
+| `present_values`, `cumulative_present_values` | With `rate`: each $PV_t$, as [`tvm.npv`](tvm-npv.md) returns it, and each cumulative value, the exact sum of the exact present values rounded once |
 | `discounted_payback_period`, `discounted_recovered` | With `rate`: the payback rule on the present values |
 | `discounted_cumulative_negative_again`, `discounted_cumulative_negative_again_period` | With `rate`: as above, on the cumulative present values |
 
@@ -93,7 +95,9 @@ with the two flows that set it (and `/rate`) in `inputs_to_change_pointers`: nev
 | Time origin | `cash_flows[0]` at $t = 0$, not discounted | fixed |
 | Period of recovery | `linear` or `whole_period` | none: required |
 | Payback | the first period, after the first negative cumulative value, at which the cumulative value is at least zero; a later negative cumulative value is reported, not used | fixed |
-| Not recovered | `null`, `recovered` false, the reason in `diagnostics.not_computed` | fixed |
+| Not recovered | `null`, `recovered` false, the reason in `diagnostics.not_computed`; the line names `cumulative_negative_again` and its period as `null`, since no period follows a recovery | fixed |
+| Recovered, never negative again | `cumulative_negative_again` false and its period `null`, stated in one line | fixed |
+| Cumulative values | the exact sum rounded once; it can differ in its last digit from the sum written in its step | fixed |
 | Discounted payback | the same rule on the present values, each flow at the end of its period | with `rate` |
 | Recovery | decided on the exact cumulative value, not on the sum of the rounded values shown | fixed |
 
@@ -105,26 +109,29 @@ with the two flows that set it (and `/rate`) in `inputs_to_change_pointers`: nev
 | `FM-E002` | `cash_flows` is empty |
 | `FM-E003` | `rate` is −100% or lower |
 | `FM-E006` | `cash_flows` holds no negative amount: nothing to recover |
-| `FM-E008` | A cumulative value beyond the decimal range, about $7.9 \times 10^{28}$, at the flow that makes it overflow |
+| `FM-E008` | A cumulative value or a present value beyond the decimal range, about $7.9 \times 10^{28}$, at the flow of its period (with `/rate` in `pointers` for a present value), the message naming the value |
 
 ## Accuracy
 
-Each cumulative value and each present value shown is rounded once; a present value is the
-correctly rounded value of $CF_t / (1 + r)^t$, the one of [`tvm.npv`](tvm-npv.md). The signs
-that decide the recovery are those of the exact cumulative values, held as rationals by the
-shared present value function; a sign is read on the value shown when its error bound
-decides it, and the exact value is computed only where it decides, so the memory is linear in
-the horizon. The linear payback is $(k - 1) + (-C_{k-1}) / V_k$ computed
+Each present value is the correctly rounded value of $CF_t / (1 + r)^t$, the one of
+[`tvm.npv`](tvm-npv.md), and each cumulative value the correctly rounded value of the exact
+cumulative value, whose sign decides the recovery. Each cumulative value is first held at 256
+bits with a proven error bound; it is computed exactly, as a rational, only where that bound does
+not decide its rounding or its sign (an exact break-even, a value next to a halfway point), so
+the memory is linear in the horizon. The linear payback is $(k - 1) + (-C_{k-1}) / V_k$ computed
 exactly from them and rounded once
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). The
 golden cases are checked to $10^{-20}$.
 
 ## Verified against
 
-- An independent 50-digit reference, `scripts/reference_capital_budgeting.py`, and the
-  arithmetic written out in each golden case of `tests/golden/tvm.payback/`.
+- The 50-digit reference `scripts/reference_capital_budgeting.py` (Python `decimal`, written
+  from SPEC-0016 and committed with the engine), and the arithmetic written out in each golden
+  case of `tests/golden/tvm.payback/`.
+- The independent reference of the numerical audit of 2026-12-24, which confirms every golden
+  case of the method.
 - The present values chained with `tvm.npv`, digit for digit.
 
 ## Sources
 
-The formulas of SPEC-0016, an independent 50-digit reference and the arithmetic written out in each golden case. The full list, with editions, sections and status, is in [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); the source of each golden case is in [`tests/golden/tvm.payback/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.payback).
+The formulas of SPEC-0016, the 50-digit reference of the spec, the independent reference of the numerical audit and the arithmetic written out in each golden case. The full list, with editions, sections and status, is in [SPEC-0016](https://github.com/salvo8519/fairmark/blob/main/specs/0016-capital-budgeting-indicators/spec.md#sources); the source of each golden case is in [`tests/golden/tvm.payback/`](https://github.com/salvo8519/fairmark/tree/main/tests/golden/tvm.payback).

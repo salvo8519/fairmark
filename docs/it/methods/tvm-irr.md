@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-irr.md
-source_hash: 47b88768f726
+source_hash: de6dbaf4cfb6
 ---
 # Tasso interno di rendimento (`tvm.irr`)
 
@@ -11,7 +11,12 @@ restituito è dimostrata. Per flussi in date di calendario usa [`tvm.xirr`](tvm-
 dichiarare in modo esplicito i tassi di finanziamento e di reinvestimento usa
 [`tvm.mirr`](tvm-mirr.md).
 
-Versione del metodo: 6. La versione 6 riporta `solver` come elenco chiuso di valori, `newton`,
+Versione del metodo: 7. La versione 7 porta a zero il valore attuale netto di `tvm.npv`
+versione 5, la somma esatta dei valori attuali arrotondata una sola volta (la regola dei totali),
+quindi `npv_at_irr` resta il `npv` di `tvm.npv` al tasso restituito; `npv_at_irr` e l'ultima
+cifra di `irr` possono spostarsi
+([migrazione](../reference/migration.md#il-tir-della-regola-dei-totali)). La versione 6 riporta
+`solver` come elenco chiuso di valori, `newton`,
 `bisection` o `grid_exact_root`, i nomi che [`dcf.fcff`](dcf-fcff.md) e [`dcf.fcfe`](dcf-fcfe.md)
 usano per lo stesso algoritmo; la versione 5 scriveva il testo "grid (exact root)" per una radice
 esatta sulla griglia. Nessun numero cambia ([migrazione](../reference/migration.md#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)). La versione 5 valuta il valore attuale netto con la funzione di
@@ -174,6 +179,12 @@ tolleranza di $10^{-18}$ è un criterio di arresto sul passo del tasso, non un l
 all'errore: per una radice semplice il tasso restituito è preciso all'incirca entro quel passo,
 mentre vicino a una radice doppia (due tassi molto vicini tra loro) la precisione è minore. I
 casi di riferimento sono verificati entro $10^{-12}$.
+
+I valori attuali sotto la precisione dei decimali sono 0 (ogni valore attuale è arrotondato una
+sola volta): a scale estreme, per esempio un flusso minimo lontano nel tempo a un tasso di prova
+elevato, appiattiscono la funzione, quindi il tasso restituito è allora una radice del VAN dei
+valori attuali arrotondati, che il VAN esatto può mancare per l'entità dei termini arrotondati
+a 0.
 
 ## Verificato con
 

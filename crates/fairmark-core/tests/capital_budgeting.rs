@@ -651,7 +651,7 @@ fn ac11a_flows_of_a_date_are_netted_first() {
         "-10000 + 40"
     );
     assert!(
-        has_convention(&netted, "flows of the same date are netted (1 date netted)"),
+        has_convention(&netted, "are netted (1 instant netted)"),
         "{:#?}",
         conventions(&netted)
     );
@@ -1091,25 +1091,28 @@ fn ac19_entry_price_errors() {
     );
 }
 
-/// R19, AC20: the four methods are registered at version 1 with status `preview`; the DCF
-/// methods keep their versions.
+/// R19, AC20: the four methods are registered with status `preview`, at version 1 except
+/// `tvm.xmirr` (version 2, SPEC-0016 R37); the DCF methods keep their versions.
 #[test]
 fn r19_versions_and_status() {
-    for id in [
-        "tvm.payback",
-        "tvm.profitability_index",
-        "tvm.xmirr",
-        "tvm.equivalent_annual_annuity",
+    // `tvm.xmirr` moved to version 2 by SPEC-0016 R37 (issue #556): its output fields of R34.
+    for (id, version) in [
+        ("tvm.payback", "1"),
+        ("tvm.profitability_index", "1"),
+        ("tvm.xmirr", "2"),
+        ("tvm.equivalent_annual_annuity", "1"),
     ] {
         let m = fairmark_core::method(id).unwrap_or_else(|e| panic!("{id}: {e}"));
-        assert_eq!(m.version, "1", "{id}");
+        assert_eq!(m.version, version, "{id}");
         assert_eq!(format!("{:?}", m.status).to_lowercase(), "preview", "{id}");
     }
     // Moved since by SPEC-0001, amendment of 2026-12-23 (issue #539).
     // Moved again by SPEC-0001 Decision 33 (issue #552): the exact net financial position.
-    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "7");
-    // Moved again by SPEC-0001 Decision 34 (issue #552): the totals rule.
-    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "5");
+    // Moved again by SPEC-0016 R42 (issue #556): the IRR of the acquisition on the NPV of the
+    // totals rule.
+    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "8");
+    // Moved again by SPEC-0001 Decision 34 (issue #552): the totals rule; then by SPEC-0016 R42.
+    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "6");
 }
 
 // ---------------------------------------------------------------- code review of #496
@@ -1316,14 +1319,21 @@ fn s8_steps_of_profitability_index_and_eaa() {
         ("Present value, t = 1", "300 / (1 + 0.1)^1"),
         ("Present value, t = 4", "200 / (1 + 0.1)^4"),
         ("Initial investment", "−(-1000)"),
-        (
-            "Present value of the future flows",
-            "Σ present values, t = 1 to n",
-        ),
-        ("Net present value", "Σ present values"),
     ] {
         assert_eq!(step(&pi, label)["formula"], formula, "{label}");
     }
+    // The sums write their terms (SPEC-0016 R31, AC34).
+    let pvs: Vec<&str> = pi["value"]["present_values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        step(&pi, "Present value of the future flows")["formula"],
+        pvs[1..].join(" + ")
+    );
+    assert_eq!(step(&pi, "Net present value")["formula"], pvs.join(" + "));
     assert_eq!(
         step(&pi, "Profitability index")["formula"],
         format!("{future} / 1000")
@@ -1451,7 +1461,9 @@ fn d1_an_exact_break_even_is_recovered_at_its_period() {
     }
 }
 
-/// Audit D2: the one-unit difference between the NPV and PV(1..n) − I_0 names its digit.
+/// Audit D2, amended by the promotion audit F6 (SPEC-0016 R29) and by R42: the convention
+/// states the bound that holds, from the last digits of the values shown (tested in
+/// `capital_budgeting_promotion.rs`, AC32).
 #[test]
 fn d2_the_pi_convention_names_the_digit() {
     let out = ok(
@@ -1460,7 +1472,7 @@ fn d2_the_pi_convention_names_the_digit() {
     );
     assert!(has_convention(
         &out,
-        "by at most one unit in the last digit of PV_(1..n)"
+        "at most (n + 2)/2 units in the last digit of the largest of those values"
     ));
 }
 

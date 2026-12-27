@@ -79,34 +79,57 @@ is guaranteed depends on the operation:
   output `year_fraction` is the same ratio rounded once, half to even, to at most 28 decimal
   places; under Actual/Actual (ISDA) across years the two fractions and the whole years are
   added exactly before that one rounding.
-- **Totals.** The totals that the explain shows line by line in `dcf.fcff` (version 7),
-  `dcf.fcfe` (version 5), `dcf.free_cash_flows` (version 5) and the `ratios.*` methods
-  (`ratios.debt_service` version 6, the others version 5), and only these, are the exact sum
-  of the values shown on their lines, rounded once, half to even (the totals rule, maintainer
-  decision of 2026-12-25). A reader who adds the lines shown exactly and rounds once gets the
-  same digits; no partial sum is rounded, and none can leave the decimal range when the total
-  fits. In a DCF these totals are the present value of the explicit flows, the value of
-  operations, the total of the non-operating assets, the enterprise value, the net financial
-  position, the totals of the debt-like items and of the non-controlling interests and the
-  equity value, and in each period the EBIT after taxes, the adjustments, the FCFF, the
-  interest after taxes and the FCFE (SPEC-0001 R56); in the ratio methods the margins, the sum
-  of equity and non-current liabilities, the net financial position, the present value of CFADS
-  and the headroom of a covenant, the tested value as shown minus the threshold or the reverse
-  (SPEC-0007 R17). The totals of a terminal technique nested in a DCF (for example the total
-  assets of `tv.liquidation`) and the formulas of `tv.gordon` and `tv.h_model` follow their
-  technique's own method, not this rule, until a separate pull request extends it. Each total
-  is one step: the present value of the
-  explicit flows is the exact sum of the present values of the periods shown, and the value of
-  operations the exact sum of that value and of the present value of the terminal value, as
-  its step writes them. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the net present value of
-  the capital budgeting indicators still add the values shown one at a time in decimal
-  arithmetic (28 to 29 significant digits, each addition rounded once) in the order of the
-  flows, so an exact sum of their values can differ from their total in the last digit.
+- **Totals.** The totals that the explain shows line by line are the exact sum of the values
+  shown on their lines, rounded once, half to even (the totals rule, maintainer decision of
+  2026-12-25), in `dcf.fcff` (from version 7), `dcf.fcfe` (from version 5), `dcf.free_cash_flows`
+  (version 5), the `ratios.*` methods (`ratios.debt_service` version 6, the others version 5),
+  `tvm.npv` (version 5), `tvm.xnpv` (version 4), `tvm.present_value` (version 4),
+  `tvm.profitability_index` and `tvm.equivalent_annual_annuity`. A reader who adds the lines
+  shown exactly and rounds once gets the same digits; no partial sum is rounded, and none can
+  leave the decimal range when the total fits. In a DCF these totals are the present value of
+  the explicit flows, the value of operations, the total of the non-operating assets, the
+  enterprise value, the net financial position, the totals of the debt-like items and of the
+  non-controlling interests and the equity value, and in each period the EBIT after taxes, the
+  adjustments, the FCFF, the interest after taxes and the FCFE (SPEC-0001 R56); in the ratio
+  methods the margins, the sum of equity and non-current liabilities, the net financial
+  position, the present value of CFADS and the headroom of a covenant, the tested value as
+  shown minus the threshold or the reverse (SPEC-0007 R17); in the time value of money the net
+  present value of `tvm.npv`, `tvm.xnpv`, `tvm.profitability_index` and
+  `tvm.equivalent_annual_annuity`, which is the same number in the last three as in `tvm.npv`,
+  and the total of `tvm.present_value` (SPEC-0016 R42). The function that the solvers of
+  `tvm.irr`, `tvm.xirr` and the acquisition of a DCF set to zero is that net present value, so
+  `npv_at_irr` is the `npv` of `tvm.npv` at the rate returned. Each total is one step that
+  writes its lines: the present value of the explicit flows is the exact sum of the present
+  values of the periods shown, and the value of operations the exact sum of that value and of
+  the present value of the terminal value. The rule does not yet reach the totals of a terminal
+  technique (for example the total assets of `tv.liquidation`, also when it is nested in a DCF),
+  the closed formulas of `tv.gordon` and `tv.h_model`, or the totals of the other methods not
+  named here: they follow their own arithmetic until issue #561 extends the rule to them.
+- **Sums of exact values.** A sum that is used to compute another result, not shown as a total
+  of its lines, is the exact sum of the exact values of its terms, rounded once: the sums that
+  `tvm.mirr` (version 4), `tvm.xmirr` and `tvm.profitability_index` show (`pv_negative_flows`,
+  `fv_positive_flows`, `pv_future_flows`) and the cumulative values of `tvm.payback`. Each is
+  correctly rounded when every term is of class 1, the exact total computed where the 256-bit
+  bound does not decide the rounding. Its step is written with the rounded terms, but its value
+  is the exact sum of the exact values rounded once, so it can differ in its last digit from
+  the sum of the terms written.
+- **Nets of one instant.** `tvm.xirr` (version 6) and `tvm.xmirr` net the flows of one instant
+  under the day count as the exact sum of their amounts rounded once. The amounts have at most
+  28 decimal places, so a net that is not zero never rounds to 0 and keeps its sign: the signs
+  that decide whether a rate exists and is unique are those of the exact nets.
 - **Signs decided exactly.** Where a result depends on the sign of a total, not on its value,
-  the sign is that of the exact total, which the present value function holds as a rational:
-  the recovery of `tvm.payback` is decided on the exact cumulative present value, so present
-  values of 1/3 each that sum to exactly the investment recover it, although their rounded sum
-  is short of it by one unit of the last digit.
+  the sign is that of the exact total: the recovery of `tvm.payback` is decided on the exact
+  cumulative present value, so present values of 1/3 each that sum to exactly the investment
+  recover it, although their rounded sum is short of it by one unit of the last digit. The
+  cumulative values that `tvm.payback` shows are those exact totals rounded once, so the value
+  shown and the decision agree. Each is held first at 256 bits with a proven error bound, and
+  computed as an exact rational only where the bound does not decide its rounding or its sign.
+- **Totals before their rounding.** Where a result is computed from totals, not shown as one,
+  it is computed from the totals before their rounding: the growth of `tvm.mirr` (version 4) and
+  `tvm.xmirr` is the quotient of the sum of the compounded inflows and the sum of the discounted
+  outflows, each value held at 256 bits within $2^{-200}$ of its exact value, the quotient within
+  $2^{-196}$ of the exact one. A total that keeps few significant digits once rounded, or that
+  rounds to 0, takes nothing from the rate.
 - **Below the precision.** A present value or a factor whose exact value is not zero but
   rounds to 0 (at most half of $10^{-28}$) is returned as 0, its limit, and its explain step
   says so.

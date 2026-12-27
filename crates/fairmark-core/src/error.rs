@@ -42,21 +42,33 @@ pub enum FairmarkError {
     GrowthNotBelowRate { growth: Decimal, rate: Decimal },
 
     #[error(
-        "the {solver} solver did not converge after {iterations} iterations: the rate may lie \
-         outside the decimal range or far from `guess`; give a `guess` near the expected rate"
+        "the {solver} solver did not converge after {iterations} iterations: {}",
+        .cause.as_deref().unwrap_or(
+            "the rate may lie outside the decimal range or far from `guess`; give a `guess` \
+             near the expected rate"
+        )
     )]
     NoConvergence {
         /// `IRR` or `XIRR`.
         solver: &'static str,
         iterations: u32,
+        /// Why it did not converge, when the engine knows it (SPEC-0016 R49): a flow whose
+        /// present value leaves the decimal range at the trial rates. `None` gives the general
+        /// reason. The same condition and code; the cause only locates it.
+        cause: Option<String>,
     },
 
     #[error(
         "`cash_flows` needs at least one positive and one negative amount{}",
-        if *netted { " after flows on the same date are netted" } else { "" }
+        if *netted {
+            " after the flows of one instant under the day count are netted"
+        } else {
+            ""
+        }
     )]
     NoSignChange {
-        /// True when the check is made after netting flows at the same time (XIRR).
+        /// True when the check is made after netting the flows of one instant under the day
+        /// count (`tvm.xirr`, `tvm.xmirr`).
         netted: bool,
     },
 
@@ -820,6 +832,41 @@ pub(crate) fn beyond_range(pointer: &str, others: &[&str]) -> FairmarkError {
             " in absolute value"
         ),
         "the result",
+        pointer,
+        others,
+    )
+}
+
+/// The message of an `FM-E008` that names the value beyond the decimal range, a literal:
+/// `exceeds!("the annuity factor")` (SPEC-0016 R27, R28).
+macro_rules! exceeds {
+    ($what:literal) => {
+        concat!(
+            $what,
+            ": it exceeds the decimal range, ",
+            $crate::error::decimal_range!()
+        )
+    };
+}
+
+pub(crate) use exceeds;
+
+/// The `FM-E008` of SPEC-0015 R13 for an intermediate value the method names (SPEC-0016 R27,
+/// R28): `message` from [`exceeds!`], `quantity` the same value for `expected` and the fix,
+/// `pointer` the field to correct and `others` the other inputs given that set the size.
+pub(crate) fn named_beyond_range(
+    message: &'static str,
+    quantity: &str,
+    pointer: &str,
+    others: &[&str],
+) -> FairmarkError {
+    range_report(
+        message,
+        &format!(
+            concat!("{} of at most ", decimal_range!(), " in absolute value"),
+            quantity
+        ),
+        quantity,
         pointer,
         others,
     )
@@ -2141,6 +2188,7 @@ pub(crate) mod samples {
         FairmarkError::NoConvergence { .. } => FairmarkError::NoConvergence {
             solver: "IRR",
             iterations: 1,
+            cause: None,
         },
         FairmarkError::NoSignChange { .. } => FairmarkError::NoSignChange { netted: false },
         FairmarkError::NothingToRecover => FairmarkError::NothingToRecover,

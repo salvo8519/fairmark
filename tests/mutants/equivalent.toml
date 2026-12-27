@@ -298,3 +298,27 @@ mutation = "replace && with || in statutory"
 line = 545
 reason = "when only one of H and L is missing, the fallback of M (every item of G and L whole, less D) is missing too, with the same pointers, and neither form writes a step for a line not computed, so no value, not_computed entry or explain changes (approved by the maintainer on 2026-12-20)"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value/arithmetic.rs"
+function = "exact_sum_of"
+mutation = "replace match guard !Rc::ptr_eq(b, &term.base) && (b.rate != term.base.rate || b.periods_per_year != term.base.periods_per_year) with true in exact_sum_of"
+line = 905
+reason = "the guard only chooses between Horner's rule over one base and the term-by-term path; both compute the same exact rational before the one rounding, so only the cost changes"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value/arithmetic.rs"
+function = "exact_sum_of"
+mutation = "replace && with || in exact_sum_of"
+line = 906
+reason = "the mutated guard sends a sum over one base to the term-by-term path, which computes the same exact rational as Horner's rule before the one rounding; only the cost changes"
+reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/present_value/arithmetic.rs"
+function = "ValueSum::add"
+mutation = "replace != with == in ValueSum::add"
+line = 799
+reason = "the branch runs only when the fixed-width value of a half-period factor is unbounded, which needs a bound count of 2^120 steps; a factor of at most 10001 periods accumulates a few tens of thousands, so no method reaches it"
+reviewer = "salvo8519"

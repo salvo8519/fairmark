@@ -25,7 +25,8 @@ conventions:
     reinvest_rate: '0.12'
   expect:
   - (default, ECMA-376)
-  - flows of the same date are netted (0 dates netted)
+  - flows of the same instant (equal year fractions from D_0 under the day count) are netted (0 instants netted)
+  - before their rounding, never of the sums shown
   - never as the difference
   - finance rate
   - reinvestment rate
