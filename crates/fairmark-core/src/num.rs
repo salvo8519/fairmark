@@ -104,6 +104,17 @@ pub(crate) fn formulas_convention(formulas: &str) -> String {
     )
 }
 
+/// The convention of one [`total`] in a method whose other conventions already state the
+/// rounding of every result ([`crate::wide::ROUNDING_CONVENTION`], reported with the building
+/// blocks): `total` is the exact sum of `lines`, in one sentence, without that rounding repeated
+/// (SPEC-0016 R44).
+pub(crate) fn total_convention(total: &str, lines: &str) -> String {
+    format!(
+        "totals rule: {total} is the exact sum of {lines}, rounded once, a tie to the even last \
+         digit"
+    )
+}
+
 /// A decimal written as the operand of a formula, after an operator: its canonical text,
 /// between parentheses when it is negative, so that a sign never follows an operator
 /// ("100 − (-5)", not "100 − -5").

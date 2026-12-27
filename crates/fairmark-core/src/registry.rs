@@ -4106,10 +4106,12 @@ mod tests {
             ("analysis.tornado", "4"),
             // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
             // SPEC-0001 Decision 33 (issue #552): the exact net financial position, 6 → 7.
-            // SPEC-0001 amendment of 2026-12-26 (issue #561): closed formulas exact, 7 → 8.
-            ("dcf.fcff", "8"),
-            // SPEC-0001 Decision 34 (issue #552): the totals rule, 4 → 5; issue #561, 5 → 6.
-            ("dcf.fcfe", "6"),
+            // SPEC-0016 R42 (issue #556): the acquisition IRR zeroes the NPV of the totals rule,
+            // 7 → 8. SPEC-0001 amendment of 2026-12-26 (issue #561): closed formulas exact, 8 → 9.
+            ("dcf.fcff", "9"),
+            // SPEC-0001 Decision 34 (issue #552): the totals rule, 4 → 5; SPEC-0016 R42 (issue
+            // #556): the acquisition IRR, 5 → 6; issue #561, 6 → 7.
+            ("dcf.fcfe", "7"),
             // Issue #561, maintainer decisions of 2026-12-25: every closed formula exact and
             // rounded once, every total shown line by line the exact sum rounded once.
             ("tv.compare", "5"),
@@ -4120,8 +4122,20 @@ mod tests {
             // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
             ("ratios.debt_service", "6"),
             // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.
-            ("tvm.irr", "6"),
-            ("tvm.xirr", "5"),
+            // SPEC-0016 R42 (issue #556): the solver zeroes the NPV of the totals rule, 6 → 7
+            // and 5 → 6.
+            ("tvm.irr", "7"),
+            ("tvm.xirr", "6"),
+            // SPEC-0015, amendment of 2026-12-25 (issue #556): the growth from the sums before
+            // their rounding.
+            ("tvm.mirr", "4"),
+            // SPEC-0016, amendment A (issue #556): the explain of the NPV with its terms, and the
+            // description of the year fraction.
+            ("tvm.npv", "5"),
+            ("tvm.xnpv", "4"),
+            // SPEC-0016 R42 (issue #556): the totals rule, the total the exact sum of the
+            // present values shown, rounded once.
+            ("tvm.present_value", "4"),
         ];
         assert_eq!(moved.len(), 20);
         let mut failures = Vec::new();

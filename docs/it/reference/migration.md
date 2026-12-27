@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 9fe92f8bc2ed
+source_hash: a33b48aa5659
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -39,8 +39,8 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `coc.wacc` | 1 | 2 (3 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
-| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali); 6 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#la-regola-dei-totali); 8 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali); 6 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 7 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#la-regola-dei-totali); 8 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 9 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali)) | modificato | invariato |
 | `loans.amortisation_schedule` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato (descrizioni corrette) |
 | `loans.instalment` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
@@ -55,13 +55,14 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 (3 tranne `tv.exit_multiple`, con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `tv.limited_horizon` | 1 | 3 | modificato | invariato |
 | `tvm.annuity` | 1 | 3 | modificato | modificato (`future_value` può essere `null`) |
-| `tvm.future_value`, `tvm.mirr` | 1 | 3 | modificato | invariato |
+| `tvm.future_value` | 1 | 3 | modificato | invariato |
+| `tvm.mirr` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmmirr-versione-4)) | modificato | invariato |
 | `tvm.perpetuity` | 1 | 2 (3 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
-| `tvm.present_value` | 1 | 3 | modificato | modificato (gli elementi di `discount_factors` possono essere `null`) |
-| `tvm.xnpv` | 1 | 3 | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
-| `tvm.irr` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
-| `tvm.npv` | 2 | 4 | modificato | invariato |
-| `tvm.xirr` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
+| `tvm.present_value` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmpresent_value-versione-4)) | modificato | modificato (gli elementi di `discount_factors` possono essere `null`) |
+| `tvm.xnpv` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmnpv-versione-5-e-tvmxnpv-versione-4)) | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
+| `tvm.irr` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo); 7 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali)) | modificato | invariato |
+| `tvm.npv` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#tvmnpv-versione-5-e-tvmxnpv-versione-4)) | modificato | invariato |
+| `tvm.xirr` | 2 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo); 6 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali)) | modificato | invariato |
 | Busta (envelope) del risultato | 1 | 2 | non applicabile | modificato |
 | Schema del catalogo dei codici, `schemas/codes/v1.json` | nessuna | 1 | non applicabile | nuovo |
 
@@ -478,7 +479,7 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
 | `tv.h_model` | 3 | il valore a crescita stabile e il valore della crescita aggiuntiva; la loro somma con la regola dei totali |
 | `tv.liquidation` | 3 | i totali delle righe e il valore netto di liquidazione, con la regola dei totali |
 | `tv.compare` | 5 | esegue le tecniche qui sopra |
-| `dcf.fcff`, `dcf.fcfe` | 8, 6 | il valore terminale della tecnica annidata, la crescita di un periodo `linear_decline`, un flusso fatto crescere dal precedente, la crescita implicita dell'ultimo periodo fornito, il flusso a t = 0 di un'acquisizione |
+| `dcf.fcff`, `dcf.fcfe` | 9, 7 | il valore terminale della tecnica annidata, la crescita di un periodo `linear_decline`, un flusso fatto crescere dal precedente, la crescita implicita dell'ultimo periodo fornito, il flusso a t = 0 di un'acquisizione |
 | `tvm.perpetuity` | 3 | P / (r − g) e PV × (1 + r) |
 | `rates.real_nominal` | 3 | (1 + r) / (1 + i) − 1 e (1 + r) × (1 + i) − 1 |
 | `series.project` | 4 | il valore di ogni periodo, la crescita dichiarata di una regola lineare, una crescita convertita e la crescita annua effettiva |
@@ -511,7 +512,8 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   riga. Un valore negativo scritto dopo un operatore in un totale è scritto tra parentesi.
 - **Che cosa modificare.** Nulla; un risultato di una versione precedente si verifica con la
   release che lo ha prodotto. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` e gli indicatori di
-  capital budgeting seguono la regola dei totali nella loro pull request.
+  capital budgeting seguono la regola dei totali con le loro versioni
+  ([sotto](#tvmnpv-versione-5-e-tvmxnpv-versione-4)).
 
 ## Il rapporto fornito e un solo nome per algoritmo
 
@@ -817,6 +819,167 @@ Che cosa modificare: nulla, salvo che un client legga le voci considerate pari a
 `meta.defaults_applied`, conti le voci di `diagnostics.not_computed` di una chiamata con un
 prospetto non fornito, legga solo la prima voce di un rapporto di errore, fornisca
 un'etichetta di esercizio vuota o ripetuta, o confronti `explain` riga per riga.
+
+## `tvm.xmirr` versione 2
+
+`tvm.xmirr` è nuovo dopo la 0.1.0-alpha.2 ed è in anteprima; la versione 1 non è mai stata
+rilasciata, e i suoi snapshot `v1.json` e `v1.output.json` non sono modificati (SPEC-0016 R34,
+R37; issue #556).
+
+- **Output.** Ogni elemento di `flows` sostituisce `value` con `present_value_at_origin` (il
+  valore attuale alla data più vicina di un importo netto negativo) e `value_at_horizon` (il
+  valore alla data più lontana di un importo netto positivo); il campo che non si applica è
+  `null` ed elencato in `diagnostics.not_computed` come non applicabile.
+- **Valori.** I flussi di uno stesso istante secondo la convenzione di calcolo dei giorni sono
+  compensati, ogni netto la somma esatta dei suoi importi arrotondata una sola volta; la crescita
+  viene dalle somme prima del loro arrotondamento, come in `tvm.mirr` versione 4; le somme
+  mostrate sono le somme esatte arrotondate una sola volta.
+- **Explain ed errori.** Il passaggio del tasso scrive le somme mostrate solo quando danno il
+  tasso entro un'unità della sua ultima cifra; ogni errore di input dei flussi, dell'orizzonte e
+  dei tassi arriva in un solo report.
+
+Cosa cambiare: leggere `present_value_at_origin` o `value_at_horizon` invece di `value`.
+
+## `tvm.mirr` versione 4
+
+La versione 4 segue la 0.1.0-alpha.2 e non è ancora rilasciata (`introduced_in` `unreleased` nella
+cronologia degli schemi). Porta la correzione del difetto di precisione trovato dall'audit di
+promozione degli indicatori di capital budgeting (SPEC-0015, emendamento del 2026-12-25, issue
+#556). Nessun campo di input o di output è aggiunto, rimosso, rinominato o cambiato di tipo;
+`v3.json` e `v3.output.json` non sono modificati.
+
+- **Valori.** Il tasso è la radice $n$-esima del quoziente delle due somme prima del loro
+  arrotondamento, non più delle somme mostrate. Ogni flusso attualizzato e capitalizzato è
+  arrotondato una sola volta, come nella versione 3. `pv_negative_flows` e `fv_positive_flows`
+  sono le somme esatte arrotondate una sola volta, i valori arrotondati correttamente, dove la
+  versione 3 mostrava le somme decimali dei valori arrotondati: possono variare di un'unità
+  nell'ultima cifra (i flussi −10^-28, −10^-28, 1 con un tasso di finanziamento di 1 mostrano
+  −0,0000000000000000000000000002, dove la versione 3 mostrava −0,0000000000000000000000000001).
+  Il tasso cambia solo dove una somma
+  mostrata conservava poche cifre significative: per i flussi 0, 0, −100, 50, 60 con un tasso di
+  finanziamento di $10^{14}$ e un tasso di reinvestimento di 0,1, il valore attuale dell'uscita è
+  mostrato come −0,00000000000000000000000001, e la versione 4 restituisce
+  10355579,763416272802888176849, entro un'unità dell'ultima cifra, dove la versione 3 sbagliava
+  dalla quarta cifra significativa. I tre casi golden di ECMA-376 non cambiano.
+- **Errori.** Una somma sotto la precisione dei decimali, mostrata come 0, non dà più `FM-E008`:
+  il tasso è calcolato. Un tasso sotto la precisione è 0, con il suo passo di explain segnalato e
+  una riga di convenzione in più. `FM-E008` resta per un tasso che nessun decimale contiene, e il
+  suo messaggio nomina il tasso interno di rendimento modificato.
+- **Cos'altro vede un client.** `meta.method_version` è `"4"`; due righe in più in
+  `explain.conventions` dicono che ogni somma mostrata è la somma esatta arrotondata una sola
+  volta e che la crescita viene dalle somme prima del loro arrotondamento, con la garanzia del
+  tasso.
+
+Cosa cambiare: nulla, salvo che un client confronti le ultime cifre di `mirr`,
+`pv_negative_flows` o `fv_positive_flows` con un risultato della versione 3, o faccia
+affidamento su `FM-E008` per una somma sotto la precisione.
+
+## `tvm.npv` versione 5 e `tvm.xnpv` versione 4
+
+Entrambe seguono la 0.1.0-alpha.2 e non sono ancora rilasciate. Nessun campo di input o di
+output cambia; `v4.json` di `tvm.npv` e `v3.json` di `tvm.xnpv`, con i loro snapshot di output,
+non sono modificati (SPEC-0016 emendamento A, da R39 a R42; issue #556).
+
+- **Valori (la regola dei totali).** Il valore attuale netto è la somma esatta dei valori
+  attuali mostrati, arrotondata una sola volta, con le metà alla cifra pari, dove le versioni 4
+  e 3 li sommavano uno alla volta in aritmetica decimale, ogni addizione arrotondata a 28 o 29
+  cifre significative. Può spostarsi nelle ultime cifre (fino a 45 unità dell'ultima cifra in un
+  campione con
+  seme fisso di 300 serie): −1000, 1, 1, 1 al 10% danno
+  −997.5131480090157776108189331, dove la versione 4 dava −997.5131480090157776108189332;
+  `tvm.xnpv` dà lo stesso valore su date distanti un anno. Una somma parziale fuori
+  dall'intervallo dei decimali non è più `FM-E008` quando il totale vi rientra: solo il totale
+  può uscirne. Ogni golden case conserva le sue cifre. Il VAN di `tvm.profitability_index` e
+  `tvm.equivalent_annual_annuity`, ancora alla versione 1, è lo stesso numero, e la funzione che
+  `tvm.irr`, `tvm.xirr` e l'IRR dell'acquisizione di `dcf.fcff` e `dcf.fcfe` portano a zero è
+  questa somma, quindi `npv_at_irr` resta il `npv` di `tvm.npv` al tasso restituito.
+- **`tvm.npv` versione 5.** Il passaggio di explain "Net present value" scrive i valori attuali
+  che somma, per esempio, per −1000, 300, 400 al 10%,
+  `-1000 + 272.72727272727272727272727273 + 330.57851239669421487603305785`, dove la versione 4
+  scriveva
+  `Σ present values`, e una riga di `explain.conventions`, la riga della regola dei totali che
+  scrivono i metodi DCF, dichiara come è formato il VAN.
+- **`tvm.xnpv` versione 4.** La descrizione di `year_fraction` in `v4.output.json` dice "il
+  rapporto esatto della convenzione di calcolo dei giorni arrotondato una sola volta a un
+  decimale (al più 28 cifre decimali e una mantissa di 96 bit, quindi meno cifre decimali oltre
+  circa 7,92 anni)": la versione 3 diceva "arrotondato una sola volta a 28 cifre decimali", che
+  non è vero oltre circa 7,92 anni. Il passaggio di explain "Net present value" scrive i valori
+  attuali che somma con la stessa funzione di `tvm.npv`, un pagamento dopo il primo flusso come
+  sottrazione: al 10%, −1000 il 1° gennaio 2024, 300 il 1° gennaio 2025, −50 il 1° luglio 2025 e
+  800 il 1° gennaio 2026 danno
+  `-1000 + 272.65606644806214710081159459 − 43.344867420469736865782250032 +
+  660.98440351045368994136144144`, dove la versione 3 scriveva
+  `Σ present values`, e la riga della regola dei totali dichiara come è formato l'XNPV.
+
+Cosa cambiare: nulla, salvo che un client confronti l'ultima cifra di `npv` o `xnpv` con un
+risultato della versione precedente, si affidi a `FM-E008` per una somma parziale, confronti
+`explain` riga per riga o controlli `meta.method_version`.
+
+## `tvm.present_value` versione 4
+
+La versione 4 segue la 0.1.0-alpha.2 e non è ancora rilasciata (SPEC-0016 R42, SPEC-0002 R15;
+issue #556). Nessun campo di input o di output cambia; `v3.json` e `v3.output.json` non sono
+modificati.
+
+- **Valori.** `present_value` è la somma esatta di `present_values`, arrotondata una sola volta
+  (la regola dei totali), dove la versione 3 li sommava uno alla volta in aritmetica decimale:
+  può spostarsi nelle ultime cifre. 100, 1, 1, 1 al 10%, a fine periodo, danno
+  93.16986544634929308107369715, dove la versione 3 dava 93.16986544634929308107369714. Una
+  somma parziale fuori dall'intervallo dei decimali non è più `FM-E008` quando il totale vi
+  rientra. Ogni golden case conserva le sue cifre.
+- **Explain.** Una riga di `explain.conventions` dichiara la regola dei totali; il passaggio
+  "Present value" conserva `Σ present values` sui valori attuali dei passaggi precedenti.
+
+Cosa cambiare: nulla, salvo che un client confronti l'ultima cifra di `present_value` con un
+risultato della versione 3, si affidi a `FM-E008` per una somma parziale o confronti `explain`
+riga per riga.
+
+## Il TIR della regola dei totali
+
+`tvm.irr` versione 7, `tvm.xirr` versione 6, `dcf.fcff` versione 8 e `dcf.fcfe` versione 6
+seguono la 0.1.0-alpha.2 e non sono ancora rilasciate (SPEC-0016 da R42 a R44; issue #556;
+versioni confermate dal maintainer il 2026-12-26). `tvm.irr` e `tvm.xirr` cambiano perché
+SPEC-0015 R10 chiede che i loro solutori portino a zero il VAN di `tvm.npv` e l'XNPV di
+`tvm.xnpv`; i metodi DCF cambiano perché il solutore del TIR di un'acquisizione prende la sua
+funzione dalla stessa somma (`PresentValueSum::total`). Nessun campo di input o di output
+cambia; gli snapshot precedenti non sono modificati.
+
+- **Valori.** La funzione che ogni solutore porta a zero è il valore attuale netto di `tvm.npv`
+  versione 5 (o di `tvm.xnpv` versione 4), la somma esatta dei valori attuali arrotondata una
+  sola volta, dove le versioni precedenti li sommavano uno alla volta in aritmetica decimale.
+  `npv_at_irr` e `xnpv_at_xirr` restano il `npv` di `tvm.npv` e l'`xnpv` di `tvm.xnpv` al tasso
+  restituito, e possono spostarsi nelle ultime cifre; il tasso può spostarsi nelle ultime cifre. Su
+  un campione con seme fisso di 300 serie, `irr` si è spostato in 21 e
+  `npv_at_irr` in 152, `xirr` in 38 e `xnpv_at_xirr` in 151; gli altri hanno conservato ogni
+  cifra. In `dcf.fcff` e `dcf.fcfe` possono spostarsi solo il TIR dell'acquisizione e il suo
+  valore attuale netto a quel tasso, quando `entry_price` è fornito. Ogni golden case conserva le
+  sue cifre.
+- **Netti esatti (`tvm.xirr` versione 6).** I flussi di uno stesso istante secondo la
+  convenzione di calcolo dei giorni sono compensati come somma esatta dei loro importi
+  arrotondata una sola volta, dove la versione 5 li sommava uno alla volta, ogni addizione
+  arrotondata: un netto diverso da zero conserva il segno del netto esatto. I cambi di segno e
+  la prova di unicità leggono questi netti: −5; 10^28, 0.4, −10^28 e −0.3 nella stessa data; −1;
+  10 ha ora tre cambi di segno e `uniqueness_verified` falso, dove la versione 5 leggeva il
+  netto −0.3 e dimostrava un tasso unico. Un netto che rientra nell'intervallo dei decimali non
+  è più `FM-E008` perché una somma parziale ne usciva.
+- **Flussi che perdono un segno con la compensazione.** `FM-E006` dice "after the flows of one
+  instant under the day count are netted"; `pointers` indica le date dei flussi compensati
+  insieme e `/day_count` quando fornito, e il `fix` nomina quelle date.
+- **Un flusso fuori dall'intervallo ai tassi di prova (`tvm.xirr` versione 6).** Il solutore
+  porta ancora a zero l'XNPV dei flussi così come sono forniti. Quando non converge perché un
+  flusso di un istante con più flussi ha un valore attuale fuori dall'intervallo dei decimali
+  ai tassi di prova, `FM-E005` indica quel flusso sul suo importo e il fix chiede i flussi di
+  quell'istante compensati in un solo importo; la versione 5 dava il messaggio generale senza
+  puntatore.
+- **L'ultimo flusso di un'acquisizione (`dcf.fcff` versione 8, `dcf.fcfe` versione 6).** Quando
+  l'ultimo flusso esplicito e il valore terminale cadono nello stesso istante, formano un solo
+  flusso, la loro somma esatta arrotondata una sola volta, che una riga di convenzione dichiara.
+- **Cos'altro vede un client.** `meta.method_version` è la nuova versione, e una riga di
+  `explain.conventions` dichiara la funzione che il solutore porta a zero.
+
+Cosa cambiare: nulla, salvo che un client confronti le ultime cifre di un TIR o del valore al
+TIR con un risultato della versione precedente, legga `uniqueness_verified` per flussi di uno
+stesso istante che si annullano alla scala di 10^28, o confronti il testo di `FM-E006`.
 
 ## Analisi: dove puntano gli errori del metodo valutato
 

@@ -52,18 +52,21 @@ FM-E004:
     attesa
   source: edfe37951677
 FM-E005:
-  meaning: L'algoritmo del TIR o dell'XIRR non converge; il messaggio indica l'algoritmo
+  meaning: L'algoritmo del TIR o dell'XIRR non converge; il messaggio indica l'algoritmo e, per `tvm.xirr`,
+    il flusso di un istante con più flussi il cui valore attuale esce dall'intervallo dei decimali ai
+    tassi di prova, quando è questa la causa (sul suo importo)
   fix: 'Il tasso può trovarsi fuori dall''intervallo dei decimali o lontano da `guess`: indica un `guess`
     vicino al tasso atteso'
-  source: 82bf59fa07a1
+  source: e97d73c8c49a
 FM-E006:
   meaning: '`cash_flows` non ha i segni che il metodo richiede: nessun importo positivo o nessun importo
     negativo per `tvm.irr`, `tvm.xirr`, `tvm.mirr` e `tvm.xmirr` (dopo la compensazione dei flussi di
-    una stessa data, per `tvm.xirr` e `tvm.xmirr`, e il messaggio lo dice); nessun importo negativo per
-    `tvm.payback`, che non ha nulla da recuperare'
+    uno stesso istante con la convenzione di calcolo dei giorni, per `tvm.xirr` e `tvm.xmirr`, e il messaggio
+    lo dice; `pointers` indica allora le date dei flussi compensati insieme e `/day_count` quando fornito,
+    e il fix nomina quelle date); nessun importo negativo per `tvm.payback`, che non ha nulla da recuperare'
   fix: TIR, XIRR, MIRR e XMIRR richiedono sia uscite sia entrate; un periodo di recupero richiede un investimento,
     un importo negativo
-  source: 7c496d4b058f
+  source: 6c4aad727302
 FM-E007:
   meaning: Metodo o tool sconosciuto
   fix: Usa uno degli id di metodo in `expected` (`fairmark methods`, `fm.methods()`)

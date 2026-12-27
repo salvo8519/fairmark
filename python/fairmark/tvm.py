@@ -278,10 +278,19 @@ def xmirr(
 ) -> Result:
     """Modified internal rate of return of dated flows ``[(date, amount), ...]``.
 
-    The flows of one date are netted; negative ones are discounted to the earliest date at
-    ``finance_rate``, positive ones compounded to the latest date at ``reinvest_rate``, with the
-    day count and compounding of :func:`xnpv`. Omitted options take the ECMA-376 defaults,
-    listed in ``result.meta["defaults_applied"]``.
+    The flows of one instant under the day count are netted, as :func:`xirr` nets them;
+    negative ones are discounted to the earliest date at ``finance_rate``, positive ones
+    compounded to the latest date at ``reinvest_rate``, with the day count and compounding of
+    :func:`xnpv`. Omitted options take the ECMA-376 defaults, listed in
+    ``result.meta["defaults_applied"]``. Each entry of ``flows`` has
+    ``present_value_at_origin`` (a negative net amount) or ``value_at_horizon`` (a positive
+    one); the other is ``None``.
+
+    Examples:
+        >>> from datetime import date
+        >>> flows = [(date(2024, 1, 1), -1000), (date(2025, 1, 1), 1200)]
+        >>> xmirr(flows, "0.10", "0.12", day_count="thirty_360").xmirr
+        Decimal('0.2')
     """
     payload: dict[str, Any] = {
         "cash_flows": _dated(cash_flows),

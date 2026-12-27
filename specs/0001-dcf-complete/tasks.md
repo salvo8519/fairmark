@@ -462,6 +462,6 @@ Done in pull request #555 with SPEC-0007, amendment of 2026-12-24; tier: numeric
 - [x] T34 Tests first: AC53 in `crates/fairmark-core/tests/exact_values.rs`, failing on the
   versions before [AC53]
 - [x] T35 `num::linear_step`, `num::grown`, the exact implied growth, the flow at t = 0 of an
-  acquisition with `num::total`, the conventions; `dcf.fcff` 8, `dcf.fcfe` 6;
+  acquisition with `num::total`, the conventions; `dcf.fcff` 9, `dcf.fcfe` 7;
   `uv run just generate` [R57]
 - [x] T36 Methodology pages, migration guide and release notes in English and Italian [R57]

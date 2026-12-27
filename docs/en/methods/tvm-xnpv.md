@@ -5,7 +5,13 @@ earn-out, to a valuation date. The time of each flow is its year fraction from t
 date under the chosen day count, and the rate is an annual rate with an explicit compounding.
 With the defaults, the result is that of the spreadsheet `XNPV` function.
 
-Method version: 3. Version 3 divides each flow by its compounding factor, computed from the
+Method version: 4. Version 4 corrects the description of `year_fraction` in the output
+schema: the exact ratio rounded once to a decimal, with at most 28 decimal places and a 96-bit
+mantissa, so fewer decimal places above about 7.92 years; its explain step "Net present value"
+writes the present values it adds, as `tvm.npv` does, and the net present value is their exact
+sum rounded once (the totals rule): it can move in its last digits from version 3,
+which added them one at a time in decimal arithmetic. No input or output field changes.
+Version 3 divides each flow by its compounding factor, computed from the
 exact year fraction of the day count and rounded once, instead of multiplying it by a rounded
 discount factor; results can move in their last digits, towards the exact value. With
 continuous compounding a far flow whose present value is below the decimal precision is 0
@@ -84,7 +90,7 @@ Dates are ISO 8601 strings or `datetime.date` objects; the flows may be in any o
 | --- | --- |
 | `xnpv` | Net present value at the valuation date |
 | `valuation_date` | The valuation date used, given or defaulted |
-| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date, the exact ratio rounded once to at most 28 decimal places; the discount factor and the present value use the exact ratio of the day count, which `explain` writes, for example `177 / 365`), `discount_factor`, `present_value` |
+| `flows` | For each flow: `date`, `year_fraction` (years from the valuation date, the exact ratio rounded once to a decimal with at most 28 decimal places and a 96-bit mantissa, so fewer decimal places above about 7.92 years; the discount factor and the present value use the exact ratio of the day count, which `explain` writes, for example `177 / 365`), `discount_factor`, `present_value` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -93,6 +99,7 @@ Dates are ISO 8601 strings or `datetime.date` objects; the flows may be in any o
 | Day count | five day counts, see [`dates.year_fraction`](dates-year-fraction.md) | Actual/365 (Fixed), the ECMA-376 spreadsheet default |
 | Compounding | annual, semi-annual, four-monthly, quarterly, bimonthly, monthly, continuous | annual, the ECMA-376 spreadsheet default |
 | Valuation date | any date not later than the earliest flow | earliest flow date |
+| Net present value | the totals rule: the exact sum of the present values shown, rounded once, half to even; adding them exactly and rounding once gives its digits | fixed (version 4) |
 
 Each convention is reported with whether it was given or is the default. ECMA-376 values at
 the first listed flow and rejects earlier ones; defaulting to the earliest flow gives the same
@@ -126,7 +133,11 @@ Each flow has three steps: its year fraction as the exact ratio of the day count
 The exponent is the exact ratio, not the rounded `year_fraction`, so recomputing a factor from
 the explain uses the same input as the engine. A present value below the decimal precision is
 0, and its step says so: with continuous compounding at a rate of 10, a flow ten years after
-the valuation date is worth 0.
+the valuation date is worth 0. The step "Net present value" writes the present values it adds,
+in the order of the flows, a payment after the first flow as a subtraction: at 10%, −1000 on
+1 January 2024, 300 on 1 January 2025, −50 on 1 July 2025 and 800 on 1 January 2026 give
+`-1000 + 272.65606644806214710081159459 − 43.344867420469736865782250032 +
+660.98440351045368994136144144`.
 
 ## Accuracy
 
@@ -140,7 +151,9 @@ rounded once ([precision of computed values](../concepts/determinism.md#precisio
   within one unit of its last digit (a fractional power or an exponential, computed at 256
   bits with a fixed number of terms).
 
-The total is the sum of the present values shown. Measured against an independent 50-digit
+The total is the exact sum of the present values shown, rounded once (the totals rule): −1000,
+1, 1, 1 on 1 January of 2025 to 2028 at 10% give −997.5131480090157776108189331, the value of
+`tvm.npv`. Measured against an independent 50-digit
 reference on seeded samples: 300 present values at fractional times (1 to 12 compounding
 periods a year, 1 day to 40 years, rates from −0.5 to 1), 250 with continuous compounding and
 400 discount factors between 0.1 and 10 are all within half a unit of their last digit.

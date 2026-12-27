@@ -77,18 +77,125 @@ full `just check` is the condition of T13. Commits cite the requirement ids, for
       `uv run just i18n` reports nothing stale or missing.
 
 ## Verification
-- [ ] T13 Full gate: `uv run just check`, `cargo test --workspace`, `uv run pytest`,
+- [x] T13 Full gate: `uv run just check`, `cargo test --workspace`, `uv run pytest`,
       `uv run --no-sync python scripts/roadmap.py check`, `scripts/method_status.py`; every
-      acceptance criterion mapped to a passing test in the pull request body; tier
-      "Substantial" stated (the entry price is additive, not a numerical change: no version
-      bump, no existing golden value moves).
-- [ ] T14 `code-reviewer` pass on the whole branch: constitution, decimal-only arithmetic, no
+      acceptance criterion mapped to a passing test in the pull request body; tier stated. Ticked
+      with amendment A, after T27, in pull request #557 (tier "Numerical change": `tvm.mirr`
+      version 4).
+- [x] T14 `code-reviewer` pass on the whole branch: constitution, decimal-only arithmetic, no
       arithmetic outside the building blocks, explain completeness, schema docs, no adapter
-      logic, a test for every acceptance criterion. Every finding fixed in the branch.
-- [ ] T15 `numerical-auditor`: recompute every new golden case from an independent reference
+      logic, a test for every acceptance criterion. Done: the promotion review of 2026-12-25 by
+      `code-reviewer` (findings B1 to B3, S1 to S4, N1 to N4); the first review of 2026-12-26
+      by `code-reviewer` at 684f483 (REQUEST CHANGES, findings 1 to 11, all fixed in fccba08);
+      the second review of 2026-12-26 by `code-reviewer` at fccba08 (no blocking finding; S1,
+      S2 and the nits, all fixed). Every finding fixed in pull request #557 (issue #556).
+- [x] T15 `numerical-auditor`: recompute every new golden case from an independent reference
       of its own, a seeded random sample of each new method and of the acquisition IRR at end of
-      period and mid period, the equalities of R10 and R14, and confirm that no digit of
-      `tvm.mirr`, `loans.number_of_instalments`, `series.project`, `dcf.fcff` or `dcf.fcfe`
-      moved. Every finding fixed in the branch.
-- [ ] T16 Tick every acceptance criterion in `spec.md`; status moves to `Implementing` at the
-      start of T6 and the maintainer sets `Done` after the merge.
+      period and mid period, the equalities of R10 and R14, and the digits that moved, each by a
+      recorded numerical change. Done: the promotion audit of 2026-12-24 by
+      `numerical-auditor`, whose independent reference confirms all 26 golden cases of the four
+      methods (11 of `tvm.payback`, 2 of `tvm.profitability_index`, 4 of
+      `tvm.equivalent_annual_annuity`, 9 of `tvm.xmirr`), findings F1 to F10; the first audit of
+      2026-12-26 by `numerical-auditor` at 684f483 (B1 blocking, S1, N1 to N4, all fixed in
+      fccba08); the second audit of 2026-12-26 by `numerical-auditor` at fccba08 (A1 and A2,
+      should fix, both fixed). Methods whose digits can move in this pull request (the seeded
+      comparison of 2026-12-26 saw them move in `tvm.npv`, `tvm.xnpv`, `tvm.present_value`,
+      `tvm.irr` and `tvm.xirr`), each with a new version or at an unreleased version 1:
+      `tvm.mirr` (version 4), `tvm.xmirr` (2), `tvm.npv` (5), `tvm.xnpv` (4),
+      `tvm.present_value` (4), `tvm.irr` (7), `tvm.xirr` (6), `dcf.fcff` (8), `dcf.fcfe` (6) and
+      three new methods at version 1 (`tvm.payback`, `tvm.profitability_index`,
+      `tvm.equivalent_annual_annuity`); no golden case
+      of `main` changed except the four files authorised on 2026-12-25 (commit b3511ee); no digit
+      of `loans.number_of_instalments` or `series.project` moved.
+- [x] T16 Tick every acceptance criterion in `spec.md`; status moves to `Implementing` at the
+      start of T6 and the maintainer sets `Done` after the merge. Done on 2026-12-26: AC1 to
+      AC49 ticked, each mapped to a passing test in pull request #557.
+
+## Amendment A (issue #556, approved by the maintainer on 2026-12-25)
+Test first: T17 is written before T18 to T23 and fails until they are done; each later task is
+ticked when its own done condition holds and `just lint` and `just check-generated` pass; the full
+gate is T13, ticked last with T14 to T16.
+
+- [x] T17 Tests first, `crates/fairmark-core/tests/capital_budgeting_promotion.rs`: AC25 to
+      AC36 (netting by instant, the growth before the rounding, the cumulative values rounded
+      once, every error of XMIRR in one report, the located `FM-E008`, the messages of the index
+      and the annuity, the bound of R29, the descriptions and fields of R30 and R34, the sums
+      with their numbers, the fix of the zero horizon, the conventions of R35); the reproducers
+      of `tvm.mirr` version 4 (the amendment of 2026-12-25 of SPEC-0015); expected values from
+      `scripts/reference_capital_budgeting.py` and closed forms. Done: the file compiles and its
+      tests fail on the engine of `8acb85f`.
+- [x] T18 Shared netting by instant in `tvm.rs`, used by `tvm.xirr` (no output change) and
+      `tvm.xmirr` (R23); every error of XMIRR in one report and the fix of R32 (R26). Done: AC25,
+      AC29 and the `FM-E006` and zero-horizon parts of AC35 pass.
+- [x] T19 Sums before their rounding in the shared present value function, `tvm.mirr` version 4
+      and `tvm.xmirr` (R24, SPEC-0015 R20, R21); errors of the range located (R27, R28). Done:
+      AC26, AC27, AC30, AC31 and the reproducers of SPEC-0015 AC22 to AC24 pass; the golden cases of
+      `tvm.mirr` and the R10 equalities pass unchanged.
+- [x] T20 Cumulative values of `tvm.payback` rounded once from the exact values, at the fixed
+      width with the exact fallback (R25), and the conventions of R35. Done: AC28 (unit test)
+      and AC35 pass; the golden files whose values change are listed for the maintainer
+      (protected files, never edited by the implementation).
+- [x] T21 Explain sums through one helper (R31), the bound of R29 in the convention, the output
+      fields of R34 and the descriptions of R30, the defaults of N1 and the unit of N2 (R36);
+      `uv run just generate`. Done: AC32, AC33 and AC34 pass.
+- [x] T22 Reference script: the reproducers of AC25 to AC27 and of the amendment of 2026-12-25 of
+SPEC-0015 and the
+      exact cumulative values of AC28 printed by `scripts/reference_capital_budgeting.py`. Done:
+      its output agrees with the tests.
+- [x] T23 Python helper `xmirr` Examples (N4) and the field names of R34 in
+      `python/fairmark/tvm.py`; Python tests. Done: `uv run pytest` passes.
+- [x] T24 [P] English pages (`tvm-payback.md`, `tvm-profitability-index.md`,
+      `tvm-equivalent-annual-annuity.md`, `tvm-xmirr.md`, `tvm-mirr.md`), the migration guide
+      (`tvm.mirr` version 4), the release note fragment `changes/556.numerical.md`; R33 in
+      `specs/method-evidence.yaml`. Done: `docs_sync.py coverage` and `impact` pass,
+      `uv run just docs` builds.
+- [x] T25 [P] Italian edition of T24, with `i18n/glossary.yaml`. Done: `uv run just i18n`
+      reports nothing stale or missing.
+- [x] T26 Golden changes authorised by the maintainer, applied by the orchestrator with git
+      (AGENTS.md, "How an approved golden change is made"). Done: the authorisation (files and
+      date) is recorded in the commit and the pull request. Done on 2026-12-25 in commit
+      b3511ee (four files, authorised by the maintainer the same day).
+- [x] T28 Sums shown rounded once (R38, maintainer answer of 2026-12-25): `ValueSum` in the
+      shared present value function, fixed width with the exact fallback by Horner's rule over
+      one period base; `pv_negative_flows` and `fv_positive_flows` of `tvm.mirr` and `tvm.xmirr`
+      and `pv_future_flows` of `tvm.profitability_index`; the bound of R29 restated; tests AC37
+      and the unit tests of the exact route. Done: AC32 and AC37 pass.
+- [x] T29 `tvm.npv` version 5 (R39) and `tvm.xnpv` version 4 (R40), `uv run just generate`.
+      Done: AC34, AC36 and AC38 pass; no golden case asserts the explain of `tvm.npv`.
+- [x] T30 Pages, migration guide and release notes of T28 and T29 in both editions. Done:
+      `i18n.py check` and `docs_sync.py impact` pass.
+- [x] T31 The sum of `tvm.xnpv` version 4 through the helper of R31 (R41, maintainer decision of
+      2026-12-25): test AC39 first in `capital_budgeting_promotion.rs`, then the step and its
+      convention in `tvm.rs`; `tvm-xnpv.md`, the migration guide and `changes/556.improvement.md`
+      in both editions. Done: AC39 passes and `uv run just check` passes (2026-12-25).
+- [x] T32 The totals rule in the time value of money (R42, maintainer decision of 2026-12-25):
+      tests AC40 and AC41 first in `crates/fairmark-core/tests/tvm_totals_rule.rs`, expected
+      values from exact rationals (Python `fractions`); then `PresentValueSum` holds its terms
+      and its total is the shared `num::total`, the convention line `num::totals_convention`
+      replaces the decimal sum in `tvm.npv`, `tvm.xnpv`, `tvm.profitability_index` and
+      `tvm.equivalent_annual_annuity`, `tvm.present_value` version 4;
+      `tvm.irr` 7, `tvm.xirr` 6, `dcf.fcff` 8 and `dcf.fcfe` 6 for their solvers (R37); the bound
+      of R29 restated (AC32); the precision page names no method of the time value of money as
+      an exception; pages, migration guide and release notes in both editions;
+      `uv run just generate`. Done: AC32, AC36, AC39, AC40 and AC41 pass, every golden case
+      passes unchanged, and `uv run just check` passes (2026-12-26).
+- [x] T33 The audit and the review of 2026-12-26 (R43 to R48): tests AC42 to AC47 first in
+      `crates/fairmark-core/tests/tvm_audit_2026_12_26.rs`, expected values from Python
+      `fractions` and `decimal` at 60 digits; then the exact nets of `net_by_instant` (R43), the
+      conventions of the solvers, of the totals and of the last flow of an acquisition (R44),
+      sums written as subtractions in `tvm.payback` and `tvm.mirr` (R45), the root of a MIRR
+      over a sum below the precision (R46), the report of flows that lose a sign when netted
+      (R47), the records and pages of R48; `ExactCumulative` through `round_with_fallback`.
+      Done: AC42 to AC47 pass, every golden case passes unchanged, and `uv run just check`
+      passes (fccba08).
+- [x] T34 The second review and audit of 2026-12-26 (R46, R47, R49): tests AC48, AC49 and the
+      S1 case of AC46 first in `tvm_audit_2026_12_26.rs`, expected values from `decimal` at 60
+      digits; then the recomputability rule of the rate step (`RootOperands`), the instants of
+      both signs in `netted_sign_change`, the cause of `FM-E005` located at a member flow
+      (`member_beyond_range`), the catalogue entry of `FM-E005`, the pages and the records of
+      T14 and T15. Done: AC46, AC48 and AC49 pass, every golden case passes unchanged, and
+      `uv run just check` passes.
+- [x] T27 Gates in pieces: `just lint`, `just check-generated`, `cargo test --workspace`,
+      `uv run pytest`, `just docs`, `docs_sync.py impact`, `i18n.py check`,
+      `method_status.py check`, `check_style.py`. Then T13 to T16. Done on 2026-12-25, after
+      the golden changes of commit b3511ee.

@@ -103,7 +103,7 @@ fn the_dcf_nests_the_exact_gordon_value() {
         step_value(&out, "Terminal value: Terminal value at N"),
         d("7752.5284079444444444444444461")
     );
-    assert_eq!(version(&out), "6");
+    assert_eq!(version(&out), "7");
 }
 
 /// Version 2: stable 109.84045071505112322931430144, extra 16.401515265143380391707565372,
@@ -236,7 +236,7 @@ fn dcf_growths_are_exact_closed_formulas() {
         step_value(&out, "Period 3: growth"),
         d("0.4332019391889198164390660724")
     );
-    assert_eq!(version(&out), "8");
+    assert_eq!(version(&out), "9");
     states_the_rounding(
         &out,
         "closed formulas: the growth of a linear_decline period",

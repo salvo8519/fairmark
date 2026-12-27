@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "tvm.present_value/v3.output.json",
       "output_sha256": "83d74ddc83fa77e7e496245d194245088b813c0e2428e6c351e4e750576f01c7",
       "sha256": "59e297b247c59f6b0dbaba9404cf453899654cd8f5a504942091764fb5964bea"
+    },
+    "4": {
+      "file": "tvm.present_value/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "tvm.present_value/v4.output.json",
+      "output_sha256": "c89143ddc64fbc2af24eb56dbc81437a0c1879eafe4322449a443f60c34578ff",
+      "sha256": "b519eec014d0f3e68f0a1ec15316260f1978f92dde227aa6a9ad749f645855f5"
     }
   }
 }

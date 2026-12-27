@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 7cf9b2efa173
+source_hash: 5d37a2f4bb71
 ---
 # Il contratto di determinismo
 
@@ -93,33 +93,66 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   volta, con le metà alla cifra pari, ad al massimo 28 cifre decimali; con Actual/Actual (ISDA) a
   cavallo di più anni le due frazioni e gli anni interi sono sommati in modo esatto prima di
   quell'unico arrotondamento.
-- **Totali e formule.** Ogni valore che un metodo mostra segue una sola regola (ADR 0019,
-  decisione 8; decisioni del maintainer del 2026-12-25 e del 2026-12-26). Un totale che l'explain
-  mostra riga per riga è la somma esatta dei valori mostrati nelle sue righe, arrotondata una sola
-  volta, con le metà alla cifra pari (la regola dei totali): chi somma in modo esatto le righe
-  mostrate e arrotonda una sola volta ottiene le stesse cifre, e nessuna somma parziale è
-  arrotondata né può uscire dall'intervallo dei decimali quando il totale vi rientra. Una formula
-  chiusa, come CF_{N+1} / (r − g) o (1 + r) / (1 + i) − 1, è calcolata in modo esatto dai valori
-  che il suo passaggio scrive e arrotondata una sola volta: nessun operando è arrotondato prima.
-  Un passaggio di una sola operazione è già arrotondato una sola volta, perché addizione,
-  sottrazione, moltiplicazione e divisione del tipo decimale sono arrotondate correttamente.
-  Così ogni passaggio si può ricalcolare da ciò che scrive. Ogni metodo nomina i suoi totali e
-  le sue formule chiuse in `explain.conventions`. In un DCF i totali sono il valore attuale dei
-  flussi espliciti, il value of operations, il totale delle attività non operative,
-  l'enterprise value, la posizione finanziaria netta, i totali dei debt-like items e delle
-  partecipazioni di minoranza e l'equity value, e in ogni periodo l'EBIT dopo le imposte, le
-  rettifiche, il FCFF, gli interessi dopo le imposte e il FCFE (SPEC-0001 R56); il valore
-  terminale di una tecnica annidata segue la regola della sua tecnica (SPEC-0006 R11, R12).
-  `tvm.npv`, `tvm.xnpv`, `tvm.present_value` e il valore attuale netto degli indicatori di
-  capital budgeting sommano ancora i valori mostrati uno alla volta in aritmetica decimale (da 28
-  a 29 cifre significative, ogni addizione arrotondata una sola volta) nell'ordine dei flussi,
-  quindi una somma esatta dei loro valori può differire dal loro totale nell'ultima cifra; la
-  loro modifica è la pull request #557.
+- **Totali e formule.** Ogni totale che l'explain mostra riga per riga e ogni formula chiusa
+  seguono una sola regola (ADR 0019, decisione 8; decisioni del maintainer del 2026-12-25 e del
+  2026-12-26). Un totale che l'explain mostra riga per riga è la somma esatta dei valori mostrati
+  nelle sue righe, arrotondata una sola volta, con le metà alla cifra pari (la regola dei
+  totali): chi somma in modo esatto le righe mostrate e arrotonda una sola volta ottiene le
+  stesse cifre, e nessuna somma parziale è arrotondata né può uscire dall'intervallo dei decimali
+  quando il totale vi rientra. Una formula chiusa, come CF_{N+1} / (r − g) o
+  (1 + r) / (1 + i) − 1, è calcolata in modo esatto dai valori che il suo passaggio scrive e
+  arrotondata una sola volta: nessun operando è arrotondato prima. Un passaggio di una sola
+  operazione è già arrotondato una sola volta, perché addizione, sottrazione, moltiplicazione e
+  divisione del tipo decimale sono arrotondate correttamente. Così ognuno di questi passaggi si
+  può ricalcolare da ciò che scrive. Ogni metodo nomina i suoi totali e le sue formule chiuse in
+  `explain.conventions`. In un DCF i totali sono il valore attuale dei flussi espliciti, il
+  value of operations, il totale delle attività non operative, l'enterprise value, la posizione
+  finanziaria netta, i totali dei debt-like items e delle partecipazioni di minoranza e l'equity
+  value, e in ogni periodo l'EBIT dopo le imposte, le rettifiche, il FCFF, gli interessi dopo le
+  imposte e il FCFE (SPEC-0001 R56); il valore terminale di una tecnica annidata segue la regola
+  della sua tecnica (SPEC-0006 R11, R12); nei metodi degli indici i margini, la somma di capitale
+  proprio e passività non correnti, la posizione finanziaria netta, il valore attuale dei CFADS e
+  l'headroom di un covenant, il valore verificato come mostrato meno la soglia o il contrario
+  (SPEC-0007 R17); nel valore temporale del denaro il valore attuale netto di `tvm.npv`,
+  `tvm.xnpv`, `tvm.profitability_index` e `tvm.equivalent_annual_annuity`, che negli ultimi due è
+  lo stesso numero di `tvm.npv`, e il totale di `tvm.present_value` (SPEC-0016 R42). La funzione
+  che i solutori di `tvm.irr`, `tvm.xirr` e dell'acquisizione di un DCF portano a zero è quel
+  valore attuale netto, quindi `npv_at_irr` è il `npv` di `tvm.npv` al tasso restituito. Ogni
+  totale è un passaggio che scrive le sue righe: il valore attuale dei flussi espliciti è la
+  somma esatta dei valori attuali dei periodi mostrati, e il value of operations la somma esatta
+  di quel valore e del valore attuale del valore terminale. La stessa regola vale nelle tecniche
+  di valore terminale, nei finanziamenti, nel costo del capitale, nella proiezione di una serie
+  e nei prospetti riclassificati (issue #561): ogni pagina di metodologia elenca i totali e le
+  formule del suo metodo.
+- **Somme di valori esatti.** Una somma usata per calcolare un altro risultato, non mostrata
+  come totale delle sue righe, è la somma esatta dei valori esatti dei suoi termini, arrotondata
+  una sola volta: le somme che mostrano `tvm.mirr` (versione 4), `tvm.xmirr` e
+  `tvm.profitability_index` (`pv_negative_flows`, `fv_positive_flows`, `pv_future_flows`) e i
+  valori cumulati di `tvm.payback`. Ciascuna è arrotondata correttamente quando ogni termine è di
+  classe 1, con il totale esatto calcolato dove il limite a 256 bit non decide l'arrotondamento.
+  Il suo passaggio è scritto con i termini arrotondati, ma il suo valore è la somma esatta dei
+  valori esatti arrotondata una sola volta, quindi può differire nell'ultima cifra dalla somma
+  dei termini scritti.
+- **Netti di un istante.** `tvm.xirr` (versione 6) e `tvm.xmirr` compensano i flussi di uno
+  stesso istante secondo la convenzione di calcolo dei giorni come somma esatta dei loro importi,
+  arrotondata una sola volta. Gli importi hanno al più 28 cifre decimali, quindi un netto diverso
+  da zero non si arrotonda mai a 0 e conserva il suo segno: i segni che decidono se un tasso
+  esiste ed è unico sono quelli dei netti esatti.
 - **Segni decisi in modo esatto.** Dove un risultato dipende dal segno di un totale, non dal suo
-  valore, il segno è quello del totale esatto, che la funzione del valore attuale tiene come
-  numero razionale: il recupero di `tvm.payback` è deciso sul valore attuale cumulato esatto,
-  quindi valori attuali di 1/3 ciascuno che sommano esattamente l'investimento lo recuperano,
-  anche se la loro somma arrotondata è inferiore di un'unità dell'ultima cifra.
+  valore, il segno è quello del totale esatto: il recupero di `tvm.payback` è deciso sul valore
+  attuale cumulato esatto, quindi valori attuali di 1/3 ciascuno che sommano esattamente
+  l'investimento lo recuperano, anche se la loro somma arrotondata è inferiore di un'unità
+  dell'ultima cifra. I valori cumulati che `tvm.payback` mostra sono quei totali esatti
+  arrotondati una sola volta, quindi il valore mostrato e la decisione concordano. Ciascuno è
+  tenuto prima a 256 bit con un limite d'errore dimostrato, e calcolato come numero razionale
+  esatto solo dove il limite non decide il suo arrotondamento o il suo segno.
+- **Totali prima del loro arrotondamento.** Dove un risultato è calcolato da totali, non
+  mostrato come tale, è calcolato dai totali prima del loro arrotondamento: la crescita di
+  `tvm.mirr` (versione 4) e di `tvm.xmirr` è il quoziente tra la somma delle entrate capitalizzate
+  e la somma delle uscite attualizzate, ogni valore tenuto a 256 bit entro $2^{-200}$ del suo
+  valore esatto, il quoziente entro $2^{-196}$ di quello esatto. Un totale che una volta
+  arrotondato conserva poche cifre significative, o che si arrotonda a 0, non toglie nulla al
+  tasso.
 - **Sotto la precisione.** Un valore attuale o un fattore il cui valore esatto non è zero ma si
   arrotonda a 0 (al massimo la metà di $10^{-28}$) è restituito come 0, il suo limite, e il
   relativo passaggio dell'explain lo dichiara.

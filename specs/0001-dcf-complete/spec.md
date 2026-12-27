@@ -1632,8 +1632,9 @@ differences one at a time.
   (version 7: …725); the implied growth of 315.0032526665 after 39.19515986208721 is
   7.0367895876653156838209940254 (version 7: 7.036789587665315683820994025); the reproducer of
   SPEC-0006 AC7 gives the terminal value 7752.5284079444444444444444461 in `dcf.fcfe`;
-  `meta.method_version` is 8 for `dcf.fcff` and 6 for `dcf.fcfe`.
+  `meta.method_version` is 9 for `dcf.fcff` and 7 for `dcf.fcfe`.
 
 ### Interfaces (changes)
-`dcf.fcff` 7 → 8, `dcf.fcfe` 5 → 6; `dcf.free_cash_flows` does not change. No input or output
+`dcf.fcff` 8 → 9, `dcf.fcfe` 6 → 7 (versions 8 and 6 are those of SPEC-0016 R42, pull request #557);
+`dcf.free_cash_flows` does not change. No input or output
 field changes. No golden case changes.

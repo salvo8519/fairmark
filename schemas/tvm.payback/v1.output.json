@@ -4,7 +4,7 @@
   "description": "Output of `tvm.payback`.",
   "properties": {
     "cumulative_cash_flows": {
-      "description": "Cumulative cash flow `C_k = Σ_(t ≤ k) CF_t` of each period, in currency units.",
+      "description": "Cumulative cash flow `C_k = Σ_(t ≤ k) CF_t` of each period, in currency units: the exact\nsum rounded once.",
       "items": {
         "pattern": "^-?\\d+(\\.\\d+)?$",
         "type": "string"
@@ -28,7 +28,7 @@
       ]
     },
     "cumulative_present_values": {
-      "description": "Cumulative present value of each period, in currency units; `null` without `rate`.",
+      "description": "Cumulative present value of each period, in currency units: the exact sum of the exact\npresent values, rounded once; `null` without `rate`.",
       "items": {
         "pattern": "^-?\\d+(\\.\\d+)?$",
         "type": "string"
@@ -55,7 +55,7 @@
       ]
     },
     "discounted_payback_period": {
-      "description": "Discounted payback period, in periods of the flows; `null` without `rate` or when the\ncumulative present value never reaches zero within the horizon.",
+      "description": "Discounted payback period, in periods of the flows; `null` without `rate`\n(`missing_input`), when the cumulative present value, after it first fell below zero, is\nnever at least zero again within the horizon (`not_defined`), or when a linear period is\nbelow the decimal precision (`out_of_range`); each listed in `diagnostics.not_computed`.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": [
         "string",
@@ -63,14 +63,14 @@
       ]
     },
     "discounted_recovered": {
-      "description": "True when the cumulative present value reaches zero within the horizon; `null` without\n`rate`.",
+      "description": "True when the cumulative present value, after it first fell below zero, is at least zero\nagain within the horizon; `null` without `rate`.",
       "type": [
         "boolean",
         "null"
       ]
     },
     "payback_period": {
-      "description": "Payback period, in periods of the flows from t = 0; `null` when the cumulative cash flow\nnever reaches zero within the horizon (listed in `diagnostics.not_computed`).",
+      "description": "Payback period, in periods of the flows from t = 0; `null` when the cumulative cash flow,\nafter it first fell below zero, is never at least zero again within the horizon\n(`not_defined`), or when a linear period is below the decimal precision (`out_of_range`);\neach listed in `diagnostics.not_computed`.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": [
         "string",
@@ -89,7 +89,7 @@
       ]
     },
     "recovered": {
-      "description": "True when the cumulative cash flow reaches zero within the horizon.",
+      "description": "True when the cumulative cash flow, after it first fell below zero, is at least zero again\nwithin the horizon (false for `[0, -100]`).",
       "type": "boolean"
     }
   },

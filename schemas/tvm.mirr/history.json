@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "tvm.mirr/v3.output.json",
       "output_sha256": "1c11ba179ec54dc1f9ad28d81fe8c62d6f2c4f759bfe52bd44e878a78f62424b",
       "sha256": "8b6cca2bb36cb90bf4e1c9474d12e54b74c022aa001f384423a5f50206528ba0"
+    },
+    "4": {
+      "file": "tvm.mirr/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "tvm.mirr/v4.output.json",
+      "output_sha256": "3c66ec41634995d8483e23bff8f7f0b923d29ae7119f0b72a13d8fa22d210328",
+      "sha256": "5108d49cacf6c3960dca399ae656fe21f860ba87831f118a754779155183b204"
     }
   }
 }

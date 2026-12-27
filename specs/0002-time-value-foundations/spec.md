@@ -164,6 +164,36 @@ No golden file changes: no golden case expects the text "grid (exact root)";
 - The analyses that evaluate `tvm.irr` or `tvm.xirr` report the new versions in their
   conventions; their own versions do not change.
 
+## Amendment of 2026-12-25 — The totals rule for the net present values (issue #556)
+
+Maintainer decision of 2026-12-25: the totals rule of SPEC-0001 Decision 34 and SPEC-0007 R17
+applies to the totals of this spec. The requirement, its derivation and its acceptance criteria
+are written once, in SPEC-0016 R42, AC40 and AC41 (task T32), where `tvm.npv` version 5 and
+`tvm.xnpv` version 4 were already amended; this section records the decision on the spec that
+owns `tvm.present_value` (R5) and `tvm.xnpv` (R6), and on the NPV of `tvm.npv` that they share.
+
+### Requirements (EARS)
+- **R15** (R5, R6) — THE ENGINE SHALL compute the NPV of `tvm.npv`, the XNPV of `tvm.xnpv`
+  and the total of `tvm.present_value` as the exact sum of the present values shown, rounded
+  once, half to even, through the shared `num::total`, as SPEC-0016 R42 states; never as decimal
+  additions in the order of the flows, each rounded.
+
+### Interfaces (changes)
+- `tvm.npv` version 5 and `tvm.xnpv` version 4, not yet on `main`, carry the rule.
+- `tvm.present_value` 3 → 4: a total can move in its last digits; its step "Present
+  value" keeps `Σ present values` over the present values of its steps (SPEC-0015 D24). The
+  earlier snapshots are not edited.
+- `tvm.irr` 6 → 7 and `tvm.xirr` 5 → 6: the function the solver sets to zero is the NPV of R15
+  (SPEC-0015 R10), so `npv_at_irr`, `xnpv_at_xirr` and the last digit of the rate can move;
+  `tvm.xirr` also counts its sign changes on the exact nets of the flows of one instant
+  (SPEC-0016 R43). Confirmed by the maintainer on 2026-12-26, with `dcf.fcff` 7 → 8 and
+  `dcf.fcfe` 5 → 6, whose acquisition IRR takes its function from the same sum
+  (`PresentValueSum::total`), not from SPEC-0015 R10.
+
+### Golden cases on `main`
+No golden file changes: every golden case gives the same digits under both sums
+(`cargo test --test golden`, 2026-12-26).
+
 ## Amendment of 2026-12-26 — Exact perpetuity and Fisher relation (issue #561)
 
 Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
@@ -182,17 +212,17 @@ operations is computed exactly. Each step can be recomputed from what it writes.
 `tvm.perpetuity` computed r − g, and 1 + r for a perpetuity due, as decimals before the division
 and the product; `rates.real_nominal` rounded 1 + r, 1 + i and the quotient or the product
 before subtracting 1. The netting of the flows of `tvm.xirr` at one time, which had the same
-defect, is fixed in pull request #557 with `tvm.xmirr` (maintainer decision of 2026-12-26), not
-here.
+defect, was fixed in pull request #557 with `tvm.xmirr` (maintainer decision of 2026-12-26;
+SPEC-0016 R43), not here.
 
 ### Requirements (EARS)
-- **R15** — THE ENGINE SHALL compute the present value of `tvm.perpetuity`, P / (r − g), and of
+- **R16** — THE ENGINE SHALL compute the present value of `tvm.perpetuity`, P / (r − g), and of
   a perpetuity due, PV × (1 + r), and the rate of `rates.real_nominal`, (1 + r) / (1 + i) − 1 or
   (1 + r) × (1 + i) − 1, each exactly from the values its step writes and rounded once, and name
   them in `explain.conventions`.
 
 ### Acceptance criteria (continued)
-- **AC13** (R15) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+- **AC13** (R16) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
   `fractions`: a perpetuity of 99009.097346 at 9.68852699735342935584 growing at
   0.6547870483613493369278396455 is 10959.923343492605820372019842 (version 2: …843); the real
   rate of 7.2870456175349983901442394065 at an inflation of 4.088609 is
@@ -201,4 +231,4 @@ here.
 ### Interfaces (changes)
 `tvm.perpetuity` 2 → 3, `rates.real_nominal` 2 → 3. No input or output field changes. No golden
 case changes. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the capital budgeting indicators
-follow the totals rule in pull request #557.
+follow the totals rule by R15 above (pull request #557).
