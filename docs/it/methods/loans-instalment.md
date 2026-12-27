@@ -184,8 +184,8 @@ periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.00
 solo calcolo esatto), e 8 ms, 11 ms e 71 ms per un piano alla francese nella versione 5 di
 `loans.amortisation_schedule`, che tiene anche in modo esatto la somma delle quote capitale
 (misurato il 2026-12-27; 7 ms, 10 ms e 80 ms nella sua versione 4 e 8 ms, 13 ms e 98 ms nella sua
-versione 3, ciascuno sulla macchina della propria misura). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
-di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
+versione 3, ciascuno sulla macchina della propria misura). Il costo vale per ogni valutazione,
+quindi si moltiplica per le valutazioni di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
 
 Nella forma (a), quando la
 frequenza di capitalizzazione è un multiplo intero della periodicità della rata, il tasso

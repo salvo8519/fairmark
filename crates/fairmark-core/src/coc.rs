@@ -13,7 +13,7 @@ use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
-use crate::num::{div, mul, once, quotient, sub, text, total};
+use crate::num::{div, mul, once, operand, quotient, sub, text, total};
 use crate::wide::{Exact, ROUNDING_CONVENTION};
 
 const ANNUAL: &str = "all rates are annual effective rates (decimal fractions)";
@@ -101,15 +101,15 @@ fn beta_formula_text(
         BetaDirection::Relever => format!(
             "{b} + ({b} − {bd}) × {k}",
             b = text(b),
-            bd = crate::num::operand(bd),
-            k = crate::num::operand(k)
+            bd = operand(bd),
+            k = operand(k)
         ),
         BetaDirection::Unlever => {
             format!(
                 "({b} + {bd} × {k}) / (1 + {k})",
                 b = text(b),
-                bd = crate::num::operand(bd),
-                k = crate::num::operand(k)
+                bd = operand(bd),
+                k = operand(k)
             )
         }
     }
@@ -118,11 +118,7 @@ fn beta_formula_text(
 /// Leverage factor written out: (1 − t) × D/E for Hamada, D/E for Harris-Pringle.
 fn leverage_text(formula: BetaFormula, de: Decimal, t: Decimal) -> String {
     match formula {
-        BetaFormula::Hamada => format!(
-            "(1 − {t}) × {de}",
-            t = crate::num::operand(t),
-            de = crate::num::operand(de)
-        ),
+        BetaFormula::Hamada => format!("(1 − {t}) × {de}", t = operand(t), de = operand(de)),
         BetaFormula::HarrisPringle => format!("{de} (tax rate not used)", de = text(de)),
     }
 }
@@ -428,7 +424,7 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
         format!(
             "({} + {}) / 2, values {} and {} of {n} sorted",
             text(sorted[n / 2 - 1]),
-            crate::num::operand(sorted[n / 2]),
+            operand(sorted[n / 2]),
             n / 2,
             n / 2 + 1
         )
@@ -699,11 +695,7 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
     let market = mul(beta, erp)?;
     ex.step(
         "Market risk component",
-        format!(
-            "{beta} × {erp}",
-            beta = text(beta),
-            erp = crate::num::operand(erp)
-        ),
+        format!("{beta} × {erp}", beta = text(beta), erp = operand(erp)),
         market,
     );
     let country = mul(crp, lambda)?;
@@ -712,7 +704,7 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
         format!(
             "{crp} × {lambda}",
             crp = text(crp),
-            lambda = crate::num::operand(lambda)
+            lambda = operand(lambda)
         ),
         country,
     );
@@ -723,10 +715,10 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
         format!(
             "{rf} + {market} + {country} + {size} + {specific}",
             rf = text(rf),
-            market = crate::num::operand(market),
-            country = crate::num::operand(country),
-            size = crate::num::operand(size),
-            specific = crate::num::operand(specific)
+            market = operand(market),
+            country = operand(country),
+            size = operand(size),
+            specific = operand(specific)
         ),
         ke,
     );

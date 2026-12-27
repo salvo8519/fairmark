@@ -7,7 +7,7 @@
 //! * in `tvm.npv`, `tvm.irr` and `tvm.mirr`, `cash_flows[0]` happens at t = 0;
 //! * in `tvm.present_value`, the flows are those of periods 1..n.
 
-use crate::num::text;
+use crate::num::{operand, text};
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -2467,7 +2467,7 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
             "{} / ({r} − {g})",
             text(input.payment),
             r = text(r),
-            g = num::operand(g)
+            g = operand(g)
         ),
         pv,
     );
@@ -2475,7 +2475,7 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
         let due = num::grown(pv, r).map_err(located)?;
         ex.step(
             "Present value, due",
-            format!("{pv} × (1 + {r})", pv = text(pv), r = num::operand(r)),
+            format!("{pv} × (1 + {r})", pv = text(pv), r = operand(r)),
             due,
         );
         pv = due;

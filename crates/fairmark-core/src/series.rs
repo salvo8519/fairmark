@@ -5,7 +5,7 @@
 //! or a schedule built by `dates.schedule` (the same function, so the dates are identical by
 //! construction). Annual growth rates are converted to the period length by a stated basis.
 
-use crate::num::text;
+use crate::num::{operand, text};
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -391,7 +391,7 @@ fn convert(g: Decimal, c: Conversion) -> Result<Reported> {
                 format!(
                     "{nominal} / {m}, with {nominal} = {m} × ((1 + {g})^(1/{m}) − 1)",
                     nominal = text(nominal),
-                    g = crate::num::operand(g)
+                    g = operand(g)
                 ),
             )
         }
@@ -401,7 +401,7 @@ fn convert(g: Decimal, c: Conversion) -> Result<Reported> {
         ),
         Conversion::CompoundPower { k } => (
             power_minus_one(g, k)?,
-            format!("(1 + {g})^{k} − 1", g = crate::num::operand(g)),
+            format!("(1 + {g})^{k} − 1", g = operand(g)),
         ),
         Conversion::SimpleMultiple { k } => (
             num::mul(g, Decimal::from(k))?,
@@ -488,7 +488,7 @@ fn stated_rates(rule: &GrowthRule, steps: u32, n: u32, base: BasePeriod) -> Resu
                         formula: format!(
                             "{from} + ({to} − {taken}) × {j} / {steps}",
                             from = text(from),
-                            taken = crate::num::operand(from),
+                            taken = operand(from),
                             to = text(to)
                         ),
                     })
@@ -542,12 +542,13 @@ fn rule_convention(rule: &GrowthRule, steps: u32) -> String {
         }
         GrowthRule::Linear(l) => {
             format!(
-            "growth rule: linear from {} to {} over {steps} growth steps, g_j = {} + ({} − {}) × \
-             j / {steps}, j = 1..{steps}: {} is the growth before the first step, {} is reached \
-             in the last step",
-            text(l.from_growth), text(l.to_growth), text(l.from_growth), text(l.to_growth), crate::num::operand(l.from_growth), text(l.from_growth),
-            text(l.to_growth)
-        )
+                "growth rule: linear from {from} to {to} over {steps} growth steps, g_j = {from} + \
+                 ({to} − {taken}) × j / {steps}, j = 1..{steps}: {from} is the growth before the \
+                 first step, {to} is reached in the last step",
+                from = text(l.from_growth),
+                to = text(l.to_growth),
+                taken = operand(l.from_growth)
+            )
         }
         GrowthRule::PerPeriod(p) => format!(
             "growth rule: per period, {} rates applied in order, one per growth step",
@@ -771,7 +772,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                 last_value_formula = format!(
                     "{previous} × (1 + {g})",
                     previous = text(previous),
-                    g = crate::num::operand(g)
+                    g = operand(g)
                 );
                 if first_value_formula.is_none() {
                     first_value_formula = Some(last_value_formula.clone());

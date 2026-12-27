@@ -19,7 +19,7 @@ use crate::error::{self, locate_overflow, FairmarkError, Found, MinimumInput, Re
 use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_converted_rate, check_growth, check_rate, MAX_PERIODS};
 use crate::method::Method;
-use crate::num::{div, text, total};
+use crate::num::{div, operand, text, total};
 use crate::present_value as shared;
 use crate::rates::BuildingBlocks;
 use crate::rates::{real_nominal, FisherDirection, RealNominal, RealNominalInput};
@@ -722,7 +722,7 @@ pub(crate) fn terminal_weight(
         format!(
             "{pv_terminal} / {denominator}",
             pv_terminal = text(pv_terminal),
-            denominator = crate::num::operand(denominator)
+            denominator = operand(denominator)
         ),
         w,
     );
@@ -1757,9 +1757,9 @@ fn project(
                         format!(
                             "{from} + ({to} − {taken}) × {j} / {m}",
                             from = text(from),
-                            taken = crate::num::operand(from),
+                            taken = operand(from),
                             to = text(to),
-                            m = crate::num::operand(m)
+                            m = operand(m)
                         ),
                         g,
                     );
@@ -1800,11 +1800,7 @@ fn project(
                     let flow = crate::num::grown(prev, g).map_err(&beyond)?;
                     ex.step(
                         format!("Period {k}: flow"),
-                        format!(
-                            "{prev} × (1 + {g})",
-                            prev = text(prev),
-                            g = crate::num::operand(g)
-                        ),
+                        format!("{prev} × (1 + {g})", prev = text(prev), g = operand(g)),
                         flow,
                     );
                     (flow, at.clone())
@@ -1855,7 +1851,7 @@ fn implied_last_growth(ex: &mut Explain, projected: &[Projected]) {
             Ok(g) => {
                 ex.step(
                     "Implied growth of the last given period",
-                    format!("{} / {} − 1", text(last.flow), crate::num::operand(p)),
+                    format!("{} / {} − 1", text(last.flow), operand(p)),
                     g,
                 );
                 None
@@ -1863,7 +1859,7 @@ fn implied_last_growth(ex: &mut Explain, projected: &[Projected]) {
             Err(_) => Some(format!(
                 "the quotient F_N / F_(N−1) = {} / {} is beyond the decimal range",
                 text(last.flow),
-                crate::num::operand(p)
+                operand(p)
             )),
         },
     };

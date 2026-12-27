@@ -12,7 +12,7 @@ use crate::error::Result;
 use crate::explain::Explain;
 use crate::input_checks::check_growth;
 use crate::method::Method;
-use crate::num::{div, formulas_convention, once, quotient, text};
+use crate::num::{div, formulas_convention, once, operand, quotient, text};
 use crate::wide::Exact;
 
 /// Input of `tv.value_driver`.
@@ -126,11 +126,7 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
     let rr = div(g, ronic)?;
     ex.step(
         "Reinvestment rate",
-        format!(
-            "{g} / {ronic}",
-            g = text(g),
-            ronic = crate::num::operand(ronic)
-        ),
+        format!("{g} / {ronic}", g = text(g), ronic = operand(ronic)),
         rr,
     );
     if rr > Decimal::ONE {
@@ -153,7 +149,7 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
         format!(
             "{nopat} × (1 − {rr})",
             nopat = text(nopat),
-            rr = crate::num::operand(rr)
+            rr = operand(rr)
         ),
         fcf,
     );
@@ -172,11 +168,7 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
         let tv = div(nopat, r)?;
         ex.step(
             "Terminal value at N (RONIC = r)",
-            format!(
-                "{nopat} / {r}",
-                nopat = text(nopat),
-                r = crate::num::operand(r)
-            ),
+            format!("{nopat} / {r}", nopat = text(nopat), r = operand(r)),
             tv,
         );
         tv
@@ -201,7 +193,7 @@ pub fn value_driver(input: &ValueDriverInput) -> Result<(ValueDriverOutput, Expl
                 "{fcf} / ({r} − {g})",
                 fcf = text(fcf),
                 r = text(r),
-                g = crate::num::operand(g)
+                g = operand(g)
             ),
             tv,
         );

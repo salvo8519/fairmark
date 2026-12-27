@@ -467,7 +467,10 @@ fn unlevered_beta_is_one_exact_expression() {
 /// 3.9646425996437776006120467135.
 #[test]
 fn peer_median_is_one_exact_expression() {
-    let peer = |name: &str, beta: &str| json!({"name": name, "levered_beta": beta, "debt_to_equity": "0", "tax_rate": "0"});
+    let peer = |name: &str, beta: &str| {
+        json!({"name": name, "levered_beta": beta,
+               "debt_to_equity": "0", "tax_rate": "0"})
+    };
     let out = ok(
         "coc.beta_peers",
         &json!({"formula": "harris_pringle", "statistic": "median",

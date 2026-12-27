@@ -13,7 +13,7 @@ use crate::error::Result;
 use crate::explain::Explain;
 use crate::input_checks::check_growth;
 use crate::method::Method;
-use crate::num::{div, formulas_convention, quotient, text};
+use crate::num::{div, formulas_convention, operand, quotient, text};
 use crate::wide::Exact;
 
 /// Input of `tv.normalised_income`.
@@ -131,11 +131,7 @@ pub fn normalised_income(
             let tv = div(income, i)?;
             ex.step(
                 "Terminal value at N",
-                format!(
-                    "{income} / {i}",
-                    income = text(income),
-                    i = crate::num::operand(i)
-                ),
+                format!("{income} / {i}", income = text(income), i = operand(i)),
                 tv,
             );
             tv
@@ -158,7 +154,7 @@ pub fn normalised_income(
                     "{income} / ({i} − {g})",
                     income = text(income),
                     i = text(i),
-                    g = crate::num::operand(g)
+                    g = operand(g)
                 ),
                 tv,
             );

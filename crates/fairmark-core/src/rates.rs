@@ -9,7 +9,7 @@
 //! digit (class 3). The methods state the arithmetic they use in `explain.conventions`
 //! ([`BuildingBlocks`]).
 
-use crate::num::text;
+use crate::num::{operand, text};
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -846,16 +846,16 @@ pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Expl
             num::quotient(&one_r.sub(&one_i), &one_i, "division").map_err(&beyond)?,
             format!(
                 "(1 + {}) / (1 + {}) − 1",
-                crate::num::operand(input.rate),
-                crate::num::operand(input.inflation)
+                operand(input.rate),
+                operand(input.inflation)
             ),
         ),
         FisherDirection::ToNominal => (
             num::once(&one_r.mul(&one_i).sub(&Exact::one()), "multiplication").map_err(&beyond)?,
             format!(
                 "(1 + {}) × (1 + {}) − 1",
-                crate::num::operand(input.rate),
-                crate::num::operand(input.inflation)
+                operand(input.rate),
+                operand(input.inflation)
             ),
         ),
     };

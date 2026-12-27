@@ -468,8 +468,8 @@ versions. Recomputing any step from what it writes now gives its value.
   gave 7.739404010456888596161267727. A partial result beyond the decimal range no longer raises
   `FM-E008` when the value fits. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`,
   `tv.limited_horizon`, `rates.convert` and `dcf.free_cash_flows` do not change. One golden case
-  pins a version and moves with it; no expected value changes. The contracts are unchanged, except for two output fields added to
-  `statements.reorganise`. The
+  pins a version and moves with it; no expected value changes. The contracts are unchanged,
+  except for two output fields added to `statements.reorganise`. The
   loans and the statements change more than that, as follows.
 - **`loans.number_of_instalments`: the final instalment and the number of instalments.** Version
   3 rounded every amount owed of its balance recurrence; version 4 holds each exactly. The final

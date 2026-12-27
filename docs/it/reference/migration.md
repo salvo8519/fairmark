@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 6d8543e131f0
+source_hash: f05eaf8e576c
 ---
 # Migrazione dalla 0.1.0-alpha.1
 

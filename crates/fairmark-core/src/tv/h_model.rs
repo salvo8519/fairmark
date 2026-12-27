@@ -155,7 +155,7 @@ pub fn h_model(input: &HModelInput) -> Result<(HModelOutput, Explain)> {
         format!(
             "{cf} × (1 + {gl}) / ({r} − {gl})",
             cf = text(cf),
-            gl = crate::num::operand(gl),
+            gl = operand(gl),
             r = text(r)
         ),
         stable,
@@ -172,9 +172,9 @@ pub fn h_model(input: &HModelInput) -> Result<(HModelOutput, Explain)> {
         format!(
             "{cf} × {h} × ({gs} − {gl}) / ({r} − {gl})",
             cf = text(cf),
-            h = crate::num::operand(h),
+            h = operand(h),
             gs = text(gs),
-            gl = crate::num::operand(gl),
+            gl = operand(gl),
             r = text(r)
         ),
         extra,

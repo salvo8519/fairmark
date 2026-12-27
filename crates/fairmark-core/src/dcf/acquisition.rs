@@ -18,7 +18,7 @@ use super::terminal::TerminalOutput;
 use crate::diagnostics::{NotComputed, Permitted};
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
-use crate::num::{self, text};
+use crate::num::{self, operand, text};
 use crate::present_value::{self as shared, Curve, FlowTime};
 use crate::rates::Compounding;
 use crate::tvm::{
@@ -233,7 +233,7 @@ fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> 
             "{} + ({} − {})",
             text(-price),
             text(compared),
-            crate::num::operand(dcf.discounted)
+            operand(dcf.discounted)
         ),
         at_zero,
     );
@@ -436,7 +436,7 @@ pub(crate) fn evaluate(
         Ok(npv) => {
             ex.step(
                 "Acquisition: NPV",
-                format!("{} − {}", text(compared), crate::num::operand(price)),
+                format!("{} − {}", text(compared), operand(price)),
                 npv,
             );
             out.npv = Some(npv);
