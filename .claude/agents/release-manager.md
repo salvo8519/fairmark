@@ -2,6 +2,7 @@
 name: release-manager
 description: Prepares a release end to end — readiness checks, version bump, changelog, release PR — and verifies the published artifacts afterwards. Use when the maintainer asks to cut a release.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: opus
 ---
 
 <!-- Generated from .agents/agents/release-manager.md by scripts/sync_agents.py. Edit the source, not this file. -->

@@ -15,6 +15,7 @@ PAGES = [
     for page in [
         DOCS / lang / "index.md",
         DOCS / lang / "getting-started" / "quickstart.md",
+        DOCS / lang / "guides" / "quickstart-python.md",
         *sorted((DOCS / lang / "methods").glob("*.md")),
     ]
     if page.exists()

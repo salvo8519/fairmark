@@ -7,7 +7,7 @@ How the pieces fit together (roles, memory tiers, sprint lanes, gates) is descri
 | Path | Content | Read by |
 | --- | --- | --- |
 | `skills/<name>/SKILL.md` | Workflows packaged as Agent Skills (open standard) | Codex, Cursor, Gemini CLI, Copilot and other agents natively; Claude Code via `.claude/skills` |
-| `agents/<name>.md` | Role definitions used as subagents: front matter `name`, `description`, `tools` (Claude Code tool names), then the instructions | Claude Code via `.claude/agents`, Codex via `.codex/agents`, Cursor via `.cursor/agents`, Copilot via `.github/agents` |
+| `agents/<name>.md` | Role definitions used as subagents: front matter `name`, `description`, `tools` (Claude Code tool names), `model` (Claude Code values), then the instructions | Claude Code via `.claude/agents`, Codex via `.codex/agents`, Cursor via `.cursor/agents`, Copilot via `.github/agents` |
 
 `scripts/sync_agents.py` (`uv run just generate`) writes every mirror; CI fails when one is
 stale or edited by hand. The table of agent systems is on the

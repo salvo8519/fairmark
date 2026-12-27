@@ -1,6 +1,6 @@
 ---
 source: guides/mcp.md
-source_hash: 5eb961295d58
+source_hash: 3a97cc389359
 ---
 # Server MCP
 
@@ -44,6 +44,10 @@ imposta l'URL `http://<host>:8765/mcp`. L'agente vede ogni metodo di Fairmark co
 Il server ascolta su `127.0.0.1` per impostazione predefinita. Esponilo in rete solo dietro un
 tuo sistema di autenticazione (reverse proxy, VPN): la modalità HTTP non ha un controllo
 d'accesso integrato.
+
+In ascolto su `127.0.0.1`, il server risponde solo alle richieste indirizzate a quel nome: un
+client in un container riceve HTTP 421 `Invalid Host header`. La
+[guida rapida per n8n](quickstart-n8n.md) tratta questo caso.
 
 ## Meno tool o tool più piccoli
 

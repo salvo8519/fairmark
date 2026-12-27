@@ -2,6 +2,7 @@
 name: code-reviewer
 description: Reviews the current diff against AGENTS.md, the constitution and the relevant spec. Use after every implementation task and before opening a PR. Read-only.
 tools: Read, Grep, Glob, Bash
+model: opus
 ---
 
 <!-- Generated from .agents/agents/code-reviewer.md by scripts/sync_agents.py. Edit the source, not this file. -->

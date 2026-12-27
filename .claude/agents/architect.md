@@ -2,6 +2,7 @@
 name: architect
 description: Designs structural changes and records them as ADRs — module boundaries, new adapters, schema evolution, cross-cutting conventions. Use before any change that affects more than one crate or package, or that touches the constitution.
 tools: Read, Grep, Glob, Write, Edit
+model: opus
 ---
 
 <!-- Generated from .agents/agents/architect.md by scripts/sync_agents.py. Edit the source, not this file. -->

@@ -2,6 +2,7 @@
 name: test-engineer
 description: Writes tests from a spec's acceptance criteria before implementation — golden cases with independent reference values, property tests and error-case tests. Use at the start of every implementation task.
 tools: Read, Grep, Glob, Write, Edit, Bash
+model: opus
 ---
 
 <!-- Generated from .agents/agents/test-engineer.md by scripts/sync_agents.py. Edit the source, not this file. -->

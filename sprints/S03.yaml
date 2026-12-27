@@ -5,7 +5,7 @@ end: 2027-01-06
 # The issues span M1, M2 and M3, all shipped by release 0.1.0; the sprint is filed under the
 # milestone of the release.
 milestone: "M3 · Agent layer and v0.1 release"
-status: active
+status: done
 # Maintainer decisions of 2026-12-21: #36 includes the additions of the practice audit
 # (changes of operating fixed assets, provisions and capital employed, and the check of the
 # sources of financing; SPEC-0011 Open question 12); error messages are unified by #402 (codes
