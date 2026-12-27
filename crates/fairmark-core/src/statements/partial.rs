@@ -24,6 +24,12 @@ pub(crate) enum Partial {
     /// lines rounded once (the totals rule), and the exact value of the sum of the exact terms,
     /// with no rounding of any amount before it, which an identity compares (SPEC-0005 R64).
     Summed(Decimal, Exact),
+    /// An amount known exactly that no decimal can show: a sum beyond the range of a decimal,
+    /// held with its exact value alone so that the relations it enters are still decided
+    /// (SPEC-0005 R65). Only `Checks::held` makes one, when it defers the `FM-E008` of the
+    /// amount; `Checks::stop` then ends the year with the relations that differ or, when none
+    /// does, with that `FM-E008`, so that no output is ever read from it.
+    Beyond(Exact),
     Missing(Vec<BTreeSet<String>>),
 }
 
@@ -52,8 +58,8 @@ impl Partial {
     /// then the ways to derive it from its parts (`derived`), when they are missing too.
     pub(crate) fn or_derived(given: &Partial, derived: &Partial) -> Partial {
         match (given, derived) {
-            (Self::Known(_) | Self::Summed(..), _) => given.clone(),
-            (_, Self::Known(_) | Self::Summed(..)) => derived.clone(),
+            (Self::Known(_) | Self::Summed(..) | Self::Beyond(_), _) => given.clone(),
+            (_, Self::Known(_) | Self::Summed(..) | Self::Beyond(_)) => derived.clone(),
             (Self::Missing(a), Self::Missing(b)) => {
                 Self::Missing(minimal(a.iter().chain(b).cloned()))
             }
@@ -67,10 +73,11 @@ impl Partial {
         }
     }
 
+    /// The amount shown; none when it is missing or beyond the range of a decimal.
     pub(crate) fn value(&self) -> Option<Decimal> {
         match self {
             Self::Known(v) | Self::Summed(v, _) => Some(*v),
-            Self::Missing(_) => None,
+            Self::Beyond(_) | Self::Missing(_) => None,
         }
     }
 
@@ -79,7 +86,7 @@ impl Partial {
     pub(crate) fn exact(&self) -> Option<Exact> {
         match self {
             Self::Known(v) => Some(Exact::of(*v)),
-            Self::Summed(_, exact) => Some(exact.clone()),
+            Self::Summed(_, exact) | Self::Beyond(exact) => Some(exact.clone()),
             Self::Missing(_) => None,
         }
     }
@@ -105,14 +112,14 @@ impl Partial {
     }
 
     pub(crate) fn is_known(&self) -> bool {
-        matches!(self, Self::Known(_) | Self::Summed(..))
+        matches!(self, Self::Known(_) | Self::Summed(..) | Self::Beyond(_))
     }
 
     /// The ways to complete the missing inputs, each a set of pointers; empty for a known
     /// amount.
     pub(crate) fn missing(&self) -> Vec<BTreeSet<String>> {
         match self {
-            Self::Known(_) | Self::Summed(..) => Vec::new(),
+            Self::Known(_) | Self::Summed(..) | Self::Beyond(_) => Vec::new(),
             Self::Missing(m) => m.clone(),
         }
     }
@@ -120,10 +127,12 @@ impl Partial {
     /// The signed sum of `terms`: missing when a term is missing, with every way to complete
     /// the missing terms, one way of each combined. A known sum is the exact sum of the terms
     /// rounded once (the totals rule, `num::total`); `FM-E008` when the sum, not a partial
-    /// sum, exceeds the decimal range.
+    /// sum, exceeds the decimal range. A sum with a term beyond the range (`Beyond`), whose
+    /// `FM-E008` is already deferred, is held the same way: its exact value alone.
     pub(crate) fn sum(terms: &[(Sign, &Partial)]) -> Result<Partial> {
         let mut missing: Vec<BTreeSet<String>> = vec![BTreeSet::new()];
         let mut any_missing = false;
+        let any_beyond = terms.iter().any(|(_, t)| matches!(t, Self::Beyond(_)));
         // The values shown, for the amount shown (the totals rule), and the exact values, for
         // the identities (SPEC-0005 R64).
         let mut shown = Vec::with_capacity(terms.len());
@@ -143,7 +152,7 @@ impl Partial {
                     );
                 }
                 // A known term after a missing one adds to sums that the result never reads.
-                Self::Known(_) | Self::Summed(..) => {
+                Self::Known(_) | Self::Summed(..) | Self::Beyond(_) => {
                     let (v, e) = (
                         term.value().unwrap_or_default(),
                         term.exact().unwrap_or_else(Exact::zero),
@@ -161,13 +170,26 @@ impl Partial {
                 }
             }
         }
-        Ok(if !any_missing {
+        Ok(if any_missing {
+            Self::Missing(missing)
+        } else if any_beyond {
+            Self::Beyond(exact)
+        } else {
             // The amount shown is the exact sum of the values shown, rounded once (the totals
             // rule); beside it the exact value of the sum of the exact terms, which carries no
             // rounding of the amounts before it (SPEC-0005 R64).
             Self::Summed(num::total(shown)?, exact)
-        } else {
-            Self::Missing(missing)
+        })
+    }
+
+    /// The exact value of the signed sum of `terms`; none when a term is missing.
+    pub(crate) fn exact_sum(terms: &[(Sign, &Partial)]) -> Option<Exact> {
+        terms.iter().try_fold(Exact::zero(), |sum, (sign, term)| {
+            let exact = term.exact()?;
+            Some(match sign {
+                Sign::Plus => sum.add(&exact),
+                Sign::Minus => sum.sub(&exact),
+            })
         })
     }
 
@@ -289,8 +311,9 @@ pub(crate) const ROUNDING_DIFFERENCE_CONVENTION: &str =
 /// target, and the rounding difference is the target shown less the exact sum of the lines
 /// shown, so that the step, written with that line when it is not zero, still adds up to the
 /// last digit (the totals rule). The exact value of the total is the exact sum of the exact
-/// terms, without the rounding difference. When the total or the target is missing, the total
-/// is the plain one of [`total`] and no rounding difference is applied: it is zero.
+/// terms, without the rounding difference. When the total or the target is missing, or cannot
+/// be shown (`Partial::Beyond`), the total is the plain one of [`total`] and no rounding
+/// difference is applied: it is zero.
 pub(crate) fn tied_total(
     ex: &mut Explain,
     label: &str,
@@ -299,7 +322,7 @@ pub(crate) fn tied_total(
 ) -> Result<Tied> {
     let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
     let sum = Partial::sum(&signed)?;
-    let (Some(exact), Some(shown)) = (sum.exact(), target.value()) else {
+    let (Some(exact), Some(shown), Some(_)) = (sum.exact(), target.value(), sum.value()) else {
         return Ok(Tied {
             total: total(ex, label, terms)?,
             rounding_difference: Decimal::ZERO,

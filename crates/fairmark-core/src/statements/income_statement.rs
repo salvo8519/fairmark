@@ -2398,7 +2398,7 @@ pub(crate) fn reclassified(
                                       terms: &[(Sign, &str, &Partial)],
                                       components: Vec<String>|
      -> Result<(Partial, Vec<String>)> {
-        let derived = total(ex, &format!("{label} from its components ({year})"), terms)?;
+        let derived = checks.total(ex, &format!("{label} from its components ({year})"), terms)?;
         given_or_derived(
             &mut checks,
             &BY,
@@ -2513,14 +2513,21 @@ pub(crate) fn reclassified(
         (Plus, "profit before tax", &pbt),
         (Minus, "income taxes", &taxes),
     ];
+    // A net income that no decimal can show is held with its exact value for the relation
+    // below (R65); no rounding difference is applied to it.
+    let net_label = format!("Net income from its components ({year})");
     let super::partial::Tied {
         total: net_derived,
         rounding_difference,
-    } = tied_net_income(
-        ex,
-        &format!("Net income from its components ({year})"),
-        &net_terms,
-    )?;
+    } = match tied_net_income(ex, &net_label, &net_terms) {
+        Ok(tied) => tied,
+        Err(error) => super::partial::Tied {
+            total: checks.held(Err(error), || {
+                Partial::exact_sum(&net_terms.map(|(s, _, p)| (s, p)))
+            })?,
+            rounding_difference: Decimal::ZERO,
+        },
+    };
     let (net_income, _) = given_or_derived(
         &mut checks,
         &BY,

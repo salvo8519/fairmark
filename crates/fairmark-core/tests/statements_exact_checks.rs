@@ -401,3 +401,180 @@ fn a_change_from_a_negative_amount_writes_it_in_parentheses() {
     let formula = step_formula(&out, "Change in equity (2024 to 2025)");
     assert!(formula.ends_with("= 50 − (-100)"), "{formula}");
 }
+
+/// A reclassified year with `balance_sheet` or `income_statement` as given.
+fn reclassified_year(statement: &str, body: Value) -> String {
+    json!({"years": [{"label": "2024", "date": "2024-12-31",
+        "reclassified": {statement: body}}]})
+    .to_string()
+}
+
+/// The refusal of `input`: `FM-E026` with an entry, among the relations that differ, whose
+/// message shows `difference` and which names every pointer of `pointers`.
+fn refused_with(name: &str, input: &str, difference: &str, pointers: &[&str]) {
+    let error = run("statements.reorganise", input).expect_err(name);
+    assert_eq!(error.code(), "FM-E026", "{name}: {error}");
+    let report = serde_json::to_value(error.to_report()).unwrap();
+    let found = report["errors"].as_array().unwrap().iter().any(|entry| {
+        let named: Vec<&str> = entry["pointers"]
+            .as_array()
+            .map(|all| all.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        entry["code"] == "FM-E026"
+            && entry["message"]
+                .as_str()
+                .unwrap()
+                .contains(&format!("(difference {difference})"))
+            && pointers.iter().all(|pointer| named.contains(pointer))
+    });
+    assert!(found, "{name}: {report}");
+}
+
+/// Fourth round, audit B1 (SPEC-0005 R65): in the reclassified form a relation with a side
+/// beyond the range of a decimal is refused with `FM-E026`, the pointers of both sides and the
+/// exact difference, as in the statutory form; it was `FM-E008` with no pointer, since a total
+/// was rounded for showing before the relation was decided. M = 2^96 − 1 =
+/// 79228162514264337593543950335; the differences are by hand: 1 − 2M =
+/// −158456325028528675187087900669, 2M − (2M − 1) = 1, (M − 1) − M = −1. The reproducer of the
+/// audit for the funds against the sources gave equity as M − 0.01, which has 31 significant
+/// digits: it is read as M (`FM-W001`), so that statement is consistent as read and is the
+/// `FM-E008` of the next test; here equity is M − 1, which a decimal holds.
+#[test]
+fn a_reclassified_relation_beyond_the_decimal_range_is_fm_e026() {
+    let m = "79228162514264337593543950335";
+    let far = "-158456325028528675187087900669";
+    let bs = "/years/0/reclassified/balance_sheet";
+    let is = "/years/0/reclassified/income_statement";
+    let sheet = |extra: Value| {
+        let mut body = json!({"operating_provisions": "0", "non_operating_assets": [],
+            "quasi_equity_items": [], "debt_like_items": []});
+        for (key, value) in extra.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        reclassified_year("balance_sheet", body)
+    };
+    refused_with(
+        "operating working capital given against its components",
+        &sheet(json!({"operating_fixed_assets": m, "equity": "1",
+            "operating_working_capital": {"total": "1", "inventories": m,
+                "trade_receivables": m, "other_operating_assets": "0",
+                "trade_payables": "0", "other_operating_liabilities": "0"},
+            "net_financial_position": {"total": "5"}})),
+        far,
+        &[
+            &format!("{bs}/operating_working_capital/total"),
+            &format!("{bs}/operating_working_capital"),
+        ],
+    );
+    refused_with(
+        "invested capital given against its components",
+        &sheet(json!({"operating_fixed_assets": m, "equity": m, "invested_capital": "1",
+            "operating_working_capital": {"total": m},
+            "net_financial_position": {"total": m}})),
+        far,
+        &[
+            &format!("{bs}/invested_capital"),
+            &format!("{bs}/operating_fixed_assets"),
+        ],
+    );
+    refused_with(
+        "net financial position given against its position",
+        &sheet(json!({"operating_fixed_assets": m, "equity": "1",
+            "operating_working_capital": {"total": "0"},
+            "net_financial_position": {"total": "1", "position": {"gross_debt": m,
+                "cash": "0", "other_items": [{"name": "x", "amount": m}]}}})),
+        far,
+        &[
+            &format!("{bs}/net_financial_position/total"),
+            &format!("{bs}/net_financial_position/position"),
+        ],
+    );
+    refused_with(
+        "total sources given against its components",
+        &sheet(json!({"operating_fixed_assets": "1", "equity": m, "total_sources": "1",
+            "operating_working_capital": {"total": "0"},
+            "net_financial_position": {"total": m}})),
+        far,
+        &[&format!("{bs}/total_sources"), &format!("{bs}/equity")],
+    );
+    refused_with(
+        "funds invested against sources, both beyond the range",
+        &sheet(json!({"operating_fixed_assets": m,
+            "equity": "79228162514264337593543950334",
+            "operating_working_capital": {"total": m},
+            "net_financial_position": {"total": m}})),
+        "1",
+        &[
+            &format!("{bs}/operating_fixed_assets"),
+            &format!("{bs}/equity"),
+        ],
+    );
+    refused_with(
+        "value added given against its components",
+        &reclassified_year(
+            "income_statement",
+            json!({"value_of_production": m, "external_costs": format!("-{m}"),
+                "personnel_costs": "0", "depreciation_and_amortisation": "0",
+                "other_charges_below_ebitda": "0", "income_from_operating_investments": "0",
+                "investing_result": "0", "non_recurring_result": "0",
+                "financing_result": "0", "income_taxes": "0", "value_added": "1"}),
+        ),
+        far,
+        &[
+            &format!("{is}/value_added"),
+            &format!("{is}/value_of_production"),
+        ],
+    );
+    refused_with(
+        "profit before tax given against its components",
+        &reclassified_year(
+            "income_statement",
+            json!({"profit_before_financing_and_taxes": m, "non_recurring_result": m,
+                "financing_result": "0", "income_taxes": m, "profit_before_tax": "1"}),
+        ),
+        far,
+        &[
+            &format!("{is}/profit_before_tax"),
+            &format!("{is}/non_recurring_result"),
+        ],
+    );
+    refused_with(
+        "net income given against components whose partial sum is beyond the range",
+        &reclassified_year(
+            "income_statement",
+            json!({"profit_before_financing_and_taxes": m, "non_recurring_result": m,
+                "financing_result": "0", "income_taxes": m,
+                "net_income": "79228162514264337593543950334"}),
+        ),
+        "-1",
+        &[&format!("{is}/net_income"), &format!("{is}/income_taxes")],
+    );
+    refused_with(
+        "net income given against a net income beyond the range",
+        &reclassified_year(
+            "income_statement",
+            json!({"profit_before_tax": m, "income_taxes": format!("-{m}"),
+                "net_income": "1"}),
+        ),
+        far,
+        &[&format!("{is}/net_income"), &format!("{is}/income_taxes")],
+    );
+}
+
+/// Fourth round, audit B1: a reclassified year that is consistent, with a total that no
+/// decimal holds, is still `FM-E008`: no relation differs, and the amount cannot be shown.
+/// Fixed assets M and working capital M against equity M and net financial position M: both
+/// sides are 2M exactly (by hand).
+#[test]
+fn a_consistent_reclassified_year_beyond_the_decimal_range_is_fm_e008() {
+    let m = "79228162514264337593543950335";
+    let input = reclassified_year(
+        "balance_sheet",
+        json!({"operating_fixed_assets": m, "operating_working_capital": {"total": m},
+            "operating_provisions": "0", "non_operating_assets": [], "equity": m,
+            "quasi_equity_items": [], "net_financial_position": {"total": m},
+            "debt_like_items": []}),
+    );
+    let (code, message) = refused(&input);
+    assert_eq!(code, "FM-E008", "{message}");
+}

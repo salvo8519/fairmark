@@ -11,8 +11,9 @@ use rust_decimal::Decimal;
 use super::input::{
     Counterparty, Maturing, Payables, StatutoryBalanceSheet, StatutoryIncomeStatement,
 };
-use super::partial::Partial;
+use super::partial::{Partial, Sign};
 use crate::error::{FairmarkError, Reconciliation, Result};
+use crate::explain::Explain;
 use crate::wide::Exact;
 
 /// Outcome of one relation (SPEC-0012: shared with every method through the diagnostics). A
@@ -92,6 +93,9 @@ pub(crate) struct Checks {
     year: String,
     /// The `FM-E026` of the relations that differ, in the order found.
     found: Vec<FairmarkError>,
+    /// The first `FM-E008` of an amount that no decimal can show, deferred until the
+    /// relations are decided ([`Checks::held`]).
+    deferred: Option<FairmarkError>,
 }
 
 impl Checks {
@@ -100,7 +104,46 @@ impl Checks {
             map: BTreeMap::new(),
             year: year.to_owned(),
             found: Vec::new(),
+            deferred: None,
         }
+    }
+
+    /// An amount computed for showing, held for the relations when no decimal can show it
+    /// (SPEC-0005 R65): the `FM-E008` of `shown` is deferred and the amount goes on with its
+    /// exact value alone (`exact`), so that a relation it enters is decided, on exact
+    /// values, before any amount is shown. [`Checks::stop`] then reports the relations that
+    /// differ or, when none does, that `FM-E008`: the statement is consistent and an amount
+    /// of it cannot be shown. Any other error, and an amount without an exact value, is
+    /// returned at once.
+    pub(crate) fn held(
+        &mut self,
+        shown: Result<Partial>,
+        exact: impl FnOnce() -> Option<Exact>,
+    ) -> Result<Partial> {
+        let error = match shown {
+            Ok(amount) => return Ok(amount),
+            Err(error) => error,
+        };
+        match exact() {
+            Some(exact) if error.code() == "FM-E008" => {
+                self.deferred.get_or_insert(error);
+                Ok(Partial::Beyond(exact))
+            }
+            _ => Err(error),
+        }
+    }
+
+    /// [`super::partial::total`], held when the total cannot be shown ([`Checks::held`]).
+    pub(crate) fn total(
+        &mut self,
+        ex: &mut Explain,
+        label: &str,
+        terms: &[(Sign, &str, &Partial)],
+    ) -> Result<Partial> {
+        let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
+        self.held(super::partial::total(ex, label, terms), || {
+            Partial::exact_sum(&signed)
+        })
     }
 
     /// Records a relation that differs; the checks go on, and [`Checks::stop`] reports it.
@@ -110,10 +153,14 @@ impl Checks {
 
     /// R54: every relation that differs, in one error in the canonical order of ADR 0014 G5;
     /// `Ok` when none does. Called once the relations between totals and parts of the year are
-    /// checked, before any output that reads them.
+    /// checked, before any output that reads them. When no relation differs and an amount
+    /// could not be shown, its deferred `FM-E008` ([`Checks::held`]).
     pub(crate) fn stop(&mut self) -> Result<()> {
         if self.found.is_empty() {
-            return Ok(());
+            return match self.deferred.take() {
+                Some(error) => Err(error),
+                None => Ok(()),
+            };
         }
         let mut found = crate::error::Found::new();
         for e in self.found.drain(..) {

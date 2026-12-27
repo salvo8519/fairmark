@@ -8,7 +8,7 @@ use rust_decimal::Decimal;
 use super::balance_sheet::Outputs;
 use super::checks::{given_or_derived, Checks, Derivation, Side};
 use super::input::{ReclassifiedBalanceSheet, ReorganiseInput};
-use super::partial::{total, Partial, Sign};
+use super::partial::{Partial, Sign};
 use super::{
     BalanceSheet, CurrentNonCurrent, NetFinancialPositionBlock, OperatingBlock, Sources, YearBody,
 };
@@ -63,7 +63,13 @@ fn net_financial_position(
                 let from_position = match &n.position {
                     // The total shown by the SPEC-0007 function, with its exact value for
                     // the checks (R65).
-                    Some(pos) => Partial::Summed(pos.total(ex, year)?, pos.exact_total()),
+                    Some(pos) => {
+                        let exact = pos.exact_total();
+                        let shown = pos
+                            .total(ex, year)
+                            .map(|total| Partial::Summed(total, exact.clone()));
+                        checks.held(shown, || Some(exact))?
+                    }
                     None => Partial::lacking(format!("{nfp_at}/position")),
                 };
                 let (independent, independent_used) = given_or_derived(
@@ -79,7 +85,8 @@ fn net_financial_position(
                 let non_current = Partial::of(n.non_current, || format!("{nfp_at}/non_current"));
                 let parts_used = vec![format!("{nfp_at}/current"), format!("{nfp_at}/non_current")];
                 let (nfp_total, nfp_used) = if independent.is_known() {
-                    let parts = Partial::sum(&[(Plus, &current), (Plus, &non_current)])?;
+                    let terms = [(Plus, &current), (Plus, &non_current)];
+                    let parts = checks.held(Partial::sum(&terms), || Partial::exact_sum(&terms))?;
                     checks.equal(
                         "net_financial_position_maturity",
                         Side::of(
@@ -95,7 +102,7 @@ fn net_financial_position(
                     // R5: the total derived from its parts; comparing it with them would compare
                     // it with itself, so the maturity relation is not checked.
                     checks.not_checked("net_financial_position_maturity", parts_used.clone());
-                    let parts = total(
+                    let parts = checks.total(
                         ex,
                         &format!("Net financial position from its parts ({year})"),
                         &[
@@ -166,7 +173,7 @@ pub(crate) fn reclassified(
             let oa = part(n.other_operating_assets, "other_operating_assets");
             let tp = part(n.trade_payables, "trade_payables");
             let ol = part(n.other_operating_liabilities, "other_operating_liabilities");
-            let derived = total(
+            let derived = checks.total(
                 ex,
                 &format!("Operating working capital from its components ({year})"),
                 &[
@@ -177,7 +184,7 @@ pub(crate) fn reclassified(
                     (Minus, "other operating liabilities", &ol),
                 ],
             )?;
-            let twc = total(
+            let twc = checks.total(
                 ex,
                 &format!("Trade working capital ({year})"),
                 &[
@@ -205,7 +212,7 @@ pub(crate) fn reclassified(
     )?;
     let ofa = Partial::of(bs.operating_fixed_assets, || p("operating_fixed_assets"));
     let op_prov = Partial::of(bs.operating_provisions, || p("operating_provisions"));
-    let ic_derived = total(
+    let ic_derived = checks.total(
         ex,
         &format!("Invested capital ({year})"),
         &[
@@ -227,7 +234,8 @@ pub(crate) fn reclassified(
         ic_components,
     )?;
     // R11: the total of each list is a step with every line substituted.
-    let lines_total = |ex: &mut Explain,
+    let lines_total = |checks: &mut Checks,
+                       ex: &mut Explain,
                        lines: Option<Vec<(String, Decimal)>>,
                        key: &str,
                        title: &str|
@@ -243,9 +251,10 @@ pub(crate) fn reclassified(
             .iter()
             .map(|(label, a)| (Plus, label.as_str(), a))
             .collect();
-        total(ex, &format!("{title} ({year})"), &terms)
+        checks.total(ex, &format!("{title} ({year})"), &terms)
     };
     let noa_total = lines_total(
+        &mut checks,
         ex,
         bs.non_operating_assets
             .as_ref()
@@ -253,7 +262,7 @@ pub(crate) fn reclassified(
         "non_operating_assets",
         "Non-operating assets",
     )?;
-    let tfi_derived = total(
+    let tfi_derived = checks.total(
         ex,
         &format!("Total funds invested ({year})"),
         &[
@@ -274,6 +283,7 @@ pub(crate) fn reclassified(
     )?;
     let equity = Partial::of(bs.equity, || p("equity"));
     let q_total = lines_total(
+        &mut checks,
         ex,
         bs.quasi_equity_items
             .as_ref()
@@ -282,6 +292,7 @@ pub(crate) fn reclassified(
         "Quasi-equity items",
     )?;
     let dl_total = lines_total(
+        &mut checks,
         ex,
         bs.debt_like_items
             .as_ref()
@@ -303,7 +314,10 @@ pub(crate) fn reclassified(
         (Plus, "net financial position", &nfp_total),
         (Plus, "debt-like items", &dl_total),
     ];
-    let ts_derived = Partial::sum(&source_terms.map(|(s, _, p)| (s, p)))?;
+    let signed_sources = source_terms.map(|(s, _, p)| (s, p));
+    let ts_derived = checks.held(Partial::sum(&signed_sources), || {
+        Partial::exact_sum(&signed_sources)
+    })?;
     let mut ts_components = vec![p("equity"), p("quasi_equity_items")];
     ts_components.extend(nfp_used);
     ts_components.push(p("debt_like_items"));
@@ -333,7 +347,10 @@ pub(crate) fn reclassified(
         (tfi.exact(), ts.exact()),
         (Some(funds), Some(sources)) if funds.compare(&sources).is_eq()
     );
-    let (ts, sources_rounding) = if balanced {
+    // A side that no decimal can show has its `FM-E008` deferred already (`Checks::held`):
+    // no step is written and no rounding difference applied, and the year ends at `stop`.
+    let shown = tfi.value().is_some() && ts_derived.value().is_some();
+    let (ts, sources_rounding) = if balanced && shown {
         let tied = super::partial::tied_total(ex, &sources_label, &source_terms, &tfi)?;
         if tied.total.is_known() {
             (tied.total, tied.rounding_difference)
@@ -342,11 +359,11 @@ pub(crate) fn reclassified(
             (ts, Decimal::ZERO)
         }
     } else {
-        total(ex, &sources_label, &source_terms)?;
+        checks.total(ex, &sources_label, &source_terms)?;
         (ts, Decimal::ZERO)
     };
     let excess_cash = match &position {
-        Some(pos) => total(
+        Some(pos) => checks.total(
             ex,
             &format!("Excess cash ({year})"),
             &[(
@@ -501,7 +518,7 @@ fn current_non_current(
     let read = |v: Option<Decimal>, k: &str| Partial::of(v, || at(k));
     let fixed_assets = read(block.fixed_assets, "fixed_assets");
     let current_assets = read(block.current_assets, "current_assets");
-    let derived = total(
+    let derived = checks.total(
         ex,
         &format!("Total assets, non-current + current ({year})"),
         &[
