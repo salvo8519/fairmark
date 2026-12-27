@@ -478,8 +478,10 @@ versions. Recomputing any step from what it writes now gives its value.
   version 3 gave 2.6896843895113554987789155555). The number of instalments itself can change:
   20,000 at 5% a period repaid by 1000.0000235424873127452507414 takes 360 instalments, the last
   of 1000.0000235424873127106412629, where version 3 gave 361, the last of about 10^-15. `FM-E021`
-  is decided on the exact interest of the first period, i × P': an instalment above it is
-  accepted also when the interest shown rounds up to the instalment, where version 3 refused it.
+  is decided on the exact condition of the balance recurrence, A × (1 + i) > i × b_1 with b_1
+  the first amount owed (A > i × P / (1 + i) in advance): an instalment that satisfies it is
+  accepted also when the interest shown rounds up to the instalment, where version 3 refused
+  it (1000 at 0.05 in advance repaid by 47.61904761904761904761904762: 1355 instalments).
 - **`loans.amortisation_schedule`: the balances, the final adjustment and the range.** Each
   closing balance is the principal less the principal portions so far, held exactly and rounded
   once; version 4 rounded each balance from the one before it. The principal portions add up to

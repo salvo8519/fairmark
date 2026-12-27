@@ -115,8 +115,8 @@ the interest of a period, or a rounded principal portion of zero, would leave th
 principal to the last instalment. Such a schedule is refused with `FM-E023`, naming the first
 such period and its amounts; round to more decimal places or use fewer instalments.
 
-Instalment $k$ is paid at the end of period $k$ (time $k$): this method version supports
-payments in arrears only.
+Instalment $k$ is paid at the end of period $k$ (time $k$): the method supports payments in
+arrears only.
 
 ## Example
 

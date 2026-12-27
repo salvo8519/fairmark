@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 11b3ab08f01b
+source_hash: 6d8543e131f0
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -509,9 +509,11 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   dove la versione 3 dava 2.6896843895113554987789155555). Può cambiare il numero stesso delle
   rate: 20.000 al 5% per periodo rimborsati con rate di 1000.0000235424873127452507414 richiedono
   360 rate, l'ultima di 1000.0000235424873127106412629, dove la versione 3 ne dava 361, l'ultima
-  di circa 10^-15. `FM-E021` è deciso sulla quota interessi esatta del primo periodo, i × P': una
-  rata che la supera è accettata anche quando gli interessi mostrati si arrotondano alla rata,
-  dove la versione 3 la rifiutava.
+  di circa 10^-15. `FM-E021` è deciso sulla condizione esatta della ricorrenza del debito
+  residuo, A × (1 + i) > i × b_1 con b_1 il primo importo dovuto (A > i × P / (1 + i) con rata
+  anticipata): una rata che la soddisfa è accettata anche quando gli interessi mostrati si
+  arrotondano alla rata, dove la versione 3 la rifiutava (1000 allo 0.05 con rata anticipata
+  rimborsati con rate di 47.61904761904761904761904762: 1355 rate).
 - **`loans.amortisation_schedule`: i debiti residui, la rettifica finale e l'intervallo.** Ogni
   debito residuo di fine periodo è il capitale meno le quote capitale fino a quel periodo, tenuto
   in modo esatto e arrotondato una sola volta; la versione 4 arrotondava ogni debito residuo dal

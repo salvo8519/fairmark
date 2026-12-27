@@ -213,29 +213,32 @@ fn d27_an_overflow_with_a_balloon_names_the_balloon_amount() {
     );
 }
 
-/// Review of pull request #570 (missed mutants of the Down branch of `number_of_instalments`)
-/// and its numerical audit (the condition of `FM-E021` decided exactly). A loan of 10^27 with
-/// payments in advance at a periodic rate of 0.02563, repaid by 24989518637325351247525910.904:
-/// P' = P / 1.02563 is 975010481362674648752474089.1 rounded once, and i × P' is exactly
-/// 24989518637325351247525910.903633, below the instalment, although it rounds to it. So the
-/// loan is repaid, where the interest rounded first gave `FM-E021`. The logarithms give n* near
-/// 2623.4, eight instalments too many next to this boundary (P' is rounded, and the share of the
-/// instalment left after the interest is about 10^-29 of it), and the recurrence moves down:
-/// with b_1 = P and b_k = (b_(k−1) − A) × 1.02563, the first k whose amount owed exceeds A by
-/// at most 10^-20 × P is 2615, and b_2615 rounded once is 16813069909771889857472349.31
-/// (Python `fractions`, the recurrence iterated exactly).
+/// SPEC-0009 R36, AC31 (numerical audit of pull request #570): `FM-E021` is the condition of the
+/// balance recurrence itself, on exact values. A loan of 10^27 with payments in advance at a
+/// periodic rate of 0.02563, repaid by 24989518637325351247525910.904: i × P / (1 + i) is
+/// 24989518637325351247525910.9036… exactly, below the instalment, so the amounts owed fall
+/// and the loan is repaid; the interest on P / (1 + i) rounded first equalled the instalment
+/// and gave `FM-E021`. n* is −ln((A × (1 + i) − i × P) / (A × (1 + i))) / ln(1 + i) =
+/// 2614.6700112713238806960143486 (Python `decimal` at 90 digits on the exact share, taken with
+/// `fractions`), and with b_1 = P and b_k = (b_(k−1) − A) × 1.02563 the first k whose amount
+/// owed exceeds A by at most 10^-20 × P is 2615, with b_2615 rounded once
+/// 16813069909771889857472349.31 (Python `fractions`, the recurrence iterated exactly).
 #[test]
-fn the_recurrence_removes_the_instalments_the_logarithms_add() {
-    let input = json!({"principal": "1000000000000000000000000000", "periodic_rate": "0.02563",
-                       "timing": "due", "instalment": "24989518637325351247525910.904"});
-    let out = run("loans.number_of_instalments", &input.to_string())
-        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+fn fm_e021_is_the_exact_condition_of_the_recurrence() {
+    let run_loan = |principal: &str, rate: &str, instalment: &str| {
+        let input = json!({"principal": principal, "periodic_rate": rate, "timing": "due",
+                           "instalment": instalment});
+        run("loans.number_of_instalments", &input.to_string())
+    };
+    let out = run_loan(
+        "1000000000000000000000000000",
+        "0.02563",
+        "24989518637325351247525910.904",
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
     let v = &out["value"];
     let n_star = Decimal::from_str(v["exact_number_of_periods"].as_str().unwrap()).unwrap();
-    // i × (P' / A) rounds to 1, so n* is −ln((A − i × P') / A) / ln(1 + i) on the values shown:
-    // 2623.4044122005392531718175538 (Python `decimal` at 80 digits), within one unit of the
-    // last digit.
-    let expected = Decimal::from_str("2623.4044122005392531718175538").unwrap();
+    let expected = Decimal::from_str("2614.6700112713238806960143486").unwrap();
     let unit = Decimal::from_str("0.0000000000000000000000001").unwrap();
     assert!((n_star - expected).abs() <= unit, "{n_star}");
     let formula = step(&out, "Exact number of periods")["formula"]
@@ -244,12 +247,50 @@ fn the_recurrence_removes_the_instalments_the_logarithms_add() {
     assert!(formula.contains("rounds to 1 or more"), "{formula}");
     assert_eq!(v["number_of_instalments"], 2615);
     assert_eq!(v["final_instalment"], "16813069909771889857472349.31");
-    // One unit of the last digit lower, the instalment equals the exact interest less
-    // 0.000633: it never repays the loan.
-    let input = json!({"principal": "1000000000000000000000000000", "periodic_rate": "0.02563",
-                       "timing": "due", "instalment": "24989518637325351247525910.903"});
-    let refused = run("loans.number_of_instalments", &input.to_string()).unwrap_err();
+    // One unit of the last digit lower, the instalment is below i × P / (1 + i): never repaid.
+    let refused = run_loan(
+        "1000000000000000000000000000",
+        "0.02563",
+        "24989518637325351247525910.903",
+    )
+    .unwrap_err();
     assert_eq!(refused.code(), "FM-E021");
+    // 1000 at 0.05 in advance: i × P / (1 + i) = 50 / 1.05 = 47.619047619047619047619047619…,
+    // and the instalment 47.61904761904761904761904762 is above it by 9.5 × 10^-28. P / 1.05
+    // rounded to 28 digits made the interest equal to the instalment (`FM-E021`); the loan is
+    // repaid in 1355 instalments, the last of 19.740778790706331283379794989 (Python
+    // `fractions`).
+    let out = run_loan("1000", "0.05", "47.61904761904761904761904762")
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 1355);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "19.740778790706331283379794989"
+    );
+    // 150 at 0.02563 in advance: i × P / (1 + i) = 3.84450 / 1.02563. The instalment
+    // 3.7484277955988026871288866355 is below it (A × (1 + i) − i × P = −3.2 × 10^-29), so the
+    // amounts owed never fall: `FM-E021`, at once, where the product with P / (1 + i) rounded
+    // let it pass and the search never ended. One unit of the last digit higher it is above
+    // (by 7.0 × 10^-29) and the loan is repaid in 2615 instalments, the last of
+    // 2.5219604864657834786208523965 (Python `fractions`, the recurrence on exact integers).
+    // The third loan is refused the same way (A × (1 + i) − i × P = −6.5 × 10^-7), where the
+    // logarithms gave n* = 2603 and the search ended at the limit with `FM-E001`.
+    let never = run_loan("150", "0.02563", "3.7484277955988026871288866355").unwrap_err();
+    assert_eq!(never.code(), "FM-E021");
+    let out = run_loan("150", "0.02563", "3.7484277955988026871288866356")
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 2615);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "2.5219604864657834786208523965"
+    );
+    let never = run_loan(
+        "819945763876112785388094.1",
+        "0.02563",
+        "20490049947978092186750.438055",
+    )
+    .unwrap_err();
+    assert_eq!(never.code(), "FM-E021");
 }
 
 /// Review of pull request #570 (missed mutants of `Amounts::closing` under `every_amount`): a

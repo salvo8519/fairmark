@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 5dfdf8bc7d04
+source_hash: 046cbb5c5f52
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -124,8 +124,8 @@ zero, lascerebbe l'intero capitale all'ultima rata. Un piano di questo tipo è r
 `FM-E023`, che indica il primo di questi periodi e i suoi importi; arrotondare a più decimali o
 usare meno rate.
 
-La rata $k$ si paga alla fine del periodo $k$ (tempo $k$): questa versione del metodo supporta
-solo rate posticipate.
+La rata $k$ si paga alla fine del periodo $k$ (tempo $k$): il metodo supporta solo rate
+posticipate.
 
 ## Esempio
 

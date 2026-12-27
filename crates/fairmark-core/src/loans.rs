@@ -999,14 +999,22 @@ pub fn number_of_instalments(
     let interest = num::mul(i, p_eff).map_err(&beyond)?;
     // One condition, one code: an instalment that never repays the loan is FM-E021 whatever
     // the sign of the rate (with a negative rate and an instalment <= 0 the balance never
-    // reaches zero either). Decision 3, maintainer, 2026-11-08. The condition is decided on
-    // the exact product i × P' of the values shown, never on the interest rounded to a decimal:
-    // an instalment above the exact interest repays the loan, also when the interest shown
-    // rounds up to it (numerical audit of pull request #570).
-    let covers_interest = Exact::of(a)
-        .compare(&Exact::of(i).mul(&Exact::of(p_eff)))
-        .is_gt();
-    if !covers_interest || a <= Decimal::ZERO {
+    // reaches zero either). Decision 3, maintainer, 2026-11-08. The condition is the one of
+    // the balance recurrence itself, on exact values (maintainer rule of 2026-12-26; SPEC-0009
+    // R36): with b_1 the first amount owed, P × (1 + i) rounded once in arrears and P in
+    // advance, b_2 = (b_1 − A) × (1 + i) is below b_1 exactly when A × (1 + i) > i × b_1. The
+    // amounts owed then fall at every instalment; otherwise they never do. Neither P / (1 + i)
+    // rounded nor the interest rounded decides it.
+    let first = match input.timing {
+        AnnuityTiming::Ordinary => num::grown(p, i).map_err(&beyond)?,
+        AnnuityTiming::Due => p,
+    };
+    let base = Exact::one().add(&Exact::of(i));
+    // A × (1 + i), and what is left of it after the interest on b_1: above zero for a loan
+    // that is repaid.
+    let paid = Exact::of(a).mul(&base);
+    let left = paid.sub(&Exact::of(i).mul(&Exact::of(first)));
+    if left.is_negative() || left.is_zero() || a <= Decimal::ZERO {
         return Err(FairmarkError::LoanNeverRepaid {
             instalment: a,
             interest,
@@ -1062,15 +1070,14 @@ pub fn number_of_instalments(
         );
         let ratio = num::mul(i, q).map_err(n_star_beyond)?;
         if ratio >= Decimal::ONE {
-            // The instalment exceeds the exact interest i × P' by less than the quotient shown
-            // holds: i × q rounds to 1 or more, and the form above has no logarithm. n* is then
-            // taken from the exact share of the instalment left after the interest,
-            // (A − i × P') / A, above zero by the check of FM-E021 (class 3: the two
-            // logarithms and their quotient at the working width, rounded once).
-            let left = Exact::of(a).sub(&Exact::of(i).mul(&Exact::of(p_eff)));
-            let share = left.div(&Exact::of(a));
-            let base = Exact::one().add(&Exact::of(i));
-            let e = share
+            // The instalment exceeds the interest by less than the quotient shown holds:
+            // i × q rounds to 1 or more, and the form above has no logarithm. n* is then taken
+            // from the exact share of the instalment left after the interest on b_1,
+            // (A × (1 + i) − i × b_1) / (A × (1 + i)), above zero by the check of FM-E021
+            // (class 3: the two logarithms and their quotient at the working width, rounded
+            // once).
+            let e = left
+                .div(&paid)
                 .and_then(|share| wide::ln(&share))
                 .zip(wide::ln(&base))
                 .and_then(|(numerator, denominator)| numerator.neg().div(&denominator))
@@ -1080,12 +1087,13 @@ pub fn number_of_instalments(
             ex.step(
                 "Exact number of periods",
                 format!(
-                    "−ln(({a} − {i} × {p_eff}) / {a}) / ln(1 + {i}), the exact share of the \
-                     instalment left after the interest: {i} × {q} rounds to 1 or more",
+                    "−ln(({a} × (1 + {i}) − {i} × {first}) / ({a} × (1 + {i}))) / ln(1 + {i}), \
+                     the exact share of the instalment left after the interest on b_1 = \
+                     {first}: {i} × {q} rounds to 1 or more",
                     a = text(a),
                     i = text(i),
-                    p_eff = crate::num::operand(p_eff),
-                    q = crate::num::operand(q)
+                    first = text(first),
+                    q = text(q)
                 ),
                 e,
             );
@@ -1119,11 +1127,9 @@ pub fn number_of_instalments(
     };
     let exact_text = text(exact).to_string();
     let too_many = || too_many(&exact_text);
-    // n* comes from series logarithms: far above the limit it cannot be within one period of
-    // it, so the limit is applied at once; near the limit it is confirmed by the recurrence.
-    if exact > max + Decimal::TWO {
-        return Err(too_many());
-    }
+    // n* comes from series logarithms and, next to the boundary of FM-E021, from a quotient
+    // rounded first: it is the place where the search starts, never what decides. The number
+    // of instalments and the limit of the instalments allowed are decided by the recurrence.
     let nearest = exact.round();
     let candidate = if (exact - nearest).abs() <= WHOLE_PERIOD_TOLERANCE {
         nearest
@@ -1141,12 +1147,9 @@ pub fn number_of_instalments(
     // one. Each amount owed is the exact value of the recurrence from b_1 as its step writes
     // it, its closed form ([`Owed`]), so that no amount owed is rounded before the next one;
     // only the final one is rounded, once (ADR 0019 decision 8). The amounts owed only fall
-    // (the instalment exceeds the interest), so N is found by moving from the candidate.
+    // (the check of FM-E021), so "repaid by instalment k" holds from N on and N is found by
+    // bisection from the candidate ([`first_repaid`]).
     let tolerance = num::mul(p, BALANCE_TOLERANCE)?;
-    let first = match input.timing {
-        AnnuityTiming::Ordinary => num::grown(p, i).map_err(&beyond)?,
-        AnnuityTiming::Due => p,
-    };
     let owed_at = |k: u32| Owed {
         first,
         instalment: a,
@@ -1161,24 +1164,7 @@ pub fn number_of_instalments(
         };
         excess.at_most_zero()
     };
-    let mut count = candidate;
-    if repaid(count)? {
-        // Down: the loan is already repaid by instalment N − 1.
-        while count > 1 && repaid(count - 1)? {
-            count -= 1;
-        }
-    } else {
-        // Up: the amount owed at N still exceeds the instalment. The search ends at the limit
-        // of the instalments allowed.
-        let mut next = None;
-        for k in candidate.saturating_add(1)..=MAX_PERIODS {
-            if repaid(k)? {
-                next = Some(k);
-                break;
-            }
-        }
-        count = next.ok_or_else(too_many)?;
-    }
+    let count = first_repaid(candidate, MAX_PERIODS, repaid)?.ok_or_else(too_many)?;
     let owed = match round_once(&owed_at(count)).map(|(rounded, _)| rounded) {
         Some(rounded) => rounded.value(),
         None => None,
@@ -1216,6 +1202,62 @@ pub fn number_of_instalments(
         },
         ex,
     ))
+}
+
+/// The smallest `k` from 1 to `limit` for which `repaid(k)` holds, `None` when there is none.
+/// `repaid` holds from some `k` on (the amounts owed only fall), so the search is a bisection
+/// that starts at `candidate`, from 1 to `limit`: it doubles its step away from the candidate
+/// until it has one `k` that is not repaid and one that is, then halves the gap between them.
+/// At most about twice the binary logarithm of `limit` evaluations, whatever the distance of
+/// the candidate from the answer.
+fn first_repaid(
+    candidate: u32,
+    limit: u32,
+    repaid: impl Fn(u32) -> Result<bool>,
+) -> Result<Option<u32>> {
+    // `below` is not repaid (0 stands for "before the first instalment"); `at` is repaid.
+    let (mut below, mut at);
+    let mut step = 1;
+    if repaid(candidate)? {
+        at = candidate;
+        loop {
+            let probe = at.saturating_sub(step);
+            if probe == 0 {
+                below = 0;
+                break;
+            }
+            if repaid(probe)? {
+                at = probe;
+                step = step.saturating_mul(2);
+            } else {
+                below = probe;
+                break;
+            }
+        }
+    } else {
+        below = candidate;
+        loop {
+            if below >= limit {
+                return Ok(None);
+            }
+            let probe = below.saturating_add(step).min(limit);
+            if repaid(probe)? {
+                at = probe;
+                break;
+            }
+            below = probe;
+            step = step.saturating_mul(2);
+        }
+    }
+    while at - below > 1 {
+        let middle = below + (at - below) / 2;
+        if repaid(middle)? {
+            at = middle;
+        } else {
+            below = middle;
+        }
+    }
+    Ok(Some(at))
 }
 
 /// The amount owed b_k of the balance recurrence of `loans.number_of_instalments`, b_k =
@@ -1407,8 +1449,8 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
     if input.timing == AnnuityTiming::Due {
         found.push(
             FairmarkError::invalid(
-                "`timing` must be `ordinary`: loans.amortisation_schedule version 1 supports \
-                 payments in arrears only (got `due`)"
+                "`timing` must be `ordinary`: loans.amortisation_schedule supports payments in \
+                 arrears only (got `due`)"
                     .to_owned(),
             )
             .at("/timing", Reason::Enum)
@@ -1838,17 +1880,13 @@ fn schedule(
             }
             let (closing, below_zero) = amounts.closing(&mut owed, opening, principal)?;
             if rounded && below_zero {
-                // A balance below zero by less than a decimal shows is rounded to 0: the message
-                // says so, never "negative (0)".
-                let shown = if closing.is_zero() {
-                    "below zero by less than the precision of a decimal".to_owned()
-                } else {
-                    text(closing).to_string()
-                };
+                // The amounts have at most 28 decimal places, so a balance below zero never
+                // rounds to 0: the amount shown is negative.
                 return Err(FairmarkError::RoundingTooCoarse(format!(
-                    "with `rounding` the outstanding balance would become negative ({shown}) in \
+                    "with `rounding` the outstanding balance would become negative ({closing}) in \
                      period {k} of {n}: raise `rounding.decimal_places` (up to \
-                     {MAX_DECIMAL_PLACES}) or omit `rounding`"
+                     {MAX_DECIMAL_PLACES}) or omit `rounding`",
+                    closing = text(closing)
                 )));
             }
             // The first period, and the first amortising period after a grace period, with the
@@ -2573,6 +2611,33 @@ impl Method for NumberOfInstalments {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `first_repaid` is the smallest k that is repaid, from any candidate, and none when no
+    /// k up to the limit is; it asks a number of times that grows with the logarithm of the
+    /// limit, not with the distance of the candidate (review of pull request #570: the search
+    /// upwards was one evaluation an instalment).
+    #[test]
+    fn first_repaid_bisects_from_the_candidate() {
+        let limit = 10_000;
+        for answer in [1, 2, 3, 7, 64, 65, 2615, 9_999, 10_000] {
+            for candidate in [1, 2, answer.max(2) - 1, answer, answer + 1, 5_000, 10_000] {
+                let candidate = candidate.min(limit);
+                let asked = std::cell::Cell::new(0_u32);
+                let found = first_repaid(candidate, limit, |k| {
+                    asked.set(asked.get() + 1);
+                    Ok(k >= answer)
+                })
+                .unwrap();
+                assert_eq!(found, Some(answer), "candidate {candidate}");
+                assert!(asked.get() <= 30, "{} evaluations", asked.get());
+            }
+        }
+        for candidate in [1, 5_000, 10_000] {
+            assert_eq!(first_repaid(candidate, limit, |_| Ok(false)).unwrap(), None);
+        }
+        let refused = first_repaid(1, limit, |_| Err(FairmarkError::Internal("stop")));
+        assert_eq!(refused.unwrap_err().code(), "FM-E012");
+    }
     // Independent checks of exact powers in the tests, not a calculation path.
     use rust_decimal::MathematicalOps;
 

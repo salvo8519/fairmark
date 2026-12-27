@@ -354,8 +354,8 @@ bancaditalia.it, and the citations SHALL point to those files, not to copies.
 3. **Periodic rate**: the loan methods also accept a periodic rate directly, as `tvm.annuity`
    does; exactly one of the annual rate with compounding and payment frequency, or the
    periodic rate (R1, R1a).
-4. **Timing**: schedules support payments in arrears only in version 1; payments in advance
-   come in a later method version. `loans.instalment` and `tvm.future_value` keep both timings
+4. **Timing**: schedules support payments in arrears only; payments in advance are not
+   supported (decision of version 1, unchanged since). `loans.instalment` and `tvm.future_value` keep both timings
    (R2, R18).
 5. **Balloon and number of instalments**: `loans.number_of_instalments` does not accept a
    balloon amount in version 1 (R8).
@@ -862,26 +862,49 @@ the product first.
   2.6 × 10^-21, outside AC14); the property grid of AC14 passes
   (`loans::tests::schedule_properties_hold_on_a_grid`).
 
-- **AC31** (R36) — `crates/fairmark-core/tests/mutants_loans.rs`: 10^27 in advance at a periodic
-  rate of 0.02563 repaid by 24989518637325351247525910.904 (the exact interest is
-  24989518637325351247525910.903633, which rounds to the instalment) is repaid in 2615
-  instalments, the last of 16813069909771889857472349.31 (Python `fractions`, the recurrence
-  iterated exactly), with n* within one unit of the last digit of 2623.4044122005392531718175538
-  (Python `decimal` at 80 digits); one unit of the last digit lower, the instalment is `FM-E021`.
+- **AC31** (R36) — `crates/fairmark-core/tests/mutants_loans.rs`, expected values from Python
+  `fractions` (the recurrence iterated exactly) and `decimal` at 90 digits (n*). In advance:
+  10^27 at 0.02563 repaid by 24989518637325351247525910.904 has n* within one unit of the last
+  digit of 2614.6700112713238806960143486, 2615 instalments and a final instalment of
+  16813069909771889857472349.31, and one unit of the last digit lower it is `FM-E021`; 1000 at
+  0.05 repaid by 47.61904761904761904761904762 has 1355 instalments, the last of
+  19.740778790706331283379794989; 150 at 0.02563 repaid by 3.7484277955988026871288866355 is
+  `FM-E021`, at once, and repaid by 3.7484277955988026871288866356 has 2615 instalments, the
+  last of 2.5219604864657834786208523965; 819945763876112785388094.1 at 0.02563 repaid by
+  20490049947978092186750.438055 is `FM-E021`. The unit test
+  `first_repaid_bisects_from_the_candidate` bounds the evaluations of the search at 30.
 
-### Review round of 2026-12-27 (pull request #570)
-- **R36** (amends R8; numerical audit and code review of pull request #570) — THE ENGINE SHALL
-  decide `FM-E021` of `loans.number_of_instalments` on the exact product i × P' of the values
-  shown, never on the interest rounded to a decimal: an instalment above the exact interest
-  repays the loan. WHEN i × (P' / A) rounds to 1 or more, the form of n* with the quotient shown
-  has no logarithm, and THE ENGINE SHALL compute n* as −ln((A − i × P') / A) / ln(1 + i), the two
-  logarithms and their quotient at the working width, rounded once (class 3), and say so in the
-  step. The number of instalments is decided by the balance recurrence in every case; the search
-  upwards ends at the limit of the instalments allowed. A balance of exactly zero before the last
-  period of a schedule rounded with `every_amount` is not below zero. A refusal of a balance
-  below zero by less than a decimal shows says so, never "negative (0)". In the methods of this
-  amendment a negative value written after an operator is written between parentheses
-  (`num::operand`).
+### Review rounds of 2026-12-27 (pull request #570)
+- **R36** (amends R8; maintainer rule of 2026-12-26: decisions on exact values) — THE ENGINE
+  SHALL decide `FM-E021` of `loans.number_of_instalments` on the condition of the balance
+  recurrence itself, on exact values: with b_1 the first amount owed (P × (1 + i) rounded once
+  in arrears, P in advance), the amounts owed fall exactly when A × (1 + i) > i × b_1, that is
+  A > i × P / (1 + i) in advance; an instalment that does not satisfy it, or is zero or below,
+  never repays the loan. Neither P / (1 + i) rounded nor the interest rounded decides it. This
+  corrects the wording of the first review round, which compared the instalment with the
+  product of i and of P' as shown: that product is taken on a rounded P', so it refused loans
+  that are repaid (1000 at 0.05 in advance repaid by 47.61904761904761904761904762) and let
+  through loans that are not (150 at 0.02563 in advance repaid by
+  3.7484277955988026871288866355, whose search never ended).
+  1. WHEN i × (P' / A), with the quotient as shown, rounds to 1 or more, the form of n* with
+     that quotient has no logarithm, and THE ENGINE SHALL compute n* from the exact share of
+     the instalment left after the interest on b_1,
+     −ln((A × (1 + i) − i × b_1) / (A × (1 + i))) / ln(1 + i), the two logarithms and their
+     quotient at the working width, rounded once (class 3), and say so in the step.
+  2. Otherwise n* keeps its form with the quotient P' / A as shown (R7). That form is
+     ill-conditioned next to the boundary: 1 − i × P' / A is then small and the last digit of
+     the quotient weighs in proportion to (1 + i)^n*. For 5 × 10^21 in advance at 0.3 repaid
+     by 1153846153846153846153.84616, which exceeds i × P / (1 + i) by 6.2 × 10^-6, the step
+     gives n* = 230.603 where the exact share gives 230.580 (Python `decimal` at 60 digits);
+     both give 231 instalments. n* is therefore where the search starts, never what decides.
+  3. The number of instalments is decided by the balance recurrence in every case: "repaid by
+     instalment k" holds from N on, so N is found by bisection from the candidate, in a number
+     of evaluations that grows with the logarithm of the limit; a loan that needs more than
+     the instalments allowed is `FM-E001`, decided by the recurrence at the limit.
+  4. A balance of exactly zero before the last period of a schedule rounded with
+     `every_amount` is not below zero.
+  5. In the methods of this amendment a negative value written after an operator is written
+     between parentheses (`num::operand`).
 
 ### Interfaces (changes)
 `loans.instalment` 4 → 5, `loans.amortisation_schedule` 4 → 5, `loans.number_of_instalments`

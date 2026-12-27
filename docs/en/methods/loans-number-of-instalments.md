@@ -10,8 +10,8 @@ and holds every amount owed of the balance recurrence exactly, so the final inst
 amount owed rounded once. The number of instalments can change with it: 20,000 at 5% a period
 repaid by 1000.0000235424873127452507414 takes 360 instalments, the last of
 1000.0000235424873127106412629, where version 3, which rounded every amount owed, gave 361 with a
-last instalment of about $10^{-15}$. `FM-E021` is decided on the exact interest of the first period
-(issue #561; see the [migration
+last instalment of about $10^{-15}$. `FM-E021` is decided on the exact condition of the balance
+recurrence (issue #561; see the [migration
 guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 3 computes each
 ratio $\ln(1 + x)/x$ with the logarithm of the engine's one implementation, at 256 bits and rounded
 once, instead of a series on decimals, and in advance divides the principal by $1 + i$ exactly,
@@ -114,7 +114,7 @@ instead of one more instalment of a fraction of a cent.
 | --- | --- |
 | `FM-E001` | Principal 0 or negative, more than 10000 instalments needed, an incomplete or double rate form, a `balloon_amount` field, or a field missing or unknown |
 | `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
-| `FM-E021` | The instalment is 0 or below, or does not exceed $i\,P'$, the interest of the first period, whatever the sign of the rate: the balance never reaches zero. The comparison is exact, on the product of $i$ and $P'$ as shown, not on the interest rounded to a decimal: an instalment above the exact interest is accepted also when the interest shown rounds up to it |
+| `FM-E021` | The instalment is 0 or below, or does not exceed $i\,P'$, the interest of the first period, whatever the sign of the rate: the balance never reaches zero. The comparison is exact and is the condition of the balance recurrence itself: with $b_1$ the first amount owed ($P(1 + i)$ rounded once in arrears, $P$ in advance), the amounts owed fall when $A(1 + i) > i\,b_1$, that is $A > i\,P/(1 + i)$ in advance. Neither $P'$ rounded nor the interest rounded decides it: an instalment above that amount is accepted also when the interest shown rounds up to it, and one at or below it is refused also when the interest shown rounds below it |
 | `FM-E008` | With `reason` `range`: a rate of form (a) that cannot be converted, at `/rate`, as in [`rates.convert`](rates-convert.md#errors); the principal one period before the first instalment, $P / (1 + i)$, beyond the decimal range, at `/principal`, with the rate fields and `/timing` in `pointers`. An exact number of periods beyond the range is the refusal of more than 10000 instalments, `FM-E001` |
 
 ## Accuracy
@@ -134,10 +134,15 @@ $(1 + i)^{n^*}$. For 829,357.22 at 0.69% in advance with an instalment of 5,683.
 $(1 + i)^{n^*}$ is about $1.9 \times 10^{7}$ and $n^*$ differs by about
 $3.3 \times 10^{-19}$. `python/tests/test_reference_loans.py` asserts these figures. At the
 boundary itself, when $i \times q$ rounds to 1 or more, the form above has no logarithm and
-$n^*$ is $-\ln((A - i P')/A) / \ln(1 + i)$, the two logarithms and their quotient at 256 bits,
-rounded once; its step says so. There $P'$, rounded once, weighs most: for $10^{27}$ in advance at
-2.563% a period repaid by 24989518637325351247525910.904, which exceeds the exact interest by
-0.000367, $n^*$ is about 2623.4 and the recurrence gives $N = 2615$. The
+$n^*$ is taken from the exact share of the instalment left after the interest on $b_1$,
+$-\ln\big((A(1 + i) - i\,b_1)/(A(1 + i))\big) / \ln(1 + i)$, the two logarithms and their
+quotient at 256 bits, rounded once; its step says so, and that value is within one unit of its
+last digit. For $10^{27}$ in advance at 2.563% a period repaid by
+24989518637325351247525910.904 it is 2614.6700112713238806960143486 and $N = 2615$. Just
+before that boundary the form with $q$ is ill-conditioned, since $q$ is rounded: for
+$5 \times 10^{21}$ in advance at 30% a period repaid by 1153846153846153846153.84616 the step
+gives $n^* = 230.603$ where the exact share gives 230.580; both give $N = 231$. $n^*$ is where
+the search for $N$ starts, never what decides it. The
 number of instalments and the final instalment do not depend on that accuracy: $N$ is
 confirmed by the balance recurrence, and every amount owed of the recurrence is its exact value
 from $b_1$, in closed form, so the final instalment is the exact amount owed rounded once
