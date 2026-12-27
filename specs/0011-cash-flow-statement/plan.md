@@ -1,7 +1,7 @@
 # SPEC-0011 — Plan
 
-Draft of 2026-12-27, written for issue #253 while the spec is still `Draft`. It becomes
-binding when the maintainer approves the spec; until then no method code is written (AGENTS.md).
+Written on 2026-12-27 for issue #253; binding since the maintainer approved the spec on
+2026-12-27. Method code starts after pull request #570 is merged (Open question 25).
 It follows the answers of the maintainer of 2026-12-27 to Open questions 17 to 25 of the spec.
 
 ## Design

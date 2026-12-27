@@ -1,7 +1,7 @@
 # SPEC-0011 — Tasks
 
 Draft of 2026-12-27 for issue #253. Open questions 17 to 25 were answered by the maintainer on
-2026-12-27. No task starts before the maintainer approves the spec; T0 records that.
+2026-12-27; the maintainer approved the spec on 2026-12-27. T0 waits for pull request #570.
 
 Rules: test first; one task per commit; `[P]` tasks touch disjoint files and can run in
 parallel; tick a task only when `just check` passes. Test first across tasks (AGENTS.md,
