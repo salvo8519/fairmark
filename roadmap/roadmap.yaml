@@ -341,6 +341,7 @@ milestones:
           - { issue: 540, title: "Every input schema carries a verified example (ADR 0014 G1)", status: open }
           - { issue: 559, title: "The exact fraction is a building block (ADR 0019 amendment)", status: done }
           - { issue: 561, title: "Every shown value is exact and rounded once: closed formulas of tv.gordon and tv.h_model, totals of the remaining methods", status: open }
+          - { issue: 577, title: "Cost of capital declares its weight basis and capital structure, and offers both peer beta procedures", status: open }
       - title: "Release readiness for v0.1"
         labels: []
         tasks:
@@ -415,6 +416,7 @@ milestones:
         labels: ["area:python", "area:docs"]
         tasks:
           - { issue: 77, title: "Report generator from multiple results", status: open }
+          - { issue: 578, title: "Basis of value and standpoint declared on a valuation, with a consistency check", tags: [needs-methodology], status: open }
       - title: "Credit analysis and lender practice"
         labels: []
         tasks:
