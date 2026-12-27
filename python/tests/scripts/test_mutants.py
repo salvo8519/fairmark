@@ -575,10 +575,11 @@ def test_partial_is_for_pull_requests_only(tmp_path: Path) -> None:
     ]
 
 
-# ADR 0021 D2, amended on 2026-12-21: the gate job keeps its name (the ruleset requires it) but
-# no longer waits for the mutation run, which is advisory on pull requests; the nightly run on
-# main and the release gate enforce mutation testing. The gate fails on a draft and passes on a
-# ready pull request. Its script is inline bash in ci.yml; the test runs that exact script.
+# ADR 0021 D2, amended on 2026-12-21 and 2026-12-27: the gate job keeps its name (the ruleset
+# requires it) but no longer waits for the mutation run, which is advisory on pull requests; the
+# nightly run on main and the release gate enforce mutation testing. The gate succeeds on every
+# pull request and its summary says whether it saw a draft. Its script is inline bash in ci.yml;
+# the test runs that exact script.
 
 
 def gate_job() -> dict[str, Any]:
@@ -589,11 +590,11 @@ def gate_job() -> dict[str, Any]:
     return job
 
 
-def run_gate(draft: str) -> subprocess.CompletedProcess[str]:
+def run_gate(draft: str, summary: Path) -> subprocess.CompletedProcess[str]:
     (step,) = gate_job()["steps"]
-    env = {**os.environ, "DRAFT": draft}
+    env = {**os.environ, "DRAFT": draft, "GITHUB_STEP_SUMMARY": str(summary)}
     return subprocess.run(
-        ["bash", "-c", step["run"]], env=env, capture_output=True, text=True, check=False
+        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, check=False
     )
 
 
@@ -612,14 +613,22 @@ def test_gate_job_does_not_wait_for_the_mutation_run() -> None:
 @pytest.mark.skipif(
     os.name != "posix" or shutil.which("bash") is None, reason="the gate script is POSIX bash"
 )
-@pytest.mark.parametrize(("draft", "code"), [("true", 1), ("false", 0), ("", 1), ("maybe", 1)])
-def test_gate_passes_a_ready_pull_request_and_fails_a_draft(draft: str, code: int) -> None:
-    done = run_gate(draft)
-    assert done.returncode == code, done
-    if code:  # an unknown value is a draft: fail-closed
-        assert "Draft: mark ready to run mutation testing." in done.stderr
-    else:
-        assert "advisory" in done.stdout and "nightly" in done.stdout
+@pytest.mark.parametrize(
+    ("draft", "words"),
+    [
+        ("true", ["Draft: mutation run starts when marked ready"]),
+        ("false", ["Ready.", "advisory", "nightly"]),
+        ("", ["Draft: mutation run starts when marked ready"]),  # unknown: never "Ready"
+    ],
+)
+def test_gate_succeeds_and_says_what_it_saw(tmp_path: Path, draft: str, words: list[str]) -> None:
+    summary = tmp_path / "summary.md"
+    done = run_gate(draft, summary)
+    assert done.returncode == 0, done
+    text = summary.read_text(encoding="utf-8")
+    assert text == done.stdout
+    for word in words:
+        assert word in text
 
 
 # ADR 0021 D6: the summary writes result.json, which `release.py ready` reads.

@@ -371,6 +371,7 @@ milestones:
           - { issue: 552, title: "Ratios and covenants ready for promotion: every finding of the promotion review and audit fixed", spec: "0007", status: done }
           - { issue: 556, title: "Capital budgeting indicators ready for promotion, and MIRR computed from exact sums", spec: "0016", status: done }
           - { issue: 568, title: "Ratio methods available: the six ratio groups promoted from preview", spec: "0007", status: done }
+          - { issue: 571, title: "A draft pull request no longer fails the mutation testing gate", status: done }
 
   - title: "M4 · Traditional European methods"
     gate: "Golden cases green for every method."

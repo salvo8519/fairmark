@@ -327,9 +327,10 @@ jobs:
     # Required by the ruleset under this name; it no longer waits for mutants-diff (ADR 0021,
     # amendment of 2026-12-21). Mutation testing of a pull request is advisory: its run starts
     # when the pull request is ready and reports in its own check; the nightly run on main and
-    # `release.py ready` enforce it. The gate fails on a draft ("mark ready") and passes on a
-    # ready pull request. Inline bash and no checkout: no file of the pull request runs here.
-    # Tested by python/tests/scripts/test_mutants.py, which runs this script.
+    # `release.py ready` enforce it. The gate succeeds on every pull request, draft or ready, and
+    # says in its summary which of the two it saw (amendment of 2026-12-27): a draft cannot be
+    # merged, and a failure on each push to it only sent e-mail. Inline bash and no checkout: no
+    # file of the pull request runs here. Tested by python/tests/scripts/test_mutants.py.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -337,13 +338,15 @@ jobs:
       - env:
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
-          if [ "$DRAFT" != false ]; then
-            echo "Draft: mark ready to run mutation testing." >&2
-            exit 1
+          if [ "$DRAFT" = false ]; then
+            message="Ready. Mutation testing of the changed lines is advisory on pull requests:
+          see the check 'Mutation testing · changed lines of the core'. The nightly run on main
+          and the release gate enforce it (ADR 0021, amendment of 2026-12-21)."
+          else
+            message="Draft: mutation run starts when marked ready (ADR 0021, amendment of
+          2026-12-27)."
           fi
-          echo "Ready. Mutation testing of the changed lines is advisory on pull requests: see"
-          echo "the check 'Mutation testing · changed lines of the core'. The nightly run on main"
-          echo "and the release gate enforce it (ADR 0021, amendment of 2026-12-21)."
+          printf '%s\n' "$message" | tee -a "$GITHUB_STEP_SUMMARY"
 
   contracts:
     name: Contracts · schema changes and golden cases

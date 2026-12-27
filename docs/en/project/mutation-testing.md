@@ -57,11 +57,12 @@ round, its missed mutants are fixed in that round (Triage rules, below); when it
 nightly run catches them.
 
 The ruleset still requires *Mutation testing · gate*, under the same name, so the ruleset and
-`.github/required-checks.txt` did not change. The gate no longer waits for the mutation job:
+`.github/required-checks.txt` did not change. The gate no longer waits for the mutation job and succeeds on a draft too (amendment of
+2026-12-27), so a green gate does not stand for a mutation run:
 
 | Pull request | Mutation job | Gate |
 | --- | --- | --- |
-| Draft | Skipped | Fails: "Draft: mark ready to run mutation testing." The expected state of a draft |
+| Draft | Skipped | Succeeds within seconds; its summary says "Draft: mutation run starts when marked ready" |
 | Ready | Runs, advisory | Succeeds within seconds, and names the advisory check and the nightly run |
 
 Its script is inline bash in `ci.yml`, with no checkout, so no file of the pull request runs
