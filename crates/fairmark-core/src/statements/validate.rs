@@ -883,10 +883,12 @@ fn lease_current_part(la: &LeaseAdjustment, at: &str) -> Result<()> {
                 left_name: format!(
                     "the current part of the lease liability (`{at}/liability_current`)"
                 ),
-                left: la.liability_current,
+                left: crate::num::text(la.liability_current).to_string(),
                 right_name: format!("the lease liability (`{at}/liability`)"),
-                right: la.liability,
-                difference: crate::num::sub(la.liability_current, la.liability)?,
+                right: crate::num::text(la.liability).to_string(),
+                difference: crate::wide::Exact::of(la.liability_current)
+                    .sub(&crate::wide::Exact::of(la.liability))
+                    .decimal_text(),
                 fix: "the part due within the next financial year cannot exceed the liability: \
                       correct one of them (R21)"
                     .to_owned(),

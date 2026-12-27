@@ -1147,6 +1147,17 @@ impl NetFinancialPosition {
             .ok_or(FairmarkError::Overflow("the net financial position"))
     }
 
+    /// The exact value of [`NetFinancialPosition::total`], gross debt − cash + Σ other items,
+    /// before its one rounding: `statements.reorganise` compares it in its checks, which read
+    /// exact values (SPEC-0005 R65). The total shown is this value rounded once.
+    pub(crate) fn exact_total(&self) -> Exact {
+        Exact::sum(
+            [self.gross_debt, -self.cash]
+                .into_iter()
+                .chain(self.other_items.iter().flatten().map(|i| i.amount)),
+        )
+    }
+
     /// SPEC-0001 R54: the default `[]` of `other_items` not given, for the position at `at`;
     /// `None` when the list is given, even `[]`.
     pub(crate) fn other_items_default(&self, at: &str) -> Option<DefaultApplied> {
@@ -1371,6 +1382,28 @@ pub(crate) fn nfp_balance(
 mod tests {
     use super::*;
 
+    /// The exact total of a position is the value that its total shows rounded once: one
+    /// formula in two forms. 10^28 − 0.4 + (−0.4) is 9999999999999999999999999999.2 exactly
+    /// (by hand) and shows 9999999999999999999999999999.
+    #[test]
+    fn the_exact_total_of_a_position_rounds_to_its_total() {
+        let d = |s: &str| s.parse::<Decimal>().unwrap();
+        let position = NetFinancialPosition {
+            gross_debt: d("10000000000000000000000000000"),
+            cash: d("0.4"),
+            other_items: Some(vec![NfpItem {
+                name: "derivative assets".to_owned(),
+                amount: d("-0.4"),
+            }]),
+        };
+        let exact = position.exact_total();
+        let by_hand = Exact::of(d("9999999999999999999999999999")).add(&Exact::of(d("0.2")));
+        assert!(exact.compare(&by_hand).is_eq());
+        let shown = position.total(&mut Explain::new(""), "2024").unwrap();
+        assert_eq!(shown, d("9999999999999999999999999999"));
+        assert_eq!(crate::num::once(&exact, "addition").unwrap(), shown);
+    }
+
     fn ex() -> Explain {
         Explain::new("test")
     }
@@ -1444,7 +1477,7 @@ mod tests {
         let undefined = RatioValue::undefined("x".into());
         let missing = RatioValue::not_computed(&mut e, "m", BTreeSet::from(["/m".to_owned()]));
         let ok = RatioValue::defined(Decimal::ONE);
-        let zero = |_: &[Exact], _: &[String]| (Exact::of(Decimal::ZERO), String::new());
+        let zero = |_: &[Exact], _: &[String]| (Exact::zero(), String::new());
         let r = composite(
             &mut e,
             "C",

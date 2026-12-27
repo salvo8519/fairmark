@@ -261,7 +261,7 @@ pub enum FairmarkError {
     /// so that every `Result` of the engine stays small.
     #[error(
         "statements do not reconcile: {} is {}, while {} is {} (difference {}); {}",
-        .0.left_name, text(.0.left), .0.right_name, text(.0.right), text(.0.difference), .0.fix
+        .0.left_name, .0.left, .0.right_name, .0.right, .0.difference, .0.fix
     )]
     StatementsDoNotReconcile(Box<Reconciliation>),
 
@@ -593,14 +593,17 @@ pub struct Reconciliation {
     /// The first side, with its JSON pointers and the year, for example "total B, fixed
     /// assets (`/years/0/statutory/balance_sheet/fixed_assets`, 2024)".
     pub left_name: String,
-    /// The amount of the first side, in the currency units of the statements.
-    pub left: Decimal,
+    /// The amount of the first side, in the currency units of the statements: its exact value
+    /// as canonical decimal text, with every digit, also beyond the range of a decimal.
+    pub left: String,
     /// The second side, with the pointers of its components.
     pub right_name: String,
-    /// The amount of the second side, in the currency units of the statements.
-    pub right: Decimal,
-    /// `left − right`, in the currency units of the statements.
-    pub difference: Decimal,
+    /// The amount of the second side, in the currency units of the statements, as exact
+    /// canonical decimal text.
+    pub right: String,
+    /// `left − right`, in the currency units of the statements, as exact canonical decimal
+    /// text: never 0 when the sides differ.
+    pub difference: String,
     /// How to correct the input.
     pub fix: String,
     /// JSON pointers of the fields of both sides, the first side first (the error report's
@@ -2264,10 +2267,10 @@ pub(crate) mod samples {
         FairmarkError::StatementsDoNotReconcile(_) => {
             FairmarkError::StatementsDoNotReconcile(Box::new(Reconciliation {
                 left_name: text(),
-                left: Decimal::ONE,
+                left: text(),
                 right_name: text(),
-                right: Decimal::ONE,
-                difference: Decimal::ONE,
+                right: text(),
+                difference: text(),
                 fix: text(),
                 pointers: Vec::new(),
             }))
@@ -2391,10 +2394,10 @@ mod tests {
         use super::{FairmarkError, Reconciliation};
         let e = FairmarkError::StatementsDoNotReconcile(Box::new(Reconciliation {
             left_name: "left (`/n/total`)".to_owned(),
-            left: rust_decimal::Decimal::ONE,
+            left: "1".to_owned(),
             right_name: "right (`/n/total`)".to_owned(),
-            right: rust_decimal::Decimal::ZERO,
-            difference: rust_decimal::Decimal::ONE,
+            right: "0".to_owned(),
+            difference: "1".to_owned(),
             fix: "correct `/n/total`".to_owned(),
             pointers: vec!["/n/total".to_owned()],
         }))
@@ -2606,10 +2609,10 @@ mod tests {
     fn statements_do_not_reconcile_is_fm_e026_with_both_sides() {
         let e = FairmarkError::StatementsDoNotReconcile(Box::new(Reconciliation {
             left_name: "`/years/0/statutory/balance_sheet/fixed_assets` (total B, 2024)".into(),
-            left: Decimal::from(1_170_001),
+            left: "1170001".into(),
             right_name: "B.I + B.II + B.III".into(),
-            right: Decimal::from(1_170_000),
-            difference: Decimal::ONE,
+            right: "1170000".into(),
+            difference: "1".into(),
             fix: "correct the total or the items".into(),
             pointers: vec!["/years/0/statutory/balance_sheet/fixed_assets".into()],
         }));

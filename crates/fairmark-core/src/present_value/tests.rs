@@ -248,7 +248,7 @@ fn r38_a_sum_at_a_halfway_point_takes_the_exact_route() {
 fn r38_the_exact_sum_over_one_base_equals_the_sum_term_by_term() {
     let rate = dec("0.0731");
     let mut sum = ValueSum::default();
-    let mut by_terms = crate::wide::Exact::of(Decimal::ZERO);
+    let mut by_terms = crate::wide::Exact::zero();
     let base = crate::wide::Exact::one().add(&crate::wide::Exact::of(rate));
     for (t, amount) in [(3, "-17.5"), (0, "-1000"), (7, "-0.001"), (1, "-250")] {
         let factor = CompoundingFactor::periodic(rate, Decimal::from(t)).unwrap();
@@ -303,7 +303,7 @@ fn a_sum_with_a_weak_bound_is_held_from_its_exact_form() {
     assert!(sum.exact_value().compare(&expected).is_eq());
     let held = sum.held().unwrap().to_exact().unwrap();
     let error = held.sub(&expected);
-    let magnitude = if error.compare(&Exact::of(Decimal::ZERO)).is_lt() {
+    let magnitude = if error.compare(&Exact::zero()).is_lt() {
         error.neg()
     } else {
         error

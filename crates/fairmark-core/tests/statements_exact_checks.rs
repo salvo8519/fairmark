@@ -267,3 +267,137 @@ fn a_refusal_shows_the_exact_difference() {
     assert!(message.contains("difference 0.01"), "{message}");
     accepted(&income_statement(services, parts("0.02")));
 }
+
+/// Third round of pull request #570, audit B1. Tangible assets 10^27 and cash 0.04 against
+/// equity 0.54, financial debt 999999999999999999999999999.4, shareholder loans 0.06 and trade
+/// payables 0.04: both sides are 10^27 + 0.04 (by hand). Gross debt, 10^27 − 0.54 exactly, is
+/// shown with one decimal place, and the net financial position recomputed from it differed
+/// from the exact one rounded once: `FM-E012`, on a statement that `main` accepts. The
+/// position and its composition are compared on exact values.
+#[test]
+fn the_net_financial_position_is_compared_on_exact_values() {
+    let out = accepted(&fixture("net_financial_position_consistent"));
+    let sheet = "/value/years/0/balance_sheet";
+    let position = format!("{sheet}/sources/net_financial_position");
+    // The total shown is the one of the position as shown, gross debt − cash rounded once:
+    // with one decimal place at this size, within 0.05 of the difference of the two lines.
+    let lines = amount(&out, &format!("{position}/position/gross_debt"))
+        - amount(&out, &format!("{position}/position/cash"));
+    let total = amount(&out, &format!("{position}/total"));
+    assert!((total - lines).abs() <= units("0.05"), "{total} {lines}");
+    assert_eq!(
+        amount(&out, &format!("{sheet}/sources/total_sources")),
+        amount(&out, &format!("{sheet}/total_funds_invested"))
+    );
+}
+
+/// Third round, audit B2: a reclassified year with the position given. Funds invested
+/// 2 × 10^27; equity 0.86 and a position of gross debt 2 × 10^27 less cash 0.86: the sources
+/// are 2 × 10^27 exactly (by hand). The total of the position entered the check rounded to
+/// 2 × 10^27, the sources became 2 × 10^27 + 0.86 and the statement was refused. With equity
+/// 0.9 the sources are 2 × 10^27 + 0.04: refused with the exact difference, where the rounded
+/// sides were equal and the statement was accepted.
+#[test]
+fn a_position_given_enters_the_checks_with_its_exact_total() {
+    let out = accepted(&fixture("reclassified_consistent"));
+    let sheet = "/value/years/0/balance_sheet";
+    let funds = amount(&out, &format!("{sheet}/total_funds_invested"));
+    let sources = |field: &str| amount(&out, &format!("{sheet}/sources/{field}"));
+    assert_eq!(funds, units("2000000000000000000000000000"));
+    assert_eq!(sources("total_sources"), funds);
+    // R66 in the reclassified form: the lines shown and the rounding difference add up.
+    assert_eq!(
+        sources("equity")
+            + sources("quasi_equity_items_total")
+            + sources("net_financial_position/total")
+            + sources("debt_like_items_total")
+            + sources("rounding_difference"),
+        funds
+    );
+    let (code, message) = refused(&fixture("reclassified_off_by_0_04"));
+    assert_eq!(code, "FM-E026", "{message}");
+    assert!(message.contains("difference -0.04"), "{message}");
+}
+
+/// Maintainer decision of 2026-12-27, extended to every form (R66): a reclassified year whose
+/// net income is derived. Profit before financing and taxes 7 × 10^27, non-recurring result
+/// 0.08, financing result 0.08, income taxes 0.14: the exact net income is 7 × 10^27 + 0.02,
+/// which a decimal of 29 digits shows as 7000000000000000000000000000; profit before tax is
+/// shown as 7000000000000000000000000000.2, so the lines shown give …000.06 and the rounding
+/// difference is −0.06 (by hand). Without it net income was shown as …000.1.
+#[test]
+fn a_derived_net_income_of_a_reclassified_year_ties() {
+    let out = accepted(&fixture("reclassified_net_income_derived"));
+    let statement = "/value/years/0/income_statement";
+    let field = |name: &str| amount(&out, &format!("{statement}/{name}"));
+    assert_eq!(field("net_income"), units("7000000000000000000000000000"));
+    assert_eq!(
+        field("profit_before_tax"),
+        units("7000000000000000000000000000.2")
+    );
+    assert_eq!(field("rounding_difference"), units("-0.06"));
+    assert_eq!(
+        field("profit_before_tax") - field("income_taxes") + field("rounding_difference"),
+        field("net_income")
+    );
+}
+
+/// Third round, review finding 8: a refusal whose amounts exceed the range of a decimal is
+/// still `FM-E026`, with the pointers of both sides and the exact amounts. Total B given as 1
+/// with B.I and B.II of 2^96 − 1 each: the items add up to 158456325028528675187087900670 and
+/// the difference is −158456325028528675187087900669 (by hand). It was `FM-E008` with no
+/// pointer, since the rounding of an amount shown failed first.
+#[test]
+fn a_refusal_beyond_the_decimal_range_is_still_fm_e026() {
+    let max = "79228162514264337593543950335";
+    let input = json!({"years": [{"label": "2024", "date": "2024-12-31", "statutory": {
+        "layout": "ordinary", "balance_sheet": {
+            "fixed_assets": "1",
+            "intangible_assets": {"total": max}, "tangible_assets": {"total": max},
+            "financial_fixed_assets": "0"}}}]});
+    let error = run("statements.reorganise", &input.to_string()).unwrap_err();
+    assert_eq!(error.code(), "FM-E026", "{error}");
+    let message = error.to_string();
+    assert!(
+        message.contains("is 158456325028528675187087900670"),
+        "{message}"
+    );
+    assert!(
+        message.contains("difference -158456325028528675187087900669"),
+        "{message}"
+    );
+    let report = serde_json::to_value(error.to_report()).unwrap();
+    let base = "/years/0/statutory/balance_sheet";
+    assert_eq!(report["pointer"], format!("{base}/fixed_assets"));
+    assert_eq!(report["pointers"].as_array().unwrap().len(), 4, "{report}");
+}
+
+/// Third round, review finding 2: a negative amount of the earlier year is written between
+/// parentheses after the minus sign of a change. Equity of −100 in 2024 (assets 100, financial
+/// debt 200) and of 50 in 2025 (assets 100, financial debt 50): the change is 50 − (−100) = 150
+/// (by hand).
+#[test]
+fn a_change_from_a_negative_amount_writes_it_in_parentheses() {
+    let year = |label: &str, debt: &str, equity: &str| {
+        json!({"label": label, "date": format!("{label}-12-31"), "statutory": {
+            "layout": "ordinary", "balance_sheet": {
+                "subscribed_capital_unpaid": "0", "intangible_assets": {"total": "0"},
+                "tangible_assets": {"total": "100"}, "financial_fixed_assets": "0",
+                "inventories": "0", "receivables": {"total": "0"},
+                "current_financial_assets": "0", "cash": "0",
+                "prepayments_and_accrued_income": {"total": "0"},
+                "equity": {"total": equity}, "provisions": {"total": "0"},
+                "employee_severance_indemnity": {"total": "0"},
+                "payables": {"total": debt, "financial_debt": {"total": debt},
+                             "shareholder_loans": {"total": "0"}, "trade": "0"},
+                "accruals_and_deferred_income": {"total": "0"}}}})
+    };
+    let input = json!({"years": [year("2024", "200", "-100"), year("2025", "50", "50")],
+        "treatments": {"financial_fixed_assets": "non_operating",
+                       "shareholder_loans": "financial_debt",
+                       "derivative_liabilities": "financial_liability"}});
+    let out = accepted(&input.to_string());
+    assert_eq!(out["value"]["changes"][0]["change_in_equity"], "150");
+    let formula = step_formula(&out, "Change in equity (2024 to 2025)");
+    assert!(formula.ends_with("= 50 − (-100)"), "{formula}");
+}

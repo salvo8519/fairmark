@@ -18,7 +18,7 @@ use crate::dates::Date;
 use crate::diagnostics::{Check, CheckStatus, NotComputed, ReasonCode};
 use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
-use crate::num::text;
+use crate::num::{operand, text};
 use crate::wide::Exact;
 
 /// The changes between two consecutive years (R23, R37): each in currency units, the amount of
@@ -262,7 +262,7 @@ pub(crate) fn compute(
                         later = b.name,
                         earlier = a.name,
                         y = text(y),
-                        x = text(x),
+                        x = operand(x),
                     ),
                     change,
                 );
@@ -409,18 +409,17 @@ fn not_computed_entry(
 /// two changes are compared on their exact values (`exact`, R65), never on the changes shown:
 /// each is a difference rounded once, and two totals that are equal exactly can be shown one
 /// unit of their last digit apart when their lines need more digits than a decimal holds.
-/// Without the exact totals the changes shown are compared.
+/// Two changes computed always have their exact totals: without them it is a defect too.
 fn relation(entry: &YearChange, p: usize, exact: Option<&(Exact, Exact)>) -> Result<Check> {
     let status = match (
         entry.change_in_total_funds_invested,
         entry.change_in_total_sources,
+        exact,
     ) {
-        (Some(a), Some(b))
-            if exact.map_or(a == b, |(funds, sources)| funds.compare(sources).is_eq()) =>
-        {
+        (Some(_), Some(_), Some((funds, sources))) if funds.compare(sources).is_eq() => {
             CheckStatus::Reconciled
         }
-        (Some(_), Some(_)) => {
+        (Some(_), Some(_), _) => {
             return Err(FairmarkError::Internal(
                 "statements: change_in_funds_invested_equals_change_in_sources",
             ))
@@ -665,39 +664,34 @@ mod tests {
         assert_eq!(found.unwrap().missing, ["/x"]);
     }
 
-    /// AC30, R39: two computed changes that differ are `FM-E012` naming the relation; equal ones
-    /// are reconciled; a missing one is not checked.
+    /// AC30, R39, R65: two computed changes whose exact values differ are `FM-E012` naming the
+    /// relation, whatever the changes shown; equal exact values are reconciled, also when the
+    /// changes shown are one unit apart; two changes computed without their exact totals are
+    /// a defect; a change not computed is not checked.
     #[test]
     fn the_relation_is_an_internal_invariant() {
         let mut c = change();
         c.change_in_total_funds_invested = Some(Decimal::ONE);
         c.change_in_total_sources = Some(Decimal::TWO);
-        let e = relation(&c, 0, None).unwrap_err();
-        assert_eq!(e.code(), "FM-E012");
-        assert!(e.to_string().contains(RELATION), "{e}");
-        // R65: the exact changes decide. Shown 1 and 2 with equal exact changes reconcile;
-        // shown equal with exact changes that differ are a defect.
         let (one, two) = (Exact::of(Decimal::ONE), Exact::of(Decimal::TWO));
         let equal = (one.clone(), one.clone());
-        assert_eq!(
-            relation(&c, 0, Some(&equal)).unwrap().status,
-            CheckStatus::Reconciled
-        );
-        c.change_in_total_sources = Some(Decimal::ONE);
         let differ = (one, two);
-        assert_eq!(
-            relation(&c, 0, Some(&differ)).unwrap_err().code(),
-            "FM-E012"
-        );
-        let check = relation(&c, 3, None).unwrap();
+        let check = relation(&c, 3, Some(&equal)).unwrap();
         assert_eq!(check.status, CheckStatus::Reconciled);
         assert_eq!(check.pointer, "/value/changes/3");
         assert!(check.pointers.is_empty());
+        c.change_in_total_sources = Some(Decimal::ONE);
+        let e = relation(&c, 0, Some(&differ)).unwrap_err();
+        assert_eq!(e.code(), "FM-E012");
+        assert!(e.to_string().contains(RELATION), "{e}");
+        assert_eq!(relation(&c, 0, None).unwrap_err().code(), "FM-E012");
         c.change_in_total_sources = None;
-        assert_eq!(
-            relation(&c, 0, None).unwrap().status,
-            CheckStatus::NotChecked
-        );
+        for exact in [None, Some(&equal)] {
+            assert_eq!(
+                relation(&c, 0, exact).unwrap().status,
+                CheckStatus::NotChecked
+            );
+        }
     }
 
     /// R37: one row per field of [`YearChange`], in the order of its fields, each writing its

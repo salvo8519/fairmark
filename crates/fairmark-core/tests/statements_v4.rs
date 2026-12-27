@@ -1182,7 +1182,15 @@ fn refusal(input: &Value) -> (Value, Decimal, Decimal, Decimal) {
     let fairmark_core::FairmarkError::StatementsDoNotReconcile(r) = e else {
         panic!("not a reconciliation: {e}");
     };
-    (report, r.left, r.right, r.difference)
+    // The amounts are exact decimal texts (third round of pull request #570): those of these
+    // tests are within the range of a decimal.
+    let amount = |text: &str| text.parse::<Decimal>().expect("a decimal");
+    (
+        report,
+        amount(&r.left),
+        amount(&r.right),
+        amount(&r.difference),
+    )
 }
 
 /// AC38, R44: a part beyond one year above a zero amount is refused with `FM-E026`, naming both

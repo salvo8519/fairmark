@@ -488,3 +488,8 @@ audit's reference and the hand derivations of the golden files.
   sources (`partial::tied_total`, one implementation), the two output fields, the step and the
   convention, the reference script, tests AC62, the pages, the glossary, the migration guide and
   the release notes [R66, AC62]
+- [x] T109 Third round of pull request #570: the net financial position on exact values in both
+  forms (`NetFinancialPosition::exact_total`), the amounts of a refusal as exact decimal text
+  (`Exact::decimal_text`), the rounding difference in the reclassified form, the relation
+  between years with its exact totals, the source of R66; tests of AC61 and AC62
+  [R65, R66, AC61, AC62]

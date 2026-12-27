@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: f06ced3227f6
+source_hash: 3a60ea933502
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -25,18 +25,22 @@ patrimoniale (`changes`, si veda [Variazioni tra esercizi](#variazioni-tra-eserc
 Versione del metodo: 6. La versione 6 calcola ogni aggregato e subtotale con la regola dei totali,
 tiene in modo esatto ciò che resta di una fonte dopo le rettifiche e verifica ogni relazione e
 identità su valori esatti, le somme esatte degli importi forniti: un bilancio coerente non è mai
-rifiutato e uno i cui lati differiscono, di qualunque importo, è sempre rifiutato con `FM-E026`
-(issue #561; vedi la [guida alla
+rifiutato e uno i cui lati differiscono, di qualunque importo, è sempre rifiutato con `FM-E026`.
+Il suo risultato ha due nuovi campi, `income_statement.rounding_difference` e
+`balance_sheet.sources.rounding_difference`, le righe che fanno quadrare l'utile netto e total
+sources come mostrati fino all'ultima cifra; valgono 0 per ogni bilancio con importi ordinari
+([Accuratezza](#accuratezza); issue #561; vedi la [guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
 versione 4, mai rilasciata, aggiunge `changes` al risultato, la relazione di ogni coppia di esercizi
 a `diagnostics.checks` e le convenzioni e i passi delle variazioni, e dà parti pari a zero a un
 importo fornito pari a zero senza la sua ripartizione e a una parte non fornita all'interno di un
-aggregato fornito pari a zero (emendamenti J e K). La versione 5 la sostituisce prima di ogni
-rilascio, quindi la 0.1.0 passa dalla versione 3 alla versione 5: un prospetto non fornito lascia
+aggregato fornito pari a zero (emendamenti J e K). La versione 5 la sostituisce, e la versione 6
+sostituisce la versione 5, prima di ogni rilascio, quindi la 0.1.0 passa dalla versione 3 alla
+versione 6. Versione 5: un prospetto non fornito lascia
 `null` ogni output di quel prospetto; la C17-bis ricavata dagli utili e dalle perdite su cambi entra
 nel financing result; le quote oltre l'esercizio fornite senza il loro totale sono lette; e ogni
 incongruenza tra totali e parti di ogni esercizio è segnalata in una sola chiamata (emendamento L).
-Entrambe sono modifiche numeriche rispetto alla versione 3. Vedi la
+Le versioni 4 e 5 sono modifiche numeriche rispetto alla versione 3. Vedi la
 [migrazione](../reference/migration.md#statementsreorganise-versione-4) della versione 4 e quella
 della [versione 5](../reference/migration.md#statementsreorganise-versione-5). La versione 3 chiede
 una data per ogni esercizio quando ce n'è più di uno, accetta gli esercizi in qualsiasi ordine e li
@@ -395,8 +399,8 @@ civilistico, elencano ogni importo spostato (svalutazioni, parti `investing` e `
 righe del leasing, rivalutazioni del TFR, C15, C16 e D) con i pointer effettivamente letti
 (`source_pointers`: D18 e D19 entrambe quando sono lette entrambe; il gruppo B10 a-c, con la correzione,
 quando B10 c è letta come assente; per una rettifica, l'importo della voce che sposta, per
-esempio `/adjustments/0/payments` o `/adjustments/1/interest_cost`), e arrivano al subtotale, in modo esatto. Sui valori esatti, il
-risultato prima delle imposte è uguale ad A − B ± C ± D e l'utile netto alla voce 21, salvo la
+esempio `/adjustments/0/payments` o `/adjustments/1/interest_cost`), e arrivano al subtotale, in
+modo esatto. Sui valori esatti, il risultato prima delle imposte è uguale ad A − B ± C ± D e l'utile netto alla voce 21, salvo la
 differenza dei leasing, canoni − ammortamento − interessi (E4). Anche l'utile netto mostrato è
 uguale alla voce 21, fino all'ultima cifra, con la differenza da arrotondamento di
 [Accuratezza](#accuratezza) quando serve.
@@ -1222,14 +1226,18 @@ Solo addizioni e sottrazioni; nessuna moltiplicazione o divisione.
   contro l'altro: l'utile netto con la voce 21, e total sources con total funds invested. Perché
   siano uguali anche come mostrati, fino all'ultima cifra, ciascuno porta una riga
   `rounding_difference`, la differenza da arrotondamento, come fa la prassi italiana per i
-  bilanci in unità di euro (la riserva da arrotondamento nel patrimonio netto e le differenze
-  da arrotondamento nel conto economico). `income_statement.net_income` è l'utile netto esatto
+  bilanci redatti in unità di euro senza cifre decimali (art. 2423, sesto comma, del codice
+  civile): gli importi arrotondati all'unità non sommano più, e la prassi consolidata espone la
+  differenza come riserva da arrotondamento nel patrimonio netto e come differenza da
+  arrotondamento nel conto economico. `income_statement.net_income` è l'utile netto esatto
   arrotondato una sola volta, la voce 21 come fornita quando il bilancio la fornisce (salvo le
   rappresentazioni dei leasing), e `income_statement.rounding_difference` è quell'importo meno
   risultato prima delle imposte − imposte sul reddito come mostrati.
   `balance_sheet.sources.total_sources` è `total_funds_invested` come mostrato, e
   `balance_sheet.sources.rounding_difference` è quell'importo meno le fonti mostrate riga per
-  riga. Ciascuna è sempre presente: 0 per ogni bilancio le cui somme un decimale contiene in
+  riga. Lo stesso vale in entrambe le forme di un esercizio: nella forma riclassificata l'utile
+  netto è quello fornito o derivato dalle sue componenti, e total sources quello fornito o
+  derivato, ovunque i fondi investiti siano uguali alle fonti. Ciascuna è sempre presente: 0 per ogni bilancio le cui somme un decimale contiene in
   modo esatto, e 0 quando il suo totale non è calcolato. Quando non è 0 il passaggio del totale
   scrive la riga "rounding difference", così il passaggio quadra, e un passaggio ne dà la
   formula. Per esempio ricavi di 7 × 10^27 con acquisti 0,86, altri proventi finanziari 0,95 e

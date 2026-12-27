@@ -250,7 +250,8 @@ terms:
   final-period adjustment: rettifica dell'ultima rata
   rounding: arrotondamento
   # SPEC-0005 R66 (maintainer decision of 2026-12-27): the terms of Italian practice for
-  # statements in units of euro; the OIC paragraph is to verify.
+  # statements in units of euro (art. 2423, sixth paragraph, of the Civil Code); established
+  # practice, with no paragraph of an OIC standard found.
   rounding difference: differenza da arrotondamento
   rounding reserve: riserva da arrotondamento
   # SPEC-0001 terminology, verified on 2026-11-08; sources in specs/0001-dcf-complete/spec.md

@@ -1485,8 +1485,8 @@ fn net_financial_position(f: &Financing, ex: &mut Explain) -> Result<Nfp> {
         &format!("Net financial position, non-current ({})", f.year),
         &parts(|c| &c.non_current),
     )?;
-    let (position, composition) = match nfp_total.value() {
-        Some(expected) => {
+    let (position, composition, nfp_total) = match nfp_total.exact() {
+        Some(exact) => {
             let position = NetFinancialPosition {
                 gross_debt: gross.value().unwrap_or_default(),
                 cash: cash_nfp.value().unwrap_or_default(),
@@ -1504,7 +1504,15 @@ fn net_financial_position(f: &Financing, ex: &mut Explain) -> Result<Nfp> {
             // steps restate gross debt and cash "as given"; here they were computed above with
             // their parts substituted, so only the other items and the total are kept.
             let mut scratch = Explain::new("");
-            if position.total(&mut scratch, f.year)? != expected {
+            let shown = position.total(&mut scratch, f.year)?;
+            // The position and the composition hold the same amounts: compared on exact
+            // values (R64, R65), gross debt − cash + the other items against the sum of the
+            // components. The total shown is the one of the position as shown, the exact sum
+            // of its lines rounded once (the totals rule), with the exact value beside it.
+            let mut lines = vec![(Plus, &gross), (Minus, &cash_nfp)];
+            lines.extend(other.iter().map(|(_, amount)| (Plus, amount)));
+            let composed = Partial::sum(&lines)?.exact();
+            if !composed.is_some_and(|c| c.compare(&exact).is_eq()) {
                 return Err(FairmarkError::Internal(
                     "statements: net financial position differs from its composition",
                 ));
@@ -1530,9 +1538,13 @@ fn net_financial_position(f: &Financing, ex: &mut Explain) -> Result<Nfp> {
                     non_current: c.non_current.value(),
                 })
                 .collect();
-            (Some(position), Some(composition))
+            (
+                Some(position),
+                Some(composition),
+                Partial::Summed(shown, exact),
+            )
         }
-        None => (None, None),
+        None => (None, None, nfp_total),
     };
     Ok(Nfp {
         components: comps,
@@ -2287,10 +2299,10 @@ fn identity_error(
                 "total funds invested of the reorganised balance sheet ({year}), from the assets \
                  given"
             ),
-            left: crate::num::once(uses, "addition")?,
+            left: uses.decimal_text(),
             right_name: "the sources, from the liabilities and equity given".to_owned(),
-            right: crate::num::once(sources, "addition")?,
-            difference: crate::num::once(&uses.sub(sources), "subtraction")?,
+            right: sources.decimal_text(),
+            difference: uses.sub(sources).decimal_text(),
             fix: format!(
                 "the assets and the liabilities and equity given do not balance with these items \
                  taken as zero: {}; an amount given differs, or one of these items taken as zero \
@@ -2467,20 +2479,21 @@ fn take(
         vec![who.2],
         Some(amount),
     );
-    if taken.exceeds(&Side::of("", Vec::new(), &rem)) && !amount.is_zero() {
-        // R36: C.III holding hedging derivative assets moves at most C.III less them, and the
-        // error names both (review finding S4).
-        let (name, pointers) = if source == Source::CurrentFinancialAssets && r.hedging {
-            (
-                "what remains of C.III less the hedging derivative assets within it",
-                vec![r.p(source.key()), r.p(checks::HEDGING)],
-            )
-        } else {
-            ("what remains in its source", vec![r.p(source.key())])
-        };
+    // R36: C.III holding hedging derivative assets moves at most C.III less them, and the
+    // error names both (review finding S4).
+    let (name, pointers) = if source == Source::CurrentFinancialAssets && r.hedging {
+        (
+            "what remains of C.III less the hedging derivative assets within it",
+            vec![r.p(source.key()), r.p(checks::HEDGING)],
+        )
+    } else {
+        ("what remains in its source", vec![r.p(source.key())])
+    };
+    let remains = Side::of(name, pointers, &rem);
+    if taken.exceeds(&remains) && !amount.is_zero() {
         return Err(checks.error(
             &taken,
-            &Side::of(name.to_owned(), pointers, &rem),
+            &remains,
             "an adjustment moves at most what remains in its source after the adjustments \
              listed before it (R10): lower the amount or check the source",
         )?);

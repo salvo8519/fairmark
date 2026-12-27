@@ -535,6 +535,11 @@ impl Exact {
         sum.exact()
     }
 
+    /// The number 0.
+    pub(crate) fn zero() -> Self {
+        Self::new(false, Wide::default(), Wide::from_u64(1))
+    }
+
     /// The number 1.
     pub(crate) fn one() -> Self {
         Self::new(false, Wide::from_u64(1), Wide::from_u64(1))
@@ -673,6 +678,53 @@ impl Exact {
     /// The result has one representation: no trailing zero, and zero has no sign.
     pub(crate) fn round(&self) -> Rounded {
         round_ratio(self.negative, &self.numerator, &self.denominator)
+    }
+
+    /// The exact value as canonical decimal text (ADR 0019 C1), with every digit, whatever
+    /// its size: for a sum or a difference of decimals, which has at most 28 decimal places,
+    /// the text is the number itself, also beyond the range of a decimal. A value with more
+    /// decimal places than 28 (a quotient) is written to 28 places, rounded once, half to
+    /// even. No trailing zero, no sign for zero, never an exponent.
+    pub(crate) fn decimal_text(&self) -> String {
+        // The whole number of units of 10^-28, rounded once when the value has more places.
+        let scaled = self.numerator.mul(&pow10(Decimal::MAX_SCALE));
+        let Some((quotient, remainder)) = scaled.div_rem(&self.denominator) else {
+            return "0".to_owned();
+        };
+        let order = remainder.shl(1).cmp(&self.denominator);
+        let mut units = nearest(quotient, order, Tie::HalfEven);
+        // The decimal digits, 19 at a time.
+        const CHUNK: u64 = 10_000_000_000_000_000_000;
+        let mut chunks = Vec::new();
+        while !units.is_zero() {
+            let (rest, chunk) = units.div_rem_limb(CHUNK);
+            chunks.push(chunk);
+            units = rest;
+        }
+        let mut digits = String::new();
+        for (k, chunk) in chunks.iter().rev().enumerate() {
+            if k == 0 {
+                digits.push_str(&chunk.to_string());
+            } else {
+                digits.push_str(&format!("{chunk:019}"));
+            }
+        }
+        let places = Decimal::MAX_SCALE as usize;
+        if digits.len() <= places {
+            digits = format!("{digits:0>width$}", width = places + 1);
+        }
+        let (whole, fraction) = digits.split_at(digits.len() - places);
+        let fraction = fraction.trim_end_matches('0');
+        let unsigned = if fraction.is_empty() {
+            whole.to_owned()
+        } else {
+            format!("{whole}.{fraction}")
+        };
+        if self.negative && unsigned != "0" {
+            format!("-{unsigned}")
+        } else {
+            unsigned
+        }
     }
 
     /// The value rounded once to `places` decimal places, a tie decided by `tie`: a rounding

@@ -19,16 +19,20 @@ with A − B. Between consecutive years it returns the exact changes of the bala
 Method version: 6. Version 6 computes every aggregate and subtotal with the totals rule, holds what
 remains of a source after the adjustments exactly, and checks every relation and identity on exact
 values, the exact sums of the amounts given: a consistent statement is never refused and one whose
-sides differ, by any amount, is always refused with `FM-E026` (issue #561; see the [migration
+sides differ, by any amount, is always refused with `FM-E026`. Its result has two new fields,
+`income_statement.rounding_difference` and `balance_sheet.sources.rounding_difference`, the lines
+that make net income and total sources tie as shown to the last digit; they are 0 for any statement
+in ordinary amounts ([Accuracy](#accuracy); issue #561; see the [migration
 guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4, never
 released, adds `changes` to the result, the relation of each pair of years to `diagnostics.checks`
 and the conventions and steps of the changes, and gives zero parts to a zero amount without its
 split and to a part not given within an aggregate given as zero (amendments J and K). Version 5
-replaces it before any release, so 0.1.0 goes from version 3 to version 5: a statement not given
+replaces it, and version 6 replaces version 5, before any release, so 0.1.0 goes from version 3 to
+version 6. Version 5: a statement not given
 leaves every output of that statement null; C17-bis derived from the exchange gains and losses
 enters the financing result; parts beyond one year given without their total are read; and every
-inconsistency between totals and parts of every year is reported in one call (amendment L). Both are
-numerical changes against version 3. See the
+inconsistency between totals and parts of every year is reported in one call (amendment L).
+Versions 4 and 5 are numerical changes against version 3. See the
 [migration](../reference/migration.md#statementsreorganise-version-4) of version 4 and that of
 [version 5](../reference/migration.md#statementsreorganise-version-5). Version 3 asks for a date on
 every year when there is more than one, takes the years in any order and returns them in
@@ -1151,13 +1155,17 @@ Additions and subtractions only; no multiplication or division.
 - **Rounding difference.** Two totals are equal on exact values and are read against each
   other: net income with item 21, and total sources with total funds invested. So that they are
   equal as shown too, to the last digit, each carries a line `rounding_difference`, as Italian
-  practice does for statements in units of euro (the rounding reserve in equity and the rounding
-  differences in the income statement). `income_statement.net_income` is the exact net income
+  practice does for statements drawn up in units of euro without decimals (art. 2423, sixth
+  paragraph, of the Italian Civil Code): the amounts rounded to the unit no longer add up, and
+  established practice shows the difference as a rounding reserve in equity and as a rounding
+  difference in the income statement. `income_statement.net_income` is the exact net income
   rounded once, item 21 as given when the statement gives it (apart from the lease
   restatements), and `income_statement.rounding_difference` is that amount less profit before
   tax − income taxes as shown. `balance_sheet.sources.total_sources` is `total_funds_invested`
   as shown, and `balance_sheet.sources.rounding_difference` is that amount less the sources
-  shown line by line. Each is always present: 0 for any statement whose sums a decimal holds
+  shown line by line. The same holds in both forms of a year: in the reclassified form net
+  income is the one given or derived from its components, and total sources the one given or
+  derived, wherever the funds invested equal the sources. Each is always present: 0 for any statement whose sums a decimal holds
   exactly, and 0 when its total is not computed. When it is not 0 the step of the total writes
   the line "rounding difference", so the step adds up, and a step gives its formula. For
   example revenue of 7 × 10^27 with purchases 0.86, other financial income 0.95 and income

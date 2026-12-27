@@ -61,7 +61,9 @@ fn net_financial_position(
             }
             Some(n) => {
                 let from_position = match &n.position {
-                    Some(pos) => Partial::Known(pos.total(ex, year)?),
+                    // The total shown by the SPEC-0007 function, with its exact value for
+                    // the checks (R65).
+                    Some(pos) => Partial::Summed(pos.total(ex, year)?, pos.exact_total()),
                     None => Partial::lacking(format!("{nfp_at}/position")),
                 };
                 let (independent, independent_used) = given_or_derived(
@@ -321,22 +323,27 @@ pub(crate) fn reclassified(
         "in a reorganised balance sheet the funds invested equal the sources (R12): correct \
          the total that differs from the statement",
     )?;
-    // R66: a total of the sources that is derived shows the amount of total funds invested,
-    // with the rounding difference as the line that makes its step add up; a total given is
-    // shown as given, and equals total funds invested, so its rounding difference is zero.
+    // R66: where the funds invested equal the sources (the relation above holds, on exact
+    // values), total sources shows the amount of total funds invested, with the rounding
+    // difference as the line that makes its step add up; a total given equals that amount.
+    // Where the relation does not hold or is not checked, the step is the plain sum and no
+    // rounding difference is applied.
     let sources_label = format!("Total sources ({year})");
-    let (ts, sources_rounding) = if bs.total_sources.is_some() {
-        total(ex, &sources_label, &source_terms)?;
-        (ts, Decimal::ZERO)
-    } else {
+    let balanced = matches!(
+        (tfi.exact(), ts.exact()),
+        (Some(funds), Some(sources)) if funds.compare(&sources).is_eq()
+    );
+    let (ts, sources_rounding) = if balanced {
         let tied = super::partial::tied_total(ex, &sources_label, &source_terms, &tfi)?;
         if tied.total.is_known() {
             (tied.total, tied.rounding_difference)
         } else {
-            // Not computed: the total keeps the ways to give it, and no rounding difference
-            // is applied.
+            // The lines of the sources are not all given: the total given stays as given.
             (ts, Decimal::ZERO)
         }
+    } else {
+        total(ex, &sources_label, &source_terms)?;
+        (ts, Decimal::ZERO)
     };
     let excess_cash = match &position {
         Some(pos) => total(

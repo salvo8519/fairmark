@@ -13,7 +13,6 @@ use super::input::{
 };
 use super::partial::Partial;
 use crate::error::{FairmarkError, Reconciliation, Result};
-use crate::num;
 use crate::wide::Exact;
 
 /// Outcome of one relation (SPEC-0012: shared with every method through the diagnostics). A
@@ -183,10 +182,11 @@ impl Checks {
         Ok(())
     }
 
-    /// `FM-E026` naming both sides by their pointers, with both amounts and the difference:
-    /// each amount is the exact value of its side rounded once, and the difference is the exact
-    /// difference rounded once, so it is never shown as 0 when the sides differ. A side that
-    /// is not known is an internal error: the callers refuse only sides they hold.
+    /// `FM-E026` naming both sides by their pointers, with both amounts and the difference,
+    /// each written exactly, with every digit ([`Exact::decimal_text`]): the difference is
+    /// never shown as 0 when the sides differ, and an amount beyond the range of a decimal
+    /// is still a refusal with the pointers of both sides, never `FM-E008`. A side that is
+    /// not known is an internal error: the callers refuse only sides they hold.
     pub(crate) fn error(&self, left: &Side, right: &Side, fix: &str) -> Result<FairmarkError> {
         let (Some(l), Some(r)) = (&left.exact, &right.exact) else {
             return Err(FairmarkError::Internal(
@@ -196,10 +196,10 @@ impl Checks {
         Ok(FairmarkError::StatementsDoNotReconcile(Box::new(
             Reconciliation {
                 left_name: format!("{} ({}, {})", left.name, quoted(&left.pointers), self.year),
-                left: num::once(l, "addition")?,
+                left: l.decimal_text(),
                 right_name: format!("{} ({})", right.name, quoted(&right.pointers)),
-                right: num::once(r, "addition")?,
-                difference: num::once(&l.sub(r), "subtraction")?,
+                right: r.decimal_text(),
+                difference: l.sub(r).decimal_text(),
                 fix: fix.to_owned(),
                 pointers: left
                     .pointers
@@ -283,8 +283,8 @@ impl Read {
     }
 
     /// The signed sum of `terms`, exact; missing when a term is missing.
-    fn sum(terms: &[(i8, &Read)]) -> Result<Self> {
-        let mut total = Some(Exact::sum([]));
+    fn sum(terms: &[(i8, &Read)]) -> Self {
+        let mut total = Some(Exact::zero());
         for (sign, term) in terms {
             total = match (total, &term.value) {
                 (Some(t), Some(v)) if *sign < 0 => Some(t.sub(v)),
@@ -292,10 +292,10 @@ impl Read {
                 _ => None,
             };
         }
-        Ok(Self {
+        Self {
             value: total,
             pointers: terms.iter().flat_map(|(_, r)| r.pointers.clone()).collect(),
-        })
+        }
     }
 
     /// The exact sum of amounts given; missing when one is missing.
@@ -327,7 +327,7 @@ impl Read {
 
 /// The sum of the "of which" parts given, with their pointers; `None` when none is given
 /// (nothing to check).
-fn given_parts(parts: &[(String, Option<Decimal>)]) -> Result<Read> {
+fn given_parts(parts: &[(String, Option<Decimal>)]) -> Read {
     let mut given = Vec::new();
     let mut pointers = Vec::new();
     for (pointer, v) in parts {
@@ -341,10 +341,10 @@ fn given_parts(parts: &[(String, Option<Decimal>)]) -> Result<Read> {
     if pointers.is_empty() {
         pointers = parts.iter().map(|(p, _)| p.clone()).collect();
     }
-    Ok(Read {
+    Read {
         value: total,
         pointers,
-    })
+    }
 }
 
 const FIX_TOTAL: &str = "correct the total or the amount that differs among its components, or \
@@ -425,7 +425,7 @@ fn totals_of_b_c_and_equity(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -
         let derived = Read::sum(&[
             (1, &item(&format!("{key}/gross"), n.gross)),
             (-1, &item(&format!("{key}/accumulated"), n.accumulated)),
-        ])?;
+        ]);
         let relation = if key == "intangible_assets" {
             "intangible_assets_net"
         } else {
@@ -442,7 +442,7 @@ fn totals_of_b_c_and_equity(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -
     let b1 = net_of("intangible_assets", bs.intangible_assets.as_deref(), "B.I")?;
     let b2 = net_of("tangible_assets", bs.tangible_assets.as_deref(), "B.II")?;
     let b3 = item("financial_fixed_assets", bs.financial_fixed_assets);
-    let b = Read::sum(&[(1, &b1), (1, &b2), (1, &b3)])?;
+    let b = Read::sum(&[(1, &b1), (1, &b2), (1, &b3)]);
     let b_given = item("fixed_assets", bs.fixed_assets);
     c.equal(
         "fixed_assets_total",
@@ -459,7 +459,7 @@ fn totals_of_b_c_and_equity(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -
             &item("current_financial_assets", bs.current_financial_assets),
         ),
         (1, &item("cash", bs.cash)),
-    ])?;
+    ]);
     let c_given = item("current_assets", bs.current_assets);
     c.equal(
         "current_assets_total",
@@ -532,7 +532,7 @@ fn balance(c: &mut Checks, bs: &StatutoryBalanceSheet, t: Totals, p: At) -> Resu
         (1, &t.b_given.or(t.b)),
         (1, &t.c_given.or(t.cc)),
         (1, &d),
-    ])?;
+    ]);
     let ta_given = item("total_assets", bs.total_assets);
     c.equal(
         "total_assets_total",
@@ -563,7 +563,7 @@ fn balance(c: &mut Checks, bs: &StatutoryBalanceSheet, t: Totals, p: At) -> Resu
             &item("payables/total", bs.payables.as_ref().and_then(|n| n.total)),
         ),
         (1, &e),
-    ])?;
+    ]);
     let tl_given = item(
         "total_liabilities_and_equity",
         bs.total_liabilities_and_equity,
@@ -615,7 +615,7 @@ fn parts_of_receivables_and_payables(
                 p("receivables/prepayments_and_accrued_income"),
                 receivables.prepayments_and_accrued_income,
             ),
-        ])?
+        ])
         .side("the \"of which\" parts of receivables"),
         rec_total.side("receivables C.II"),
         FIX_PART,
@@ -639,7 +639,7 @@ fn parts_of_receivables_and_payables(
                 p("payables/accruals_and_deferred_income"),
                 payables.accruals_and_deferred_income,
             ),
-        ])?
+        ])
         .side("the \"of which\" parts of payables"),
         pay_total.side("payables D"),
         FIX_PART,
@@ -822,7 +822,7 @@ pub(crate) fn income_statement(
             1,
             &item("other_revenue_and_income", is.other_revenue_and_income),
         ),
-    ])?;
+    ]);
     let a_given = item("value_of_production", is.value_of_production);
     c.equal(
         "value_of_production_total",
@@ -847,7 +847,7 @@ pub(crate) fn income_statement(
                 b10.write_downs_of_fixed_assets,
             ),
         ),
-    ])?;
+    ]);
     let ac_given = b10i(
         "value_adjustments_of_fixed_assets",
         b10.value_adjustments_of_fixed_assets,
@@ -890,7 +890,7 @@ pub(crate) fn income_statement(
             1,
             &b10i("write_downs_of_receivables", b10.write_downs_of_receivables),
         ),
-    ])?;
+    ]);
     let b10_given = b10i("total", b10.total);
     c.equal(
         "depreciation_and_write_downs_total",
@@ -920,7 +920,7 @@ pub(crate) fn income_statement(
             1,
             &item("other_operating_expenses", is.other_operating_expenses),
         ),
-    ])?;
+    ]);
     let b_given = item("costs_of_production", is.costs_of_production);
     c.equal(
         "costs_of_production_total",
@@ -928,7 +928,7 @@ pub(crate) fn income_statement(
         b_der.side("B6 + … + B14"),
         FIX_TOTAL,
     )?;
-    let diff = Read::sum(&[(1, &a_given.or(a_der)), (-1, &b_given.or(b_der))])?;
+    let diff = Read::sum(&[(1, &a_given.or(a_der)), (-1, &b_given.or(b_der))]);
     let diff_given = item(
         "difference_between_value_and_costs_of_production",
         is.difference_between_value_and_costs_of_production,
@@ -959,7 +959,7 @@ pub(crate) fn income_statement(
             ),
         ),
         (1, &exchange_gains_and_losses(is, &p)?),
-    ])?;
+    ]);
     let c_given = item(
         "financial_income_and_charges",
         is.financial_income_and_charges,
@@ -985,7 +985,7 @@ pub(crate) fn income_statement(
                 is.write_downs_of_financial_assets,
             ),
         ),
-    ])?;
+    ]);
     let d_given = item(
         "value_adjustments_of_financial_assets",
         is.value_adjustments_of_financial_assets,
@@ -1000,7 +1000,7 @@ pub(crate) fn income_statement(
         (1, &diff_given.or(diff)),
         (1, &c_given.or(c_der)),
         (1, &d_given.or(d_der)),
-    ])?;
+    ]);
     let pbt_given = item("profit_before_tax", is.profit_before_tax);
     c.equal(
         "profit_before_tax_total",
@@ -1011,7 +1011,7 @@ pub(crate) fn income_statement(
     let net = Read::sum(&[
         (1, &pbt_given.or(pbt_der)),
         (-1, &item("income_taxes", is.income_taxes)),
-    ])?;
+    ]);
     c.equal(
         "profit_or_loss_for_the_year_total",
         item(
@@ -1035,7 +1035,7 @@ fn exchange_gains_and_losses(
     let parts = Read::sum(&[
         (1, &Read::item(p("exchange_gains"), is.exchange_gains)),
         (-1, &Read::item(p("exchange_losses"), is.exchange_losses)),
-    ])?;
+    ]);
     Ok(if parts.value.is_some() {
         given.or(parts)
     } else {
@@ -1081,7 +1081,7 @@ pub(crate) fn exchange_parts(
     let parts = Read::sum(&[
         (1, &Read::item(p("exchange_gains"), gains)),
         (-1, &Read::item(p("exchange_losses"), losses)),
-    ])?;
+    ]);
     if gains.is_some() || losses.is_some() {
         c.equal(
         EXCHANGE_PARTS,

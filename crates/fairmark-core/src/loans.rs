@@ -8,7 +8,7 @@
 //!   frequency (`rates.convert`) divided by the payments per year;
 //! * the annuity factor is the one of `tvm.annuity` (no second implementation).
 
-use crate::num::text;
+use crate::num::{operand, text};
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
@@ -606,7 +606,7 @@ fn level_instalment(
     ex: &mut Explain,
 ) -> Result<Quotient> {
     if i.is_zero() {
-        let formula = format!("({p} − {b}) / {n}", p = text(p), b = crate::num::operand(b));
+        let formula = format!("({p} − {b}) / {n}", p = text(p), b = operand(b));
         let a = Quotient::of(Amount::Ratio { p, b, n }, formula)?;
         ex.step(
             "Instalment (rate zero, limit form)",
@@ -674,10 +674,10 @@ fn exact_level_instalment(
     let formula = format!(
         "({p} × (1 + {i})^{n} − {b}) × {i} / ((1 + {i})^{n} − 1){due}",
         p = text(p),
-        b = crate::num::operand(b),
-        i = crate::num::operand(i),
+        b = operand(b),
+        i = operand(i),
         due = if due {
-            format!(" / (1 + {})", crate::num::operand(i))
+            format!(" / (1 + {})", operand(i))
         } else {
             String::new()
         },
@@ -838,11 +838,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
     .map_err(&beyond)?;
     ex.step(
         "Total paid",
-        format!(
-            "{n} × {a} + {b}",
-            a = crate::num::operand(a),
-            b = crate::num::operand(b)
-        ),
+        format!("{n} × {a} + {b}", a = operand(a), b = operand(b)),
         total_paid,
     );
     let total_interest = num::sub(total_paid, input.principal).map_err(&beyond)?;
@@ -850,7 +846,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
         "Total interest",
         format!(
             "{total_paid} − {}",
-            crate::num::operand(input.principal),
+            operand(input.principal),
             total_paid = text(total_paid)
         ),
         total_interest,
@@ -1042,18 +1038,14 @@ pub fn number_of_instalments(
         let e = num::div(p, a).map_err(n_star_beyond)?;
         ex.step(
             "Exact number of periods (rate zero, limit form)",
-            format!("{p} / {a}", p = text(p), a = crate::num::operand(a)),
+            format!("{p} / {a}", p = text(p), a = operand(a)),
             e,
         );
         e
     } else {
         ex.step(
             "Interest of the first period on P'",
-            format!(
-                "{i} × {p_eff}",
-                i = text(i),
-                p_eff = crate::num::operand(p_eff)
-            ),
+            format!("{i} × {p_eff}", i = text(i), p_eff = operand(p_eff)),
             interest,
         );
         // n* = −ln(1 − i q) / ln(1 + i) with q = P' / A, written as
@@ -1061,11 +1053,7 @@ pub fn number_of_instalments(
         let q = num::div(p_eff, a).map_err(n_star_beyond)?;
         ex.step(
             "P' / A",
-            format!(
-                "{p_eff} / {a}",
-                p_eff = text(p_eff),
-                a = crate::num::operand(a)
-            ),
+            format!("{p_eff} / {a}", p_eff = text(p_eff), a = operand(a)),
             q,
         );
         let ratio = num::mul(i, q).map_err(n_star_beyond)?;
@@ -1116,8 +1104,8 @@ pub fn number_of_instalments(
                     i = num::operand(i),
                     rate = text(i),
                     q = num::operand(q),
-                    f_ratio = crate::num::operand(f_ratio),
-                    f_i = crate::num::operand(f_i),
+                    f_ratio = operand(f_ratio),
+                    f_i = operand(f_i),
                     x = text(-ratio)
                 ),
                 e,
@@ -1188,8 +1176,8 @@ pub fn number_of_instalments(
             "b_1 = {first}, b_k = (b_(k−1) − {a}) × (1 + {i}) for k = 2 to {count}; \
              final = b_{count}",
             first = text(first),
-            a = crate::num::operand(a),
-            i = crate::num::operand(i)
+            a = operand(a),
+            i = operand(i)
         ),
         owed,
     );
@@ -1719,11 +1707,7 @@ fn schedule(
             )
         }
         AmortisationType::FixedAmortisationSchedule => {
-            let formula = format!(
-                "({p} − {b}) / ({n} − {g})",
-                p = text(p),
-                b = crate::num::operand(b)
-            );
+            let formula = format!("({p} − {b}) / ({n} − {g})", p = text(p), b = operand(b));
             let c = Quotient::of(
                 Amount::Ratio {
                     p,
@@ -1795,8 +1779,8 @@ fn schedule(
                     format!(
                         "{instalment} − {b} − {a}",
                         instalment = text(instalment),
-                        b = crate::num::operand(b),
-                        a = crate::num::operand(a)
+                        b = operand(b),
+                        a = operand(a)
                     ),
                 ),
                 Regular::PrincipalPortion(c) => (
@@ -1804,8 +1788,8 @@ fn schedule(
                     format!(
                         "({principal} − {b}) − {c}, the principal portion above the regular one",
                         principal = text(principal),
-                        b = crate::num::operand(b),
-                        c = crate::num::operand(c)
+                        b = operand(b),
+                        c = operand(c)
                     ),
                 ),
                 Regular::InterestOnly => (
@@ -1813,7 +1797,7 @@ fn schedule(
                     format!(
                         "{principal} − {p}, the principal repaid as scheduled",
                         principal = text(principal),
-                        p = crate::num::operand(p)
+                        p = operand(p)
                     ),
                 ),
             };
@@ -1849,7 +1833,7 @@ fn schedule(
                 format!(
                     "{interest} + {principal}",
                     interest = text(interest_amount),
-                    principal = crate::num::operand(principal)
+                    principal = operand(principal)
                 ),
                 instalment,
             );
@@ -2031,20 +2015,12 @@ impl InterestRule {
     ) -> Result<()> {
         let label = format!("Period {k}: interest portion");
         let formula = match self {
-            Self::Unrounded => format!(
-                "{i} × {opening}",
-                i = text(i),
-                opening = crate::num::operand(opening)
-            ),
+            Self::Unrounded => format!("{i} × {opening}", i = text(i), opening = operand(opening)),
             Self::EveryAmount { rounding, rate } if before_rounding => {
                 let unrounded = rate.unrounded(opening)?;
                 ex.step(
                     format!("{label} before rounding"),
-                    format!(
-                        "{} × {opening}",
-                        rate.text,
-                        opening = crate::num::operand(opening)
-                    ),
+                    format!("{} × {opening}", rate.text, opening = operand(opening)),
                     unrounded,
                 );
                 format!(
@@ -2057,7 +2033,7 @@ impl InterestRule {
                 "round({} × {opening}, {})",
                 rate.text,
                 rounding.describe(),
-                opening = crate::num::operand(opening)
+                opening = operand(opening)
             ),
         };
         ex.step(label, formula, interest);
@@ -2173,13 +2149,9 @@ impl Openings {
         let overflow = || FairmarkError::Overflow("net rounding of interest");
         // The sum as an exact value: its limbs of 64 bits, each a decimal.
         let two_64 = Exact::of(Decimal::from(u64::MAX)).add(&Exact::one());
-        let whole = units
-            .limbs()
-            .iter()
-            .rev()
-            .fold(Exact::of(Decimal::ZERO), |sum, limb| {
-                sum.mul(&two_64).add(&Exact::of(Decimal::from(*limb)))
-            });
+        let whole = units.limbs().iter().rev().fold(Exact::zero(), |sum, limb| {
+            sum.mul(&two_64).add(&Exact::of(Decimal::from(*limb)))
+        });
         let sum = whole
             .div(&Exact::of(Decimal::from(10u64.pow(*places))))
             .ok_or_else(overflow)?;
@@ -2325,7 +2297,7 @@ fn first_period_steps(
             format!(
                 "{a} − {interest}",
                 a = text(a),
-                interest = crate::num::operand(interest)
+                interest = operand(interest)
             ),
             format!("{a} (constant)", a = text(a)),
         ),
@@ -2334,7 +2306,7 @@ fn first_period_steps(
             format!(
                 "{c} + {interest}",
                 c = text(c),
-                interest = crate::num::operand(interest)
+                interest = operand(interest)
             ),
         ),
     };
@@ -2353,7 +2325,7 @@ fn first_period_steps(
         format!(
             "{opening} − {principal}",
             opening = text(opening),
-            principal = crate::num::operand(principal)
+            principal = operand(principal)
         ),
         closing,
     );

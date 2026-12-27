@@ -1781,3 +1781,34 @@ fn t8b_sums_differences_and_products_of_decimal_are_rounded_once() {
     }
     assert_none(&failures, cases);
 }
+
+/// Third round of pull request #570 (review finding 8): `Exact::decimal_text` writes a sum or
+/// a difference of decimals with every digit, also beyond the range of a decimal, in the
+/// canonical form of ADR 0019 C1. Expected texts by hand: twice 2^96 − 1 is
+/// 158456325028528675187087900670; 2 × 10^27 + 0.63 + 0.93 is 2000000000000000000000000001.56;
+/// 0.02 − 0.04 is −0.02; 1 / 3 is written to 28 places.
+#[test]
+fn the_decimal_text_of_an_exact_value_has_every_digit() {
+    let sum = |terms: &[&str]| Exact::sum(terms.iter().map(|t| dec(t)));
+    let max = "79228162514264337593543950335";
+    for (terms, text) in [
+        (&[max, max][..], "158456325028528675187087900670"),
+        (
+            &["2000000000000000000000000000", "0.63", "0.93"][..],
+            "2000000000000000000000000001.56",
+        ),
+        (&["0.02", "-0.04"][..], "-0.02"),
+        (&["0.4", "-0.4"][..], "0"),
+        (&[][..], "0"),
+        (&["100.50"][..], "100.5"),
+        (
+            &["0.0000000000000000000000000001"][..],
+            "0.0000000000000000000000000001",
+        ),
+        (&["-7"][..], "-7"),
+    ] {
+        assert_eq!(sum(terms).decimal_text(), text);
+    }
+    let third = Exact::of(dec("1")).div(&Exact::of(dec("3"))).unwrap();
+    assert_eq!(third.decimal_text(), "0.3333333333333333333333333333");
+}

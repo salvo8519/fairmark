@@ -1472,6 +1472,22 @@ fn signed_part(
     Ok(())
 }
 
+/// R66: net income from its lines, shown as its exact value rounded once, with the rounding
+/// difference that makes the step add up (`partial::tied_total`), in both forms of a year.
+fn tied_net_income(
+    ex: &mut Explain,
+    label: &str,
+    terms: &[(Sign, &str, &Partial)],
+) -> Result<super::partial::Tied> {
+    let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
+    let exact = Partial::sum(&signed)?;
+    let target = match exact.exact() {
+        Some(value) => Partial::from_exact(value)?,
+        None => exact,
+    };
+    super::partial::tied_total(ex, label, terms, &target)
+}
+
 /// A term of a step, owned.
 type Term = (Sign, String, Partial);
 
@@ -1889,15 +1905,10 @@ fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
         (Plus, "profit before tax", &profit_before_tax),
         (Minus, "income taxes (item 20)", &income_taxes),
     ];
-    let exact_net_income = Partial::sum(&[net_terms[0], net_terms[1]].map(|(s, _, p)| (s, p)))?;
-    let target = match exact_net_income.exact() {
-        Some(exact) => Partial::from_exact(exact)?,
-        None => exact_net_income,
-    };
     let super::partial::Tied {
         total: net_income,
         rounding_difference,
-    } = super::partial::tied_total(ex, &format!("Net income ({name})"), &net_terms, &target)?;
+    } = tied_net_income(ex, &format!("Net income ({name})"), &net_terms)?;
     Ok(Layers {
         revenue,
         value_of_production,
@@ -2495,16 +2506,28 @@ pub(crate) fn reclassified(
     let taxes = f(is.income_taxes, "income_taxes");
     let mut net_components = pbt_used;
     net_components.push(p("income_taxes"));
-    let (net_income, _) = total_given_or_derived(
+    // R66: net income from its components shows its exact value rounded once, with the
+    // rounding difference as the line that makes its step add up. A net income given equals
+    // that exact value (the relation below), so the lines shown tie to it too.
+    let net_terms = [
+        (Plus, "profit before tax", &pbt),
+        (Minus, "income taxes", &taxes),
+    ];
+    let super::partial::Tied {
+        total: net_derived,
+        rounding_difference,
+    } = tied_net_income(
         ex,
+        &format!("Net income from its components ({year})"),
+        &net_terms,
+    )?;
+    let (net_income, _) = given_or_derived(
+        &mut checks,
+        &BY,
         "net_income_total",
-        "net_income",
-        is.net_income,
         "Net income",
-        &[
-            (Plus, "profit before tax", &pbt),
-            (Minus, "income taxes", &taxes),
-        ],
+        (is.net_income, p("net_income")),
+        &net_derived,
         net_components,
     )?;
 
@@ -2551,9 +2574,7 @@ pub(crate) fn reclassified(
         ),
         profit_before_tax: out.amount(b, "profit_before_tax", &pbt),
         income_taxes: out.amount(b, "income_taxes", &taxes),
-        // R66: the totals of a reclassified year are given, or derived from amounts given in
-        // one step, so net income shown is the sum of its lines shown: no rounding difference.
-        rounding_difference: Decimal::ZERO,
+        rounding_difference,
         net_income: out.amount(b, "net_income", &net_income),
         reconciliations: Reconciliations {
             operating_profit: out.list(
@@ -2585,33 +2606,6 @@ pub(crate) fn reclassified(
 mod tests {
     use super::*;
     use std::str::FromStr;
-
-    /// Issue #561 (maintainer decision of 2026-12-26): what remains of a source after the
-    /// amounts taken from it is the exact difference, rounded once. 10^27 − 0.04 − 0.04 is
-    /// 999999999999999999999999999.92 exactly (Python `fractions`), rounded once to
-    /// 999999999999999999999999999.9; one subtraction at a time gave 10^27 − 0.04 = 10^27 and
-    /// again 10^27. The comparison is decided on the exact value.
-    #[test]
-    fn a_residual_is_exact_and_rounded_once() {
-        let d = |s: &str| Decimal::from_str(s).unwrap();
-        let rest = Partial::Known(d("1000000000000000000000000000"))
-            .less(d("0.04"))
-            .unwrap()
-            .less(d("0.04"))
-            .unwrap();
-        assert_eq!(rest.value(), Some(d("999999999999999999999999999.9")));
-        let remains = Side::of("what remains", Vec::new(), &rest);
-        let amount = |s: &str| Side::new("an amount", Vec::new(), Some(d(s)));
-        assert!(amount("1000000000000000000000000000").exceeds(&remains));
-        assert!(!amount("999999999999999999999999999.9").exceeds(&remains));
-        // Less 999999999999999999999999999.9 again, exactly 0.02 remains (Python `fractions`);
-        // one subtraction at a time left 0.1.
-        let last = rest.less(d("999999999999999999999999999.9")).unwrap();
-        assert_eq!(last.value(), Some(d("0.02")));
-        let remains = Side::of("what remains", Vec::new(), &last);
-        assert!(!amount("0.02").exceeds(&remains));
-        assert!(amount("0.03").exceeds(&remains));
-    }
 
     /// SPEC-0005 R64 (maintainer decision of 2026-12-26): the statutory identity compares exact
     /// values. With profit before tax 100 and profit for the year 70 given, a reorganised

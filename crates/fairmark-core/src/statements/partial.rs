@@ -91,7 +91,7 @@ impl Partial {
 
     /// `a − b` of two amounts, rounded once, with its exact value.
     pub(crate) fn difference(a: Decimal, b: Decimal) -> Result<Partial> {
-        Self::from_exact(Exact::of(a).sub(&Exact::of(b)))
+        Self::Known(a).less(b)
     }
 
     /// What remains of a known amount after `amount` is taken from it: the exact value less
@@ -127,7 +127,7 @@ impl Partial {
         // The values shown, for the amount shown (the totals rule), and the exact values, for
         // the identities (SPEC-0005 R64).
         let mut shown = Vec::with_capacity(terms.len());
-        let mut exact = Exact::sum([]);
+        let mut exact = Exact::zero();
         for (sign, term) in terms {
             match term {
                 Self::Missing(m) => {
@@ -146,7 +146,7 @@ impl Partial {
                 Self::Known(_) | Self::Summed(..) => {
                     let (v, e) = (
                         term.value().unwrap_or_default(),
-                        term.exact().unwrap_or_else(|| Exact::sum([])),
+                        term.exact().unwrap_or_else(Exact::zero),
                     );
                     match sign {
                         Sign::Plus => {
@@ -279,9 +279,10 @@ pub(crate) const ROUNDING_DIFFERENCE_CONVENTION: &str =
     "rounding difference: a total shown is the exact sum of the lines shown, rounded once, so \
      with amounts that need more digits together than a decimal holds two totals that are equal \
      exactly could be shown apart in their last digit; net income and total sources then carry \
-     a line `rounding_difference`, the amount that makes net income shown equal the exact net \
-     income rounded once (item 21 as given, apart from the lease restatements) and total \
-     sources shown equal total funds invested shown; it is zero otherwise (R66)";
+     a line `rounding_difference`, in the statutory and in the reclassified form: the amount \
+     that makes net income shown equal the exact net income rounded once (item 21 or the net \
+     income as given, apart from the lease restatements) and total sources shown equal total \
+     funds invested shown; it is zero otherwise (R66)";
 
 /// The signed sum of `terms` tied to `target`, an amount equal to it on exact values that is
 /// shown elsewhere (SPEC-0005 R66, maintainer decision of 2026-12-27): the total shows the
@@ -312,8 +313,11 @@ pub(crate) fn tied_total(
             Sign::Minus => -value,
         }
     }));
-    // The target and the lines shown have at most 28 decimal places and differ by a few units
-    // of the last digit of the total: the difference is a decimal, with no rounding.
+    // The target and the lines shown are decimals, so their difference has at most 28 decimal
+    // places; it is the rounding of the lines accumulated up to the total, hundreds of units
+    // of its last digit at most in the audit of pull request #570 (316 observed), so a
+    // decimal holds it and `once` rounds nothing. A difference that a decimal could not hold
+    // would be `FM-E008`, never a difference rounded.
     let difference = num::once(&Exact::of(shown).sub(&lines), "subtraction")?;
     if difference.is_zero() {
         total(ex, label, terms)?;
@@ -369,6 +373,33 @@ mod tests {
 
     fn k(v: i64) -> Partial {
         Partial::Known(Decimal::from(v))
+    }
+
+    /// Issue #561 (maintainer decision of 2026-12-26): what remains of a source after the
+    /// amounts taken from it is the exact difference, rounded once. 10^27 − 0.04 − 0.04 is
+    /// 999999999999999999999999999.92 exactly (Python `fractions`), rounded once to
+    /// 999999999999999999999999999.9; one subtraction at a time gave 10^27 − 0.04 = 10^27 and
+    /// again 10^27. The comparison is decided on the exact value.
+    #[test]
+    fn what_remains_after_amounts_taken_is_exact_and_rounded_once() {
+        let d = |s: &str| s.parse::<Decimal>().unwrap();
+        let rest = Partial::Known(d("1000000000000000000000000000"))
+            .less(d("0.04"))
+            .unwrap()
+            .less(d("0.04"))
+            .unwrap();
+        assert_eq!(rest.value(), Some(d("999999999999999999999999999.9")));
+        let remains = super::super::checks::Side::of("what remains", Vec::new(), &rest);
+        let amount = |s: &str| super::super::checks::Side::new("an amount", Vec::new(), Some(d(s)));
+        assert!(amount("1000000000000000000000000000").exceeds(&remains));
+        assert!(!amount("999999999999999999999999999.9").exceeds(&remains));
+        // Less 999999999999999999999999999.9 again, exactly 0.02 remains (Python `fractions`);
+        // one subtraction at a time left 0.1.
+        let last = rest.less(d("999999999999999999999999999.9")).unwrap();
+        assert_eq!(last.value(), Some(d("0.02")));
+        let remains = super::super::checks::Side::of("what remains", Vec::new(), &last);
+        assert!(!amount("0.02").exceeds(&remains));
+        assert!(amount("0.03").exceeds(&remains));
     }
 
     #[test]
