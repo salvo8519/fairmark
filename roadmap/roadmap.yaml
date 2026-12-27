@@ -342,6 +342,8 @@ milestones:
           - { issue: 559, title: "The exact fraction is a building block (ADR 0019 amendment)", status: done }
           - { issue: 561, title: "Every shown value is exact and rounded once: closed formulas of tv.gordon and tv.h_model, totals of the remaining methods", status: done }
           - { issue: 577, title: "Cost of capital declares its weight basis and capital structure, and offers both peer beta procedures", status: open }
+          - { issue: 580, title: "Loan schedules in two named regimes, contractual and analytical, with exact identities", spec: "0009", status: open }
+          - { issue: 582, title: "One sign notation in every explain step: a negative operand in parentheses", status: open }
       - title: "Release readiness for v0.1"
         labels: []
         tasks:
