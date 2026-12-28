@@ -98,3 +98,8 @@ Test first: T24 to T26 were written before the engine change and failed on it.
   boundary, the bounded search upwards, the tests of the missed mutants (the search downwards,
   a balance of zero under `every_amount`), the sign notation, the pages, the migration guide and
   the release notes with every effect of versions 4 and 5 [R36, AC31]
+- [ ] T35 Fourth round of pull request #570: `FM-E021` names the exact threshold
+  i × b_1 / (1 + i) rounded towards zero, n* from the exact share in every case, the step says
+  when the recurrence moved N from ⌈n*⌉, the first period repaid found by bisection on the
+  closed form of the amount owed; tests on 400 seeded boundary loans against exact fractions
+  [R36, AC31]

@@ -468,9 +468,11 @@ fn a_reclassified_relation_beyond_the_decimal_range_is_fm_e026() {
     );
     refused_with(
         "invested capital given against its components",
-        &sheet(json!({"operating_fixed_assets": m, "equity": m, "invested_capital": "1",
+        &sheet(
+            json!({"operating_fixed_assets": m, "equity": m, "invested_capital": "1",
             "operating_working_capital": {"total": m},
-            "net_financial_position": {"total": m}})),
+            "net_financial_position": {"total": m}}),
+        ),
         far,
         &[
             &format!("{bs}/invested_capital"),
@@ -491,9 +493,11 @@ fn a_reclassified_relation_beyond_the_decimal_range_is_fm_e026() {
     );
     refused_with(
         "total sources given against its components",
-        &sheet(json!({"operating_fixed_assets": "1", "equity": m, "total_sources": "1",
+        &sheet(
+            json!({"operating_fixed_assets": "1", "equity": m, "total_sources": "1",
             "operating_working_capital": {"total": "0"},
-            "net_financial_position": {"total": m}})),
+            "net_financial_position": {"total": m}}),
+        ),
         far,
         &[&format!("{bs}/total_sources"), &format!("{bs}/equity")],
     );
@@ -577,4 +581,205 @@ fn a_consistent_reclassified_year_beyond_the_decimal_range_is_fm_e008() {
     );
     let (code, message) = refused(&input);
     assert_eq!(code, "FM-E008", "{message}");
+}
+
+/// Fourth round, audit S3: a refusal says which of its amounts were rounded as they were read,
+/// as a result does with warning `FM-W001`. Total payables is given as
+/// 999999999999999999999999999.46, 29 significant digits with a scale of 2, which a decimal
+/// does not hold: it is read as 999999999999999999999999999.5, so the statement, consistent as
+/// written (financial debt …999.4 + shareholder loans 0.06), is refused on the amounts read.
+/// Without the note the refusal showed amounts that the caller never gave.
+#[test]
+fn a_refusal_names_the_amounts_rounded_on_reading() {
+    let error = run(
+        "statements.reorganise",
+        &fixture("rounded_on_reading_then_refused"),
+    )
+    .unwrap_err();
+    assert_eq!(error.code(), "FM-E026", "{error}");
+    let total = "/years/0/statutory/balance_sheet/payables/total";
+    let note = format!(
+        "warning FM-W001: `{total}` has more digits than a decimal holds: given \
+         \"999999999999999999999999999.46\", used 999999999999999999999999999.5"
+    );
+    let report = serde_json::to_value(error.to_report()).unwrap();
+    let entries = report["errors"].as_array().unwrap();
+    let mut named = 0;
+    for entry in entries {
+        let names_total = entry["pointers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == total)
+            || entry["pointer"] == total;
+        let message = entry["message"].as_str().unwrap();
+        assert_eq!(message.contains(&note), names_total, "{entry}");
+        named += usize::from(names_total);
+    }
+    assert!(named > 0, "{report}");
+}
+
+/// Fourth round, audit S3: a refusal of amounts read as given carries no such note.
+#[test]
+fn a_refusal_of_amounts_read_as_given_has_no_note() {
+    let (code, message) = refused(&fixture("balance_sheet_off_by_0_02_a"));
+    assert_eq!(code, "FM-E026");
+    assert!(!message.contains("FM-W001"), "{message}");
+}
+
+/// A reclassified income statement of decision D (third round): profit before financing and
+/// taxes 7 × 10^27, non-recurring result 0.08, financing result 0.06, income taxes 0.14, and
+/// the net income as given.
+fn income_statement_with_net_income(net_income: &str) -> String {
+    reclassified_year(
+        "income_statement",
+        json!({"profit_before_financing_and_taxes": "7000000000000000000000000000",
+            "non_recurring_result": "0.08", "financing_result": "0.06",
+            "income_taxes": "0.14", "net_income": net_income}),
+    )
+}
+
+/// Fourth round, review finding 4 (decision D with the total given): the net income given,
+/// 7 × 10^27, is the exact 7 × 10^27 + 0.08 + 0.06 − 0.14, so the year is accepted and shows it.
+/// Profit before tax, 7000000000000000000000000000.14 exactly, needs 30 digits and is shown as
+/// 7000000000000000000000000000.1; less taxes 0.14 the lines shown add up to 7 × 10^27 − 0.04,
+/// so the rounding difference is 0.04 (by hand).
+#[test]
+fn a_net_income_given_ties_with_its_rounding_difference() {
+    let out = accepted(&income_statement_with_net_income(
+        "7000000000000000000000000000",
+    ));
+    let is = "/value/years/0/income_statement";
+    assert_eq!(
+        out.pointer(&format!("{is}/net_income")).unwrap(),
+        "7000000000000000000000000000"
+    );
+    assert_eq!(
+        out.pointer(&format!("{is}/profit_before_tax")).unwrap(),
+        "7000000000000000000000000000.1"
+    );
+    assert_eq!(
+        out.pointer(&format!("{is}/rounding_difference")).unwrap(),
+        "0.04"
+    );
+    assert!(
+        step_formula(&out, "Net income from its components (2024)")
+            .ends_with("+ rounding difference 0.04"),
+        "{}",
+        step_formula(&out, "Net income from its components (2024)")
+    );
+}
+
+/// Fourth round, review finding 4: the same year with a net income given 0.1 above its exact
+/// value is refused, and the difference shown is the exact one, 0.1 (by hand), not the
+/// difference of the amounts shown.
+#[test]
+fn a_net_income_given_that_differs_is_refused_with_the_exact_difference() {
+    let is = "/years/0/reclassified/income_statement";
+    refused_with(
+        "net income given 0.1 above its components",
+        &income_statement_with_net_income("7000000000000000000000000000.1"),
+        "0.1",
+        &[&format!("{is}/net_income"), &format!("{is}/income_taxes")],
+    );
+}
+
+/// Fourth round, review finding 4 and audit S4: a total of the sources given that equals the
+/// funds invested exactly is shown as total funds invested, with the rounding difference, and
+/// its step says so with the amount given. By hand, on the amounts of the fixture: operating
+/// working capital 84729.537206; invested capital 400000000000000000090323269.635 exactly,
+/// shown …269.64; with non-operating assets 9264.115 the funds invested are …533.75 exactly
+/// and …269.64 + 9264.115 = …533.755, shown …533.76 (half to even). The sources are equity
+/// 22442.554815, quasi-equity 6.642985 and a position of …310084.5522, shown …084.55: exactly
+/// …533.75, the total given, and …533.7478 as shown line by line, so the rounding difference
+/// is …533.76 − …533.7478 = 0.0122.
+#[test]
+fn total_sources_given_is_shown_as_total_funds_invested() {
+    let out = accepted(&fixture("reclassified_total_sources_given"));
+    let bs = "/value/years/0/balance_sheet";
+    let shown = "400000000000000000090332533.76";
+    assert_eq!(
+        out.pointer(&format!("{bs}/total_funds_invested")).unwrap(),
+        shown
+    );
+    assert_eq!(
+        out.pointer(&format!("{bs}/sources/total_sources")).unwrap(),
+        shown
+    );
+    assert_eq!(
+        out.pointer(&format!("{bs}/sources/rounding_difference"))
+            .unwrap(),
+        "0.0122"
+    );
+    let formula = step_formula(&out, "Total sources (2024)");
+    assert!(
+        formula.ends_with(
+            "+ rounding difference 0.0122; total sources is given as \
+             400000000000000000090332533.75: it equals total funds invested on exact values \
+             and is shown as total funds invested (R66)"
+        ),
+        "{formula}"
+    );
+}
+
+/// Fourth round, review finding 4: the same year with the total of the sources given 0.01
+/// higher is refused against its components, with the exact difference 0.01 (by hand).
+#[test]
+fn total_sources_given_that_differs_is_refused_with_the_exact_difference() {
+    let mut input: Value =
+        serde_json::from_str(&fixture("reclassified_total_sources_given")).unwrap();
+    input["years"][0]["reclassified"]["balance_sheet"]["total_sources"] =
+        json!("400000000000000000090332533.76");
+    let bs = "/years/0/reclassified/balance_sheet";
+    refused_with(
+        "total sources given 0.01 above its components",
+        &input.to_string(),
+        "0.01",
+        &[&format!("{bs}/total_sources"), &format!("{bs}/equity")],
+    );
+}
+
+/// A total of the sources given that is shown as given carries no note in its step. Funds
+/// invested 100 against equity 60 and a net financial position of 40, with the total given.
+#[test]
+fn total_sources_given_and_shown_alike_has_no_note() {
+    let out = accepted(&reclassified_year(
+        "balance_sheet",
+        json!({"operating_fixed_assets": "100", "operating_working_capital": {"total": "0"},
+            "operating_provisions": "0", "non_operating_assets": [], "equity": "60",
+            "quasi_equity_items": [], "net_financial_position": {"total": "40"},
+            "debt_like_items": [], "total_sources": "100"}),
+    ));
+    assert_eq!(
+        step_formula(&out, "Total sources (2024)"),
+        "equity 60 + quasi-equity items 0 + net financial position 40 + debt-like items 0"
+    );
+}
+
+/// Fourth round, audit S3: an error that names no field says which amounts were rounded as
+/// they were read, since any of them may have led to it. Equity is given as M − 0.01 with
+/// M = 2^96 − 1, 31 significant digits, and read as M: funds invested of 2M then equal the
+/// sources as read, and the year is `FM-E008` (its totals cannot be shown), not the `FM-E026`
+/// of the amounts as written. The message names the field, the value given and the value used.
+#[test]
+fn an_error_with_no_field_names_every_amount_rounded_on_reading() {
+    let m = "79228162514264337593543950335";
+    let input = reclassified_year(
+        "balance_sheet",
+        json!({"operating_fixed_assets": m, "operating_working_capital": {"total": m},
+            "operating_provisions": "0", "non_operating_assets": [],
+            "equity": "79228162514264337593543950334.99",
+            "quasi_equity_items": [], "net_financial_position": {"total": m},
+            "debt_like_items": []}),
+    );
+    let (code, message) = refused(&input);
+    assert_eq!(code, "FM-E008", "{message}");
+    assert!(
+        message.contains(
+            "; warning FM-W001: `/years/0/reclassified/balance_sheet/equity` has more digits \
+             than a decimal holds: given \"79228162514264337593543950334.99\", used \
+             79228162514264337593543950335"
+        ),
+        "{message}"
+    );
 }

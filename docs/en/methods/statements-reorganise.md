@@ -1142,7 +1142,13 @@ that the totals reconcile exactly.
 Additions and subtractions only; no multiplication or division.
 
 - **Checks.** Every relation, identity and remainder of a source is computed and compared on
-  exact values, the exact sums of the amounts given: no rounding enters a check.
+  exact values, the exact sums of the amounts given: no rounding enters a check. In both forms of
+  a year a total that no decimal can show is held exactly until the relations are decided: a
+  relation it enters is refused with `FM-E026`, with the pointers of both sides and the exact
+  difference, and `FM-E008` is returned only when no relation of that statement differs. A
+  refusal says which of the amounts it names were rounded as the input was read: its message
+  ends with `; warning FM-W001: ` and the text of that warning, the value given and the value
+  used, so the amounts of a refusal are never amounts read differently without notice.
 - **Amounts shown.** An aggregate or subtotal shown is the exact sum of the lines its step
   writes, rounded once, half to even, to the decimal type (the totals rule). It is exact, with no
   rounding at all, whenever every subtotal of the year, written with the largest number of
@@ -1152,25 +1158,28 @@ Additions and subtractions only; no multiplication or division.
   digits, by at most half a unit of its last digit, and a subtotal built on it adds its own
   rounding. A subtotal shown can then differ in its last digits from the exact sum of the
   amounts given.
-- **Rounding difference.** Two totals are equal on exact values and are read against each
-  other: net income with item 21, and total sources with total funds invested. So that they are
-  equal as shown too, to the last digit, each carries a line `rounding_difference`, as Italian
-  practice does for statements drawn up in units of euro without decimals (art. 2423, sixth
-  paragraph, of the Italian Civil Code): the amounts rounded to the unit no longer add up, and
-  established practice shows the difference as a rounding reserve in equity and as a rounding
-  difference in the income statement. `income_statement.net_income` is the exact net income
-  rounded once, item 21 as given when the statement gives it (apart from the lease
-  restatements), and `income_statement.rounding_difference` is that amount less profit before
-  tax − income taxes as shown. `balance_sheet.sources.total_sources` is `total_funds_invested`
-  as shown, and `balance_sheet.sources.rounding_difference` is that amount less the sources
-  shown line by line. The same holds in both forms of a year: in the reclassified form net
-  income is the one given or derived from its components, and total sources the one given or
-  derived, wherever the funds invested equal the sources. Each is always present: 0 for any statement whose sums a decimal holds
-  exactly, and 0 when its total is not computed. When it is not 0 the step of the total writes
-  the line "rounding difference", so the step adds up, and a step gives its formula. For
-  example revenue of 7 × 10^27 with purchases 0.86, other financial income 0.95 and income
-  taxes 0.09 has item 21 of 7000000000000000000000000000: profit before tax is shown as
-  7000000000000000000000000000, the rounding difference is 0.09 and net income is
+- **Rounding difference.** Two totals are equal on exact values and are read against each other: net
+  income with item 21, and total sources with total funds invested. So that they are equal as shown
+  too, to the last digit, each carries a line `rounding_difference`, as Italian practice does for
+  statements drawn up in units of euro without decimals (art. 2423, sixth paragraph, of the Italian
+  Civil Code): the amounts rounded to the unit no longer add up, and established practice shows the
+  difference as a rounding reserve in equity and as a rounding difference in the income statement.
+  `income_statement.net_income` is the exact net income rounded once, item 21 as given when the
+  statement gives it (apart from the lease restatements), and `income_statement.rounding_difference`
+  is that amount less profit before tax − income taxes as shown.
+  `balance_sheet.sources.total_sources` is `total_funds_invested` as shown, and
+  `balance_sheet.sources.rounding_difference` is that amount less the sources shown line by line.
+  The same holds in both forms of a year: in the reclassified form net income is the one given or
+  derived from its components, and total sources the one given or derived, wherever the funds
+  invested equal the sources. A total of the sources given is therefore shown as total funds
+  invested, to which it is equal on exact values: when the amounts need more digits together than a
+  decimal holds, the amount shown can differ from the amount given in its last digits, and the step
+  of total sources then ends with the amount given and the reason. Each is always present: 0 for any
+  statement whose sums a decimal holds exactly, and 0 when its total is not computed. When it is not
+  0 the step of the total writes the line "rounding difference", so the step adds up, and a step
+  gives its formula. For example revenue of 7 × 10^27 with purchases 0.86, other financial income
+  0.95 and income taxes 0.09 has item 21 of 7000000000000000000000000000: profit before tax is shown
+  as 7000000000000000000000000000, the rounding difference is 0.09 and net income is
   7000000000000000000000000000. The other subtotals carry no such line.
 - **Changes between years.** A change is one subtraction of two amounts shown, rounded once
   when a decimal does not hold the difference. A change whose difference exceeds the decimal

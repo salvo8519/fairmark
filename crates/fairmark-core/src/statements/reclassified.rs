@@ -8,7 +8,7 @@ use rust_decimal::Decimal;
 use super::balance_sheet::Outputs;
 use super::checks::{given_or_derived, Checks, Derivation, Side};
 use super::input::{ReclassifiedBalanceSheet, ReorganiseInput};
-use super::partial::{Partial, Sign};
+use super::partial::{tied_total, Given, Partial, Sign};
 use super::{
     BalanceSheet, CurrentNonCurrent, NetFinancialPositionBlock, OperatingBlock, Sources, YearBody,
 };
@@ -343,21 +343,25 @@ pub(crate) fn reclassified(
     // Where the relation does not hold or is not checked, the step is the plain sum and no
     // rounding difference is applied.
     let sources_label = format!("Total sources ({year})");
+    // The total tied is the one derived from the lines: a total given that differs from it
+    // is refused above, and one that equals it is the same exact value.
     let balanced = matches!(
-        (tfi.exact(), ts.exact()),
+        (tfi.exact(), ts_derived.exact()),
         (Some(funds), Some(sources)) if funds.compare(&sources).is_eq()
     );
     // A side that no decimal can show has its `FM-E008` deferred already (`Checks::held`):
     // no step is written and no rounding difference applied, and the year ends at `stop`.
     let shown = tfi.value().is_some() && ts_derived.value().is_some();
     let (ts, sources_rounding) = if balanced && shown {
-        let tied = super::partial::tied_total(ex, &sources_label, &source_terms, &tfi)?;
-        if tied.total.is_known() {
-            (tied.total, tied.rounding_difference)
-        } else {
-            // The lines of the sources are not all given: the total given stays as given.
-            (ts, Decimal::ZERO)
-        }
+        // A total of the sources given is shown as total funds invested (R66 item 2): the
+        // step says so when the amount shown is not the amount given.
+        let given = bs.total_sources.map(|amount| Given {
+            name: "total sources",
+            amount,
+            target: "total funds invested",
+        });
+        let tied = tied_total(ex, &sources_label, &source_terms, &tfi, given)?;
+        (tied.total, tied.rounding_difference)
     } else {
         checks.total(ex, &sources_label, &source_terms)?;
         (ts, Decimal::ZERO)

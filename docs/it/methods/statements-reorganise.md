@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 3a60ea933502
+source_hash: 8f774bd157fd
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -397,13 +397,13 @@ quanto resta di B9 è `FM-E026`.
 `reconciliations.profit_before_financing_and_taxes` partono da A − B del conto economico
 civilistico, elencano ogni importo spostato (svalutazioni, parti `investing` e `non_recurring`,
 righe del leasing, rivalutazioni del TFR, C15, C16 e D) con i pointer effettivamente letti
-(`source_pointers`: D18 e D19 entrambe quando sono lette entrambe; il gruppo B10 a-c, con la correzione,
-quando B10 c è letta come assente; per una rettifica, l'importo della voce che sposta, per
-esempio `/adjustments/0/payments` o `/adjustments/1/interest_cost`), e arrivano al subtotale, in
-modo esatto. Sui valori esatti, il risultato prima delle imposte è uguale ad A − B ± C ± D e l'utile netto alla voce 21, salvo la
-differenza dei leasing, canoni − ammortamento − interessi (E4). Anche l'utile netto mostrato è
-uguale alla voce 21, fino all'ultima cifra, con la differenza da arrotondamento di
-[Accuratezza](#accuratezza) quando serve.
+(`source_pointers`: D18 e D19 entrambe quando sono lette entrambe; il gruppo B10 a-c, con la
+correzione, quando B10 c è letta come assente; per una rettifica, l'importo della voce che sposta,
+per esempio `/adjustments/0/payments` o `/adjustments/1/interest_cost`), e arrivano al subtotale, in
+modo esatto. Sui valori esatti, il risultato prima delle imposte è uguale ad A − B ± C ± D e l'utile
+netto alla voce 21, salvo la differenza dei leasing, canoni − ammortamento − interessi (E4). Anche
+l'utile netto mostrato è uguale alla voce 21, fino all'ultima cifra, con la differenza da
+arrotondamento di [Accuratezza](#accuratezza) quando serve.
 
 ## Variazioni tra esercizi
 
@@ -1211,7 +1211,13 @@ Solo addizioni e sottrazioni; nessuna moltiplicazione o divisione.
 
 - **Verifiche.** Ogni relazione, identità e residuo di una fonte è calcolato e confrontato su
   valori esatti, le somme esatte degli importi forniti: nessun arrotondamento entra in una
-  verifica.
+  verifica. In entrambe le forme di un esercizio un totale che nessun decimale può mostrare è
+  tenuto in modo esatto finché le relazioni non sono decise: una relazione in cui entra è
+  rifiutata con `FM-E026`, con i puntatori dei due lati e la differenza esatta, e `FM-E008` è
+  restituito solo quando nessuna relazione di quel prospetto differisce. Un rifiuto dice quali
+  degli importi che indica sono stati arrotondati alla lettura dell'input: il suo messaggio
+  termina con `; warning FM-W001: ` e il testo di quell'avvertenza, il valore dato e il valore
+  usato, così gli importi di un rifiuto non sono mai importi letti diversamente senza avviso.
 - **Importi mostrati.** Un aggregato o subtotale mostrato è la somma esatta delle righe che il
   suo passaggio scrive, arrotondata una sola volta, con le metà alla cifra pari, al tipo
   decimale (la regola dei totali). È esatto, senza alcun arrotondamento, ogni volta che ogni
@@ -1225,26 +1231,29 @@ Solo addizioni e sottrazioni; nessuna moltiplicazione o divisione.
 - **Differenza da arrotondamento.** Due totali sono uguali sui valori esatti e si leggono l'uno
   contro l'altro: l'utile netto con la voce 21, e total sources con total funds invested. Perché
   siano uguali anche come mostrati, fino all'ultima cifra, ciascuno porta una riga
-  `rounding_difference`, la differenza da arrotondamento, come fa la prassi italiana per i
-  bilanci redatti in unità di euro senza cifre decimali (art. 2423, sesto comma, del codice
-  civile): gli importi arrotondati all'unità non sommano più, e la prassi consolidata espone la
-  differenza come riserva da arrotondamento nel patrimonio netto e come differenza da
-  arrotondamento nel conto economico. `income_statement.net_income` è l'utile netto esatto
-  arrotondato una sola volta, la voce 21 come fornita quando il bilancio la fornisce (salvo le
-  rappresentazioni dei leasing), e `income_statement.rounding_difference` è quell'importo meno
-  risultato prima delle imposte − imposte sul reddito come mostrati.
-  `balance_sheet.sources.total_sources` è `total_funds_invested` come mostrato, e
-  `balance_sheet.sources.rounding_difference` è quell'importo meno le fonti mostrate riga per
-  riga. Lo stesso vale in entrambe le forme di un esercizio: nella forma riclassificata l'utile
-  netto è quello fornito o derivato dalle sue componenti, e total sources quello fornito o
-  derivato, ovunque i fondi investiti siano uguali alle fonti. Ciascuna è sempre presente: 0 per ogni bilancio le cui somme un decimale contiene in
-  modo esatto, e 0 quando il suo totale non è calcolato. Quando non è 0 il passaggio del totale
-  scrive la riga "rounding difference", così il passaggio quadra, e un passaggio ne dà la
-  formula. Per esempio ricavi di 7 × 10^27 con acquisti 0,86, altri proventi finanziari 0,95 e
-  imposte sul reddito 0,09 hanno una voce 21 di 7000000000000000000000000000: il risultato
-  prima delle imposte è mostrato come 7000000000000000000000000000, la differenza da
-  arrotondamento è 0,09 e l'utile netto è 7000000000000000000000000000. Gli altri subtotali non
-  portano una riga simile.
+  `rounding_difference`, la differenza da arrotondamento, come fa la prassi italiana per i bilanci
+  redatti in unità di euro senza cifre decimali (art. 2423, sesto comma, del codice civile): gli
+  importi arrotondati all'unità non sommano più, e la prassi consolidata espone la differenza come
+  riserva da arrotondamento nel patrimonio netto e come differenza da arrotondamento nel conto
+  economico. `income_statement.net_income` è l'utile netto esatto arrotondato una sola volta, la
+  voce 21 come fornita quando il bilancio la fornisce (salvo le rappresentazioni dei leasing), e
+  `income_statement.rounding_difference` è quell'importo meno risultato prima delle imposte −
+  imposte sul reddito come mostrati. `balance_sheet.sources.total_sources` è `total_funds_invested`
+  come mostrato, e `balance_sheet.sources.rounding_difference` è quell'importo meno le fonti
+  mostrate riga per riga. Lo stesso vale in entrambe le forme di un esercizio: nella forma
+  riclassificata l'utile netto è quello fornito o derivato dalle sue componenti, e total sources
+  quello fornito o derivato, ovunque i fondi investiti siano uguali alle fonti. Un totale delle
+  fonti fornito è quindi mostrato come il totale dei fondi investiti, a cui è uguale sui valori
+  esatti: quando gli importi richiedono insieme più cifre di quante un decimale ne contenga,
+  l'importo mostrato può differire da quello fornito nelle ultime cifre, e il passaggio di total
+  sources termina allora con l'importo fornito e la ragione. Ciascuna è sempre presente: 0 per ogni
+  bilancio le cui somme un decimale contiene in modo esatto, e 0 quando il suo totale non è
+  calcolato. Quando non è 0 il passaggio del totale scrive la riga "rounding difference", così il
+  passaggio quadra, e un passaggio ne dà la formula. Per esempio ricavi di 7 × 10^27 con acquisti
+  0,86, altri proventi finanziari 0,95 e imposte sul reddito 0,09 hanno una voce 21 di
+  7000000000000000000000000000: il risultato prima delle imposte è mostrato come
+  7000000000000000000000000000, la differenza da arrotondamento è 0,09 e l'utile netto è
+  7000000000000000000000000000. Gli altri subtotali non portano una riga simile.
 - **Variazioni tra esercizi.** Una variazione è una sola sottrazione di due importi mostrati,
   arrotondata una sola volta quando un decimale non contiene la differenza. Una variazione la
   cui differenza supera l'intervallo dei decimali non è calcolata (`out_of_range`) e il resto

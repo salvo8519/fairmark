@@ -172,20 +172,21 @@ modifica all'analista: aumentare il tasso periodico o ridurre il numero delle ra
 
 ## Precisione
 
-La rata è il valore correttamente arrotondato della sua espressione esatta, al massimo mezza
-unità della sua ultima cifra dal valore esatto
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati));
-lo sono anche il fattore di rendita e il valore attuale del balloon mostrati nell'explain, che non
-entrano nel calcolo della rata. È calcolata a una larghezza fissa di 256 bit con un limite dimostrato del suo errore, e in modo
-esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il risultato è in
+La rata è il valore correttamente arrotondato della sua espressione esatta, al massimo mezza unità
+della sua ultima cifra dal valore esatto ([precisione dei valori
+calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)); lo sono anche il fattore di
+rendita e il valore attuale del balloon mostrati nell'explain, che non entrano nel calcolo della
+rata. È calcolata a una larghezza fissa di 256 bit con un limite dimostrato del suo errore, e in
+modo esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il risultato è in
 ogni caso quello esatto. Misurato con una build di release su 150.000 a un tasso periodico di 28
-decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000
-periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il
-solo calcolo esatto), e 8 ms, 11 ms e 71 ms per un piano alla francese nella versione 5 di
+decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000 periodi
+per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il solo
+calcolo esatto), e 8 ms, 11 ms e 71 ms per un piano alla francese nella versione 5 di
 `loans.amortisation_schedule`, che tiene anche in modo esatto la somma delle quote capitale
 (misurato il 2026-12-27; 7 ms, 10 ms e 80 ms nella sua versione 4 e 8 ms, 13 ms e 98 ms nella sua
 versione 3, ciascuno sulla macchina della propria misura). Il costo vale per ogni valutazione,
-quindi si moltiplica per le valutazioni di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
+quindi si moltiplica per le valutazioni di `analysis.goal_seek`, `analysis.sensitivity`,
+`analysis.scenarios` e `analysis.tornado`.
 
 Nella forma (a), quando la
 frequenza di capitalizzazione è un multiplo intero della periodicità della rata, il tasso

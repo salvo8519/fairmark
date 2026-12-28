@@ -965,7 +965,7 @@ pub(crate) fn statutory(
     match (tfi.exact(), exact_sources.exact()) {
         (Some(uses), Some(sources)) => {
             if !uses.compare(&sources).is_eq() {
-                return Err(identity_error(&bs, &base, year, &uses, &sources)?);
+                return Err(identity_error(&bs, &base, year, &uses, &sources));
             }
             // Both sides are outputs computed from every item of the year, not inputs, so the
             // relation names no pointer; its status counts the items taken as zero stated in the
@@ -985,7 +985,13 @@ pub(crate) fn statutory(
     let Tied {
         total: total_sources,
         rounding_difference: sources_rounding,
-    } = tied_total(ex, &format!("Total sources ({year})"), &source_terms, &tfi)?;
+    } = tied_total(
+        ex,
+        &format!("Total sources ({year})"),
+        &source_terms,
+        &tfi,
+        None,
+    )?;
     let excess_cash = total(ex, &format!("Excess cash ({year})"), &cash_terms)?;
 
     // Current and non-current (R15).
@@ -2281,7 +2287,7 @@ fn identity_error(
     year: &str,
     uses: &Exact,
     sources: &Exact,
-) -> Result<FairmarkError> {
+) -> FairmarkError {
     let pointers: Vec<String> = TAKEN_AS_ZERO
         .iter()
         .filter(|row| row.separate_line && (row.applies)(bs))
@@ -2289,30 +2295,26 @@ fn identity_error(
         .collect();
     let zero: Vec<String> = pointers.iter().map(|p| format!("`{p}`")).collect();
     if zero.is_empty() {
-        return Ok(FairmarkError::Internal(
-            "statements: total funds invested differ from the sources",
-        ));
+        return FairmarkError::Internal("statements: total funds invested differ from the sources");
     }
-    Ok(FairmarkError::StatementsDoNotReconcile(Box::new(
-        Reconciliation {
-            left_name: format!(
-                "total funds invested of the reorganised balance sheet ({year}), from the assets \
+    FairmarkError::StatementsDoNotReconcile(Box::new(Reconciliation {
+        left_name: format!(
+            "total funds invested of the reorganised balance sheet ({year}), from the assets \
                  given"
-            ),
-            left: uses.decimal_text(),
-            right_name: "the sources, from the liabilities and equity given".to_owned(),
-            right: sources.decimal_text(),
-            difference: uses.sub(sources).decimal_text(),
-            fix: format!(
-                "the assets and the liabilities and equity given do not balance with these items \
+        ),
+        left: uses.decimal_text(),
+        right_name: "the sources, from the liabilities and equity given".to_owned(),
+        right: sources.decimal_text(),
+        difference: uses.sub(sources).decimal_text(),
+        fix: format!(
+            "the assets and the liabilities and equity given do not balance with these items \
                  taken as zero: {}; an amount given differs, or one of these items taken as zero \
                  is not zero: correct the amount or give the item (R12, M1){}",
-                zero.join(", "),
-                totals_to_give(bs, base)
-            ),
-            pointers,
-        },
-    )))
+            zero.join(", "),
+            totals_to_give(bs, base)
+        ),
+        pointers,
+    }))
 }
 
 /// R60 item 4 (nit N9): the totals of the balance sheet not given, whose relations of R7 would

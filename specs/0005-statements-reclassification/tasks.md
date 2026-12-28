@@ -493,3 +493,9 @@ audit's reference and the hand derivations of the golden files.
   (`Exact::decimal_text`), the rounding difference in the reclassified form, the relation
   between years with its exact totals, the source of R66; tests of AC61 and AC62
   [R65, R66, AC61, AC62]
+- [ ] T110 Fourth round of pull request #570: in the reclassified form a total that no decimal
+  can show is held exactly until the relations are decided (`Checks::held`, `Partial::Beyond`),
+  a refusal names the fields rounded on reading (`FairmarkError::rounded_on_reading`), a total of
+  the sources given is shown as total funds invested and its step says so, `tied_total` refuses
+  a target that differs (`FM-E012`); tests of AC61 and AC62 for the totals given
+  [R65, R66, AC61, AC62]

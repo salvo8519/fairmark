@@ -289,7 +289,12 @@ pub enum FairmarkError {
     /// sub-kind, the accepted values and the fix. The code and the message are those of the
     /// error it carries, unchanged; only the report gains fields. Built with
     /// [`FairmarkError::at`] and the other builders, never directly.
-    #[error("{}{}", .0.details.scope.as_deref().unwrap_or_default(), .0.error)]
+    #[error(
+        "{}{}{}",
+        .0.details.scope.as_deref().unwrap_or_default(),
+        .0.error,
+        .0.details.note.as_deref().unwrap_or_default()
+    )]
     Detailed(Box<Detailed>),
 
     /// Every input error a validation found (ADR 0014 G5), in the order it checks the input
@@ -460,6 +465,11 @@ pub struct Details {
     /// `dcf.fcff on base_input with /wacc = 0.07: `. Not a field of the report: it is part of
     /// the message (the fix gains it when it is set).
     pub scope: Option<String>,
+    /// What the message says after its own text: the fields of the error that were rounded as
+    /// the input was read, each with the text of its warning `FM-W001`
+    /// ([`FairmarkError::rounded_on_reading`]). Not a field of the report: it is part of the
+    /// message.
+    pub note: Option<String>,
 }
 
 impl Details {
@@ -1489,6 +1499,7 @@ impl FairmarkError {
                         missing_any_of: details.missing_any_of.into_iter().map(all).collect(),
                         reads: all(details.reads),
                         scope: details.scope,
+                        note: details.note.as_deref().map(rename),
                     },
                 }))
             }
@@ -1555,6 +1566,43 @@ impl FairmarkError {
                 Some(words) => error.with(|d| d.expected = words),
                 None => error,
             },
+        }
+    }
+
+    /// This error, and every error of `Several`, saying which of the fields its report names
+    /// (`pointer` and `pointers`) were rounded as the input was read: after its message, for
+    /// each such field in the order of `rounded`, `; warning FM-W001: ` and the text of the
+    /// warning a result would carry (`rounded`: pointer and text). A refusal then never shows
+    /// an amount the caller did not give without saying so (numerical audit of pull request
+    /// #570, S3). An error that names no field at all (an overflow with no location, for
+    /// example) says it of every field of `rounded`: any of them may have led to it. An error
+    /// that names fields, none of them rounded, is returned unchanged.
+    pub(crate) fn rounded_on_reading(self, rounded: &[(String, String)]) -> Self {
+        match self {
+            Self::Several(several) => Self::Several(Box::new(Several(
+                several
+                    .0
+                    .into_iter()
+                    .map(|e| e.rounded_on_reading(rounded))
+                    .collect(),
+            ))),
+            error => {
+                let details = error.details();
+                let unlocated = details.pointer.is_none() && details.pointers.is_empty();
+                let note: String = rounded
+                    .iter()
+                    .filter(|(pointer, _)| {
+                        unlocated
+                            || details.pointer.as_ref() == Some(pointer)
+                            || details.pointers.contains(pointer)
+                    })
+                    .map(|(_, text)| format!("; warning FM-W001: {text}"))
+                    .collect();
+                if note.is_empty() {
+                    return error;
+                }
+                error.with(|d| d.note = Some(note))
+            }
         }
     }
 
@@ -2010,6 +2058,7 @@ impl ErrorEntry {
             missing_any_of,
             reads: _,
             scope: _,
+            note: _,
         } = details;
         Self {
             code,

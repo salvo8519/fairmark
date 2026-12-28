@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 use rust_decimal::Decimal;
 
-use crate::error::Result;
+use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::num;
 use crate::wide::Exact;
@@ -257,10 +257,20 @@ pub(crate) fn total(
     label: &str,
     terms: &[(Sign, &str, &Partial)],
 ) -> Result<Partial> {
+    total_noted(ex, label, terms, "")
+}
+
+/// [`total`] with `note` after the terms of its step.
+fn total_noted(
+    ex: &mut Explain,
+    label: &str,
+    terms: &[(Sign, &str, &Partial)],
+    note: &str,
+) -> Result<Partial> {
     let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
     let result = Partial::sum(&signed)?;
     if let Some(value) = result.value() {
-        ex.step(label, formula_of(terms), value);
+        ex.step(label, format!("{}{note}", formula_of(terms)), value);
     }
     Ok(result)
 }
@@ -293,6 +303,17 @@ pub(crate) struct Tied {
     pub rounding_difference: Decimal,
 }
 
+/// A total as the input gives it, tied to another amount ([`tied_total`]): what its step says
+/// when the amount shown is not the amount given.
+pub(crate) struct Given<'a> {
+    /// The total in words, for example `total sources`.
+    pub name: &'a str,
+    /// The amount given.
+    pub amount: Decimal,
+    /// The amount it is tied to, in words, for example `total funds invested`.
+    pub target: &'a str,
+}
+
 /// The label of the line of a rounding difference in a step.
 pub(crate) const ROUNDING_DIFFERENCE: &str = "rounding difference";
 
@@ -313,12 +334,16 @@ pub(crate) const ROUNDING_DIFFERENCE_CONVENTION: &str =
 /// last digit (the totals rule). The exact value of the total is the exact sum of the exact
 /// terms, without the rounding difference. When the total or the target is missing, or cannot
 /// be shown (`Partial::Beyond`), the total is the plain one of [`total`] and no rounding
-/// difference is applied: it is zero.
+/// difference is applied: it is zero. A target that differs from the sum on exact values is a
+/// defect of the caller, which ties only amounts found equal (`FM-E012`). When the input gives
+/// the total (`given`) and the amount shown is not the amount given, the step says so after
+/// its terms (numerical audit of pull request #570, S4).
 pub(crate) fn tied_total(
     ex: &mut Explain,
     label: &str,
     terms: &[(Sign, &str, &Partial)],
     target: &Partial,
+    given: Option<Given<'_>>,
 ) -> Result<Tied> {
     let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
     let sum = Partial::sum(&signed)?;
@@ -327,6 +352,26 @@ pub(crate) fn tied_total(
             total: total(ex, label, terms)?,
             rounding_difference: Decimal::ZERO,
         });
+    };
+    if !target
+        .exact()
+        .is_some_and(|tied| tied.compare(&exact).is_eq())
+    {
+        return Err(FairmarkError::Internal(
+            "statements: a total tied to an amount that differs from it",
+        ));
+    }
+    let note = match given {
+        Some(Given {
+            name,
+            amount,
+            target,
+        }) if amount != shown => format!(
+            "; {name} is given as {amount}: it equals {target} on exact values and is shown as \
+             {target} (R66)",
+            amount = text(amount)
+        ),
+        _ => String::new(),
     };
     // The exact sum of the lines as shown, each with its sign.
     let lines = Exact::sum(terms.iter().map(|(sign, _, term)| {
@@ -343,7 +388,7 @@ pub(crate) fn tied_total(
     // would be `FM-E008`, never a difference rounded.
     let difference = num::once(&Exact::of(shown).sub(&lines), "subtraction")?;
     if difference.is_zero() {
-        total(ex, label, terms)?;
+        total_noted(ex, label, terms, &note)?;
     } else {
         ex.step(
             format!("Rounding difference, {label}"),
@@ -357,7 +402,7 @@ pub(crate) fn tied_total(
         let rounding = Partial::Known(difference);
         let mut with_difference = terms.to_vec();
         with_difference.push((Sign::Plus, ROUNDING_DIFFERENCE, &rounding));
-        total(ex, label, &with_difference)?;
+        total_noted(ex, label, &with_difference, &note)?;
     }
     Ok(Tied {
         total: Partial::Summed(shown, exact),
@@ -396,6 +441,24 @@ mod tests {
 
     fn k(v: i64) -> Partial {
         Partial::Known(Decimal::from(v))
+    }
+
+    /// Fourth round, review finding 3: a total is tied only to an amount equal to it on exact
+    /// values. Lines of 60 and 40 tied to 100 show 100 with no rounding difference; tied to
+    /// 101 they are a defect of the caller, `FM-E012`, never a total shown as 101 with a
+    /// rounding difference of 1.
+    #[test]
+    fn a_total_is_tied_only_to_an_amount_equal_to_it() {
+        let (a, b) = (k(60), k(40));
+        let terms = [(Sign::Plus, "a", &a), (Sign::Plus, "b", &b)];
+        let mut ex = Explain::new("test");
+        let tied = tied_total(&mut ex, "Total", &terms, &k(100), None).unwrap();
+        assert_eq!(tied.total.value(), Some(Decimal::from(100)));
+        assert_eq!(tied.rounding_difference, Decimal::ZERO);
+        let Err(error) = tied_total(&mut ex, "Total", &terms, &k(101), None) else {
+            panic!("a total tied to an amount that differs from it");
+        };
+        assert_eq!(error.code(), "FM-E012", "{error}");
     }
 
     /// Issue #561 (maintainer decision of 2026-12-26): what remains of a source after the

@@ -1485,7 +1485,7 @@ fn tied_net_income(
         Some(value) => Partial::from_exact(value)?,
         None => exact,
     };
-    super::partial::tied_total(ex, label, terms, &target)
+    super::partial::tied_total(ex, label, terms, &target, None)
 }
 
 /// A term of a step, owned.

@@ -669,7 +669,16 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     }
     // SPEC-0001 R31: the defaults are filled in once, in `run_typed`; the hash covers the input
     // with its defaults, so that a minimal input and its explicit equivalent hash identically.
-    let (value, mut explain, defaults) = M::run_typed(&mut input)?;
+    let (value, mut explain, defaults) = match M::run_typed(&mut input) {
+        Ok(computed) => computed,
+        // A refusal says which of the fields it names were rounded as they were read, as a
+        // result does below with warning FM-W001: the amounts it shows are those read.
+        Err(error) if source == Source::Caller => {
+            let rounded = rounded_on_reading::<M>(&input, input_json, format);
+            return Err(error.rounded_on_reading(&rounded));
+        }
+        Err(error) => return Err(error),
+    };
     // A decimal with more digits than a `Decimal` holds is rounded as it is read; the caller is
     // told, once, here for every method and adapter (ADR 0014 G7), with warning FM-W001.
     // Values an analysis builds (`Source::Engine`) come from an input already reported.
@@ -683,14 +692,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             explain.convention(convention);
         }
         let findings = read_findings(M::ID, input_json, format);
-        for (pointer, message) in findings.rounded {
-            let fix = M::reading_fix(&input, &pointer).or_else(|| {
-                base_input_reading_fix(M::evaluated_method(&input), input_json, &pointer)
-            });
-            let message = match fix {
-                Some(fix) => format!("{message}; {fix}"),
-                None => message,
-            };
+        for (pointer, message) in with_reading_fix::<M>(&input, input_json, findings.rounded) {
             explain.warn(WarningCode::RoundedOnReading, Some(pointer), message);
         }
         for (pointer, message) in findings.thousands_groups {
@@ -735,6 +737,39 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         crate::decimal_text::canonicalise(&schema, &mut result);
     }
     Ok(result)
+}
+
+/// The decimals of `input_json` rounded as they were read, each with its pointer and the text
+/// of its warning FM-W001, in the order of the pointers.
+fn rounded_on_reading<M: Method>(
+    input: &M::Input,
+    input_json: &str,
+    format: NumberFormat,
+) -> Vec<(String, String)> {
+    let rounded = read_findings(M::ID, input_json, format).rounded;
+    with_reading_fix::<M>(input, input_json, rounded)
+}
+
+/// The texts of warning FM-W001 of `rounded`, each with the fix of its field when the method
+/// has one.
+fn with_reading_fix<M: Method>(
+    input: &M::Input,
+    input_json: &str,
+    rounded: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    rounded
+        .into_iter()
+        .map(|(pointer, message)| {
+            let fix = M::reading_fix(input, &pointer).or_else(|| {
+                base_input_reading_fix(M::evaluated_method(input), input_json, &pointer)
+            });
+            let message = match fix {
+                Some(fix) => format!("{message}; {fix}"),
+                None => message,
+            };
+            (pointer, message)
+        })
+        .collect()
 }
 
 /// The fix of a field of the `base_input` of an analysis rounded as it was read (warning FM-W001):

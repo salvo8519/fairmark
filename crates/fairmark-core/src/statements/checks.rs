@@ -1005,7 +1005,7 @@ pub(crate) fn income_statement(
                 is.interest_and_other_financial_charges,
             ),
         ),
-        (1, &exchange_gains_and_losses(is, &p)?),
+        (1, &exchange_gains_and_losses(is, &p)),
     ]);
     let c_given = item(
         "financial_income_and_charges",
@@ -1074,20 +1074,17 @@ pub(crate) fn income_statement(
 
 /// C17-bis as read by the relations (R53): as given, or the exchange gains less the exchange
 /// losses when it is not given and both are, as every other total derived from its parts.
-fn exchange_gains_and_losses(
-    is: &StatutoryIncomeStatement,
-    p: &dyn Fn(&str) -> String,
-) -> Result<Read> {
+fn exchange_gains_and_losses(is: &StatutoryIncomeStatement, p: &dyn Fn(&str) -> String) -> Read {
     let given = Read::item(p("exchange_gains_and_losses"), is.exchange_gains_and_losses);
     let parts = Read::sum(&[
         (1, &Read::item(p("exchange_gains"), is.exchange_gains)),
         (-1, &Read::item(p("exchange_losses"), is.exchange_losses)),
     ]);
-    Ok(if parts.value.is_some() {
+    if parts.value.is_some() {
         given.or(parts)
     } else {
         given
-    })
+    }
 }
 
 /// The id of the relation of R35, listed only for a year that gives a part.

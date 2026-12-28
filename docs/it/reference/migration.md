@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: f05eaf8e576c
+source_hash: d0b4def4f339
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -531,8 +531,12 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   o lo rifiutava con `FM-E026`, quando i suoi importi richiedevano insieme più di 28 cifre. Un
   bilancio i cui lati differiscono è sempre rifiutato con `FM-E026`: la versione 5 accettava una
   differenza inferiore all'ultima cifra che una somma di 29 cifre contiene (per esempio 0.02 su
-  totali di 2 × 10^27). Il rifiuto mostra la differenza esatta arrotondata una sola volta, mai
-  0. Gli importi mostrati seguono la regola dei totali. Si aggiungono due campi,
+  totali di 2 × 10^27). Il rifiuto mostra ciascun lato e la differenza in modo esatto, con ogni
+  cifra, mai 0, anche quando un lato è oltre l'intervallo di un decimale, nella forma civilistica
+  e in quella riclassificata; `FM-E008` è restituito solo per un bilancio coerente con un importo
+  che non può essere mostrato. Gli importi mostrati seguono la regola dei totali. Un totale delle
+  fonti fornito nella forma riclassificata è mostrato come il totale dei fondi investiti, a cui è
+  uguale sui valori esatti. Si aggiungono due campi,
   `income_statement.rounding_difference` e `balance_sheet.sources.rounding_difference`, la
   differenza da arrotondamento: sempre presenti, 0 per ogni bilancio le cui somme un decimale
   contiene in modo esatto, e altrimenti l'importo che rende l'utile netto mostrato uguale alla
@@ -540,6 +544,17 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   cifra, come fa la prassi italiana con le differenze da arrotondamento dei bilanci in unità di
   euro ([Accuratezza](../methods/statements-reorganise.md#accuratezza)). Un client che legge il
   risultato con un elenco chiuso di campi deve ammetterli.
+- **Errori: valori arrotondati alla lettura.** Un errore il cui report indica un campo
+  arrotondato alla lettura dell'input (avvertenza `FM-W001` in un risultato) termina il suo
+  messaggio con `; warning FM-W001: ` e il testo di quell'avvertenza, il valore dato e il valore
+  usato; un errore che non indica alcun campo lo dice di ogni campo arrotondato. Vale per ogni
+  metodo; il report non ha nuovi campi.
+- **Chiamanti Rust (incompatibile).** Per i chiamanti Rust di `fairmark-core`: i campi `left`,
+  `right` e `difference` di `error::Reconciliation` (i dettagli di `FM-E026`) sono `String`, il
+  testo decimale esatto di ciascun importo, dove erano `Decimal`; vanno interpretati per usarli
+  in un calcolo, e possono avere più cifre di quante un `Decimal` ne contenga. `error::Details`
+  ha un nuovo campo pubblico, `note`: va costruito con `..Default::default()`. Il report JSON di
+  un errore non cambia forma.
 - **`series.project`: il campo di una crescita oltre l'intervallo.** Con `annual_compound` e
   periodi che dividono l'anno, una crescita indicata g il cui 1 + g supera l'intervallo dei
   decimali è `FM-E008` alla crescita indicata, con `/growth_basis` e `/timeline` in `pointers`;

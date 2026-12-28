@@ -130,7 +130,11 @@ hide a refused terminal growth, a refused `principal` does not hide a rate out o
   value used, echoed in the conventions as ``warning FM-W001: `/rate` has more digits than a
   decimal holds: given "0.009166666666666666666666666667", used 0.0091666666666666666666666667,
   ...``; for an analysis the field is under `/base_input`, and a fix of the evaluated method
-  added to the message starts with `<method> on base_input: `.
+  added to the message starts with `<method> on base_input: `. An error says it too: when a
+  field its report names (`pointer` or `pointers`) was rounded as it was read, its message ends
+  with `; warning FM-W001: ` and that text, once for each such field, so an error never quotes
+  a value the caller did not give without saying so; an error that names no field at all says
+  it of every field rounded. The report has no other field for it.
   `meta.input_hash` is computed on the value used. A number Fairmark outputs always fits, so a
   result fed back as an input is read unchanged. A value too large for a decimal (more than 28
   to 29 digits before the point) is not rounded: it is refused as `type` at its field.

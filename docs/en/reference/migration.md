@@ -498,7 +498,11 @@ versions. Recomputing any step from what it writes now gives its value.
   refused it with `FM-E026`, when its amounts needed more than 28 digits together. A statement
   whose sides differ is always refused with `FM-E026`: version 5 accepted a difference below the
   last digit that a sum of 29 digits holds (for example 0.02 on totals of 2 × 10^27). The refusal
-  shows the exact difference rounded once, never 0. The amounts shown follow the totals rule.
+  shows each side and the difference exactly, with every digit, never 0, also when a side is
+  beyond the range of a decimal, in the statutory and in the reclassified form; `FM-E008` is
+  returned only for a consistent statement with an amount that cannot be shown. The amounts shown
+  follow the totals rule. A total of the sources given in the reclassified form is shown as total
+  funds invested, to which it is equal on exact values.
   Two fields are added, `income_statement.rounding_difference` and
   `balance_sheet.sources.rounding_difference`: always present, 0 for any statement whose sums a
   decimal holds exactly, and otherwise the amount that makes net income shown equal item 21 and
@@ -506,6 +510,15 @@ versions. Recomputing any step from what it writes now gives its value.
   does with the rounding differences of statements in units of euro
   ([Accuracy](../methods/statements-reorganise.md#accuracy)). A client that reads the result
   with a closed list of fields must admit them.
+- **Errors: values rounded on reading.** An error whose report names a field that was rounded as
+  the input was read (warning `FM-W001` in a result) ends its message with `; warning FM-W001: `
+  and the text of that warning, the value given and the value used; an error that names no field
+  says it of every field rounded. This holds for every method; the report has no new field.
+- **Rust callers (breaking).** For Rust callers of `fairmark-core`: the fields `left`, `right`
+  and `difference` of `error::Reconciliation` (the details of `FM-E026`) are `String`, the exact
+  decimal text of each amount, where they were `Decimal`; parse them to compute with them, and
+  expect more digits than a `Decimal` holds. `error::Details` has a new public field, `note`:
+  build it with `..Default::default()`. The JSON report of an error is unchanged in shape.
 - **`series.project`: the field of a growth beyond the range.** With `annual_compound` and periods
   that divide a year, a stated growth g whose 1 + g exceeds the decimal range is `FM-E008` at the
   stated growth, with `/growth_basis` and `/timeline` in `pointers`; version 3 reported it at

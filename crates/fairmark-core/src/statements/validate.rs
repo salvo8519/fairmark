@@ -15,6 +15,7 @@ use super::input::{
 };
 use crate::dates::{is_month_end, Date};
 use crate::error::{FairmarkError, Found, Reason, Reconciliation, Result};
+use crate::wide::Exact;
 
 /// Every check of this module, in a fixed order: every refusal is collected (ADR 0014 G5), and
 /// the first is the one a single refusal would be.
@@ -883,11 +884,11 @@ fn lease_current_part(la: &LeaseAdjustment, at: &str) -> Result<()> {
                 left_name: format!(
                     "the current part of the lease liability (`{at}/liability_current`)"
                 ),
-                left: crate::num::text(la.liability_current).to_string(),
+                left: Exact::of(la.liability_current).decimal_text(),
                 right_name: format!("the lease liability (`{at}/liability`)"),
-                right: crate::num::text(la.liability).to_string(),
-                difference: crate::wide::Exact::of(la.liability_current)
-                    .sub(&crate::wide::Exact::of(la.liability))
+                right: Exact::of(la.liability).decimal_text(),
+                difference: Exact::of(la.liability_current)
+                    .sub(&Exact::of(la.liability))
                     .decimal_text(),
                 fix: "the part due within the next financial year cannot exceed the liability: \
                       correct one of them (R21)"
