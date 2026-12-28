@@ -532,12 +532,17 @@ fn d27_series_an_effective_annual_growth_beyond_the_range_is_not_computed() {
 }
 
 /// A number of periods beyond the range is more than the 10000 instalments allowed: the report
-/// of that limit, at the instalment; the principal one period before the first instalment
-/// beyond the range names the principal.
+/// of that limit, at the instalment; an amount of the loan beyond the range names the
+/// principal. At a rate of zero n* = P / A = 10^31 (1000 / 10^-28) and at a rate of −10^-28 it
+/// is −ln(1 + 10^-28 × b_1 / (10^-28 × (1 − 10^-28))) / ln(1 − 10^-28), about ln(10001) × 10^28
+/// = 9.2 × 10^28 with b_1 = 10000 × (1 − 10^-28) (Python `decimal` at 90 digits): both beyond
+/// the largest decimal, about 7.9 × 10^28. Since n* is taken from the exact share (fourth round
+/// of pull request #570), the share no longer exceeds the range by itself: 1000 at −5% repaid
+/// by 10^-28 has n* = 1333.2, within the range.
 #[test]
 fn d27_number_of_instalments_beyond_the_range() {
-    for rate in ["0", "-0.05"] {
-        let input = json!({"principal": "1000", "periodic_rate": rate,
+    for (principal, rate) in [("1000", "0"), ("10000", "-0.0000000000000000000000000001")] {
+        let input = json!({"principal": principal, "periodic_rate": rate,
                            "instalment": "0.0000000000000000000000000001", "timing": "ordinary"});
         let r = report("loans.number_of_instalments", &input);
         assert_eq!(r["code"], "FM-E001", "{r:#}");
