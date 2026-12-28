@@ -426,6 +426,11 @@ milestones:
           - { issue: 213, title: "Debt sustainability ratio of the negotiated settlement test", tags: [needs-methodology], status: open }
           - { issue: 214, title: "Lender-practice profiles for ratios and covenants", tags: [needs-methodology], status: open }
           - { issue: 215, title: "Italian tax profile: interest deductibility limit and loss carry-forward", tags: [needs-methodology], status: open }
+          - { issue: 583, title: "American amortisation with a sinking fund", tags: [needs-methodology], status: open }
+          - { issue: 584, title: "German amortisation with interest paid in advance", tags: [needs-methodology], status: open }
+          - { issue: 585, title: "Dated amortisation schedules: irregular first period, day count, business days", tags: [needs-methodology], status: open }
+          - { issue: 586, title: "Variable and stepped rates, and growing instalments", tags: [needs-methodology], status: open }
+          - { issue: 587, title: "Custom repayment profile given by the analyst", tags: [needs-methodology], status: open }
       - title: "Corporate finance methods"
         labels: []
         tasks:
