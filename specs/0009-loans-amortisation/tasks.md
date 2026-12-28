@@ -107,8 +107,8 @@ Test first: T24 to T26 were written before the engine change and failed on it.
   sample of AC3 in `python/tests/test_reference_loans.py` now covers the boundary) [R36, AC31]
 - [x] T36 Maintainer decisions of 2026-12-28: no tolerance; the interval of the fractional
   number of instalments, its fast and slow corners, n_lo and n_hi, the final adjustment and
-  `FM-W022`; e_A from the instalment as written; the directed interval of a converted rate;
-  b_1 exact; the reference of `scripts/reference_loans.py` and the property test of AC3 (60
-  loans, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`); the final adjustment of a fixed schedule by
-  its definition (AC19); the pages, the migration guide and the release notes [R36, AC3, AC19,
+  `FM-W022`; e_A from the last significant digit of the instalment; the directed interval of a
+  converted rate; b_1 exact; the reference of `scripts/reference_loans.py` and the property test of
+  AC3 (60 loans, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`); the final adjustment of a fixed schedule
+  by its definition (AC19); the pages, the migration guide and the release notes [R36, AC3, AC19,
   AC31]

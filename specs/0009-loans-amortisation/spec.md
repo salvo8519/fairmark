@@ -210,11 +210,12 @@ able to state which one applies and see it in the audit trail.
   returns `FM-E021`; a `balloon_amount` field returns `FM-E001`; agreement with
   `numpy_financial.nper` on ten random loans. The round trip holds when the rounded instalment
   repays the loan and the interval of its number of instalments holds one whole number: the
-  instalment of `loans.instalment`, rounded in any way to the last digit given (to nearest,
-  down or up), gives back its number of instalments, or the result carries `FM-W022`
-  (`python/tests/test_reference_loans.py`: 60 seeded loans on a pull request, 520 with
-  `FAIRMARK_FULL_LOAN_SAMPLE=1`, both timings, both rate forms, periodic rates from −5% to 300%
-  and one to 9999 instalments, against the exact reference of `scripts/reference_loans.py`).
+  instalment of `loans.instalment`, rounded in any way to its last significant digit (to
+  nearest, down or up; trailing zeros change nothing), gives back its number of instalments, or the
+  result carries `FM-W022` (`python/tests/test_reference_loans.py`: 60 seeded loans on a pull
+  request, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`, both timings, both rate forms, periodic rates
+  from −5% to 300% and one to 9999 instalments, against the exact reference of
+  `scripts/reference_loans.py`).
 - **AC4** (R10, R11) — ECMA-376 worked examples, converted to this sign convention:
   payment 1000, rate 0.01, 12 periods, ordinary: 12682.50; present amount 500 and payment 200,
   rate 0.005, 10 periods, due: 2581.40; payment 2000, rate 0.11 / 12 (entered to 28 significant digits), 35 periods, due: 82846.25;
@@ -844,7 +845,8 @@ the product first.
 - **R33** — THE ENGINE SHALL compute the total paid n × A + B, from the instalment as returned,
   and the exact number of periods q × f_ratio / f_i, from the values its step writes, exactly and
   rounded once (the exact number of periods is superseded by R36 item 1); the totals of
-  `loans.amortisation_schedule` and its final adjustment with the totals rule (in integer units under `every_amount`, as before).
+  `loans.amortisation_schedule` and its final adjustment with the totals rule (in integer units
+  under `every_amount`, as before).
 - **R34** (amends R7; maintainer decision of 2026-12-26) — THE ENGINE SHALL compute every amount
   owed of the balance recurrence of `loans.number_of_instalments` as the exact value of the
   recurrence from b_1 as its step writes it, in closed form, b_1 u^(k−1) − A u (u^(k−1) − 1) / i
@@ -945,11 +947,11 @@ the product first.
      and rounded towards zero: the instalment equal to it is refused and one unit of its last
      digit more is accepted.
   2b. Each amount owed is b_k = (A × (1 + i) − left × (1 + i)^(k−1)) / i, with
-     left = A × (1 + i) − i × b_1 held exactly ((1 + i) × (A − i × P) in arrears), the closed form about the fixed point of the
-     recurrence: the fixed width keeps its bound at every k, so the search costs one power at
-     256 bits a probe, and the exact arithmetic is the fallback of a rounding or a sign that
-     the bound cannot decide (ADR 0019 P2). A loan of 9991 instalments next to the boundary is
-     answered in hundredths of a second.
+     left = A × (1 + i) − i × b_1 held exactly ((1 + i) × (A − i × P) in arrears), the closed form
+     about the fixed point of the recurrence: the fixed width keeps its bound at every k, so the
+     search costs one power at 256 bits a probe, and the exact arithmetic is the fallback of a
+     rounding or a sign that the bound cannot decide (ADR 0019 P2). A loan of 9991 instalments next
+     to the boundary is answered in hundredths of a second.
   3. The number of instalments is decided by the balance recurrence in every case: "repaid by
      instalment k" holds from N on, so N is found by bisection from the candidate, in a number
      of evaluations that grows with the logarithm of the limit; a loan that needs more than
@@ -996,21 +998,22 @@ the product first.
      least n_lo, and the last k with r_k(A', u') ≥ 0 is at most n_hi: the fractional number
      of instalments of (A', u'), the real x with P = A' V_x(u'), lies in [x_lo, x_hi], whose
      whole numbers are n_lo to n_hi. The round trip: if A* repays the loan exactly in n
-     instalments at u* (r_n(A*, u*) = 0) and the instalment written is A* rounded in any way to
-     its last digit (|A − A*| ≤ e_A, item 7) with u* in [u_lo, u_hi], then n_lo ≤ n ≤ n_hi: the
-     result is n, or `FM-W022`. When n_lo = n_hi = n, (A, u) is in the box, so r_(n−1)(A, u) >
-     0 and b_n(A, u) = u r_(n−1)(A, u) > 0: the final instalment is above zero, and N0 is n or
+     instalments at u* (r_n(A*, u*) = 0) and the instalment given is A* rounded in any way to
+     its last significant digit (|A − A*| ≤ e_A, item 7) with u* in [u_lo, u_hi], then n_lo ≤ n ≤
+     n_hi: the result is n, or `FM-W022`. When n_lo = n_hi = n, (A, u) is in the box, so r_(n−1)(A,
+     u) > 0 and b_n(A, u) = u r_(n−1)(A, u) > 0: the final instalment is above zero, and N0 is n or
      n + 1. Counting the whole number of instalments at the two corners instead would warn on
      every rounded instalment, since a rounded annuity sits on the boundary of a whole number:
      the test is on the interval of the fractional count.
-  7. The box. e_A is one unit of the last decimal place of the instalment as the caller wrote
-     it (its text, with its trailing zeros and its exponent: "131.570" has three places), not
-     the scale after reading, so that an instalment rounded to nearest, truncated or rounded
-     up to its last digit is within e_A of the exact one; when the reading rounded it (warning
-     `FM-W001`), half a unit of the last place read is added, the distance between the value
-     written and the value used. Without the caller's text (a typed Rust call) the places of
-     the decimal given are used. For a rate given (form b), u_lo = u_hi = u. For form (a),
-     every rounding the conversion performs is bounded in its direction:
+  7. The box. e_A is one unit of the last significant digit of the instalment value, its
+     trailing zeros ignored, as in practice (maintainer decision of 2026-12-28: "131.570" and
+     "131.5700000000" are 131.57, with the unit 0.01), so that an instalment rounded to
+     nearest, truncated or rounded up to that digit is within e_A of the exact one. It comes
+     from the value itself, never from the text of the input. When the digits of the value
+     fill a decimal (its last significant digit is the last one a decimal holds), the reading
+     may have rounded the value written (warning `FM-W001`) by up to half a unit of that
+     digit, so half a unit is added: e_A = 1.5 units. For a rate given (form b), u_lo = u_hi = u.
+     For form (a), every rounding the conversion performs is bounded in its direction:
      - when the rate per payment period is one exact expression of the rate given rounded
        once, a whole ratio of the compoundings (m a multiple of m') or the rate given divided
        by m' (equal compoundings), the exact rate is within half a unit of the last place of

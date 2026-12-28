@@ -247,8 +247,8 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 La tracciabilità del calcolo (audit trail) ha un numero fisso di passaggi qualunque sia la
 durata: il tasso periodico, l'importo ordinario e il suo arrotondamento, la ricorrenza
 enunciata una volta, il primo periodo (e il primo periodo dopo il preammortamento) con i numeri
-sostituiti, l'ultimo periodo con il conguaglio finale, e i totali. Con `every_amount` i primi periodi
-mostrano gli interessi prima e dopo l'arrotondamento, e un ultimo passaggio riporta
+sostituiti, l'ultimo periodo con il conguaglio finale, e i totali. Con `every_amount` i primi
+periodi mostrano gli interessi prima e dopo l'arrotondamento, e un ultimo passaggio riporta
 l'arrotondamento netto degli interessi, $\sum_k (I_k - i\,D_{k-1})$: di quanto gli interessi
 arrotondati differiscono da quelli non arrotondati sugli stessi debiti residui. Le righe
 riportano i numeri di ogni periodo.

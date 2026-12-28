@@ -415,12 +415,12 @@ FM-W021:
   source: 05cde7d683eb
 FM-W022:
   meaning: Il numero delle rate di `loans.number_of_instalments` dipende dall'ultima cifra della rata,
-    perché le rate entro un'unità della sua ultima cifra decimale e i tassi che il tasso fornito ammette
-    rimborsano il finanziamento in un numero frazionario di rate il cui intervallo contiene più di un
-    numero intero (n_hi superiore a n_lo), oppure il suo angolo lento non rimborsa il finanziamento entro
-    le rate ammesse; nessun conguaglio finale è applicato
-  fix: Il risultato vale per la rata così come scritta, il suo numero di rate è il primo il cui importo
+    perché le rate entro un'unità della sua ultima cifra significativa e i tassi che il tasso fornito
+    ammette rimborsano il finanziamento in un numero frazionario di rate il cui intervallo contiene più
+    di un numero intero (n_hi superiore a n_lo), oppure il suo angolo lento non rimborsa il finanziamento
+    entro le rate ammesse; nessun conguaglio finale è applicato
+  fix: Il risultato vale per la rata così come fornita, il suo numero di rate è il primo il cui importo
     dovuto non supera la rata, senza conguaglio finale. Per decidere il numero di rate del finanziamento
-    inteso, fornisci `instalment` con più decimali, oppure fornisci il numero di rate a `loans.instalment`
-    e usa la rata che restituisce
-  source: 98c2e6c05ff2
+    inteso, fornisci `instalment` con più decimali significativi, oppure fornisci il numero di rate a
+    `loans.instalment` e usa la rata che restituisce
+  source: 6f9006826d18
