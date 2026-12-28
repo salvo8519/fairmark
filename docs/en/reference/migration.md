@@ -475,13 +475,29 @@ versions. Recomputing any step from what it writes now gives its value.
   3 rounded every amount owed of its balance recurrence; version 4 holds each exactly. The final
   instalment can differ from about the 20th significant digit (48310.1 at
   0.001739192908556241331787973 repaid by 212.2480531: 2.6896843895113554987789211189, where
-  version 3 gave 2.6896843895113554987789155555). The number of instalments itself can change:
+  version 3 gave 2.6896843895113554987789155555; 2.6896843895113554987789218262 since the first
+  amount owed P (1 + i) is held exactly, decision of 2026-12-28). The number of instalments
+  itself can change:
   20,000 at 5% a period repaid by 1000.0000235424873127452507414 takes 360 instalments, the last
   of 1000.0000235424873127106412629, where version 3 gave 361, the last of about 10^-15. `FM-E021`
   is decided on the exact condition of the balance recurrence, A × (1 + i) > i × b_1 with b_1
   the first amount owed (A > i × P / (1 + i) in advance): an instalment that satisfies it is
   accepted also when the interest shown rounds up to the instalment, where version 3 refused
   it (1000 at 0.05 in advance repaid by 47.61904761904761904761904762: 1355 instalments).
+- **`loans.number_of_instalments`: no tolerance, a final adjustment (decisions of 2026-12-28).**
+  Version 4 decides the number of instalments on exact values with no tolerance: version 3 took
+  an n* within 10^-20 of a whole number as that number and accepted an amount owed above the
+  instalment by up to 10^-20 of the principal, which with a negative rate and a tiny instalment
+  stopped the search too early (1000 at −5% repaid by 10^-28: 898 instalments, the last of
+  9.9 × 10^-18, now 1334 with `FM-W022`). A residual after the last full instalment within the
+  largest effect of the roundings of the instalment as given and of a converted rate is added
+  to the final instalment, which is then the instalment plus that residual: an instalment of
+  `loans.instalment` rounded at any number of decimal places gives back its number of
+  instalments (1016 at 5% repaid by 131.5766481649: 10 instalments, the last of
+  131.57664816495034462237324219). Where that effect is about half the instalment or more the
+  result carries the new warning `FM-W022`. A result can therefore have one instalment fewer
+  than version 3 gave, with a final instalment above the instalment by the residual (150,000 at
+  0.0034469485218691528261124614 repaid by 517.04227828037353247786336849: 9990, was 9991).
 - **`loans.amortisation_schedule`: the balances, the final adjustment and the range.** Each
   closing balance is the principal less the principal portions so far, held exactly and rounded
   once; version 4 rounded each balance from the one before it. The principal portions add up to

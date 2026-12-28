@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: d0b4def4f339
+source_hash: b32f7e7f73a1
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -506,14 +506,30 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   arrotondava ogni importo dovuto della ricorrenza del debito residuo; la versione 4 li tiene in
   modo esatto. La rata finale può differire da circa la ventesima cifra significativa (48310.1 al
   tasso 0.001739192908556241331787973 rimborsato con 212.2480531: 2.6896843895113554987789211189,
-  dove la versione 3 dava 2.6896843895113554987789155555). Può cambiare il numero stesso delle
-  rate: 20.000 al 5% per periodo rimborsati con rate di 1000.0000235424873127452507414 richiedono
-  360 rate, l'ultima di 1000.0000235424873127106412629, dove la versione 3 ne dava 361, l'ultima
-  di circa 10^-15. `FM-E021` è deciso sulla condizione esatta della ricorrenza del debito
-  residuo, A × (1 + i) > i × b_1 con b_1 il primo importo dovuto (A > i × P / (1 + i) con rata
-  anticipata): una rata che la soddisfa è accettata anche quando gli interessi mostrati si
-  arrotondano alla rata, dove la versione 3 la rifiutava (1000 allo 0.05 con rata anticipata
-  rimborsati con rate di 47.61904761904761904761904762: 1355 rate).
+  dove la versione 3 dava 2.6896843895113554987789155555; 2.6896843895113554987789218262 da
+  quando il primo importo dovuto P (1 + i) è tenuto in modo esatto, decisione del 2026-12-28).
+  Può cambiare il numero stesso delle rate: 20.000 al 5% per periodo rimborsati con rate di
+  1000.0000235424873127452507414 richiedono 360 rate, l'ultima di 1000.0000235424873127106412629,
+  dove la versione 3 ne dava 361, l'ultima di circa 10^-15. `FM-E021` è deciso sulla condizione
+  esatta della ricorrenza del debito residuo, A × (1 + i) > i × b_1 con b_1 il primo importo dovuto
+  (A > i × P / (1 + i) con rata anticipata): una rata che la soddisfa è accettata anche quando gli
+  interessi mostrati si arrotondano alla rata, dove la versione 3 la rifiutava (1000 allo 0.05 con
+  rata anticipata rimborsati con rate di 47.61904761904761904761904762: 1355 rate).
+- **`loans.number_of_instalments`: nessuna tolleranza, un conguaglio finale (decisioni del
+  2026-12-28).** La versione 4 decide il numero delle rate sui valori esatti senza tolleranza:
+  la versione 3 prendeva un n* entro 10^-20 da un numero intero come quel numero e accettava un
+  importo dovuto superiore alla rata fino a 10^-20 del capitale, il che con un tasso negativo e
+  una rata minuscola fermava la ricerca troppo presto (1000 al −5% rimborsati con rate di
+  10^-28: 898 rate, l'ultima di 9,9 × 10^-18, ora 1334 con `FM-W022`). Un residuo dopo l'ultima
+  rata piena che rientra nel massimo effetto degli arrotondamenti della rata come fornita e di
+  un tasso convertito è aggiunto alla rata finale, che è allora la rata più quel residuo: una
+  rata di `loans.instalment` arrotondata a qualsiasi numero di decimali restituisce il suo
+  numero di rate (1016 al 5% rimborsati con rate di 131.5766481649: 10 rate, l'ultima di
+  131.57664816495034462237324219). Dove quell'effetto è circa metà della rata o più il
+  risultato riporta la nuova avvertenza `FM-W022`. Un risultato può quindi avere una rata in
+  meno di quanto dava la versione 3, con una rata finale superiore alla rata del residuo
+  (150.000 al tasso 0.0034469485218691528261124614 rimborsati con rate di
+  517.04227828037353247786336849: 9990, erano 9991).
 - **`loans.amortisation_schedule`: i debiti residui, la rettifica finale e l'intervallo.** Ogni
   debito residuo di fine periodo è il capitale meno le quote capitale fino a quel periodo, tenuto
   in modo esatto e arrotondato una sola volta; la versione 4 arrotondava ogni debito residuo dal
