@@ -406,6 +406,7 @@ struct RateInterval {
 ///   increasing in g, so it lies between its values at the two ends; each is the root of
 ///   `rates::rate_from_growth`, within one unit of its last place, widened by that unit and
 ///   divided by m' (for m' = 1 the root is g − 1, exact).
+///
 /// The rate the engine uses is added to the interval, and each end is rounded outwards to
 /// [`INTERVAL_PLACES`]. `None` when the lower growth is not above zero: no rate bounds it.
 fn rate_interval(
