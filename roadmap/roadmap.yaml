@@ -431,6 +431,11 @@ milestones:
           - { issue: 585, title: "Dated amortisation schedules: irregular first period, day count, business days", tags: [needs-methodology], status: open }
           - { issue: 586, title: "Variable and stepped rates, and growing instalments", tags: [needs-methodology], status: open }
           - { issue: 587, title: "Custom repayment profile given by the analyst", tags: [needs-methodology], status: open }
+          - { issue: 589, title: "Debt modification test with EBA and IFRS 9 profiles", tags: [needs-methodology], status: open }
+          - { issue: 590, title: "Early warning signals of article 3(4) of the Italian insolvency code", tags: [needs-methodology], status: open }
+          - { issue: 591, title: "Minimum and average DSCR, PLCR and loan tail in debt service ratios", tags: [needs-methodology], status: open }
+          - { issue: 592, title: "Real estate loan metrics: LTV, LTC and debt yield", tags: [needs-methodology], status: open }
+          - { issue: 593, title: "Indicators of the economic and financial plan of public contracts", tags: [needs-methodology], status: open }
       - title: "Corporate finance methods"
         labels: []
         tasks:
@@ -452,6 +457,14 @@ milestones:
           - { issue: 80, title: "Client in adapters: consent, show/off, DO_NOT_TRACK", tags: [parallel], status: open }
           - { issue: 81, title: "Open-source collector without IP storage", tags: [parallel], status: open }
           - { issue: 82, title: "Public aggregated dashboard", tags: [parallel], status: open }
+      - title: "Structured finance, project finance and restructuring"
+        labels: []
+        tasks:
+          - { issue: 594, title: "One cash flow waterfall engine (ADR)", tags: [needs-methodology], status: open }
+          - { issue: 595, title: "Development facility: drawdowns, interest reserve and capitalised interest", tags: [needs-methodology], status: open }
+          - { issue: 596, title: "CFADS and debt sculpting to a target DSCR", tags: [needs-methodology], status: open }
+          - { issue: 597, title: "Comparison with liquidation under the Italian insolvency code", tags: [needs-methodology], status: open }
+          - { issue: 598, title: "Regulatory tables of CRR3 for real estate and project finance exposures", tags: [needs-methodology], status: open }
 
   - title: "M6 · v1.0 corporate valuation"
     gate: "Stable API with a published deprecation policy."
