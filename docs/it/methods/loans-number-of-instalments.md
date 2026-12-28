@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 6b73e2370c87
+source_hash: 89ec403eed7e
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -19,18 +19,19 @@ importo dovuto, dava 361 rate con un'ultima rata di circa $10^{-15}$. `FM-E021` 
 condizione esatta della ricorrenza del debito residuo (issue #561; vedi la [guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)).
 Dalle decisioni del maintainer del 2026-12-28 il numero delle rate è deciso senza tolleranza, dal
-primo importo dovuto esatto, e un residuo entro l'effetto degli arrotondamenti degli input è
-aggiunto alla rata finale, il conguaglio finale della prassi; un finanziamento il cui numero di
-rate dipende dall'ultima cifra della rata riporta l'avvertenza `FM-W022`. La
-versione 3 calcola ogni rapporto $\ln(1 + x)/x$ con il logaritmo dell'unica implementazione del
-motore, a 256 bit e arrotondato una sola volta, invece di una serie sui decimali, e con rata
-anticipata divide il capitale per $1 + i$ in modo esatto, arrotondato una sola volta: il numero
-esatto di periodi può variare nelle ultime cifre, verso il valore esatto. Un tasso della forma (a)
-che non può essere convertito indica il tasso, e il capitale un periodo prima della prima rata oltre
-l'intervallo dei decimali indica gli input da modificare. La versione 2 modifica il contratto, non i
-numeri: `null` è letto come non fornito, le stringhe decimali seguono la grammatica dei numeri
-pubblicata nello schema di input e lo schema contrassegna i campi di importo con `x-fairmark-unit`.
-Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+primo importo dovuto esatto e dall'intervallo del numero di rate che la rata come scritta e il
+tasso ammettono; la rata finale porta il conguaglio finale quando quell'intervallo contiene un
+solo numero intero, e un finanziamento il cui numero di rate dipende dall'ultima cifra della
+rata riporta l'avvertenza `FM-W022`. La versione 3 calcola ogni rapporto $\ln(1 + x)/x$ con il
+logaritmo dell'unica implementazione del motore, a 256 bit e arrotondato una sola volta, invece di
+una serie sui decimali, e con rata anticipata divide il capitale per $1 + i$ in modo esatto,
+arrotondato una sola volta: il numero esatto di periodi può variare nelle ultime cifre, verso il
+valore esatto. Un tasso della forma (a) che non può essere convertito indica il tasso, e il capitale
+un periodo prima della prima rata oltre l'intervallo dei decimali indica gli input da modificare. La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito, le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input e lo schema contrassegna
+i campi di importo con `x-fairmark-unit`. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -56,28 +57,41 @@ b_1 = P\,(1 + i) \text{ (posticipata) oppure } P \text{ (anticipata)}, \qquad
 b_k = (b_{k-1} - A)(1 + i)
 $$
 
-La ricerca parte da $\lceil n^* \rceil$ e trova la prima rata $N + 1$ il cui importo dovuto non
-supera $A$, senza tolleranza. Dopo $N$ rate piene resta il residuo $r = b_N - A$. È aggiunto
-alla rata finale, che è allora la rata $N$, pari a $A + r = b_N$, quando non supera il massimo
-effetto $B$ degli arrotondamenti fatti prima della ricorrenza (il conguaglio finale);
-altrimenti le rate sono $N + 1$ e l'ultima è $b_{N+1} \le A$. Con $u = 1 + i$, $m = N$ con rata
-posticipata e $N - 1$ con rata anticipata e $s_N(x) = (x^N - 1)/(x - 1)$:
+Con $e = 1$ con rata posticipata e 0 con rata anticipata, $u = 1 + i$ e
+$s_k(u) = 1 + u + \dots + u^{k-1}$, il debito residuo dopo $k$ rate è
+$r_k(A, u) = P\,u^{k-1+e} - A\,s_k(u) = b_k - A$. La rata scritta è nota a meno di un'unità
+della sua ultima cifra decimale, $e_A$ (del testo come scritto: "131.570" ha tre decimali), e
+un tasso convertito a meno degli arrotondamenti della sua conversione, $u_{lo} \le u \le
+u_{hi}$ (per un tasso fornito $u_{lo} = u_{hi} = u$). Ogni rata e ogni tasso in quell'insieme
+rimborsano il finanziamento in un numero frazionario di rate compreso tra i suoi valori in due
+angoli:
 
-$$
-B = h_A\,s_N(u) + P\big((u + h)^m - u^m\big) + (A + h_A)\big(s_N(u + h) - s_N(u)\big)
-$$
+- $n_{lo}$, il primo $k$ il cui debito residuo nell'angolo veloce $(A + e_A, u_{lo})$ non è
+  superiore a zero;
+- $n_{hi}$, l'ultimo $k$ il cui debito residuo nell'angolo lento $(A - e_A, u_{hi})$ non è
+  inferiore a zero.
 
-$h_A$ è metà di un'unità dell'ultima cifra decimale della rata come fornita. $h$ limita
-l'arrotondamento del tasso periodico: 0 per un tasso fornito; per un tasso convertito metà di
-un'unità della sua ultima cifra, più un'unità dell'ultima cifra di un tasso nominale ottenuto
-da una potenza frazionaria divisa per il numero di rate all'anno. $B$ è un limite superiore, non
-una stima: il residuo della rata che rimborsa esattamente il finanziamento è zero, e $x^m$ e
-$s_N(x)$ sono crescenti e convesse per $x > 0$, quindi nessuna rata e nessun tasso entro quegli
-arrotondamenti possono spostare il residuo di più (SPEC-0009 R36 punto 7). Quando $2(u + h)\,B$
-non è inferiore ad $A - h_A$ il numero delle rate dipende dall'ultima cifra della rata: non si
-aggiunge nulla, il risultato è $N + 1$ e $b_{N+1}$, e l'avvertenza `FM-W022` lo dichiara. Sotto
-quella soglia una rata di [`loans.instalment`](loans-instalment.md), arrotondata a qualsiasi
-numero di decimali, restituisce il suo numero di rate.
+Sono i numeri interi agli estremi dell'intervallo. Quando $n_{lo} = n_{hi} = n$ il numero delle
+rate è $n$ e la rata finale è l'importo dovuto esatto $b_n$ con la rata e il tasso usati: il
+conguaglio finale $b_n - A$ può essere positivo o negativo. Quando $n_{hi} < n_{lo}$
+l'intervallo non contiene numeri interi e il numero delle rate è il primo $k$ il cui importo
+dovuto non supera $A$. Quando $n_{hi} > n_{lo}$, oppure l'angolo lento non rimborsa il
+finanziamento (la sua rata non supera gli interessi del primo periodo) o richiede più di 10000
+rate, il numero delle rate dipende dall'ultima cifra della rata: il risultato è lo stesso
+primo $k$, senza conguaglio, e l'avvertenza `FM-W022` riporta $n_{lo}$ e $n_{hi}$ o il motivo.
+
+I conteggi sono esatti perché il debito residuo ha il segno di $P - A\,V_k(u)$, con
+$V_k(u) = \sum_{t=e}^{k-1+e} u^{-t}$ il valore attuale di $k$ rate unitarie: è decrescente in
+$A$, crescente in $u$ per ogni $u > 0$ (anche sotto 1, per un tasso negativo) e decrescente in
+$k$, quindi un debito residuo che non è superiore a zero resta tale (SPEC-0009 R36 punto 6). Ne
+segue l'andata e ritorno: una rata di [`loans.instalment`](loans-instalment.md) per $n$
+periodi, arrotondata in qualsiasi modo alla sua ultima cifra (al più vicino, per difetto o per
+eccesso), è entro $e_A$ da quella esatta, quindi $n_{lo} \le n \le n_{hi}$: il risultato
+restituisce $n$, oppure riporta `FM-W022`. Per un tasso convertito, $u_{lo}$ e $u_{hi}$
+limitano ogni arrotondamento della conversione nella sua direzione: metà di un'unità
+dell'ultima cifra di un tasso periodico che è un'unica espressione esatta del tasso fornito;
+altrimenti il fattore di crescita su un anno entro il suo arrotondamento, la sua radice ai due
+estremi, ciascuna entro un'unità della sua ultima cifra e allargata di essa (R36 punto 7).
 
 Il tasso periodico si ricava come in [`loans.instalment`](loans-instalment.md): un tasso annuo
 nominale con capitalizzazione e periodicità della rata, oppure un tasso periodico.
@@ -123,7 +137,7 @@ Questa versione del metodo non accetta un balloon.
 | `periodic_rate` | Tasso per periodo di pagamento utilizzato |
 | `exact_number_of_periods` | $n^*$ |
 | `number_of_instalments` | $N$, da 1 a 10000: di solito $\lceil n^* \rceil$, deciso dalla ricorrenza |
-| `final_instalment` | Importo dell'ultima rata, che porta il debito residuo a zero: l'importo dovuto alla sua data di pagamento, la rata più il residuo quando si applica il conguaglio finale |
+| `final_instalment` | Importo dell'ultima rata, che porta il debito residuo a zero: l'importo dovuto alla sua data di pagamento, superiore o inferiore alla rata con il conguaglio finale |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -131,24 +145,29 @@ Questa versione del metodo non accetta un balloon.
 | --- | --- | --- |
 | Forma del tasso | (a) tasso annuo con capitalizzazione e periodicità della rata, oppure (b) tasso periodico | esattamente una, obbligatoria |
 | Momento di pagamento | `ordinary`, `due` | nessuno: va scelto |
-| Numero delle rate | la prima rata il cui importo dovuto, tenuto in modo esatto dal $b_1$ esatto, non supera $A$, senza tolleranza; la ricerca parte da $\lceil n^* \rceil$ | fissa |
-| Conguaglio finale | un residuo dopo l'ultima rata piena che non supera il limite $B$ degli arrotondamenti prima della ricorrenza è aggiunto alla rata finale; il passaggio "Rounding bound after instalment N" riporta $B$ e il passaggio "Residual added to the final instalment" il residuo | fissa, riportata |
-| Ultima rata | importo dovuto alla sua data di pagamento, debito residuo esattamente zero: la rata più il residuo quando si applica il conguaglio finale, altrimenti al massimo $A$ | fissa |
+| Numero delle rate | l'unico numero intero in $[n_{lo}, n_{hi}]$; altrimenti la prima rata il cui importo dovuto, tenuto in modo esatto dal $b_1$ esatto, non supera $A$; senza tolleranza; la ricerca parte da $\lceil n^* \rceil$ | fissa |
+| Incertezza degli input | $e_A$, un'unità dell'ultima cifra decimale della rata come scritta; $u_{lo}$ e $u_{hi}$ dagli arrotondamenti di un tasso convertito; i passaggi "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" e "Slow corner, n_hi" li riportano | fissa, riportata |
+| Conguaglio finale | quando l'intervallo contiene un solo numero intero, la rata finale è l'importo dovuto esatto a quel numero, superiore o inferiore ad $A$; il passaggio "Final adjustment (final instalment less the instalment)" lo riporta | fissa, riportata |
+| Ultima rata | importo dovuto alla sua data di pagamento, debito residuo esattamente zero: con il conguaglio finale superiore o inferiore ad $A$, altrimenti al massimo $A$ | fissa |
 | Tasso zero | $n^* = P / A$, mostrato come passaggio separato | applicato quando $i = 0$ |
 | Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Il conguaglio finale esiste perché una rata calcolata da [`loans.instalment`](loans-instalment.md)
-e arrotondata a qualsiasi numero di decimali restituisca il proprio numero di rate, invece di una
-rata in più pari a una frazione di centesimo: 10.000 all'8% con capitalizzazione mensile
-rimborsati con la rata di ECMA-376 1037,032089359152175652094829 richiedono 10 rate, l'ultima di
-1037,0320893591521756520948343. Non è una tolleranza: il residuo è confrontato con il massimo
-effetto che gli arrotondamenti degli input possono avere.
+e arrotondata in qualsiasi modo all'ultima cifra fornita restituisca il proprio numero di rate,
+invece di una rata in più pari a una frazione di centesimo: 10.000 all'8% con capitalizzazione
+mensile rimborsati con la rata di ECMA-376 1037,032089359152175652094829 richiedono 10 rate,
+l'ultima di 1037,0320893591521756520948343; 1016 al 5% rimborsati con rate di 131,57 ne
+richiedono 10, l'ultima di 131,65361990372115234375. Non è una tolleranza: l'intervallo viene
+dalle cifre scritte e dagli arrotondamenti del tasso. L'ultima cifra scritta conta: la stessa
+rata di ECMA-376 scritta con uno zero in più, 1037,0320893591521756520948290, dichiara un
+decimale in più, che il tasso arrotondato non sostiene, e richiede 11 rate, l'ultima di circa
+$5 \times 10^{-24}$.
 
 ## Avvertenze
 
 | Codice | Quando |
 | --- | --- |
-| `FM-W022` | Il numero delle rate dipende dall'ultima cifra della rata: $2(u + h)\,B$ non è inferiore ad $A - h_A$ (una rata che supera appena gli interessi, oppure fornita con pochi decimali su un orizzonte lungo, per esempio 250.000,37 allo 0,4% su 5000 periodi con una rata di 8 decimali, oppure 1000 al −5% rimborsati con rate di $10^{-28}$). Non si aggiunge nulla alla rata finale; fornisci la rata con più cifre |
+| `FM-W022` | Il numero delle rate dipende dall'ultima cifra della rata: $n_{hi} > n_{lo}$ (per esempio 250.000,37 allo 0,4% su 5000 periodi con una rata di 8 decimali: $n_{lo} = 4999$, $n_{hi} = 5000$), oppure l'angolo lento non rimborsa il finanziamento o richiede più di 10000 rate (una rata scritta alle unità, 2,21 al 100% rimborsati con rate di 3, oppure una rata che supera appena gli interessi). Il risultato è il primo $k$ il cui importo dovuto non supera la rata, senza conguaglio finale, e vale per la rata così come scritta. Per decidere il numero di rate del finanziamento inteso, fornisci la rata con più decimali, oppure fornisci il numero di rate a `loans.instalment` e usa la rata che restituisce |
 
 ## Errori
 

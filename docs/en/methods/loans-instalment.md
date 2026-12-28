@@ -134,7 +134,7 @@ assert same.instalment == again.instalment
 
 With rounding, the last instalment of a real schedule differs from the others by the
 accumulated rounding: [`loans.amortisation_schedule`](loans-amortisation-schedule.md) computes
-that final-period adjustment. `total_paid` here uses the rounded instalment for every period.
+that final adjustment. `total_paid` here uses the rounded instalment for every period.
 
 ## Errors
 

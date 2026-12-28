@@ -14,7 +14,11 @@ Independence from the engine, by construction:
 - the instalment is the closed form of R6 written directly (the engine divides by the
   annuity factor of `tvm.annuity`);
 - the future value uses `((1 + r)^n - 1) / r` (the engine accumulates the annuity factor);
-- schedules follow the period recurrence of R12 to R20 row by row.
+- schedules follow the period recurrence of R12 to R20 row by row;
+- the number of instalments (R36, maintainer decisions of 2026-12-28) is decided in Python
+  fractions on the sign of the balance after k instalments, at the instalment used and at the
+  two corners of the box of the instalment as written and the rates allowed, by integers
+  (`_balance_sign`), not by the closed form with the fixed point of the engine.
 """
 
 from __future__ import annotations
@@ -121,7 +125,8 @@ def _fraction(x: D | Fraction | int | str) -> Fraction:
 
 def _owed(p: Fraction, a: Fraction, u: Fraction, k: int, e: int) -> Fraction:
     """b_k = P u^(k-1+e) - A (u + ... + u^(k-1)), the amount owed on the payment date of
-    instalment k (e = 1 in arrears, 0 in advance), before that instalment is paid."""
+    instalment k (e = 1 in arrears, 0 in advance), before that instalment is paid; the sum of
+    the powers is written out at u = 1, in closed form otherwise."""
     growth = sum((u**j for j in range(1, k)), Fraction(0)) if u == 1 else (u**k - u) / (u - 1)
     return p * u ** (k - 1 + e) - a * growth
 

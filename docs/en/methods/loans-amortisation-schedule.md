@@ -2,7 +2,7 @@
 
 Returns the amortisation schedule of a loan: for every period the instalment, the interest
 portion, the principal portion and the outstanding balance, with the totals and the
-final-period adjustment that brings the balance exactly to zero. Three amortisation types are
+final adjustment that brings the balance exactly to zero. Three amortisation types are
 available, with an optional initial interest-only period and an optional balloon amount. Use
 it to feed the interest of each year and the outstanding debt into a business plan and the net
 financial position, or to reconcile a schedule with the bank's.

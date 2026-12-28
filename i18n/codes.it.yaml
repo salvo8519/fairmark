@@ -201,14 +201,14 @@ FM-E022:
     fino all'ultima rata
   source: 21d82d2dd992
 FM-E023:
-  meaning: Con l'arrotondamento, il debito residuo diventerebbe negativo prima dell'ultimo periodo, la
-    rettifica dell'ultima rata renderebbe negativa l'ultima quota capitale o l'ultima rata, oppure una
-    quota capitale dopo il preammortamento e prima dell'ultimo periodo sarebbe pari a zero o negativa
-    (la rata arrotondata non supera gli interessi di quel periodo, o la quota capitale arrotondata è zero),
-    quindi il piano rimborserebbe il capitale solo con l'ultima rata
+  meaning: Con l'arrotondamento, il debito residuo diventerebbe negativo prima dell'ultimo periodo, il
+    conguaglio finale renderebbe negativa l'ultima quota capitale o l'ultima rata, oppure una quota capitale
+    dopo il preammortamento e prima dell'ultimo periodo sarebbe pari a zero o negativa (la rata arrotondata
+    non supera gli interessi di quel periodo, o la quota capitale arrotondata è zero), quindi il piano
+    rimborserebbe il capitale solo con l'ultima rata
   fix: Arrotonda a più decimali, oppure usa meno rate; verifica che il finanziamento sia abbastanza grande
     per l'arrotondamento scelto
-  source: af0e52878309
+  source: df69bc790ad9
 FM-E024:
   meaning: I flussi di cassa e i tassi di attualizzazione di un DCF sono dichiarati in termini diversi
     (`nominal` e `real`) e non è fornita l'inflazione attesa
@@ -415,10 +415,12 @@ FM-W021:
   source: 05cde7d683eb
 FM-W022:
   meaning: Il numero delle rate di `loans.number_of_instalments` dipende dall'ultima cifra della rata,
-    perché il massimo effetto degli arrotondamenti fatti prima della ricorrenza del debito residuo (la
-    rata come fornita e un tasso convertito) è circa metà della rata o più; quindi nessun residuo è aggiunto
-    alla rata finale
-  fix: Fornisci `instalment` con più cifre (la rata di `loans.instalment` alla piena precisione), così
-    che l'effetto del suo arrotondamento resti sotto la rata; altrimenti il risultato è corretto per la
-    rata come fornita
-  source: 1c6f46e27bb5
+    perché le rate entro un'unità della sua ultima cifra decimale e i tassi che il tasso fornito ammette
+    rimborsano il finanziamento in un numero frazionario di rate il cui intervallo contiene più di un
+    numero intero (n_hi superiore a n_lo), oppure il suo angolo lento non rimborsa il finanziamento entro
+    le rate ammesse; nessun conguaglio finale è applicato
+  fix: Il risultato vale per la rata così come scritta, il suo numero di rate è il primo il cui importo
+    dovuto non supera la rata, senza conguaglio finale. Per decidere il numero di rate del finanziamento
+    inteso, fornisci `instalment` con più decimali, oppure fornisci il numero di rate a `loans.instalment`
+    e usa la rata che restituisce
+  source: 98c2e6c05ff2

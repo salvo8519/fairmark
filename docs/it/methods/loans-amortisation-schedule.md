@@ -1,11 +1,11 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 046cbb5c5f52
+source_hash: 5141dc791d6c
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
 Restituisce il piano di ammortamento di un finanziamento: per ogni periodo la rata, la quota
-interessi, la quota capitale e il debito residuo, con i totali e la rettifica dell'ultima rata
+interessi, la quota capitale e il debito residuo, con i totali e il conguaglio finale
 che porta il debito residuo esattamente a zero. Sono disponibili tre tipi di ammortamento, con
 un preammortamento iniziale facoltativo e un balloon facoltativo. Si usa per inserire gli
 interessi di ogni anno e il debito residuo in un business plan e nella posizione finanziaria
@@ -84,7 +84,7 @@ $$
 **Ultimo periodo.** La quota capitale del periodo $n$ è il debito residuo iniziale $D_{n-1}$,
 balloon compreso, quindi il debito residuo finale è esattamente zero. La differenza tra
 l'ultima rata, al netto del balloon, e la rata ordinaria di quel periodo è riportata come
-`final_adjustment` (rettifica dell'ultima rata). Senza arrotondamento è zero salvo le ultime
+`final_adjustment` (conguaglio finale). Senza arrotondamento è zero salvo le ultime
 cifre dell'aritmetica; con l'arrotondamento assorbe l'arrotondamento accumulato.
 
 **Arrotondamento.** Quando è scelto, l'arrotondamento si applica all'importo che il tipo
@@ -247,7 +247,7 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 La tracciabilità del calcolo (audit trail) ha un numero fisso di passaggi qualunque sia la
 durata: il tasso periodico, l'importo ordinario e il suo arrotondamento, la ricorrenza
 enunciata una volta, il primo periodo (e il primo periodo dopo il preammortamento) con i numeri
-sostituiti, l'ultimo periodo con la rettifica, e i totali. Con `every_amount` i primi periodi
+sostituiti, l'ultimo periodo con il conguaglio finale, e i totali. Con `every_amount` i primi periodi
 mostrano gli interessi prima e dopo l'arrotondamento, e un ultimo passaggio riporta
 l'arrotondamento netto degli interessi, $\sum_k (I_k - i\,D_{k-1})$: di quanto gli interessi
 arrotondati differiscono da quelli non arrotondati sugli stessi debiti residui. Le righe
@@ -296,7 +296,7 @@ finale dell'ultima riga è sempre esattamente zero, per costruzione: l'ultimo pe
 debito residuo iniziale.
 
 La rata è memorizzata con 28-29 cifre significative. L'ultimo periodo paga il debito residuo
-effettivamente rimasto, quindi la rettifica dell'ultima rata assorbe quell'errore di memorizzazione,
+effettivamente rimasto, quindi il conguaglio finale assorbe quell'errore di memorizzazione,
 amplificato di $(1 + i)$ a ogni periodo. Misurata senza arrotondamento su un capitale di 150.000:
 circa $2{,}8 \times 10^{-23}$ su 360 periodi mensili allo 0,5%; $5{,}4 \times 10^{-20}$ su 10000
 periodi allo 0,1%; $6{,}8 \times 10^{-15}$ al 25% su 100 periodi (la versione 4, che arrotondava
@@ -328,7 +328,7 @@ di questo tipo finché il suo valore per $10^d$ è al massimo
 circa $7{,}9 \times 10^{28}$: circa $7{,}9 \times 10^{22}$ con $d = 6$, $7{,}9 \times 10^{26}$ con
 $d = 2$. Un totale può superare il limite prima del capitale. Oltre il limite il piano è
 rifiutato con `FM-E008` su `/principal`, con `/rounding/decimal_places` e
-`/number_of_instalments` in `pointers`, mai arrotondato. La rettifica dell'ultima rata differisce allora
+`/number_of_instalments` in `pointers`, mai arrotondato. Il conguaglio finale differisce allora
 da quella di `constant_amount` al massimo di $\frac{1}{2}10^{-d}\sum_{m=0}^{n-g-1}(1+i)^m$ per
 un piano alla francese con un tasso pari a zero o superiore (ogni arrotondamento sposta il debito
 residuo al massimo di mezza unità, capitalizzata fino all'ultimo periodo), e per niente negli

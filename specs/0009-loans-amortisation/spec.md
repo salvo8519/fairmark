@@ -209,12 +209,12 @@ able to state which one applies and see it in the audit trail.
   ⌈n*⌉ and a final instalment that matches the reference schedule; an instalment equal to i P'
   returns `FM-E021`; a `balloon_amount` field returns `FM-E001`; agreement with
   `numpy_financial.nper` on ten random loans. The round trip holds when the rounded instalment
-  repays the loan and the bound is small enough, 2 (u + h) B below A − h_A (R36 item 8; the
-  first wording, "the bound is smaller than the instalment", does not guarantee it): the
-  instalment of `loans.instalment`, rounded half to even at any scale, gives back its number of
-  instalments (`python/tests/test_reference_loans.py`, 520 seeded loans, both timings and both
-  rate forms, against the exact reference of `scripts/reference_loans.py`); otherwise the
-  result carries `FM-W022`.
+  repays the loan and the interval of its number of instalments holds one whole number: the
+  instalment of `loans.instalment`, rounded in any way to the last digit given (to nearest,
+  down or up), gives back its number of instalments, or the result carries `FM-W022`
+  (`python/tests/test_reference_loans.py`: 60 seeded loans on a pull request, 520 with
+  `FAIRMARK_FULL_LOAN_SAMPLE=1`, both timings, both rate forms, periodic rates from −5% to 300%
+  and one to 9999 instalments, against the exact reference of `scripts/reference_loans.py`).
 - **AC4** (R10, R11) — ECMA-376 worked examples, converted to this sign convention:
   payment 1000, rate 0.01, 12 periods, ordinary: 12682.50; present amount 500 and payment 200,
   rate 0.005, 10 periods, due: 2581.40; payment 2000, rate 0.11 / 12 (entered to 28 significant digits), 35 periods, due: 82846.25;
@@ -892,19 +892,25 @@ the product first.
   in 2616 instalments; 150 at 0.02563 repaid by 3.748427795598802687128886636 has n* within one
   unit of 2538.7777103070489265102833354 and 2539 instalments. In arrears: 150,000 at
   0.0034469485218691528261124614 repaid by 517.04227828037353247786336849 is answered at once
-  with 9990 instalments, the last of 517.04227828045020955612703709, the residual
-  0.0000000000766770782636686032 being within the bound 0.0000000012324154968839065695 (it
-  was 9991 before the decisions of 2026-12-28); 819945763876112785388094.1 at 0.02563 repaid
-  by 21015209928144770689496.851783 = i × P is `FM-E021`, and one unit more is repaid in 2577
-  instalments, the last of 19994309893071607244510.75242, with `FM-W022`. Decisions of
-  2026-12-28: 1000 at −5% repaid by 10^-28 has 1334 instalments, a final instalment of 0
-  (1.99 × 10^-29 rounded once), the bound 0.000000000000000000000000001 and `FM-W022`; 1016 at
-  5% repaid by 131.5766481649 has 10 instalments, the last of 131.57664816495034462237324219,
-  the residual 0.0000000000503446223732421875 added within the bound
-  0.0000000006288946267774414062, and repaid by 131.5766481650 has 10 instalments with no
-  residual. The unit test `first_repaid_bisects_from_the_candidate` bounds the evaluations of
-  the search at 30. On the 520 seeded loans of AC3 the code, the number of instalments, the
-  final instalment and `FM-W022` are those of the exact reference.
+  with 9990 instalments, the last of 517.04227828045020955612703709 (n_lo = n_hi = 9990; it was
+  9991 before the decisions of 2026-12-28); 819945763876112785388094.1 at 0.02563 repaid by
+  21015209928144770689496.851783 = i × P is `FM-E021`, and one unit more is repaid in 2577
+  instalments, the last of 19994309893071607244510.75242. The loans of this criterion next to
+  the boundary of `FM-E021` carry `FM-W022`: their slow corner, one unit of the last digit
+  lower, does not repay the loan. Decisions of 2026-12-28 (`scripts/reference_loans.py`):
+  1000 at −5% repaid by 10^-28 has 1334 instalments, a final instalment of 0 (1.99 × 10^-29
+  rounded once), n_lo = 1320 and `FM-W022` (the slow corner, 0, does not repay it); 1016 at 5%
+  in arrears repaid by 131.57 has 10 instalments, the last of 131.65361990372115234375 (a final
+  adjustment of 0.08361990372115234375), by 131.58 10, the last of 131.5378409783656640625, and
+  by 131.5766481649 10, the last of 131.57664816495034462237324219; 2.21 at 100% in arrears
+  repaid by 3, 481.87 at 150% in advance by 289.2, 313.24 at 110% in advance by 165 and 0.9 at
+  500% in advance by 1 have 2, 9, 7 and 1 instalments, the last of 2.84, 283.6357421875,
+  164.05162704 and 0.9, each with `FM-W022`; the instalments of 12 periods at the exact rates
+  of −2.84507 compounded four-monthly and −4.44778 compounded bimonthly, both with quarterly
+  payments, rounded to 25 places, give back 12 (auditor D1). The unit test
+  `first_repaid_bisects_from_the_candidate` bounds the evaluations of the search at 30. On the
+  seeded loans of AC3 the code, the number of instalments, the final instalment and `FM-W022`
+  are those of the exact reference.
 
 ### Review rounds of 2026-12-27 (pull request #570)
 - **R36** (amends R8; maintainer rule of 2026-12-26: decisions on exact values) — THE ENGINE
@@ -952,52 +958,77 @@ the product first.
      `every_amount` is not below zero.
   5. In the methods of this amendment a negative value written after an operator is written
      between parentheses (`num::operand`).
-  6. (maintainer decisions of 2026-12-28: no tolerance, a final adjustment) The first
-     instalment whose amount owed does not exceed the instalment is found on exact values,
-     with no tolerance: the tolerances of 10^-20 on n* and of 10^-20 × P on the amount owed
-     are removed (with a negative rate and a tiny instalment the second stopped the search
-     where the amount owed fell below it: 1000 at −5% repaid by 10^-28 gave 898 instalments
-     and a final instalment of 9.9 × 10^-18). Call that instalment N + 1. After N full
-     instalments the residual r = b_N − A is left; THE ENGINE SHALL add it to the final
-     instalment, which is then instalment N, the instalment plus that residual, when it does
-     not exceed the bound B of item 7, and report the bound, the residual and the rule in
-     `explain`; otherwise the final instalment is b_(N+1), at most the instalment.
-  7. The bound B is the largest effect on r of every rounding the engine makes before the
-     recurrence. With e = 1 in arrears and 0 in advance, u = 1 + i, m = N − 1 + e and
-     s_N(x) = 1 + x + … + x^(N−1) = (x^N − 1) / (x − 1), the recurrence gives
-     b_k = P u^(k−1+e) − A (u + … + u^(k−1)), so r(u, A) = P u^m − A s_N(u). Let A* be the
-     instalment that repays the loan exactly in N instalments at u*, r(u*, A*) = 0, and let
-     |A − A*| ≤ h_A and |u − u*| ≤ h. Then
-     r(u, A) = −(A − A*) s_N(u) + P (u^m − u*^m) − A* (s_N(u) − s_N(u*)).
-     For x > 0, x^m and s_N(x) are increasing and convex (polynomials with coefficients of
-     zero or above), so for u − h > 0 and any x within h of u, |f(u) − f(x)| ≤ f(u + h) − f(u)
-     (the slope of a convex function grows: f(u) − f(u − h) ≤ f(u + h) − f(u)). With
-     A* ≤ A + h_A:
-     B = h_A s_N(u) + P ((u + h)^m − u^m) + (A + h_A) (s_N(u + h) − s_N(u)),
-     an upper bound of r for every A* and u* that the roundings allow, not a first-order
-     estimate. h_A is half a unit of the last decimal place of the instalment as given. h is 0
-     for a rate given (form b), which removes the last two terms; for form (a) it is half a
-     unit of the last place of the periodic rate at full precision (its one rounding: a whole
-     ratio of the compoundings, or the rate given divided by m' when the compoundings are
-     equal), plus one unit of the last place of the nominal rate at the payment frequency
-     divided by m' when that nominal rate comes from a fractional power (a series, within one
-     unit of its last place, ADR 0019). B is computed exactly (`wide::round_once` with the exact
-     fallback) and its step shows it rounded once.
-  8. When 2 (u + h) B is not smaller than A − h_A, or u − h is not above zero, the number of
-     instalments depends on the last digit of the instalment (an ill-conditioned loan, for
-     example 5000 instalments at 0.4% repaid by an instalment of 8 decimal places, or 10^-28 at
-     −5%): nothing is added, N + 1 and b_(N+1) are the result, and the result carries warning
-     `FM-W022` at `/instalment`. Why this threshold and not B ≥ A, the first wording of the
-     decision: the derivation of item 7 bounds |r_N(u, A) − r_N(u*, A*)| by B_N for every N.
-     Let A* repay the loan exactly in n instalments, so r*_n = 0 and r*_(n−1) = b*_n / u* =
-     A* / u*. If b_n ≤ A, the first instalment found is n (r_(n−1) ≥ A* / u* − B_(n−1) > 0),
-     and the residual after n − 1 instalments is not added when it exceeds B_(n−1), which
-     holds when 2 B_(n−1) u* < A*; if b_n > A, the first instalment found is n + 1 (b_(n+1) =
-     r_n u ≤ B_n u < A) and r_n ≤ B_n is added, giving n. Since u* ≤ u + h and A* ≥ A − h_A,
-     the condition 2 (u + h) B < A − h_A at the bound the engine computes guarantees the round
-     trip of AC3. With B ≥ A alone it fails: 250000.37 at 0.4% over 5000 periods, whose
-     instalment 1000.0014821483… rounded to 1000.00148215 has a bound of about 0.6 of the
-     instalment and gave 4999 instalments.
+  6. (maintainer decisions of 2026-12-28, replacing the bound of their first wording) THE
+     ENGINE SHALL decide the number of instalments on exact values, with no tolerance, from
+     the interval of the fractional number of instalments that the inputs allow. The
+     tolerances of 10^-20 on n* and of 10^-20 × P on the amount owed are removed (with a
+     negative rate and a tiny instalment the second stopped the search early: 1000 at −5%
+     repaid by 10^-28 gave 898 instalments and a final instalment of 9.9 × 10^-18). With
+     e = 1 in arrears and 0 in advance, u = 1 + i and s_k(u) = 1 + u + … + u^(k−1), the
+     balance after k instalments is r_k(A, u) = P u^(k−1+e) − A s_k(u), and b_k = r_k + A
+     is the amount owed on the payment date of instalment k. Let the instalment lie in
+     [A − e_A, A + e_A] and the gross periodic rate in [u_lo, u_hi] (item 7). Then:
+     - n_lo is the first k ≥ 1 with r_k(A + e_A, u_lo) ≤ 0 (the fast corner);
+     - n_hi is the last k ≥ 0 with r_k(A − e_A, u_hi) ≥ 0 (the slow corner), r_0 = P;
+     - N0 is the first k with r_k(A, u) ≤ 0, the first instalment whose amount owed does not
+       exceed the instalment.
+     When n_lo = n_hi = n, the number of instalments is n and the final instalment is b_n(A, u),
+     the exact amount owed at n with the instalment and rate used: the final adjustment,
+     b_n − A, is above or below zero, and `explain` shows it. When n_hi < n_lo the number of
+     instalments is N0, with no adjustment. When n_hi > n_lo, or the slow corner does not repay
+     the loan (A − e_A ≤ 0 or A − e_A does not exceed the interest of the first period at
+     u_hi, the condition of `FM-E021` there) or needs more than the instalments allowed, or no
+     interval of the rate exists (item 7), the number of instalments is N0 with warning
+     `FM-W022`, nothing is added, and the warning and the step "Number of instalments" state
+     n_lo and n_hi or the reason. `explain` shows e_A, u_lo, u_hi, n_lo and n_hi with the
+     balances on each side of each count, the decision and the final adjustment; a convention
+     states the rule in words.
+     Proof. For u > 0 write r_k(A, u) = u^(k−1+e) (P − A V_k(u)), with
+     V_k(u) = Σ_{t=e}^{k−1+e} u^(−t), the present value of k instalments of one unit. The
+     factor u^(k−1+e) is above zero, so r_k has the sign of D_k(A, u) = P − A V_k(u).
+     (a) Each term u^(−t) with t ≥ 0 is decreasing or constant in u on (0, ∞), for 0 < u < 1
+     (negative rates) as for u ≥ 1, so V_k is decreasing in u and D_k increasing: the sign
+     of r_k can only rise with u. (b) V_k > 0, so D_k is decreasing in A. (c) V_(k+1) = V_k +
+     u^(−(k+e)) > V_k, so D_k is decreasing in k: once r_k ≤ 0 it stays ≤ 0, and once r_k < 0
+     it stays < 0. For k = 1, V_1 = u^(−e), that is 1/u in arrears and 1 in advance, and
+     r_1 = P u^e − A, the same statements. Hence the counts are well defined, and for every
+     A' in [A − e_A, A + e_A] and u' in [u_lo, u_hi] the first k with r_k(A', u') ≤ 0 is at
+     least n_lo, and the last k with r_k(A', u') ≥ 0 is at most n_hi: the fractional number
+     of instalments of (A', u'), the real x with P = A' V_x(u'), lies in [x_lo, x_hi], whose
+     whole numbers are n_lo to n_hi. The round trip: if A* repays the loan exactly in n
+     instalments at u* (r_n(A*, u*) = 0) and the instalment written is A* rounded in any way to
+     its last digit (|A − A*| ≤ e_A, item 7) with u* in [u_lo, u_hi], then n_lo ≤ n ≤ n_hi: the
+     result is n, or `FM-W022`. When n_lo = n_hi = n, (A, u) is in the box, so r_(n−1)(A, u) >
+     0 and b_n(A, u) = u r_(n−1)(A, u) > 0: the final instalment is above zero, and N0 is n or
+     n + 1. Counting the whole number of instalments at the two corners instead would warn on
+     every rounded instalment, since a rounded annuity sits on the boundary of a whole number:
+     the test is on the interval of the fractional count.
+  7. The box. e_A is one unit of the last decimal place of the instalment as the caller wrote
+     it (its text, with its trailing zeros and its exponent: "131.570" has three places), not
+     the scale after reading, so that an instalment rounded to nearest, truncated or rounded
+     up to its last digit is within e_A of the exact one; when the reading rounded it (warning
+     `FM-W001`), half a unit of the last place read is added, the distance between the value
+     written and the value used. Without the caller's text (a typed Rust call) the places of
+     the decimal given are used. For a rate given (form b), u_lo = u_hi = u. For form (a),
+     every rounding the conversion performs is bounded in its direction:
+     - when the rate per payment period is one exact expression of the rate given rounded
+       once, a whole ratio of the compoundings (m a multiple of m') or the rate given divided
+       by m' (equal compoundings), the exact rate is within half a unit of the last place of
+       i: [u − h, u + h] with h = ulp(i) / 2;
+     - otherwise the growth over one year g is rounded once for a periodic compounding (half a
+       unit of its last place) or is an exponential within one unit of its last place
+       (continuous compounding), so the exact growth is in [g − e_g, g + e_g], above zero or
+       no interval exists; the rate per payment period g^(1/m') − 1 is increasing in g, so the
+       exact rate lies between its values at the two ends; the engine evaluates each end with
+       `rates::rate_from_growth`, a nominal rate within one unit of its last place, widens it
+       by that unit outwards and divides it by m' (for m' = 1 the end is g ∓ e_g − 1, exact).
+     The rate used is added to the interval, and each end is rounded outwards to 40 decimal
+     places, so it stays a bound. This covers the rates from a small growth over one year
+     (auditor D1 of the review of c7a10ca: −2.84507 compounded four-monthly with quarterly
+     payments has a periodic rate 78 times half a unit of its last place from the exact one).
+  8. Every corner is evaluated exactly, by the closed form of item 2b with `left` = A' u' −
+     (u' − 1) P u'^e, on the fixed width with the exact fallback; the corner rates are held
+     apart from 1 + i so that a rate near zero keeps its digits.
 
 ### Interfaces (changes)
 `loans.instalment` 4 → 5, `loans.amortisation_schedule` 4 → 5, `loans.number_of_instalments`

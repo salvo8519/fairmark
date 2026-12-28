@@ -926,7 +926,7 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
     ex.convention(rounding_convention(input.rounding.as_ref(), "instalment"));
     ex.convention(
         "totals: number of instalments × instalment (as returned) + balloon amount; with \
-         rounding, the final-period adjustment is computed by loans.amortisation_schedule",
+         rounding, the final adjustment is computed by loans.amortisation_schedule",
     );
     ex.convention(num::formulas_convention("the total paid"));
     let n = input.number_of_instalments;
@@ -2094,7 +2094,7 @@ fn schedule(
         }
     };
     ex.convention(
-        "final-period adjustment: the last principal portion equals the opening balance of the \
+        "final adjustment: the last principal portion equals the opening balance of the \
          last period (balloon amount included), so that the final outstanding balance is \
          exactly zero; final_adjustment = last instalment − balloon amount − regular instalment \
          of the last period",

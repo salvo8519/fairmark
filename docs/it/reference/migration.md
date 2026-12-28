@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: b32f7e7f73a1
+source_hash: e10cafc5a9bb
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -515,32 +515,39 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   (A > i × P / (1 + i) con rata anticipata): una rata che la soddisfa è accettata anche quando gli
   interessi mostrati si arrotondano alla rata, dove la versione 3 la rifiutava (1000 allo 0.05 con
   rata anticipata rimborsati con rate di 47.61904761904761904761904762: 1355 rate).
-- **`loans.number_of_instalments`: nessuna tolleranza, un conguaglio finale (decisioni del
-  2026-12-28).** La versione 4 decide il numero delle rate sui valori esatti senza tolleranza:
-  la versione 3 prendeva un n* entro 10^-20 da un numero intero come quel numero e accettava un
-  importo dovuto superiore alla rata fino a 10^-20 del capitale, il che con un tasso negativo e
-  una rata minuscola fermava la ricerca troppo presto (1000 al −5% rimborsati con rate di
-  10^-28: 898 rate, l'ultima di 9,9 × 10^-18, ora 1334 con `FM-W022`). Un residuo dopo l'ultima
-  rata piena che rientra nel massimo effetto degli arrotondamenti della rata come fornita e di
-  un tasso convertito è aggiunto alla rata finale, che è allora la rata più quel residuo: una
-  rata di `loans.instalment` arrotondata a qualsiasi numero di decimali restituisce il suo
-  numero di rate (1016 al 5% rimborsati con rate di 131.5766481649: 10 rate, l'ultima di
-  131.57664816495034462237324219). Dove quell'effetto è circa metà della rata o più il
-  risultato riporta la nuova avvertenza `FM-W022`. Un risultato può quindi avere una rata in
-  meno di quanto dava la versione 3, con una rata finale superiore alla rata del residuo
+- **`loans.number_of_instalments`: nessuna tolleranza, l'intervallo del numero delle rate, un
+  conguaglio finale (decisioni del 2026-12-28).** La versione 4 decide il numero delle rate sui
+  valori esatti senza tolleranza: la versione 3 prendeva un n* entro 10^-20 da un numero intero
+  come quel numero e accettava un importo dovuto superiore alla rata fino a 10^-20 del
+  capitale, il che con un tasso negativo e una rata minuscola fermava la ricerca troppo presto
+  (1000 al −5% rimborsati con rate di 10^-28: 898 rate, l'ultima di 9,9 × 10^-18, ora 1334 con
+  `FM-W022`). La rata è nota a meno di un'unità dell'ultima cifra decimale scritta e un tasso
+  convertito a meno degli arrotondamenti della sua conversione; quando il numero frazionario di
+  rate di quell'insieme contiene un solo numero intero, quel numero è il risultato e la rata
+  finale è l'importo dovuto esatto in quel punto, superiore o inferiore alla rata (1016 al 5%
+  rimborsati con rate di 131.57: 10 rate, l'ultima di 131.65361990372115234375). Una rata di
+  `loans.instalment` arrotondata in qualsiasi modo alla sua ultima cifra restituisce il suo
+  numero di rate, oppure il risultato riporta la nuova avvertenza `FM-W022`, che significa che
+  il numero delle rate dipende dall'ultima cifra della rata; il risultato vale allora per la
+  rata così come scritta. Un risultato può avere una rata in meno di quanto dava la versione 3
   (150.000 al tasso 0.0034469485218691528261124614 rimborsati con rate di
-  517.04227828037353247786336849: 9990, erano 9991).
-- **`loans.amortisation_schedule`: i debiti residui, la rettifica finale e l'intervallo.** Ogni
+  517.04227828037353247786336849: 9990, erano 9991), e le cifre scritte contano: una rata
+  scritta con uno zero finale in più dichiara un decimale in più.
+- **`loans.amortisation_schedule`: i debiti residui, il conguaglio finale e l'intervallo.** Ogni
   debito residuo di fine periodo è il capitale meno le quote capitale fino a quel periodo, tenuto
   in modo esatto e arrotondato una sola volta; la versione 4 arrotondava ogni debito residuo dal
   precedente. Le quote capitale sommano al capitale entro il margine di SPEC-0009 AC14, non
   sempre esattamente: su 512 piani con seme fisso la loro somma esatta differisce dal capitale in
-  118, al più di 2.2 × 10^-27 del capitale (versione 4: in 246). La rettifica finale cambia dove
+  118, al più di 2.2 × 10^-27 del capitale (versione 4: in 246). Il conguaglio finale cambia dove
   (1 + i)^n è grande: per 150.000 al 5% per periodo su 1.200 periodi è circa −11, dove la
   versione 4 dava 397. I totali sono somme esatte arrotondate una sola volta, quindi un piano al
   limite superiore dell'intervallo dei decimali che la versione 4 restituiva, perché sommava le
   righe una alla volta arrotondando ogni volta, può ora essere `FM-E008`: un capitale di
-  50080293103587675113970109883 allo 0.01% per periodo su 10.000 periodi.
+  50080293103587675113970109883 allo 0.01% per periodo su 10.000 periodi. Il conguaglio finale
+  di un piano a quota capitale costante è ora la sua definizione, l'ultima rata meno il balloon
+  meno la rata ordinaria del periodo, un'unica somma esatta arrotondata una sola volta; differisce
+  dal valore precedente quando l'ultima rata è arrotondata (999999999999999999999999999.7 al tasso
+  0.0123456789 su 2 periodi: 0.0019, era 0).
 - **`statements.reorganise`: ogni verifica su valori esatti.** Ogni lato di una relazione,
   dell'identità tra i fondi investiti e le fonti e di ogni altra verifica è la somma esatta degli
   importi forniti. Un bilancio coerente non è mai rifiutato: la versione 5 falliva con `FM-E012`,

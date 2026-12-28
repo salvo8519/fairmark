@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: 4e0d84f0d535
+source_hash: a198f642a0a4
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -144,7 +144,7 @@ assert same.instalment == again.instalment
 
 Con l'arrotondamento, l'ultima rata di un piano effettivo differisce dalle altre per
 l'arrotondamento accumulato: [`loans.amortisation_schedule`](loans-amortisation-schedule.md)
-calcola questa rettifica dell'ultima rata. Qui `total_paid` usa la rata arrotondata per ogni
+calcola questo conguaglio finale. Qui `total_paid` usa la rata arrotondata per ogni
 periodo.
 
 ## Errori

@@ -484,20 +484,23 @@ versions. Recomputing any step from what it writes now gives its value.
   the first amount owed (A > i × P / (1 + i) in advance): an instalment that satisfies it is
   accepted also when the interest shown rounds up to the instalment, where version 3 refused
   it (1000 at 0.05 in advance repaid by 47.61904761904761904761904762: 1355 instalments).
-- **`loans.number_of_instalments`: no tolerance, a final adjustment (decisions of 2026-12-28).**
-  Version 4 decides the number of instalments on exact values with no tolerance: version 3 took
-  an n* within 10^-20 of a whole number as that number and accepted an amount owed above the
-  instalment by up to 10^-20 of the principal, which with a negative rate and a tiny instalment
-  stopped the search too early (1000 at −5% repaid by 10^-28: 898 instalments, the last of
-  9.9 × 10^-18, now 1334 with `FM-W022`). A residual after the last full instalment within the
-  largest effect of the roundings of the instalment as given and of a converted rate is added
-  to the final instalment, which is then the instalment plus that residual: an instalment of
-  `loans.instalment` rounded at any number of decimal places gives back its number of
-  instalments (1016 at 5% repaid by 131.5766481649: 10 instalments, the last of
-  131.57664816495034462237324219). Where that effect is about half the instalment or more the
-  result carries the new warning `FM-W022`. A result can therefore have one instalment fewer
-  than version 3 gave, with a final instalment above the instalment by the residual (150,000 at
-  0.0034469485218691528261124614 repaid by 517.04227828037353247786336849: 9990, was 9991).
+- **`loans.number_of_instalments`: no tolerance, the interval of the number of instalments, a
+  final adjustment (decisions of 2026-12-28).** Version 4 decides the number of instalments on
+  exact values with no tolerance: version 3 took an n* within 10^-20 of a whole number as that
+  number and accepted an amount owed above the instalment by up to 10^-20 of the principal,
+  which with a negative rate and a tiny instalment stopped the search too early (1000 at −5%
+  repaid by 10^-28: 898 instalments, the last of 9.9 × 10^-18, now 1334 with `FM-W022`). The
+  instalment is known to one unit of the last decimal place written and a converted rate to the
+  roundings of its conversion; when the fractional number of instalments of that box holds one
+  whole number, that number is the result and the final instalment is the exact amount owed
+  there, above or below the instalment (1016 at 5% repaid by 131.57: 10 instalments, the last
+  of 131.65361990372115234375). An instalment of `loans.instalment` rounded in any way to its
+  last digit gives back its number of instalments, or the result carries the new warning
+  `FM-W022`, which means the number of instalments depends on the last digit of the
+  instalment; the result then stands for the instalment as written. A result can have one
+  instalment fewer than version 3 gave (150,000 at 0.0034469485218691528261124614 repaid by
+  517.04227828037353247786336849: 9990, was 9991), and the places written count: an instalment
+  written with a trailing zero more claims one more decimal place.
 - **`loans.amortisation_schedule`: the balances, the final adjustment and the range.** Each
   closing balance is the principal less the principal portions so far, held exactly and rounded
   once; version 4 rounded each balance from the one before it. The principal portions add up to
@@ -507,7 +510,11 @@ versions. Recomputing any step from what it writes now gives its value.
   a period over 1,200 periods it is about −11, where version 4 gave 397. The totals are exact
   sums rounded once, so a schedule at the top of the decimal range that version 4 returned,
   because it added the rows one at a time with a rounding each, can now be `FM-E008`: a
-  principal of 50080293103587675113970109883 at 0.01% a period over 10,000 periods.
+  principal of 50080293103587675113970109883 at 0.01% a period over 10,000 periods. The
+  final adjustment of a fixed principal schedule is now its definition, the last instalment
+  less the balloon amount less the regular instalment of the period, one exact sum rounded
+  once; it differs from the earlier value when the last instalment is rounded
+  (999999999999999999999999999.7 at 0.0123456789 over 2 periods: 0.0019, was 0).
 - **`statements.reorganise`: every check on exact values.** Each side of a relation, of the
   identity of the funds invested against the sources and of every other check is the exact sum of
   the amounts given. A consistent statement is never refused: version 5 failed with `FM-E012`, or

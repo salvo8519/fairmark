@@ -247,7 +247,7 @@ terms:
   tax on gains: imposte sulle plusvalenze
   value driver (terminal value): value driver (formula dei value driver)
   half-life (H-model): H, metà della durata della fase di declino (half-life)
-  final-period adjustment: rettifica dell'ultima rata
+  final adjustment: conguaglio finale
   rounding: arrotondamento
   # SPEC-0005 R66 (maintainer decision of 2026-12-27): the terms of Italian practice for
   # statements in units of euro (art. 2423, sixth paragraph, of the Civil Code); established

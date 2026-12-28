@@ -515,7 +515,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         meaning: "With rounding, the outstanding balance would become negative before the last \
-            period, the final-period adjustment would make the last principal portion or \
+            period, the final adjustment would make the last principal portion or \
             instalment negative, or a principal portion after the principal grace period and \
             before the last period would be zero or negative (the rounded instalment does not \
             exceed the interest of that period, or the rounded principal portion is zero), so \
@@ -827,9 +827,11 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::GrowthRisesInLinearDecline)
     },
     CodeEntry {
-        fix: "Give `instalment` with more digits (the instalment of `loans.instalment` at full \
-            precision), so that the effect of its rounding stays below the instalment; the \
-            result is otherwise correct for the instalment as given",
+        fix: "The result stands for the instalment as written: its number of instalments is the \
+            first whose amount owed does not exceed the instalment, with no final adjustment. To \
+            decide the number of instalments of the loan meant, give `instalment` with more \
+            decimal places, or give the number of instalments to `loans.instalment` and use the \
+            instalment it returns",
         methods: methods!(analyses, "loans.number_of_instalments"),
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
