@@ -416,9 +416,9 @@ FM-W021:
 FM-W022:
   meaning: Il numero delle rate di `loans.number_of_instalments` dipende dall'ultima cifra della rata,
     perché il massimo effetto degli arrotondamenti fatti prima della ricorrenza del debito residuo (la
-    rata come fornita e un tasso convertito) non è inferiore alla rata; quindi nessun residuo è aggiunto
+    rata come fornita e un tasso convertito) è circa metà della rata o più; quindi nessun residuo è aggiunto
     alla rata finale
   fix: Fornisci `instalment` con più cifre (la rata di `loans.instalment` alla piena precisione), così
     che l'effetto del suo arrotondamento resti sotto la rata; altrimenti il risultato è corretto per la
     rata come fornita
-  source: 3899286f849e
+  source: 1c6f46e27bb5
