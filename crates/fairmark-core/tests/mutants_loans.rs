@@ -354,8 +354,8 @@ fn fm_e021_names_the_amount_to_exceed_in_arrears() {
             .contains("must exceed 21015209928144770689496.851783"),
         "{never}"
     );
-    let out = run_loan("21015209928144770689496.851784")
-        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let out =
+        run_loan("21015209928144770689496.851784").unwrap_or_else(|e| panic!("{} {e}", e.code()));
     assert_eq!(
         step(&out, "First amount owed, b_1")["value"],
         "840960973804257556077590.9518"
