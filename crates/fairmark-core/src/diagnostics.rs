@@ -257,10 +257,10 @@ warning_codes! {
     /// computed as given
     GrowthRisesInLinearDecline = "FM-W021",
     /// The number of instalments of `loans.number_of_instalments` depends on the last digit of
-    /// the instalment: the instalments within one unit of its last decimal place and the rates
-    /// the rate given allows repay the loan in a fractional number of instalments whose interval
-    /// holds more than one whole number (n_hi above n_lo), or its slow corner does not repay the
-    /// loan within the instalments allowed; no final adjustment is made
+    /// the instalment: the instalments within one unit of its last significant digit and the
+    /// rates the rate given allows repay the loan in a fractional number of instalments whose
+    /// interval holds more than one whole number (n_hi above n_lo), or its slow corner does not
+    /// repay the loan within the instalments allowed; no final adjustment is made
     NumberOfInstalmentsDependsOnLastDigit = "FM-W022",
 }
 

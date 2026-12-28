@@ -27,7 +27,7 @@
       "file": "loans.number_of_instalments/v4.json",
       "introduced_in": "unreleased",
       "output_file": "loans.number_of_instalments/v4.output.json",
-      "output_sha256": "b3537f0e6cac35bb561e6bca27f1c4634a2a16599a72b184f6563d9187c9a8c2",
+      "output_sha256": "e2e1efb397615ccc56011a447fa18a1d876b89f25db6fcb86029df4a20dd83a4",
       "sha256": "ca77a1e3d52a471bb1a8c0e2e02276861ebc7fb21ed92824ce9104c696c666f8"
     }
   }

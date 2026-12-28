@@ -67,18 +67,6 @@ pub trait Method {
         Self::compute(input)
     }
 
-    /// [`Method::compute_with_defaults`] with the decimals of the input as the caller wrote
-    /// them ([`Written`]), for a method whose result depends on the last digit written
-    /// (SPEC-0009 R36: the uncertainty of an instalment). The registry calls this one; the
-    /// default implementation ignores the text.
-    fn compute_as_written(
-        input: &Self::Input,
-        defaults: &[DefaultApplied],
-        _written: &Written,
-    ) -> Result<(Self::Output, Explain)> {
-        Self::compute_with_defaults(input, defaults)
-    }
-
     /// The one path from an input to a result (SPEC-0001 R31): fills in the documented
     /// defaults of `input` in place, computes with them, and reports them first in
     /// `explain.conventions`. Returns the defaults for `meta.defaults_applied`. Used by the
@@ -86,20 +74,11 @@ pub trait Method {
     /// whichever way it was obtained; after the call `input` is the input with its defaults,
     /// the one `meta.input_hash` covers.
     fn run_typed(input: &mut Self::Input) -> Result<(Self::Output, Explain, Vec<DefaultApplied>)> {
-        Self::run_written(input, &Written::default())
-    }
-
-    /// [`Method::run_typed`] with the caller's text of the input ([`Written`]): the registry's
-    /// path for a caller's input.
-    fn run_written(
-        input: &mut Self::Input,
-        written: &Written,
-    ) -> Result<(Self::Output, Explain, Vec<DefaultApplied>)> {
         let mut defaults = Self::apply_defaults(input);
         // ADR 0014 G4 and SPEC-0013 R9: `meta.defaults_applied`, and their echoes, follow the
         // input order, whatever order the method fills them in.
         crate::registry::in_input_order(Self::ID, &mut defaults);
-        let (output, mut explain) = Self::compute_as_written(input, &defaults, written)?;
+        let (output, mut explain) = Self::compute_with_defaults(input, &defaults)?;
         explain
             .conventions
             .splice(0..0, defaults.iter().map(DefaultApplied::convention));
@@ -120,65 +99,6 @@ pub trait Method {
     /// `None` for every method that evaluates no other method.
     fn evaluated_method(_input: &Self::Input) -> Option<&str> {
         None
-    }
-}
-
-/// The input as the caller wrote it, prepared in the standard grammar
-/// ([`crate::reading::prepared_text`]): the decimal places of a decimal as written, which the
-/// value read loses when it drops trailing zeros or rounds (warning FM-W001). Empty for an
-/// input built by the engine or a typed Rust call, whose decimals are as written.
-#[derive(Debug, Clone, Default)]
-pub struct Written {
-    value: Option<serde_json::Value>,
-}
-
-impl Written {
-    /// The text of a caller's input.
-    pub(crate) fn of(text: &str) -> Self {
-        Self {
-            value: serde_json::from_str(text).ok(),
-        }
-    }
-
-    /// The text of the decimal at `pointer`, a string or a JSON number as written.
-    fn text(&self, pointer: &str) -> Option<String> {
-        match self.value.as_ref()?.pointer(pointer)? {
-            serde_json::Value::String(text) => Some(text.trim().to_ascii_lowercase()),
-            serde_json::Value::Number(number) => Some(number.to_string().to_ascii_lowercase()),
-            _ => None,
-        }
-    }
-
-    /// The decimal places of the decimal at `pointer` as written, its exponent taken into
-    /// account ("1.50" has 2, "15E-1" has 1, "1500" has 0); `None` when the text is not known
-    /// or the pointer names no decimal.
-    pub(crate) fn places(&self, pointer: &str) -> Option<u32> {
-        let text = self.text(pointer)?;
-        let (mantissa, exponent) = match text.split_once('e') {
-            Some((mantissa, exponent)) => (mantissa, exponent.parse::<i64>().ok()?),
-            None => (text.as_str(), 0),
-        };
-        let fraction = mantissa
-            .split_once('.')
-            .map_or(0, |(_, digits)| digits.len());
-        u32::try_from((i64::try_from(fraction).ok()? - exponent).max(0)).ok()
-    }
-
-    /// True when every digit written beyond decimal place `places` of the decimal at `pointer`
-    /// is zero, so that the value read with `places` places is the value written; false for a
-    /// text with an exponent, which the reading writes as its plain digits first.
-    pub(crate) fn zeros_beyond(&self, pointer: &str, places: u32) -> bool {
-        let Some(text) = self.text(pointer) else {
-            return false;
-        };
-        if text.contains('e') {
-            return false;
-        }
-        let fraction = text.split_once('.').map_or("", |(_, digits)| digits);
-        fraction
-            .chars()
-            .skip(usize::try_from(places).unwrap_or(usize::MAX))
-            .all(|c| c == '0')
     }
 }
 

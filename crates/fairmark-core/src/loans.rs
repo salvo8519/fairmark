@@ -19,7 +19,7 @@ use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::frequency::Frequency;
 use crate::input_checks::{check_periods, check_rate, MAX_PERIODS};
-use crate::method::{Method, Written};
+use crate::method::Method;
 use crate::num;
 use crate::present_value::{self, CompoundingFactor};
 use crate::rates::{self, BuildingBlocks, Compounding, ConvertInput};
@@ -1014,7 +1014,7 @@ pub struct NumberOfInstalmentsOutput {
     pub exact_number_of_periods: Decimal,
     /// Number of instalments (a count of payment periods), from 1 to 10000: the one whole
     /// number in the interval of the number of instalments of every instalment within one unit
-    /// of the last decimal place written and every rate the rate given allows; otherwise the
+    /// of its last significant digit and every rate the rate given allows; otherwise the
     /// first instalment whose amount owed does not exceed the instalment (SPEC-0009 R36).
     pub number_of_instalments: u32,
     /// Amount of the last instalment, in currency units: the amount owed on its payment date,
@@ -1040,15 +1040,6 @@ fn check_number_of_instalments(input: &NumberOfInstalmentsInput) -> Result<()> {
 pub fn number_of_instalments(
     input: &NumberOfInstalmentsInput,
 ) -> Result<(NumberOfInstalmentsOutput, Explain)> {
-    number_of_instalments_as_written(input, &Written::default())
-}
-
-/// [`number_of_instalments`] with the caller's text of the input, which gives the last decimal
-/// place of the instalment as written (SPEC-0009 R36 item 7).
-fn number_of_instalments_as_written(
-    input: &NumberOfInstalmentsInput,
-    written: &Written,
-) -> Result<(NumberOfInstalmentsOutput, Explain)> {
     check_number_of_instalments(input)?;
     let (p, a) = (input.principal, input.instalment);
     let mut ex = Explain::new(
@@ -1068,7 +1059,7 @@ fn number_of_instalments_as_written(
     ex.convention("rounding: none (the instalment is used as given)");
     ex.convention(
         "number of instalments (maintainer decisions of 2026-12-28): every instalment within e_A \
-         of the one written, e_A one unit of its last decimal place as written, and every rate \
+         of the one given, e_A one unit of its last significant digit, and every rate \
          the rate given allows, from u_lo to u_hi, repays the loan in a fractional number of \
          instalments that lies between its values at the fast corner (A + e_A, u_lo) and the \
          slow corner (A − e_A, u_hi); n_lo is the first k whose balance at the fast corner is \
@@ -1260,12 +1251,12 @@ fn number_of_instalments_as_written(
     };
     let plain = first_with(&main, false, MAX_PERIODS + 1)?.ok_or_else(too_many)?;
     // The interval of the fractional number of instalments (maintainer decisions of
-    // 2026-12-28; SPEC-0009 R36 items 6 to 8): every instalment within e_A of the one written
+    // 2026-12-28; SPEC-0009 R36 items 6 to 8): every instalment within e_A of the one given
     // and every rate the rate given allows repays the loan between the fast corner
     // (A + e_A, u_lo) and the slow corner (A − e_A, u_hi). n_lo, the first k whose balance at
     // the fast corner is at most zero, and n_hi, the last k whose balance at the slow corner
     // is at least zero, are the whole numbers at its ends.
-    let e_a = instalment_uncertainty(a, written);
+    let e_a = instalment_uncertainty(a);
     let at_places = |value: Exact, up: bool| {
         value
             .rounded_to(INTERVAL_PLACES, up)
@@ -1273,13 +1264,15 @@ fn number_of_instalments_as_written(
     };
     let fast_a = at_places(Exact::of(a).add(&e_a), true)?;
     let slow_a = at_places(Exact::of(a).sub(&e_a), false)?;
+    let significant = a.normalize().scale();
     ex.step(
         "Uncertainty of the instalment, e_A",
         format!(
-            "one unit of the last decimal place of the instalment as written ({} places){}",
-            written.places("/instalment").unwrap_or(a.scale()),
-            if written_rounded(a, written) {
-                ", plus half a unit of the last place read, since the reading rounded it"
+            "one unit of the last significant digit of the instalment ({significant} decimal \
+             places, trailing zeros ignored){}",
+            if fills_a_decimal(a) {
+                ", plus half a unit, since its digits fill a decimal and the reading may have \
+                 rounded it"
             } else {
                 ""
             }
@@ -1383,8 +1376,8 @@ fn number_of_instalments_as_written(
             Some("/instalment".to_owned()),
             format!(
                 "the number of instalments depends on the last digit of `instalment`: the \
-                 instalments within one unit of its last decimal place and the rates the rate \
-                 given allows repay the loan in a fractional number of instalments whose \
+                 instalments within one unit of its last significant digit and the rates the \
+                 rate given allows repay the loan in a fractional number of instalments whose \
                  interval holds no single whole number ({condition}); the result is the \
                  number of instalments of the instalment as given, {plain}, with no final \
                  adjustment, and it stands for that instalment only"
@@ -1480,29 +1473,26 @@ fn shown(owed: &Owed) -> Result<Decimal> {
         .ok_or(FairmarkError::Overflow("the final instalment"))
 }
 
-/// True when the reading rounded the instalment written, or dropped digits that are not all
-/// zeros: its value read then differs from the value written by at most half a unit of the
-/// last place read.
-fn written_rounded(a: Decimal, written: &Written) -> bool {
-    written
-        .places("/instalment")
-        .is_some_and(|places| places > a.scale() && !written.zeros_beyond("/instalment", a.scale()))
+/// True when the digits of `a` fill a decimal: its last significant digit is the last one a
+/// decimal holds, so the reading may have rounded the value written (warning FM-W001).
+fn fills_a_decimal(a: Decimal) -> bool {
+    num::unit_in_the_last_place(a) == Decimal::new(1, a.normalize().scale())
 }
 
-/// e_A (maintainer decision of 2026-12-28; SPEC-0009 R36 item 7): one unit of the last decimal
-/// place of the instalment as the caller wrote it, its text, not the value read, so that an
-/// instalment rounded in any way to the last digit given (to nearest, down or up) is within e_A
-/// of the exact one; plus half a unit of the last place read when the reading rounded it
-/// (warning FM-W001), the distance between the value written and the value used. Without the
-/// caller's text (a typed call), the places of the decimal given.
-fn instalment_uncertainty(a: Decimal, written: &Written) -> Exact {
-    let places = written.places("/instalment").unwrap_or(a.scale());
-    let unit = Exact::unit_of_place(places);
-    if written_rounded(a, written) {
-        let half = Exact::unit_of_place(a.scale())
-            .div(&Exact::of(Decimal::TWO))
-            .unwrap_or_else(Exact::zero);
-        unit.add(&half)
+/// e_A (maintainer decision of 2026-12-28; SPEC-0009 R36 item 7): one unit of the last
+/// significant digit of the instalment, its trailing zeros ignored (131.570 has the unit 0.01,
+/// as in practice), so that an instalment rounded in any way to that digit (to nearest, down
+/// or up) is within e_A of the exact one; plus half a unit when its digits fill a decimal,
+/// since the reading may then have rounded the value written by up to half a unit of that
+/// digit.
+fn instalment_uncertainty(a: Decimal) -> Exact {
+    let unit = Exact::unit_of_place(a.normalize().scale());
+    if fills_a_decimal(a) {
+        unit.add(
+            &unit
+                .div(&Exact::of(Decimal::TWO))
+                .unwrap_or_else(Exact::zero),
+        )
     } else {
         unit
     }
@@ -2995,16 +2985,6 @@ impl Method for NumberOfInstalments {
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         number_of_instalments(input)
-    }
-
-    /// The last decimal place of the instalment as the caller wrote it gives e_A (SPEC-0009
-    /// R36 item 7).
-    fn compute_as_written(
-        input: &Self::Input,
-        _defaults: &[DefaultApplied],
-        written: &Written,
-    ) -> Result<(Self::Output, Explain)> {
-        number_of_instalments_as_written(input, written)
     }
 }
 

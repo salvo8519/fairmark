@@ -14,7 +14,7 @@
       "type": "string"
     },
     "number_of_instalments": {
-      "description": "Number of instalments (a count of payment periods), from 1 to 10000: the one whole\nnumber in the interval of the number of instalments of every instalment within one unit\nof the last decimal place written and every rate the rate given allows; otherwise the\nfirst instalment whose amount owed does not exceed the instalment (SPEC-0009 R36).",
+      "description": "Number of instalments (a count of payment periods), from 1 to 10000: the one whole\nnumber in the interval of the number of instalments of every instalment within one unit\nof its last significant digit and every rate the rate given allows; otherwise the\nfirst instalment whose amount owed does not exceed the instalment (SPEC-0009 R36).",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"

@@ -170,20 +170,16 @@ def amortises(p: Fraction, a: Fraction, u: Fraction, e: int) -> bool:
     return a > 0 and u > 0 and a * u > (u - 1) * p * u**e
 
 
-def written_places(text: str) -> int:
-    """The decimal places of a decimal as the caller wrote it, its exponent taken into account:
-    "1.50" has 2, "15E-1" has 1, "1500" has 0."""
-    t = text.strip().lower()
-    mantissa, _, exponent = t.partition("e")
-    places = len(mantissa.split(".")[1]) if "." in mantissa else 0
-    return max(places - int(exponent or 0), 0)
-
-
-def instalment_uncertainty(text: str, used: Fraction) -> Fraction:
-    """e_A: one unit of the last decimal place of the instalment as written, plus the distance
-    between the value written and the value used when the reading rounded it (FM-W001)."""
-    written = Fraction(D(text))
-    return Fraction(1, 10 ** written_places(text)) + abs(written - used)
+def instalment_uncertainty(a: Fraction) -> Fraction:
+    """e_A (maintainer decision of 2026-12-28): one unit of the last significant digit of the
+    instalment, its trailing zeros ignored (131.570 and 131.57 have the unit 0.01), plus half a
+    unit when its digits fill a decimal, since such a value may have been rounded as it was
+    read (FM-W001)."""
+    places = 0
+    while (a * 10**places).denominator != 1:
+        places += 1
+    unit = Fraction(1, 10**places)
+    return unit + unit / 2 if ulp(a) == unit else unit
 
 
 def number_of_instalments(
@@ -194,10 +190,11 @@ def number_of_instalments(
     rate_interval: tuple[Fraction, Fraction] | None = None,
 ) -> Term:
     """loans.number_of_instalments by SPEC-0009 R36 (maintainer decisions of 2026-12-28), in
-    Python fractions. `a` is the instalment as written (text, or a decimal whose exponent
-    gives its places); `rate_interval` bounds the gross periodic rate the inputs allow, u_lo
-    and u_hi (None for a rate given: u itself). The fractional number of instalments of every
-    instalment within e_A of the one written and every rate in the interval lies between its
+    Python fractions. `a` is the instalment as the engine reads it, a decimal that a decimal of
+    the engine holds (text or Decimal); `rate_interval` bounds the gross periodic rate the
+    inputs allow, u_lo and u_hi (None for a rate given: u itself). The fractional number of
+    instalments of every instalment within e_A of the one given and every rate in the
+    interval lies between its
     values at the fast corner (A + e_A, u_lo) and the slow corner (A - e_A, u_hi); n_lo, the
     first k whose balance at the fast corner is at most zero, and n_hi, the last k whose
     balance at the slow corner is at least zero, are the whole numbers at its ends."""
@@ -228,7 +225,7 @@ def number_of_instalments(
     plain = first_not_above(a_f, u)
     if plain is None:
         return Term(exact, LIMIT + 2, D(0))
-    e_a = instalment_uncertainty(text, a_f)
+    e_a = instalment_uncertainty(a_f)
     u_lo, u_hi = rate_interval or (u, u)
     slow_a = a_f - e_a
     n_lo = first_not_above(a_f + e_a, u_lo)

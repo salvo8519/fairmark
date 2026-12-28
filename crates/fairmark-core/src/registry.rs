@@ -669,15 +669,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     }
     // SPEC-0001 R31: the defaults are filled in once, in `run_typed`; the hash covers the input
     // with its defaults, so that a minimal input and its explicit equivalent hash identically.
-    // The decimals as the caller wrote them, for a method whose result depends on the last
-    // digit written (SPEC-0009 R36); the engine's own inputs are as written.
-    let written = match source {
-        Source::Caller => {
-            crate::method::Written::of(&crate::reading::prepared_text::<M>(input_json, format))
-        }
-        Source::Engine => crate::method::Written::default(),
-    };
-    let (value, mut explain, defaults) = match M::run_written(&mut input, &written) {
+    let (value, mut explain, defaults) = match M::run_typed(&mut input) {
         Ok(computed) => computed,
         // A refusal says which of the fields it names were rounded as they were read, as a
         // result does below with warning FM-W001: the amounts it shows are those read.

@@ -827,11 +827,11 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::GrowthRisesInLinearDecline)
     },
     CodeEntry {
-        fix: "The result stands for the instalment as written: its number of instalments is the \
+        fix: "The result stands for the instalment as given: its number of instalments is the \
             first whose amount owed does not exceed the instalment, with no final adjustment. To \
             decide the number of instalments of the loan meant, give `instalment` with more \
-            decimal places, or give the number of instalments to `loans.instalment` and use the \
-            instalment it returns",
+            significant decimal places, or give the number of instalments to `loans.instalment` \
+            and use the instalment it returns",
         methods: methods!(analyses, "loans.number_of_instalments"),
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
