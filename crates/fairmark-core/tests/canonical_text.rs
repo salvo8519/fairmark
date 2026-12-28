@@ -370,7 +370,13 @@ fn padded_inputs_give_the_same_numbers_in_canonical_text() {
             prop_assert!(found.is_empty(), "{file} with {zeros} zeros: {found:?}");
             // On these inputs the scale of an input changes no number: the value and the
             // steps are those of the input as the golden case writes it, text for text. This
-            // is evidence on the golden inputs, not a proof for every input.
+            // is evidence on the golden inputs, not a proof for every input. One exception by
+            // design: `loans.number_of_instalments` reads the last decimal place of the
+            // instalment as written, so a zero added to it narrows the interval of the number
+            // of instalments (SPEC-0009 R36 item 7, maintainer decision of 2026-12-28).
+            if method == "loans.number_of_instalments" {
+                return Ok(());
+            }
             prop_assert_eq!(
                 comparable(&output),
                 comparable(&output_of(method, input)),

@@ -680,20 +680,20 @@ impl Exact {
         round_ratio(self.negative, &self.numerator, &self.denominator)
     }
 
-    /// The value in the arithmetic `T`, for a value with at most 56 decimal places (a sum or a
-    /// product of two decimals): built from its whole number of units of 10^-56, in limbs of
-    /// 28 digits added from the top, so the fixed width forms it without a cancellation and
-    /// keeps a tight bound, whatever cancellation produced the exact value. `None` for a
-    /// value with more decimal places.
+    /// The value in the arithmetic `T`, for a value with at most 112 decimal places (a sum or
+    /// a product of a few decimals): built from its whole number of units of 10^-(28 q), the
+    /// fewest q from 2 to 4 that hold it, in limbs of 28 digits added from the top, so the fixed
+    /// width forms it without a cancellation and keeps a tight bound, whatever cancellation
+    /// produced the exact value. `None` for a value with more decimal places.
     pub(crate) fn in_arithmetic<T: Rational>(&self) -> Option<T> {
         const LIMB_DIGITS: u32 = 28;
-        let (mut units, remainder) = self
-            .numerator
-            .mul(&pow10(2 * LIMB_DIGITS))
-            .div_rem(&self.denominator)?;
-        if !remainder.is_zero() {
-            return None;
-        }
+        let (places, mut units) = (2..=4).find_map(|q| {
+            let (units, remainder) = self
+                .numerator
+                .mul(&pow10(q * LIMB_DIGITS))
+                .div_rem(&self.denominator)?;
+            remainder.is_zero().then_some((q, units))
+        })?;
         let limb = pow10(LIMB_DIGITS);
         let limb_value = T::of(Decimal::from_i128_with_scale(10_i128.pow(LIMB_DIGITS), 0));
         let mut limbs = Vec::new();
@@ -708,12 +708,41 @@ impl Exact {
         for digits in limbs.iter().rev() {
             value = value.mul(&limb_value).add(&T::of(*digits));
         }
-        let value = value.div(&limb_value)?.div(&limb_value)?;
+        for _ in 0..places {
+            value = value.div(&limb_value)?;
+        }
         Some(if self.negative {
             T::of(Decimal::ZERO).sub(&value)
         } else {
             value
         })
+    }
+
+    /// One unit of the decimal place `places`, 10^-places, exactly.
+    pub(crate) fn unit_of_place(places: u32) -> Self {
+        Self::new(false, Wide::from_u64(1), pow10(places))
+    }
+
+    /// The value rounded to `places` decimal places in one direction: up (towards +∞) or down
+    /// (towards −∞), exactly. A directed bound stays a bound after this rounding.
+    pub(crate) fn rounded_to(&self, places: u32, up: bool) -> Option<Self> {
+        let (quotient, remainder) = self
+            .numerator
+            .mul(&pow10(places))
+            .div_rem(&self.denominator)?;
+        // A value that has no more places is kept as it is: its digits are not lengthened.
+        if remainder.is_zero() {
+            return Some(self.clone());
+        }
+        // The magnitude grows by one unit when the value is not exact and the direction moves
+        // it away from zero: up for a positive value, down for a negative one.
+        let away = !remainder.is_zero() && (up != self.negative);
+        let magnitude = if away {
+            quotient.add(&Wide::from_u64(1))
+        } else {
+            quotient
+        };
+        Some(Self::new(self.negative, magnitude, pow10(places)))
     }
 
     /// The exact value as canonical decimal text (ADR 0019 C1), with every digit, whatever

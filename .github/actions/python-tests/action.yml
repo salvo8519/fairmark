@@ -36,6 +36,9 @@ runs:
         # 2026-12-21): pushes to main, runs by hand, Prepare release and release pull requests.
         # scripts/release.py ready reads this line (FULL_ADAPTER_MATRIX_EXPRESSION).
         FAIRMARK_FULL_ADAPTER_MATRIX: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')) && '1' || '0' }}
+        # The round trip of SPEC-0009 AC3 on its full seeded sample of 520 loans, in the same
+        # runs (test_reference_loans.py); 60 loans on an ordinary pull request.
+        FAIRMARK_FULL_LOAN_SAMPLE: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release/')) && '1' || '0' }}
     # Per-test outcomes, aggregated across runs by test-health.yml (#320).
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       if: ${{ !cancelled() }}

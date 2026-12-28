@@ -108,6 +108,23 @@ pub(crate) fn parse<M: crate::method::Method>(
     }
 }
 
+/// The caller's text as [`parse`] reads it: prepared in the declared number format (a `null`
+/// read as absent, an exponent as plain digits, a decimal string in the standard grammar), or
+/// the text itself when there is nothing to prepare. It gives a method the decimals of its
+/// input as the caller wrote them ([`crate::method::Written`]).
+pub(crate) fn prepared_text<M: crate::method::Method>(
+    input_json: &str,
+    format: NumberFormat,
+) -> String {
+    normalise(
+        &schema_value::<M::Input>(M::ID),
+        input_json,
+        |value| crate::registry::base_input(M::ID, value).map(|(schema, _)| schema),
+        format,
+    )
+    .unwrap_or_else(|| input_json.to_owned())
+}
+
 /// Reads the arguments of a request that is not a method input, such as the filters of the
 /// code catalogue (SPEC-0014 R15): the same reading as a method input, so a text that is not
 /// JSON, an argument that is not an object, an unknown argument or a value of the wrong type is

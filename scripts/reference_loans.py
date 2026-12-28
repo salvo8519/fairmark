@@ -92,74 +92,189 @@ def instalment(
 # ---------------------------------------------------------------- number of instalments (R8)
 @dataclass
 class Term:
+    """The number of instalments of a loan, as SPEC-0009 R36 decides it."""
+
+    #: n* at 50 digits.
     exact: D
+    #: The number of instalments; above 10000 the refusal FM-E001.
     count: int
+    #: The final instalment, exact to 80 digits (the amount owed on its payment date).
     final: D
-    #: The residual added to the final instalment (the final adjustment), exact.
-    residual: Fraction | None = None
-    #: True when the rounding bound is not smaller than the instalment (warning FM-W022).
+    #: The final adjustment, final instalment less the instalment, exact; None when the
+    #: interval of the number of instalments holds no single whole number.
+    adjustment: Fraction | None = None
+    #: True for warning FM-W022: the interval holds two whole numbers or more, or its slow
+    #: corner does not repay the loan within the instalments allowed.
     depends_on_last_digit: bool = False
+    #: The whole numbers at the ends of the interval: n_lo at the fast corner, n_hi at the slow
+    #: corner (None when the slow corner does not repay the loan within the limit).
+    n_lo: int | None = None
+    n_hi: int | None = None
+
+
+LIMIT = 10_000
 
 
 def _fraction(x: D | Fraction | int | str) -> Fraction:
     return x if isinstance(x, Fraction) else Fraction(x)
 
 
-def _annuity_factor(x: Fraction, n: int) -> Fraction:
-    """s_n(x) = 1 + x + ... + x^(n-1) = (x^n - 1) / (x - 1), n when x = 1."""
-    return Fraction(n) if x == 1 else (x**n - 1) / (x - 1)
-
-
 def _owed(p: Fraction, a: Fraction, u: Fraction, k: int, e: int) -> Fraction:
-    """b_k = P u^(k-1+e) - A (u + ... + u^(k-1)), on the payment date of instalment k."""
-    return p * u ** (k - 1 + e) - a * (_annuity_factor(u, k) - 1)
+    """b_k = P u^(k-1+e) - A (u + ... + u^(k-1)), the amount owed on the payment date of
+    instalment k (e = 1 in arrears, 0 in advance), before that instalment is paid."""
+    growth = sum((u**j for j in range(1, k)), Fraction(0)) if u == 1 else (u**k - u) / (u - 1)
+    return p * u ** (k - 1 + e) - a * growth
 
 
-def _repaid_by(p: Fraction, a: Fraction, u: Fraction, k: int, e: int) -> bool:
-    """b_k <= A, decided on integers: with u = U / D, b_k - A = P u^m - A s_k(u), m = k - 1 + e;
-    times D^k (U - D) it is P U^m D^(1-e) (U - D) - A (U^k - D^k) D, whose sign times that of
-    U - D is the sign of b_k - A (no fraction is normalised, so long horizons stay fast)."""
+def _balance_sign(p: Fraction, a: Fraction, u: Fraction, k: int, e: int) -> int:
+    """The sign of r_k = b_k - A = P u^m - A s_k(u), m = k - 1 + e, the balance after k
+    instalments, decided on integers: with u = U / V, times V^k (U - V) it is
+    P U^m V^(1-e) (U - V) - A (U^k - V^k) V, whose sign times that of U - V is the sign of r_k.
+    No fraction is normalised, so long horizons stay fast."""
     if u == 1:
-        return _owed(p, a, u, k, e) <= a
-    big_u, big_d = u.numerator, u.denominator
+        r = p - a * k
+        return (r > 0) - (r < 0)
+    big_u, big_v = u.numerator, u.denominator
     m = k - 1 + e
-    lhs = p.numerator * a.denominator * big_u**m * big_d ** (1 - e) * (big_u - big_d)
-    rhs = a.numerator * p.denominator * (big_u**k - big_d**k) * big_d
-    return (lhs - rhs) * (1 if big_u > big_d else -1) <= 0
+    lhs = p.numerator * a.denominator * big_u**m * big_v ** (1 - e) * (big_u - big_v)
+    rhs = a.numerator * p.denominator * (big_u**k - big_v**k) * big_v
+    d = (lhs - rhs) * (1 if big_u > big_v else -1)
+    return (d > 0) - (d < 0)
 
 
-def rounding_bound(
-    p: Fraction, a: Fraction, u: Fraction, n: int, e: int, half_a: Fraction, h: Fraction
-) -> Fraction | None:
-    """The largest effect on the residual b_N - A of the roundings before the recurrence
-    (maintainer decisions of 2026-12-28). r(u, A) = P u^m - A s_N(u); for A within half_a of
-    the instalment A* that repays the loan exactly in N instalments at u*, with u within h of
-    u*, r(u, A) = -(A - A*) s_N(u) + P (u^m - u*^m) - A* (s_N(u) - s_N(u*)); x^m and s_N are
-    increasing and convex on x > 0, so each difference is at most f(u + h) - f(u), and
-    A* <= A + half_a. None when u - h is not above zero (no such bound)."""
-    m = n - 1 + e
-    bound = half_a * _annuity_factor(u, n)
-    if h:
-        if u - h <= 0:
-            return None
-        bound += p * ((u + h) ** m - u**m) + (a + half_a) * (
-            _annuity_factor(u + h, n) - _annuity_factor(u, n)
-        )
-    return bound
+def _first(predicate: Callable[[int], bool], start: int, limit: int) -> int | None:
+    """The first k from 1 to `limit` for which `predicate` holds (it holds from some k on),
+    trying `start` and its neighbours first, bisecting otherwise; None when there is none."""
+    if not predicate(limit):
+        return None
+    for k in (start, start + 1, start - 1):
+        if 1 <= k <= limit and predicate(k) and (k == 1 or not predicate(k - 1)):
+            return k
+    low, high = 0, limit
+    while high - low > 1:
+        middle = (low + high) // 2
+        if predicate(middle):
+            high = middle
+        else:
+            low = middle
+    return high
 
 
-def rate_rounding(
-    i: D | Fraction, nominal: D | Fraction | None = None, payments_per_year: int = 1
-) -> Fraction:
-    """The bound h on the rounding of the periodic rate the engine uses: half a unit of its
-    last place at full precision (one rounding), plus one unit of the last place of a nominal
-    rate from a fractional power divided by the payments a year (a series within one unit of
-    its last place, then divided). Pass `nominal` only for that last case; a rate given has
-    h = 0 and does not call this."""
-    h = ulp(_fraction(i)) / 2
-    if nominal is not None:
-        h += ulp(_fraction(nominal)) / payments_per_year
-    return h
+def amortises(p: Fraction, a: Fraction, u: Fraction, e: int) -> bool:
+    """The amounts owed fall at every instalment: A > 0 and A u > (u - 1) b_1, b_1 = P u^e."""
+    return a > 0 and u > 0 and a * u > (u - 1) * p * u**e
+
+
+def written_places(text: str) -> int:
+    """The decimal places of a decimal as the caller wrote it, its exponent taken into account:
+    "1.50" has 2, "15E-1" has 1, "1500" has 0."""
+    t = text.strip().lower()
+    mantissa, _, exponent = t.partition("e")
+    places = len(mantissa.split(".")[1]) if "." in mantissa else 0
+    return max(places - int(exponent or 0), 0)
+
+
+def instalment_uncertainty(text: str, used: Fraction) -> Fraction:
+    """e_A: one unit of the last decimal place of the instalment as written, plus the distance
+    between the value written and the value used when the reading rounded it (FM-W001)."""
+    written = Fraction(D(text))
+    return Fraction(1, 10 ** written_places(text)) + abs(written - used)
+
+
+def number_of_instalments(
+    principal: D,
+    i: D | Fraction,
+    a: D | str,
+    timing: str,
+    rate_interval: tuple[Fraction, Fraction] | None = None,
+) -> Term:
+    """loans.number_of_instalments by SPEC-0009 R36 (maintainer decisions of 2026-12-28), in
+    Python fractions. `a` is the instalment as written (text, or a decimal whose exponent
+    gives its places); `rate_interval` bounds the gross periodic rate the inputs allow, u_lo
+    and u_hi (None for a rate given: u itself). The fractional number of instalments of every
+    instalment within e_A of the one written and every rate in the interval lies between its
+    values at the fast corner (A + e_A, u_lo) and the slow corner (A - e_A, u_hi); n_lo, the
+    first k whose balance at the fast corner is at most zero, and n_hi, the last k whose
+    balance at the slow corner is at least zero, are the whole numbers at its ends."""
+    text = a if isinstance(a, str) else format(a, "f")
+    a_d = D(text)
+    with localcontext(CONTEXT):
+        i_d = D(i.numerator) / D(i.denominator) if isinstance(i, Fraction) else D(i)
+        if i_d == 0:
+            exact = principal / a_d
+        else:
+            p_eff = principal if timing == "ordinary" else principal / (1 + i_d)
+            share = 1 - i_d * p_eff / a_d
+            if share <= 0:
+                # The instalment does not exceed the interest: never repaid (FM-E021).
+                return Term(D("Infinity"), LIMIT + 2, D(0))
+            exact = -share.ln() / (1 + i_d).ln()
+    p, a_f, u = _fraction(principal), Fraction(a_d), 1 + _fraction(i)
+    e = 1 if timing == "ordinary" else 0
+    start = min(max(int(exact.to_integral_value(rounding=ROUND_CEILING)), 1), LIMIT + 1)
+
+    def first_not_above(a_x: Fraction, u_x: Fraction) -> int | None:
+        return _first(lambda k: _balance_sign(p, a_x, u_x, k, e) <= 0, start, LIMIT + 1)
+
+    def last_not_below(a_x: Fraction, u_x: Fraction) -> int | None:
+        below = _first(lambda k: _balance_sign(p, a_x, u_x, k, e) < 0, start, LIMIT + 1)
+        return None if below is None else below - 1
+
+    plain = first_not_above(a_f, u)
+    if plain is None:
+        return Term(exact, LIMIT + 2, D(0))
+    e_a = instalment_uncertainty(text, a_f)
+    u_lo, u_hi = rate_interval or (u, u)
+    slow_a = a_f - e_a
+    n_lo = first_not_above(a_f + e_a, u_lo)
+    n_hi = last_not_below(slow_a, u_hi) if amortises(p, slow_a, u_hi, e) else None
+    if n_hi is None or n_lo is None or n_hi > n_lo:
+        final = _owed(p, a_f, u, plain, e)
+        return Term(exact, plain, _decimal(final), None, True, n_lo, n_hi)
+    if n_hi < n_lo:
+        return Term(exact, plain, _decimal(_owed(p, a_f, u, plain, e)), None, False, n_lo, n_hi)
+    final = _owed(p, a_f, u, n_lo, e)
+    return Term(exact, n_lo, _decimal(final), final - a_f, False, n_lo, n_hi)
+
+
+def _root(x: Fraction, m: int, up: bool) -> Fraction:
+    """x^(1/m) at 80 digits, rounded in the direction `up` (a bound of the exact root)."""
+    with localcontext(Context(prec=90)):
+        approx = (D(x.numerator) / D(x.denominator)) ** (D(1) / D(m))
+    step = Fraction(1, 10**80)
+    value = Fraction(approx)
+    # Move the approximation until it is a bound: value^m >= x (up) or value^m <= x (down).
+    while (value**m < x) if up else (value**m > x):
+        value += step if up else -step
+    return value
+
+
+def rate_interval(
+    rate: D, compounding: str, payment_frequency: str, i: Fraction, growth: D | None
+) -> tuple[Fraction, Fraction]:
+    """The gross periodic rates u = 1 + i that a rate of form (a) allows (SPEC-0009 R36 item
+    7), from the roundings the conversion performs: half a unit of the last place of the
+    periodic rate when it is one exact expression of the rate given (a whole ratio of the
+    compoundings, or equal ones); otherwise the growth over one year `growth` as the engine
+    shows it, within half a unit of its last place (one unit under continuous compounding),
+    its root g^(1/m') - 1 at both ends, bounded in its direction. The rate used, `i`, is in the
+    interval."""
+    u = 1 + i
+    source = PER_YEAR.get(compounding)
+    target = PER_YEAR[payment_frequency]
+    whole = source is not None and source > target and source % target == 0
+    if whole or compounding == payment_frequency:
+        h = ulp(i) / 2
+        return (u - h, u + h)
+    assert growth is not None
+    g = Fraction(growth)
+    e_g = ulp(g) / 2 if source is not None else ulp(g)
+    low, high = g - e_g, g + e_g
+    if target == 1:
+        lo, hi = low, high
+    else:
+        lo, hi = _root(low, target, False), _root(high, target, True)
+    return (min(lo, u), max(hi, u))
 
 
 def ulp(x: Fraction) -> Fraction:
@@ -172,82 +287,12 @@ def ulp(x: Fraction) -> Fraction:
     raise ValueError(x)
 
 
-def scale_unit(a: D) -> Fraction:
-    """One unit of the last decimal place of the instalment as given."""
-    exponent = a.as_tuple().exponent
-    assert isinstance(exponent, int)
-    return Fraction(1, 10 ** max(-exponent, 0))
-
-
-def number_of_instalments(
-    principal: D, i: D | Fraction, a: D, timing: str, h: Fraction = Fraction(0)
-) -> Term:
-    """n* = -ln(1 - i P' / A) / ln(1 + i) at 50 digits; the count and the final instalment by
-    the exact recurrence from the exact b_1 (Python fractions), with the final adjustment of
-    the maintainer decisions of 2026-12-28: the first k with b_k <= A, and the residual after
-    the full instalments before it added to the final instalment when it does not exceed the
-    rounding bound; nothing is added, and the loan depends on the last digit of the
-    instalment (FM-W022), when 2 (u + h) B is not smaller than A - h_A (R36 item 8)."""
-    with localcontext(CONTEXT):
-        i_d = D(i.numerator) / D(i.denominator) if isinstance(i, Fraction) else i
-        if i_d == 0:
-            exact = principal / a
-        else:
-            p_eff = principal if timing == "ordinary" else principal / (1 + i_d)
-            share = 1 - i_d * p_eff / a
-            if share <= 0:
-                # The instalment does not exceed the interest: never repaid (FM-E021).
-                return Term(D("Infinity"), 10_002, D(0))
-            exact = -share.ln() / (1 + i_d).ln()
-    p, a_f, u = _fraction(principal), _fraction(a), 1 + _fraction(i)
-    e = 1 if timing == "ordinary" else 0
-    # One instalment beyond the limit of 10000 is searched: its amount owed can be the residual
-    # of the last instalment allowed, added to it. A count above 10000 is the refusal FM-E001.
-    # The search tries ⌈n*⌉ and its neighbours first and bisects otherwise; either way the
-    # answer is the first k with b_k <= A, decided exactly.
-    limit = 10_001
-    if not _repaid_by(p, a_f, u, limit, e):
-        return Term(exact, limit + 1, D(0))
-    count = None
-    guess = min(max(int(exact.to_integral_value(rounding=ROUND_CEILING)), 1), limit)
-    for k in (guess, guess + 1, guess - 1):
-        if (
-            1 <= k <= limit
-            and _repaid_by(p, a_f, u, k, e)
-            and (k == 1 or not _repaid_by(p, a_f, u, k - 1, e))
-        ):
-            count = k
-            break
-    if count is None:
-        low, high = 0, limit
-        while high - low > 1:
-            middle = (low + high) // 2
-            if _repaid_by(p, a_f, u, middle, e):
-                high = middle
-            else:
-                low = middle
-        count = high
-    final = _owed(p, a_f, u, count, e)
-    if count > 1:
-        full = count - 1
-        half_a = scale_unit(a) / 2
-        bound = rounding_bound(p, a_f, u, full, e, half_a, h)
-        # Ill-conditioned when 2 (u + h) B >= A - h_A: then the round trip of AC3 cannot be
-        # guaranteed (R36 item 8).
-        if bound is None or 2 * (u + h) * bound >= a_f - half_a:
-            return Term(exact, count, _decimal(final), depends_on_last_digit=True)
-        owed = _owed(p, a_f, u, full, e)
-        if owed - a_f <= bound:
-            return Term(exact, full, _decimal(owed), residual=owed - a_f)
-    return Term(exact, count, _decimal(final))
-
-
 def _decimal(x: Fraction) -> D:
     """x to 80 significant digits, truncated (far below the precision of the engine)."""
     numerator, denominator = x.numerator, x.denominator
     if numerator == 0:
         return D(0)
-    shift = 80 - (numerator.bit_length() - denominator.bit_length()) * 30103 // 100000
+    shift = 80 - (abs(numerator).bit_length() - denominator.bit_length()) * 30103 // 100000
     if shift >= 0:
         q = abs(numerator) * 10**shift // denominator
     else:

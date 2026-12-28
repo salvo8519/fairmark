@@ -9,12 +9,12 @@
       "type": "string"
     },
     "final_instalment": {
-      "description": "Amount of the last instalment, in currency units: the amount owed on its payment date,\nso that the outstanding balance is exactly zero: lower than the instalment when n* is not\nwhole, above it by at most 1e-20 × principal when n* is taken as a whole number.",
+      "description": "Amount of the last instalment, in currency units: the amount owed on its payment date,\nso that the outstanding balance is exactly zero. With the final adjustment (one whole\nnumber in the interval) it can be above or below the instalment; otherwise it is at most\nthe instalment.",
       "pattern": "^-?\\d+(\\.\\d+)?$",
       "type": "string"
     },
     "number_of_instalments": {
-      "description": "Number of instalments (a count of payment periods), the smallest whole number not\nbelow n*, from 1 to 10000.",
+      "description": "Number of instalments (a count of payment periods), from 1 to 10000: the one whole\nnumber in the interval of the number of instalments of every instalment within one unit\nof the last decimal place written and every rate the rate given allows; otherwise the\nfirst instalment whose amount owed does not exceed the instalment (SPEC-0009 R36).",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"

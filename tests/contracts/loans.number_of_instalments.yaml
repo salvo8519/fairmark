@@ -28,5 +28,5 @@ conventions:
   - 'rate form (b)'
   - 'periodic rate: 0.02'
   - 'rounding: none'
-  - does not exceed the instalment, with no tolerance
-  - largest effect of the roundings made before the balance recurrence
+  - each found on exact values with no tolerance
+  - between its values at the fast corner
