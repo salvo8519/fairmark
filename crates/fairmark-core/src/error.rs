@@ -2367,6 +2367,54 @@ pub(crate) mod samples {
 mod tests {
     use super::{FairmarkError, Reason};
 
+    /// SPEC-0005 R65 (numerical audit of pull request #570, S3): an error says which of the
+    /// fields it names were rounded on reading, after its message and in the order given; one
+    /// that names no field says it of every field rounded; one that names other fields is
+    /// unchanged; every error of several is treated on its own. The code does not change.
+    #[test]
+    fn an_error_names_the_fields_rounded_on_reading() {
+        let rounded = [
+            ("/a".to_owned(), "a rounded".to_owned()),
+            ("/b".to_owned(), "b rounded".to_owned()),
+        ];
+        let at = |pointer: &str| FairmarkError::invalid("m").at(pointer, Reason::Range);
+        let noted = |error: FairmarkError| error.rounded_on_reading(&rounded).to_string();
+        assert_eq!(
+            noted(at("/b")),
+            format!("{}; warning FM-W001: b rounded", at("/b"))
+        );
+        assert_eq!(noted(at("/c")), at("/c").to_string());
+        assert_eq!(
+            noted(FairmarkError::Overflow("addition")),
+            format!(
+                "{}; warning FM-W001: a rounded; warning FM-W001: b rounded",
+                FairmarkError::Overflow("addition")
+            )
+        );
+        let several = FairmarkError::Several(Box::new(super::Several(vec![at("/a"), at("/c")])))
+            .rounded_on_reading(&rounded);
+        assert_eq!(several.code(), "FM-E001");
+        let messages: Vec<String> = several
+            .to_report()
+            .errors
+            .into_iter()
+            .map(|entry| entry.message)
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                format!("{}; warning FM-W001: a rounded", at("/a")),
+                at("/c").to_string()
+            ]
+        );
+        assert_eq!(
+            FairmarkError::Overflow("addition")
+                .rounded_on_reading(&[])
+                .to_string(),
+            FairmarkError::Overflow("addition").to_string()
+        );
+    }
+
     /// SPEC-0008 R26, AC28: the clause goes before the message and the fix of every entry; a
     /// fix that is `None` stays `None`; code, pointers, reason and `expected` do not change.
     #[test]

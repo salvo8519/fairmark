@@ -178,6 +178,7 @@ def test_tvm_mirr_values_and_root_meet_their_class() -> None:
 
 # ------------------------------------------------------------------ loans.number_of_instalments
 
+
 def test_loans_number_of_instalments_n_star_is_within_one_unit() -> None:
     """The exact number of periods: the two logarithms on the exact share of the instalment
     left after the interest on b_1 (SPEC-0009 R36), small rates included."""

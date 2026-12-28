@@ -443,6 +443,36 @@ mod tests {
         Partial::Known(Decimal::from(v))
     }
 
+    /// Fourth round, audit B1: a sum with a term that no decimal can show is held the same
+    /// way, with its exact value alone and no amount shown, also when the sum itself is within
+    /// the range: 2M − M = M with M = 2^96 − 1 (by hand). A sum shown would have counted the
+    /// term as zero.
+    #[test]
+    fn a_sum_with_a_term_beyond_the_range_has_no_amount_shown() {
+        let m = Decimal::MAX;
+        let beyond = Partial::Beyond(Exact::of(m).add(&Exact::of(m)));
+        let known = Partial::Known(m);
+        let terms = [(Sign::Plus, &beyond), (Sign::Minus, &known)];
+        let sum = Partial::sum(&terms).unwrap();
+        assert!(sum.is_known());
+        assert_eq!(sum.value(), None);
+        assert!(sum.exact().unwrap().compare(&Exact::of(m)).is_eq());
+        assert!(Partial::exact_sum(&terms)
+            .unwrap()
+            .compare(&Exact::of(m))
+            .is_eq());
+        let lacking = Partial::lacking("/x");
+        assert!(Partial::exact_sum(&[(Sign::Plus, &beyond), (Sign::Plus, &lacking)]).is_none());
+        // A term beyond the range ties to nothing: no rounding difference, no step.
+        let mut ex = Explain::new("test");
+        let named = [(Sign::Plus, "a", &beyond), (Sign::Minus, "b", &known)];
+        let Ok(tied) = tied_total(&mut ex, "Total", &named, &known, None) else {
+            panic!("a total with a term beyond the range");
+        };
+        assert_eq!(tied.total.value(), None);
+        assert_eq!(tied.rounding_difference, Decimal::ZERO);
+    }
+
     /// Fourth round, review finding 3: a total is tied only to an amount equal to it on exact
     /// values. Lines of 60 and 40 tied to 100 show 100 with no rounding difference; tied to
     /// 101 they are a defect of the caller, `FM-E012`, never a total shown as 101 with a
