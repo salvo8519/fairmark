@@ -11,7 +11,7 @@ from __future__ import annotations
 import importlib.util
 import random
 import sys
-from decimal import ROUND_CEILING, Context, localcontext
+from decimal import ROUND_CEILING, ROUND_HALF_EVEN, Context, localcontext
 from decimal import Decimal as D
 from fractions import Fraction
 from pathlib import Path
@@ -763,3 +763,85 @@ def test_s3_final_instalment_of_10000_periods_at_a_small_negative_rate() -> None
     with localcontext(EIGHTY):
         error = abs(out.final_instalment - expected.final)
         assert error <= D("1e-27"), error
+
+
+AC3_FORMS = [*FREQUENCIES]
+
+
+def _rate_bound(form: dict[str, str], i: D) -> Fraction:
+    """The bound on the rounding of the periodic rate, from the rules of the conversion: none
+    for a rate given; one rounding for a whole ratio of the compoundings or equal ones; a
+    nominal rate from a fractional power, then divided, otherwise (maintainer decisions of
+    2026-12-28)."""
+    if "periodic_rate" in form:
+        return Fraction(0)
+    source = ref.PER_YEAR.get(form["compounding"])
+    target = ref.PER_YEAR[form["payment_frequency"]]
+    whole = source is not None and source > target and source % target == 0
+    if whole or form["compounding"] == form["payment_frequency"]:
+        return ref.rate_rounding(i)
+    nominal = fm.run(
+        "rates.convert",
+        {"rate": form["rate"], "from": form["compounding"], "to": form["payment_frequency"]},
+    ).value["rate"]
+    return ref.rate_rounding(i, D(nominal), target)
+
+
+def test_ac3_an_instalment_rounded_at_any_scale_gives_back_its_number_of_instalments() -> None:
+    """AC3 and AC31 (maintainer decisions of 2026-12-28): the instalment of `loans.instalment`,
+    rounded half to even at any scale, gives back its number of instalments whenever the
+    rounded instalment repays the loan and the rounding bound is small enough (2 (u + h) B below
+    A - h_A, SPEC-0009 R36 item 8);
+    the number of instalments, the final instalment and the warning FM-W022 equal those of
+    the exact reference (Python fractions, `scripts/reference_loans.py`). 520 seeded loans,
+    both timings, both rate forms, horizons up to 9999 periods."""
+    rng = random.Random(570_282)
+    returned = warned = refused = 0
+    principals = ["150", "10000", "250000.37", "829357.22", "1000000000000000000000"]
+    for _ in range(520):
+        principal = D(rng.choice([*principals, f"{rng.randrange(1, 10**9)}.{rng.randrange(100):02d}"]))
+        n = rng.choice([1, 2, 3, 12, 60, 120, 360, 1200, 5000, 9999])
+        timing = rng.choice(["ordinary", "due"])
+        form: dict[str, str]
+        if rng.random() < 0.5:
+            rate = rng.choice(["0", "0.004", "0.0123456789", "-0.000000001", "0.05", "0.3"])
+            form = {"periodic_rate": rate}
+        else:
+            form = {
+                "rate": rng.choice(["0.06", "0.08", "0.0375", "0.123456", "-0.005", "0.25"]),
+                "compounding": rng.choice(COMPOUNDINGS),
+                "payment_frequency": rng.choice(AC3_FORMS),
+            }
+        given = fm.run(
+            "loans.instalment",
+            {"principal": str(principal), "number_of_instalments": n, "timing": timing, **form},
+        )
+        full = given.value["instalment"]
+        places = -full.as_tuple().exponent if full.as_tuple().exponent < 0 else 0
+        scale = min(places, rng.choice([0, 1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 28]))
+        a = Context(prec=60, rounding=ROUND_HALF_EVEN).quantize(full, D(1).scaleb(-scale))
+        if a <= 0:
+            continue
+        i = given.value["periodic_rate"]
+        payload = {"principal": str(principal), "instalment": str(a), "timing": timing, **form}
+        expected = ref.number_of_instalments(principal, Fraction(i), a, timing, _rate_bound(form, i))
+        try:
+            out = fm.run("loans.number_of_instalments", payload)
+        except fm.FairmarkError as error:
+            assert error.code in ("FM-E021", "FM-E001"), (payload, error)
+            # The reference never repays it within the 10000 instalments allowed either.
+            assert expected.count > 10_000, (payload, expected)
+            refused += 1
+            continue
+        codes = [w["code"] for w in out.warnings]
+        assert out.number_of_instalments == expected.count, (payload, n, expected)
+        # The final instalment is the exact one rounded once to the nearest decimal.
+        shown = Fraction(out.final_instalment)
+        assert abs(shown - Fraction(expected.final)) <= ref.ulp(shown) / 2, (payload, expected)
+        assert ("FM-W022" in codes) == expected.depends_on_last_digit, (payload, codes)
+        if expected.depends_on_last_digit:
+            warned += 1
+        else:
+            assert out.number_of_instalments == n, (payload, n)
+            returned += 1
+    assert returned >= 380 and warned > 0 and refused > 0, (returned, warned, refused)

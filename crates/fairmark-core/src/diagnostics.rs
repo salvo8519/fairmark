@@ -256,6 +256,11 @@ warning_codes! {
     /// A `linear_decline` stage has a growth that rises (`to_growth` above `from_growth`): it is
     /// computed as given
     GrowthRisesInLinearDecline = "FM-W021",
+    /// The number of instalments of `loans.number_of_instalments` depends on the last digit of
+    /// the instalment: the largest effect of the roundings before the balance recurrence (the
+    /// instalment as given and a converted rate) is about half the instalment or more, so no
+    /// residual is added to the final instalment
+    NumberOfInstalmentsDependsOnLastDigit = "FM-W022",
 }
 
 impl WarningCode {

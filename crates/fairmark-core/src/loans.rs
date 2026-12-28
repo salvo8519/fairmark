@@ -14,6 +14,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::diagnostics::WarningCode;
 use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
 use crate::frequency::Frequency;
@@ -25,13 +26,6 @@ use crate::rates::{self, BuildingBlocks, Compounding, ConvertInput};
 use crate::rounding::{HalfRule, MAX_DECIMAL_PLACES};
 use crate::tvm::{self, AnnuityTiming};
 use crate::wide::{self, round_once, Bounded, Exact, Expression, Rational, Rounded, Tie, Wide};
-
-/// An exact number of periods within this distance of an integer is taken as that integer
-/// (`loans.number_of_instalments`): the logarithms are series approximations.
-const WHOLE_PERIOD_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 20); // 1e-20
-/// The number of instalments is confirmed by the balance recurrence: an amount owed within
-/// this fraction of the principal above the instalment is paid by that instalment.
-const BALANCE_TOLERANCE: Decimal = Decimal::from_parts(1, 0, 0, false, 20); // 1e-20
 
 // ---------------------------------------------------------------- shared inputs
 
@@ -382,12 +376,57 @@ fn rate_form_errors(form: &RateForm) -> Result<()> {
 /// blocks of `wide.rs` its conversion used: the caller states them once, with its own
 /// ([`BuildingBlocks::report`]).
 fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<(Decimal, BuildingBlocks)> {
+    periodic_rate_rounded(form, ex).map(|(i, blocks, _)| (i, blocks))
+}
+
+/// How far the periodic rate of form (a) can be from the exact rate it rounds, in units of the
+/// last places of the decimals involved (maintainer decision of 2026-12-28, SPEC-0009 R36):
+/// half a unit of the last place of the periodic rate, its one rounding, plus, when the rate
+/// per payment period is the nominal rate at the payment frequency divided by m' and that
+/// nominal rate comes from a fractional power (a series, within one unit of its last place,
+/// ADR 0019), one unit of the last place of the nominal rate divided by m'. A rate given
+/// (form b) is the rate itself: no rounding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RateRounding {
+    /// One unit of the last place of the periodic rate, at full precision.
+    rate_unit: Decimal,
+    /// One unit of the last place of the nominal rate from a series, and m'.
+    nominal: Option<(Decimal, u32)>,
+}
+
+impl RateRounding {
+    /// The bound h as a rational: `rate_unit / 2 + nominal_unit / m'`.
+    fn value<T: Rational>(&self) -> Option<T> {
+        let half = T::of(self.rate_unit).div(&T::of(Decimal::TWO))?;
+        Some(match self.nominal {
+            Some((unit, per_year)) => half.add(&T::of(unit).div(&T::of(Decimal::from(per_year)))?),
+            None => half,
+        })
+    }
+
+    /// The bound as its step writes it.
+    fn describe(&self) -> String {
+        match self.nominal {
+            Some((unit, per_year)) => {
+                format!("{} / 2 + {} / {per_year}", text(self.rate_unit), text(unit))
+            }
+            None => format!("{} / 2", text(self.rate_unit)),
+        }
+    }
+}
+
+/// [`periodic_rate`] with the bound on the rounding of a converted rate ([`RateRounding`]),
+/// `None` for a rate given.
+fn periodic_rate_rounded(
+    form: &RateForm,
+    ex: &mut Explain,
+) -> Result<(Decimal, BuildingBlocks, Option<RateRounding>)> {
     check_rate_form(form)?;
     if let Some(i) = form.periodic_rate {
         ex.convention("rate form (b): rate per payment period, as given");
         ex.convention(format!("periodic rate: {i}", i = text(i)));
         ex.step("Periodic rate (given)", format!("{i}", i = text(i)), i);
-        return Ok((i, BuildingBlocks::default()));
+        return Ok((i, BuildingBlocks::default(), None));
     }
     let (Some(rate), Some(compounding), Some(frequency)) =
         (form.rate, form.compounding, form.payment_frequency)
@@ -437,7 +476,19 @@ fn periodic_rate(form: &RateForm, ex: &mut Explain) -> Result<(Decimal, Building
         }
     ));
     ex.convention(format!("periodic rate: {i}", i = text(i)));
-    Ok((i, rates::conversion_blocks(compounding, target)))
+    // One rounding when the periodic rate is one exact expression of the rate given (a whole
+    // ratio, or the rate given divided by m'); with a fractional power the nominal rate is a
+    // series, within one unit of its last place, divided by m' and rounded again.
+    let from_series = rates::WholeRatio::of(compounding, target).is_none() && compounding != target;
+    let rounding = RateRounding {
+        rate_unit: num::unit_in_the_last_place(i),
+        nominal: from_series.then(|| (num::unit_in_the_last_place(converted.rate), per_year)),
+    };
+    Ok((
+        i,
+        rates::conversion_blocks(compounding, target),
+        Some(rounding),
+    ))
 }
 
 fn timing_convention(timing: AnnuityTiming) -> &'static str {
@@ -918,20 +969,17 @@ pub fn number_of_instalments(
         payment_frequency: input.payment_frequency,
         periodic_rate: input.periodic_rate,
     };
-    let (i, conversion) = periodic_rate(&form, &mut ex)?;
+    let (i, conversion, rate_rounding) = periodic_rate_rounded(&form, &mut ex)?;
     ex.convention("rounding: none (the instalment is used as given)");
-    // Both tolerances are written from their constants, in canonical decimal text (ADR 0019
-    // C1), so that each number has one source.
-    let (whole_period, balance) = (text(WHOLE_PERIOD_TOLERANCE), text(BALANCE_TOLERANCE));
-    ex.convention(format!(
-        "number of instalments N = ⌈n*⌉, an n* within {whole_period} of an integer taken as \
-         that integer (the logarithms are series approximations); N is confirmed by the balance \
-         recurrence as the first instalment whose amount owed exceeds the instalment by at most \
-         {balance} × principal"
-    ));
+    ex.convention(
+        "number of instalments N: the first instalment whose amount owed, the exact value of \
+         the balance recurrence, does not exceed the instalment, with no tolerance (maintainer \
+         decision of 2026-12-28); the search starts at ⌈n*⌉, since n* comes from series \
+         logarithms",
+    );
     ex.convention(num::formulas_convention(
-        "the first amount owed b_1 and the final instalment (the balance recurrence held \
-         exactly from b_1)",
+        "the first amount owed b_1, held exactly in the recurrence, the rounding bound and the \
+         final instalment (the balance recurrence held exactly from b_1)",
     ));
     ex.convention(
         "the exact number of periods is computed from the exact share of the instalment left \
@@ -940,11 +988,24 @@ pub fn number_of_instalments(
          computed exactly and rounded towards zero, so an instalment one unit of its last digit \
          above it repays the loan",
     );
-    ex.convention(format!(
+    ex.convention(
         "final instalment: the amount owed on its payment date, so that the outstanding balance \
-         is exactly zero; lower than the instalment when n* is not whole, and above it by at \
-         most {balance} × principal when n* is taken as a whole number"
-    ));
+         is exactly zero; the instalment plus the residual of the final adjustment when that \
+         residual is added, otherwise never above the instalment",
+    );
+    ex.convention(
+        "final adjustment (maintainer decisions of 2026-12-28): the residual left after the last \
+         full instalment, b_N − A, is added to the final instalment when it does not exceed the \
+         largest effect of the roundings made before the balance recurrence, B = h_A s_N(1 + i) \
+         + P ((1 + i + h)^m − (1 + i)^m) + (A + h_A) (s_N(1 + i + h) − s_N(1 + i)), with h_A half \
+         a unit of the last decimal place of the instalment as given, h the bound of the \
+         rounding of the periodic rate (0 for a rate given; for a converted rate half a unit of \
+         its last place, plus one unit of the last place of a nominal rate from a fractional \
+         power divided by the payments a year), m = N − 1 in advance and N in arrears and \
+         s_N(x) = (x^N − 1) / (x − 1), computed exactly; when 2 (1 + i + h) B is not smaller \
+         than A − h_A the number of instalments depends on the last digit of the instalment: \
+         nothing is added and warning FM-W022 is raised",
+    );
     // A periodic rate whose base 1 + i exceeds the decimal range, at the rate field given
     // (SPEC-0015 decision D27); form (a) is refused by the conversion first (decision D19).
     num::one_plus(i).map_err(|_| {
@@ -963,25 +1024,22 @@ pub fn number_of_instalments(
             series: !i.is_zero(),
         })
         .report(&mut ex);
-    // The first amount owed, on the payment date of the first instalment.
-    let first = match input.timing {
-        AnnuityTiming::Ordinary => {
-            let first = num::grown(p, i).map_err(&beyond)?;
-            ex.step(
-                "First amount owed, b_1",
-                format!("{p} × (1 + {i})", p = text(p), i = operand(i)),
-                first,
-            );
-            first
-        }
-        AnnuityTiming::Due => {
-            ex.step(
-                "First amount owed, b_1",
-                "the principal as given: the first instalment is paid at once",
-                p,
-            );
-            p
-        }
+    // The first amount owed, on the payment date of the first instalment: P (1 + i) in
+    // arrears, the principal in advance. It is held exactly in the recurrence and in every
+    // formula below (maintainer decision of 2026-12-28): its step shows it rounded once.
+    let arrears = matches!(input.timing, AnnuityTiming::Ordinary);
+    let first_text = if arrears {
+        let first = num::grown(p, i).map_err(&beyond)?;
+        let written = format!("{p} × (1 + {i})", p = text(p), i = operand(i));
+        ex.step("First amount owed, b_1", written.clone(), first);
+        written
+    } else {
+        ex.step(
+            "First amount owed, b_1",
+            "the principal as given: the first instalment is paid at once",
+            p,
+        );
+        text(p).to_string()
     };
     // One condition, one code: an instalment that never repays the loan is FM-E021 whatever
     // the sign of the rate (with a negative rate and an instalment <= 0 the balance never
@@ -992,16 +1050,33 @@ pub fn number_of_instalments(
     // never do. No rounded amount decides it.
     let base = Exact::one().add(&Exact::of(i));
     // A × (1 + i), and what is left of it after the interest on b_1: above zero for a loan
-    // that is repaid.
+    // that is repaid. In arrears it is (1 + i) × (A − i P), in advance A (1 + i) − i P: `core`
+    // is the factor with at most 56 decimal places, which the fixed width forms exactly.
     let paid = Exact::of(a).mul(&base);
-    let interest = Exact::of(i).mul(&Exact::of(first));
-    let left = paid.sub(&interest);
-    // The amount the instalment must exceed, i × b_1 / (1 + i), rounded towards zero: the
-    // largest decimal that is refused, so that one unit of its last digit more is accepted.
-    let threshold = towards_zero(&interest.div(&base).ok_or(FairmarkError::Internal(
-        "loans: a base of zero after the check of the rate",
-    ))?)
-    .map_err(&beyond)?;
+    let principal_interest = Exact::of(i).mul(&Exact::of(p));
+    let core = if arrears {
+        Exact::of(a).sub(&principal_interest)
+    } else {
+        paid.sub(&principal_interest)
+    };
+    let left = if arrears {
+        core.mul(&base)
+    } else {
+        core.clone()
+    };
+    // The amount the instalment must exceed, i × b_1 / (1 + i): i P in arrears, i P / (1 + i)
+    // in advance, rounded towards zero: the largest decimal that is refused, so that one unit
+    // of its last digit more is accepted.
+    let to_exceed = if arrears {
+        principal_interest
+    } else {
+        principal_interest
+            .div(&base)
+            .ok_or(FairmarkError::Internal(
+                "loans: a base of zero after the check of the rate",
+            ))?
+    };
+    let threshold = towards_zero(&to_exceed).map_err(&beyond)?;
     if left.is_negative() || left.is_zero() || a <= Decimal::ZERO {
         return Err(FairmarkError::LoanNeverRepaid {
             instalment: a,
@@ -1038,9 +1113,8 @@ pub fn number_of_instalments(
         ex.step(
             "Amount the instalment must exceed",
             format!(
-                "{i} × {first} / (1 + {i}), rounded towards zero",
-                i = operand(i),
-                first = text(first)
+                "{i} × {first_text} / (1 + {i}), rounded towards zero",
+                i = operand(i)
             ),
             threshold,
         );
@@ -1060,10 +1134,9 @@ pub fn number_of_instalments(
         ex.step(
             "Exact number of periods",
             format!(
-                "−ln(({a} × (1 + {i}) − {i} × {first}) / ({a} × (1 + {i}))) / ln(1 + {i})",
+                "−ln(({a} × (1 + {i}) − {i} × {first_text}) / ({a} × (1 + {i}))) / ln(1 + {i})",
                 a = text(a),
-                i = operand(i),
-                first = text(first)
+                i = operand(i)
             ),
             e,
         );
@@ -1071,78 +1144,154 @@ pub fn number_of_instalments(
     };
     let exact_text = text(exact).to_string();
     let too_many = || too_many(&exact_text);
-    // n* comes from series logarithms (and in arrears from b_1 rounded once): it is the place
-    // where the search starts, never what decides. The number of instalments and the limit of
-    // the instalments allowed are decided by the recurrence.
-    let nearest = exact.round();
-    let candidate = if (exact - nearest).abs() <= WHOLE_PERIOD_TOLERANCE {
-        nearest
-    } else {
-        exact.ceil()
-    }
-    .max(Decimal::ONE)
-    .min(max)
-    .to_u32()
-    .ok_or_else(too_many)?;
+    // n* comes from series logarithms: it is the place where the search starts, never what
+    // decides. The number of instalments and the limit of the instalments allowed are decided
+    // by the recurrence.
+    let candidate = exact
+        .ceil()
+        .max(Decimal::ONE)
+        .min(max)
+        .to_u32()
+        .ok_or_else(too_many)?;
     // Confirm N with the balance recurrence: the amount owed on the payment date of
     // instalment k, time k (ordinary) or k − 1 (due), b_1 = P (1 + i) or P, b_k = (b_(k−1) −
-    // A) × (1 + i). N is the smallest k whose amount owed does not exceed the instalment by
-    // more than BALANCE_TOLERANCE × principal; at small rates the logarithms can miss it by
-    // one. Each amount owed is the exact value of the recurrence from b_1 as its step writes
-    // it, its closed form ([`Owed`]), so that no amount owed is rounded before the next one;
-    // only the final one is rounded, once (ADR 0019 decision 8). The amounts owed only fall
-    // (the check of FM-E021), so "repaid by instalment k" holds from N on and N is found by
-    // bisection from the candidate ([`first_repaid`]).
-    let tolerance = num::mul(p, BALANCE_TOLERANCE)?;
+    // A) × (1 + i). The first k whose amount owed does not exceed the instalment is found on
+    // exact values, with no tolerance (maintainer decision of 2026-12-28): ⌈n*⌉ can miss it by
+    // one, since n* is within one unit of its last digit. Each amount owed is the exact value
+    // of the recurrence from the exact b_1, its closed form ([`Owed`]), so that no amount owed
+    // is rounded before the next one; only the final one is rounded, once (ADR 0019 decision
+    // 8). The amounts owed only fall (the check of FM-E021), so "repaid by instalment k" holds
+    // from that k on and it is found by bisection from the candidate ([`first_repaid`]).
     let owed_at = |k: u32| Owed {
-        first,
+        principal: p,
         instalment: a,
         rate: i,
-        left: &left,
+        core: &core,
+        arrears,
         k,
-        less: None,
+        less: Decimal::ZERO,
     };
     let repaid = |k: u32| -> Result<bool> {
-        let excess = Owed {
-            less: Some(tolerance),
+        Ok(sign_of(&Owed {
+            less: a,
             ..owed_at(k)
-        };
-        excess.at_most_zero()
+        })?
+        .is_le())
     };
-    let count = first_repaid(candidate, MAX_PERIODS, repaid)?.ok_or_else(too_many)?;
-    let owed = match round_once(&owed_at(count)).map(|(rounded, _)| rounded) {
-        Some(rounded) => rounded.value(),
-        None => None,
+    // One instalment beyond the limit is searched: its amount owed can be the residual of the
+    // last instalment allowed, added to it.
+    let first_not_above = first_repaid(candidate, MAX_PERIODS + 1, repaid)?.ok_or_else(too_many)?;
+    // The final adjustment (maintainer decisions of 2026-12-28; SPEC-0009 R36). After N =
+    // first_not_above − 1 full instalments the residual b_N − A is left. It is added to the
+    // final instalment when it does not exceed the largest effect of the roundings before the
+    // recurrence ([`RoundingBound`]): the instalment as given and a converted rate. When twice
+    // that bound grown one period, 2 (u + h) B, is not smaller than A − h_A, the number of
+    // instalments depends on the last digit of the instalment: nothing is added, and warning
+    // FM-W022 says so (R36 item 8).
+    let instalment_unit = Decimal::new(1, a.scale());
+    let bound_at = |versus: Versus| RoundingBound {
+        owed: owed_at(first_not_above - 1),
+        instalment_unit,
+        rate: rate_rounding,
+        versus,
+    };
+    let mut residual = None;
+    if first_not_above > 1 {
+        let full = first_not_above - 1;
+        let bound = bound_at(Versus::Itself);
+        let bound_shown = round_once(&bound)
+            .and_then(|(rounded, _)| rounded.value())
+            .ok_or(FairmarkError::Overflow("the rounding bound"))
+            .map_err(&beyond)?;
+        let below_one = rate_rounding
+            .is_none_or(|h| h.value::<Exact>().is_some_and(|h| h.compare(&base).is_lt()));
+        let ill_conditioned = !below_one || sign_of(&bound_at(Versus::Instalment))?.is_ge();
+        ex.step(
+            format!("Rounding bound after instalment {full}"),
+            bound.describe(),
+            bound_shown,
+        );
+        if ill_conditioned {
+            ex.warn(
+                WarningCode::NumberOfInstalmentsDependsOnLastDigit,
+                Some("/instalment".to_owned()),
+                format!(
+                    "the number of instalments depends on the last digit of `instalment`: the \
+                     largest effect of the roundings before the recurrence after instalment \
+                     {full}, {bound}, is half the instalment {a} or more (twice it, grown one \
+                     period, is not below the instalment less half a unit of its last decimal \
+                     place), so a change of the instalment in its last digit can change the \
+                     number of instalments; no residual is added, and the final instalment is \
+                     the amount owed (give the instalment with more digits)",
+                    bound = text(bound_shown),
+                    a = text(a)
+                ),
+            );
+        } else if sign_of(&bound_at(Versus::Residual))?.is_le() {
+            residual = Some(full);
+            ex.convention(format!(
+                "final adjustment applied: the residual after instalment {full} does not \
+                 exceed {bound}, the largest effect of the roundings before the recurrence, so \
+                 it is added to instalment {full}, the final one, which is the instalment plus \
+                 that residual",
+                bound = text(bound_shown)
+            ));
+        }
     }
-    .ok_or(FairmarkError::Overflow("the final instalment"))
-    .map_err(&beyond)?;
+    let count = residual.unwrap_or(first_not_above);
+    if count > MAX_PERIODS {
+        return Err(too_many());
+    }
+    let shown = |owed: &Owed| {
+        round_once(owed)
+            .and_then(|(rounded, _)| rounded.value())
+            .ok_or(FairmarkError::Overflow("the final instalment"))
+            .map_err(&beyond)
+    };
+    let owed = shown(&owed_at(count))?;
     ex.step(
         "Number of instalments",
-        if count == candidate {
-            format!(
-                "⌈{exact}⌉, confirmed by the balance recurrence (first k whose amount owed \
-                 exceeds {a} by at most {tolerance})",
-                exact = text(exact),
-                a = text(a),
-                tolerance = text(tolerance)
-            )
-        } else {
-            format!(
-                "⌈{exact}⌉ = {candidate}, moved to {count} by the balance recurrence (first k \
-                 whose amount owed exceeds {a} by at most {tolerance})",
-                exact = text(exact),
-                a = text(a),
-                tolerance = text(tolerance)
-            )
-        },
+        format!(
+            "{searched} (first k whose amount owed does not exceed {a}){added}",
+            searched = if first_not_above == candidate {
+                format!("⌈{}⌉, confirmed by the balance recurrence", text(exact))
+            } else {
+                format!(
+                    "⌈{}⌉ = {candidate}, moved to {first_not_above} by the balance recurrence",
+                    text(exact)
+                )
+            },
+            a = text(a),
+            added = if residual.is_some() {
+                format!(
+                    "; its residual b_{count} − {a}, within the rounding bound, is added to \
+                     instalment {count}",
+                    a = text(a)
+                )
+            } else {
+                String::new()
+            }
+        ),
         Decimal::from(count),
     );
+    if residual.is_some() {
+        ex.step(
+            "Residual added to the final instalment",
+            format!(
+                "b_{count} − {a}, at most the rounding bound after instalment {count}",
+                a = operand(a)
+            ),
+            shown(&Owed {
+                less: a,
+                ..owed_at(count)
+            })?,
+        );
+    }
     ex.step(
         "Final instalment (amount owed on its payment date)",
         format!(
-            "b_1 = {first}, b_k = (b_(k−1) − {a}) × (1 + {i}) for k = 2 to {count}; \
+            "b_1 = {first_text}, b_k = (b_(k−1) − {a}) × (1 + {i}) for k = 2 to {count}; \
              final = b_{count}",
-            first = text(first),
             a = operand(a),
             i = operand(i)
         ),
@@ -1235,65 +1384,186 @@ fn towards_zero(value: &Exact) -> Result<Decimal> {
 }
 
 /// The amount owed b_k of the balance recurrence of `loans.number_of_instalments`, b_k =
-/// (b_(k−1) − A) × (1 + i) from b_1, in closed form. With u = 1 + i and `left` = A u − i b_1,
-/// what is left of the instalment after the interest on b_1, the recurrence has the fixed point
-/// A u / i and b_k = (A u − left × u^(k−1)) / i; at a rate of zero b_k = b_1 − (k − 1) A. Less A
-/// and `less` when `less` is given (the excess over the instalment, compared with the
-/// tolerance). One rational expression, rounded once ([`round_once`]): its value is the exact
+/// (b_(k−1) − A) × (1 + i) from the exact b_1, in closed form, less `less`: the amount owed
+/// itself with 0, its excess over the instalment with A. With u = 1 + i and `left` = A u −
+/// i b_1, what is left of the instalment after the interest on b_1, the recurrence has the
+/// fixed point A u / i and b_k = (A u − left × u^(k−1)) / i; at a rate of zero b_k = P −
+/// (k − 1) A. One rational expression, rounded once ([`round_once`]): its value is the exact
 /// recurrence.
 ///
-/// `left` is held exactly and enters each arithmetic as it is ([`Exact::in_arithmetic`]): next
-/// to the boundary of `FM-E021` it is the difference of two amounts equal to their last
-/// digits, which the fixed width would lose. With it the fixed width keeps its bound at every
-/// k, so a probe of the search costs one power at 256 bits, and the exact arithmetic is the
-/// fallback of a rounding or a sign that the bound cannot decide (ADR 0019 P2).
+/// `left` is `core` × u in arrears (b_1 = P u, so `core` = A − i P) and `core` in advance
+/// (`core` = A u − i P). `core` has at most 56 decimal places and enters each arithmetic as it
+/// is ([`Exact::in_arithmetic`]): next to the boundary of `FM-E021` it is the difference of two
+/// amounts equal to their last digits, which the fixed width would lose. With it the fixed
+/// width keeps its bound at every k, so a probe of the search costs one power at 256 bits, and
+/// the exact arithmetic is the fallback of a rounding or a sign that the bound cannot decide
+/// (ADR 0019 P2).
+#[derive(Clone, Copy)]
 struct Owed<'a> {
-    first: Decimal,
+    principal: Decimal,
     instalment: Decimal,
     rate: Decimal,
-    left: &'a Exact,
+    core: &'a Exact,
+    arrears: bool,
     k: u32,
-    less: Option<Decimal>,
+    less: Decimal,
 }
 
 impl Expression for Owed<'_> {
     fn value<T: Rational>(&self) -> Option<T> {
-        let (one, a) = (T::of(Decimal::ONE), T::of(self.instalment));
+        let a = T::of(self.instalment);
         let periods = self.k - 1;
         let owed = if self.rate.is_zero() {
-            T::of(self.first).sub(&a.mul(&T::of(Decimal::from(periods))))
+            T::of(self.principal).sub(&a.mul(&T::of(Decimal::from(periods))))
         } else {
-            let base = one.add(&T::of(self.rate));
-            let growth = Rational::powi(&base, periods);
-            let left: T = self.left.in_arithmetic()?;
+            let base = T::of(Decimal::ONE).add(&T::of(self.rate));
+            let core: T = self.core.in_arithmetic()?;
+            let left = if self.arrears { core.mul(&base) } else { core };
             a.mul(&base)
-                .sub(&left.mul(&growth))
+                .sub(&left.mul(&Rational::powi(&base, periods)))
                 .div(&T::of(self.rate))?
         };
-        Some(match self.less {
-            Some(less) => owed.sub(&a).sub(&T::of(less)),
-            None => owed,
+        Some(owed.sub(&T::of(self.less)))
+    }
+}
+
+/// What the rounding bound of [`RoundingBound`] is compared with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Versus {
+    /// The bound itself, B.
+    Itself,
+    /// 2 (u + h) B − (A − h_A): at or above zero when the loan is ill-conditioned, so that
+    /// the round trip of an instalment rounded at its scale is not guaranteed (SPEC-0009 R36
+    /// item 8: with r_n = 0 at the instalment A* of n periods, r_(n−1) = A* / u*, and each
+    /// residual is within B of its exact value, so 2 u* B < A* keeps n).
+    Instalment,
+    /// (b_N − A) − B: at or below zero when the residual is within the bound.
+    Residual,
+}
+
+/// The largest effect on the residual after N instalments of the roundings the engine makes
+/// before the balance recurrence (maintainer decisions of 2026-12-28; SPEC-0009 R36). With
+/// e = 1 in arrears and 0 in advance, m = N − 1 + e, u = 1 + i and s_N(x) = 1 + x + … +
+/// x^(N−1), the residual is r(u, A) = b_N − A = P u^m − A s_N(u). An instalment A that rounds
+/// the instalment A* repaying the loan exactly in N instalments at u* (r(u*, A*) = 0), with
+/// |A − A*| ≤ h_A and |u − u*| ≤ h, gives
+/// r(u, A) = −(A − A*) s_N(u) + P (u^m − u*^m) − A* (s_N(u) − s_N(u*)).
+/// x^m and s_N are increasing and convex for x > 0, so for u − h > 0 each difference is at
+/// most its value at u + h, f(u + h) − f(u), and A* ≤ A + h_A: the residual is at most
+/// B = h_A s_N(u) + P ((u + h)^m − u^m) + (A + h_A) (s_N(u + h) − s_N(u)),
+/// with h_A half a unit of the last decimal place of the instalment as given and h the bound of
+/// [`RateRounding`] (0 for a rate given, which removes the last two terms).
+#[derive(Clone, Copy)]
+struct RoundingBound<'a> {
+    /// The amount owed b_N, with `k` = N.
+    owed: Owed<'a>,
+    /// One unit of the last decimal place of the instalment as given.
+    instalment_unit: Decimal,
+    /// The rounding of a converted rate, `None` for a rate given.
+    rate: Option<RateRounding>,
+    versus: Versus,
+}
+
+/// s_N(x) = 1 + x + … + x^(N−1) = (x^N − 1) / (x − 1), N when x − 1 is zero.
+fn annuity_factor<T: Rational>(x: &T, x_less_one: &T, zero: bool, n: u32) -> Option<T> {
+    if zero {
+        return Some(T::of(Decimal::from(n)));
+    }
+    Rational::powi(x, n)
+        .sub(&T::of(Decimal::ONE))
+        .div(x_less_one)
+}
+
+impl Expression for RoundingBound<'_> {
+    fn value<T: Rational>(&self) -> Option<T> {
+        let owed = &self.owed;
+        let n = owed.k;
+        let m = n - 1 + u32::from(owed.arrears);
+        let rate = T::of(owed.rate);
+        let base = T::of(Decimal::ONE).add(&rate);
+        let half_unit = T::of(self.instalment_unit).div(&T::of(Decimal::TWO))?;
+        let mut bound = half_unit.mul(&annuity_factor(&base, &rate, owed.rate.is_zero(), n)?);
+        if let Some(h) = self.rate {
+            let h: T = h.value()?;
+            let shifted = base.add(&h);
+            let shifted_rate = rate.add(&h);
+            let p = T::of(owed.principal);
+            let powers = Rational::powi(&shifted, m).sub(&Rational::powi(&base, m));
+            let factors = annuity_factor(&shifted, &shifted_rate, false, n)?.sub(&annuity_factor(
+                &base,
+                &rate,
+                owed.rate.is_zero(),
+                n,
+            )?);
+            bound = bound
+                .add(&p.mul(&powers))
+                .add(&T::of(owed.instalment).add(&half_unit).mul(&factors));
+        }
+        Some(match self.versus {
+            Versus::Itself => bound,
+            // 2 (u + h) B − (A − h_A): at or above zero when the loan is ill-conditioned.
+            Versus::Instalment => {
+                let shifted = match self.rate {
+                    Some(h) => base.add(&h.value::<T>()?),
+                    None => base,
+                };
+                T::of(Decimal::TWO)
+                    .mul(&shifted)
+                    .mul(&bound)
+                    .sub(&T::of(owed.instalment).sub(&half_unit))
+            }
+            Versus::Residual => Owed {
+                less: owed.instalment,
+                ..*owed
+            }
+            .value::<T>()?
+            .sub(&bound),
         })
     }
 }
 
-/// The closed form of the amount owed divides by the rate only when the rate is not zero, so
-/// it always has a value: one without a value is a defect.
+impl RoundingBound<'_> {
+    /// The formula of the bound with its numbers, as the step writes it.
+    fn describe(&self) -> String {
+        let owed = &self.owed;
+        let (n, i) = (owed.k, operand(owed.rate));
+        let m = n - 1 + u32::from(owed.arrears);
+        let h_a = format!("{} / 2", text(self.instalment_unit));
+        let s = |x: &str| format!("s_{n}({x})");
+        match self.rate {
+            None => format!(
+                "h_A × {}, h_A = {h_a}, s_N(x) = (x^N − 1) / (x − 1)",
+                s(&format!("1 + {i}"))
+            ),
+            Some(h) => format!(
+                "h_A × {s_u} + {p} × ((1 + {i} + h)^{m} − (1 + {i})^{m}) + ({a} + h_A) × \
+                 ({s_h} − {s_u}), h_A = {h_a}, h = {h}, s_N(x) = (x^N − 1) / (x − 1)",
+                s_u = s(&format!("1 + {i}")),
+                s_h = s(&format!("1 + {i} + h")),
+                p = text(owed.principal),
+                a = text(owed.instalment),
+                h = h.describe()
+            ),
+        }
+    }
+}
+
+/// The closed forms of the amount owed and of the bound divide by the rate, or by the rate
+/// shifted by h, only when it is not zero, so they always have a value: one without a value is
+/// a defect.
 const NO_AMOUNT_OWED: &str = "loans: the closed form of the amount owed has no value";
 
-impl Owed<'_> {
-    /// True when the exact value is zero or below: decided on the value rounded once, and on
-    /// the exact value when the rounding cannot tell its sign (below the precision or beyond
-    /// the range).
-    fn at_most_zero(&self) -> Result<bool> {
-        match round_once(self).map(|(rounded, _)| rounded) {
-            Some(Rounded::Value(v)) => Ok(v <= Decimal::ZERO),
-            Some(_) => self
-                .value::<Exact>()
-                .map(|exact| exact.is_negative())
-                .ok_or(FairmarkError::Internal(NO_AMOUNT_OWED)),
-            None => Err(FairmarkError::Internal(NO_AMOUNT_OWED)),
-        }
+/// The sign of the exact value of `expression`: decided on the value rounded once when it is
+/// not zero, and on the exact value when the rounding cannot tell (zero, below the precision or
+/// beyond the range).
+fn sign_of(expression: &impl Expression) -> Result<std::cmp::Ordering> {
+    match round_once(expression).map(|(rounded, _)| rounded) {
+        Some(Rounded::Value(v)) if !v.is_zero() => Ok(v.cmp(&Decimal::ZERO)),
+        Some(_) => expression
+            .value::<Exact>()
+            .map(|exact| exact.compare(&Exact::zero()))
+            .ok_or(FairmarkError::Internal(NO_AMOUNT_OWED)),
+        None => Err(FairmarkError::Internal(NO_AMOUNT_OWED)),
     }
 }
 

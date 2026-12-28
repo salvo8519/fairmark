@@ -307,9 +307,11 @@ fn series_effective_growth_is_rounded_once() {
 
 // ---------------------------------------------------------------- loans
 
-/// The final instalment is the exact balance recurrence from b_1 = P (1 + i) =
-/// 48394.120583331642874362810154, rounded once: 2.6896843895113554987789211189 at N = 291
-/// (version 3, each amount owed rounded: 2.6896843895113554987789155555).
+/// The final instalment is the exact balance recurrence from the exact b_1 = P (1 + i) =
+/// 48394.1205833316428743628101544273 (shown 48394.120583331642874362810154), rounded once:
+/// 2.6896843895113554987789218262 at N = 291 (Python `fractions`, maintainer decision of
+/// 2026-12-28; with b_1 rounded once 2.6896843895113554987789211189; version 3, each amount
+/// owed rounded: 2.6896843895113554987789155555).
 #[test]
 fn final_instalment_is_the_exact_recurrence() {
     let out = ok(
@@ -320,7 +322,7 @@ fn final_instalment_is_the_exact_recurrence() {
     assert_eq!(out["value"]["number_of_instalments"], 291);
     assert_eq!(
         at(&out, "/value/final_instalment"),
-        d("2.6896843895113554987789211189")
+        d("2.6896843895113554987789218262")
     );
     assert_eq!(version(&out), "4");
     // n* from the exact share of the instalment left after the interest on b_1 as shown,

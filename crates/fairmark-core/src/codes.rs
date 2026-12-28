@@ -826,6 +826,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::GrowthRisesInLinearDecline)
     },
+    CodeEntry {
+        fix: "Give `instalment` with more digits (the instalment of `loans.instalment` at full \
+            precision), so that the effect of its rounding stays below the instalment; the \
+            result is otherwise correct for the instalment as given",
+        methods: methods!(analyses, "loans.number_of_instalments"),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::NumberOfInstalmentsDependsOnLastDigit)
+    },
 ];
 
 /// The version of the catalogue schema, snapshotted as `schemas/codes/v<N>.json` (R18, decision
@@ -1234,9 +1243,10 @@ mod tests {
                 "dcf.free_cash_flows"
             ])
         );
-        // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022) and 50 with FM-W021 (SPEC-0001
-        // Decision 28), in the same unreleased version.
-        assert_eq!(CATALOGUE.len(), 50);
+        // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), 50 with FM-W021 (SPEC-0001
+        // Decision 28) and 51 with FM-W022 (SPEC-0009 R36 item 8), in the same unreleased
+        // version.
+        assert_eq!(CATALOGUE.len(), 51);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]

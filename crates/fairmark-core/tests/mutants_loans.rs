@@ -17,12 +17,13 @@ fn step<'a>(out: &'a Value, label: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no step {label:?}"))
 }
 
-/// `number_of_instalments`: when the logarithms give one instalment too few, the balance
-/// recurrence adds it, and the final instalment is the amount owed on its payment date.
-/// 1 at a periodic rate of 5 (500%) repaid by 5.999999999999999999985: n* is 1 + 7.0 × 10^-21,
-/// within 10^-20 of 1, so the candidate is 1; but b_1 = 1 × 6 = 6 exceeds the instalment by
-/// 1.5 × 10^-20, more than the tolerance 1 × 10^-20, so the recurrence goes up to k = 2:
-/// b_2 = (6 − 5.999999999999999999985) × 6 = 9 × 10^-20, the final instalment (exact, by hand).
+/// `number_of_instalments`: the final instalment is the amount owed on its payment date. 1 at
+/// a periodic rate of 5 (500%) repaid by 5.999999999999999999985: n* is 1 + 7.0 × 10^-21, so
+/// the search starts at 2 (an n* within 10^-20 of a whole number was taken as that number
+/// before the maintainer decision of 2026-12-28, and the recurrence moved it from 1). b_1 = 6
+/// exceeds the instalment, and b_2 = (6 − 5.999999999999999999985) × 6 = 9 × 10^-20 is the
+/// final instalment (exact, by hand): not below 10^-21, one unit of the last decimal place of
+/// the instalment, so it is an instalment of its own.
 /// Since issue #561 the amounts owed are exact, and the case of 20,000 at 5% repaid by
 /// 1000.0000235424873127452507414, where the rounded recurrence went up to 361, repays in 360
 /// (Python `fractions`): the logarithms were right.
@@ -41,14 +42,15 @@ fn the_recurrence_adds_the_instalment_the_logarithms_miss() {
         .unwrap()
         .to_owned();
     assert!(formula.contains("for k = 2 to 2; final = b_2"), "{formula}");
-    // The step says that the recurrence moved N away from ⌈n*⌉ (fourth round of pull request
-    // #570).
-    let moved = step(&out, "Number of instalments")["formula"]
+    let confirmed = step(&out, "Number of instalments")["formula"]
         .as_str()
         .unwrap();
     assert!(
-        moved.contains("⌉ = 1, moved to 2 by the balance recurrence"),
-        "{moved}"
+        confirmed.ends_with(
+            "⌉, confirmed by the balance recurrence (first k whose amount owed \
+             does not exceed 5.999999999999999999985)"
+        ),
+        "{confirmed}"
     );
     let input = json!({"principal": "20000", "periodic_rate": "0.05", "timing": "ordinary",
                        "instalment": "1000.0000235424873127452507414"});
@@ -332,13 +334,14 @@ fn fm_e021_is_the_exact_condition_of_the_recurrence() {
 }
 
 /// Fourth round of pull request #570, audit item 1, in arrears: the amount the instalment must
-/// exceed is i × b_1 / (1 + i) with b_1 = P × (1 + i) rounded once, as its step shows. For
-/// 819945763876112785388094.1 at 0.02563, P × 1.02563 = 840960973804257556077590.951783 needs 30
-/// digits and b_1 is 840960973804257556077590.9518 (half to even at 28 digits); i × b_1 / 1.02563
-/// rounded towards zero is 21015209928144770689496.851783. That instalment is refused
-/// (A × (1 + i) ≤ i × b_1) and one unit of its last digit more is repaid in 2599 instalments,
-/// the last of 16967692318974051177413.016203 (Python `fractions`, the recurrence in closed form
-/// on exact integers, bisected).
+/// exceed is i × b_1 / (1 + i) with b_1 = P × (1 + i) held exactly (maintainer decision of
+/// 2026-12-28), that is i × P. For 819945763876112785388094.1 at 0.02563 it is
+/// 21015209928144770689496.851783 exactly; its step shows b_1 = P × 1.02563 =
+/// 840960973804257556077590.951783 rounded once, 840960973804257556077590.9518. That
+/// instalment is refused (A × (1 + i) ≤ i × b_1) and one unit of its last digit more is repaid
+/// in 2577 instalments, the last of 19994309893071607244510.75242; next to the boundary the
+/// rounding bound exceeds the instalment, so FM-W022 is raised (Python `fractions`, the
+/// recurrence in closed form on exact rationals, bisected, `number_of_instalments` of `scripts/reference_loans.py`).
 #[test]
 fn fm_e021_names_the_amount_to_exceed_in_arrears() {
     let run_loan = |instalment: &str| {
@@ -364,11 +367,12 @@ fn fm_e021_names_the_amount_to_exceed_in_arrears() {
         step(&out, "Amount the instalment must exceed")["value"],
         "21015209928144770689496.851783"
     );
-    assert_eq!(out["value"]["number_of_instalments"], 2599);
+    assert_eq!(out["value"]["number_of_instalments"], 2577);
     assert_eq!(
         out["value"]["final_instalment"],
-        "16967692318974051177413.016203"
+        "19994309893071607244510.75242"
     );
+    assert_eq!(warning_codes(&out), ["FM-W022"]);
 }
 
 /// Fourth round of pull request #570, review blocking 2: n* is taken from the exact share of
@@ -402,8 +406,13 @@ fn n_star_is_exact_next_to_the_boundary() {
 /// 150,000 in arrears at 0.0034469485218691528261124614 repaid by
 /// 517.04227828037353247786336849 took 67 seconds in a debug build: every probe of the search
 /// fell back to the exact powers, because A (1 + i) − i b_1 cancelled at the fixed width. The
-/// closed form takes that difference exactly, and the answer comes at once. N = 9991 is the
-/// value of the audit's reference (the recurrence on exact integers).
+/// closed form takes that difference exactly, and the answer comes at once. The first k whose
+/// amount owed does not exceed the instalment is 9991 (the audit's reference, the recurrence on
+/// exact integers); after 9990 instalments the residual 0.0000000000766770782636686032 is within
+/// the rounding bound 0.0000000012324154968839065695 (half of 10^-26 times s_9990), so since
+/// the maintainer decisions of 2026-12-28 it is added: N = 9990, the last instalment
+/// 517.04227828045020955612703709 (Python `fractions`, `number_of_instalments` of `scripts/reference_loans.py`). n* is
+/// 9990.000000000000148: the instalment is that of 9990 periods, given to 29 digits.
 #[test]
 fn a_long_loan_next_to_the_boundary_is_answered_at_once() {
     let input = json!({"principal": "150000", "timing": "ordinary",
@@ -411,7 +420,11 @@ fn a_long_loan_next_to_the_boundary_is_answered_at_once() {
                        "instalment": "517.04227828037353247786336849"});
     let started = std::time::Instant::now();
     let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
-    assert_eq!(out["value"]["number_of_instalments"], 9991);
+    assert_eq!(out["value"]["number_of_instalments"], 9990);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "517.04227828045020955612703709"
+    );
     // Generous for a debug build on a loaded machine; the call took 67 s before.
     assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
 }
@@ -440,4 +453,102 @@ fn a_balance_of_zero_before_the_last_period_is_not_refused() {
         .collect();
     assert_eq!(balances, ["0.01", "0", "0"]);
     assert_eq!(rows[2]["instalment"], "0");
+}
+
+/// The codes of the warnings of a result.
+fn warning_codes(out: &Value) -> Vec<String> {
+    out["diagnostics"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["code"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Maintainer decisions of 2026-12-28: the number of instalments is decided on exact values,
+/// with no tolerance; a residual within the largest effect of the roundings before the
+/// recurrence is added to the final instalment, and when the bound is too large for that
+/// (2 (u + h) B ≥ A − h_A, R36 item 8) nothing is added and FM-W022 is raised. 1000 at −5% in
+/// arrears repaid by 10^-28:
+/// b_1 = 950 and b_k = (b_(k−1) − 10^-28) × 0.95; the first k with b_k ≤ 10^-28 is 1334, with
+/// b_1334 = 1.9948 × 10^-29, shown 0 (below the precision of a decimal). The bound after 1333
+/// instalments is half of 10^-28 times s_1333(0.95) = (1 − 0.95^1333) / 0.05, that is
+/// 0.000000000000000000000000001 rounded once, ten times the instalment: FM-W022, and N = 1334
+/// (Python `fractions`, `number_of_instalments` of `scripts/reference_loans.py`). With the tolerance of 10^-20 × principal the
+/// recurrence stopped at 898, with a final instalment of 9.9 × 10^-18, above the instalment.
+#[test]
+fn the_number_of_instalments_is_decided_with_no_tolerance() {
+    let input = json!({"principal": "1000", "periodic_rate": "-0.05", "timing": "ordinary",
+                       "instalment": "0.0000000000000000000000000001"});
+    let out = run("loans.number_of_instalments", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let v = &out["value"];
+    assert_eq!(v["number_of_instalments"], 1334);
+    assert_eq!(v["final_instalment"], "0");
+    assert_eq!(
+        step(&out, "Rounding bound after instalment 1333")["value"],
+        "0.000000000000000000000000001"
+    );
+    assert_eq!(warning_codes(&out), ["FM-W022"]);
+    let formula = step(&out, "Number of instalments")["formula"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        formula,
+        "⌈1333.2036170766816466753021628⌉, confirmed by the balance recurrence (first k whose \
+         amount owed does not exceed 0.0000000000000000000000000001)"
+    );
+}
+
+/// The residual added and shown: 1016 at 5% in arrears repaid by 131.5766481649 (10 decimal
+/// places; the level instalment of 10 periods, 131.57664816495…, truncated). b_1 = 1066.8; the
+/// first k with b_k ≤ the instalment is 11, so after 10 full instalments the residual b_10 − A
+/// = 0.0000000000503446223732421875 is left; the bound, half of 10^-10 times s_10(1.05) =
+/// 12.577892535…, is 0.0000000006288946267774414062, so the residual is added: N = 10 and the
+/// final instalment is b_10 = 131.57664816495034462237324219 (Python `fractions`, rounded
+/// once half to even, `number_of_instalments` of `scripts/reference_loans.py`).
+#[test]
+fn a_residual_within_the_rounding_bound_is_added_to_the_final_one() {
+    let input = json!({"principal": "1016", "periodic_rate": "0.05", "timing": "ordinary",
+                       "instalment": "131.5766481649"});
+    let out = run("loans.number_of_instalments", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let v = &out["value"];
+    assert_eq!(v["number_of_instalments"], 10);
+    assert_eq!(v["final_instalment"], "131.57664816495034462237324219");
+    let residual = step(&out, "Residual added to the final instalment");
+    assert_eq!(residual["value"], "0.0000000000503446223732421875");
+    assert_eq!(
+        step(&out, "Rounding bound after instalment 10")["value"],
+        "0.0000000006288946267774414062"
+    );
+    assert!(warning_codes(&out).is_empty());
+    assert!(
+        out["explain"]["conventions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c.as_str().unwrap()
+                == "final adjustment applied: the residual after instalment 10 does not exceed \
+                    0.0000000006288946267774414062, the largest effect of the roundings before \
+                    the recurrence, so it is added to instalment 10, the final one, which is the \
+                    instalment plus that residual"),
+        "{}",
+        out["explain"]["conventions"]
+    );
+    // One unit of the last digit higher, 131.5766481650, the tenth amount owed is below the
+    // instalment and is the final instalment itself, with no residual step.
+    let input = json!({"principal": "1016", "periodic_rate": "0.05", "timing": "ordinary",
+                       "instalment": "131.5766481650"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["number_of_instalments"], 10);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "131.57664816379255536881835938"
+    );
+    assert!(out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|s| s["label"] != "Residual added to the final instalment"));
 }
