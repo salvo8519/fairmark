@@ -599,3 +599,26 @@ fn a_rate_from_a_small_growth_gives_back_its_number_of_instalments() {
         assert!(warning_codes(&out).is_empty(), "{rate}");
     }
 }
+
+/// Auditor finding D3 of the review of c7a10ca: the `final_adjustment` of a fixed principal
+/// schedule is what its definition says, the last instalment less the balloon amount less the
+/// regular instalment of the period (its interest plus the constant principal portion), one
+/// exact sum rounded once. 999999999999999999999999999.7 at 0.0123456789 over 2 periods: the
+/// last instalment 506172839449999999999999999.85 is the sum of the interest
+/// 6172839449999999999999999.9981 and the principal 499999999999999999999999999.85 rounded to
+/// 28 significant digits, so the adjustment is 506172839449999999999999999.85 −
+/// 506172839449999999999999999.8481 = 0.0019 (by hand); it was 0, from the principal portion.
+#[test]
+fn the_final_adjustment_of_a_fixed_schedule_follows_its_definition() {
+    let input = json!({"principal": "999999999999999999999999999.7",
+                       "periodic_rate": "0.0123456789", "number_of_instalments": 2,
+                       "timing": "ordinary", "amortisation_type": "fixed_amortisation_schedule"});
+    let out = run("loans.amortisation_schedule", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["final_adjustment"], "0.0019");
+    assert_eq!(
+        step(&out, "Final adjustment")["formula"],
+        "506172839449999999999999999.85 − 0 − (6172839449999999999999999.9981 + \
+         499999999999999999999999999.85), the last instalment less the balloon amount less the \
+         regular instalment of the period"
+    );
+}

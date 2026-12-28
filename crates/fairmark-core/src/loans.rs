@@ -2193,12 +2193,19 @@ fn schedule(
                         a = operand(a)
                     ),
                 ),
+                // The definition of `final_adjustment`: the last instalment less the balloon
+                // amount less the regular instalment of the period, its interest plus the
+                // constant principal portion; one exact sum rounded once (auditor D3 of the
+                // review of c7a10ca: it was computed from the principal portion, which differs
+                // when the last instalment is rounded).
                 Regular::PrincipalPortion(c) => (
-                    amounts.total([principal, -b, -c])?,
+                    amounts.total([instalment, -b, -interest_amount, -c])?,
                     format!(
-                        "({principal} − {b}) − {c}, the principal portion above the regular one",
-                        principal = text(principal),
+                        "{instalment} − {b} − ({interest} + {c}), the last instalment less the \
+                         balloon amount less the regular instalment of the period",
+                        instalment = text(instalment),
                         b = operand(b),
+                        interest = text(interest_amount),
                         c = operand(c)
                     ),
                 ),

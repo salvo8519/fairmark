@@ -649,7 +649,15 @@ multiple of u.
   5 × 10^−29 of r / m); in form (b) it is u / 2 exactly. (Restated after the numerical audit of
   #516, finding F1: the first clarification gave u / 2 + 10^−20, which fails for balances above
   about 2 × 10^8, for example 1,200,000,001.20 at 0.05 monthly over 2 periods, `bullet`,
-  d = 2, `half_even`, by 4 × 10^−20.)
+  d = 2, `half_even`, by 4 × 10^−20.) Amendment of 2026-12-28 (auditor D3 of the review of
+  c7a10ca): `final_adjustment` of a fixed amortisation schedule is computed as its definition
+  states, the last instalment shown less the balloon amount less the regular instalment of the
+  period (interest plus the constant principal portion), one exact sum rounded once; under
+  `constant_amount` the last instalment is the sum of an unrounded interest and the principal
+  rounded once, so the two values of `applies_to` agree to one unit of the last digit of that
+  instalment (918990078403.8 at 6.74% monthly over 289 periods, d = 1: −10.1 and
+  −10.100000000000000000006). 999999999999999999999999999.7 at 0.0123456789 over 2 periods
+  has a final adjustment of 0.0019, where the principal portion gave 0.
 - **AC20** (R27) — Golden `bullet-every-amount-exact-tie-form-a.yaml`: principal 121.20, `rate`
   0.05 with `compounding` and `payment_frequency` monthly, 2 instalments, `bullet`, d = 2,
   `half_even`. The exact interest is 121.20 × 0.05 / 12 = 0.505, a tie: interest 0.50 per period
