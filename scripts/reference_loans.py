@@ -211,10 +211,13 @@ def number_of_instalments(
     count = None
     guess = min(max(int(exact.to_integral_value(rounding=ROUND_CEILING)), 1), limit)
     for k in (guess, guess + 1, guess - 1):
-        if 1 <= k <= limit and _repaid_by(p, a_f, u, k, e):
-            if k == 1 or not _repaid_by(p, a_f, u, k - 1, e):
-                count = k
-                break
+        if (
+            1 <= k <= limit
+            and _repaid_by(p, a_f, u, k, e)
+            and (k == 1 or not _repaid_by(p, a_f, u, k - 1, e))
+        ):
+            count = k
+            break
     if count is None:
         low, high = 0, limit
         while high - low > 1:

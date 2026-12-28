@@ -799,7 +799,8 @@ def test_ac3_an_instalment_rounded_at_any_scale_gives_back_its_number_of_instalm
     returned = warned = refused = 0
     principals = ["150", "10000", "250000.37", "829357.22", "1000000000000000000000"]
     for _ in range(520):
-        principal = D(rng.choice([*principals, f"{rng.randrange(1, 10**9)}.{rng.randrange(100):02d}"]))
+        drawn = f"{rng.randrange(1, 10**9)}.{rng.randrange(100):02d}"
+        principal = D(rng.choice([*principals, drawn]))
         n = rng.choice([1, 2, 3, 12, 60, 120, 360, 1200, 5000, 9999])
         timing = rng.choice(["ordinary", "due"])
         form: dict[str, str]
@@ -824,7 +825,8 @@ def test_ac3_an_instalment_rounded_at_any_scale_gives_back_its_number_of_instalm
             continue
         i = given.value["periodic_rate"]
         payload = {"principal": str(principal), "instalment": str(a), "timing": timing, **form}
-        expected = ref.number_of_instalments(principal, Fraction(i), a, timing, _rate_bound(form, i))
+        bound = _rate_bound(form, i)
+        expected = ref.number_of_instalments(principal, Fraction(i), a, timing, bound)
         try:
             out = fm.run("loans.number_of_instalments", payload)
         except fm.FairmarkError as error:
