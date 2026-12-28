@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 07af2440cf9a
+source_hash: dbf05c917c73
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -12,9 +12,9 @@ domanda è quanto dura il finanziamento.
 Versione del metodo: 4. La versione 4 calcola il numero esatto di periodi dalla quota esatta
 della rata che resta dopo gli interessi, senza arrotondare prima alcun quoziente, e tiene in modo
 esatto ogni importo dovuto della ricorrenza del debito residuo, quindi la rata finale è
-l'importo dovuto esatto arrotondato una sola volta. Con essa il numero delle rate può cambiare: 20.000 al 5% per periodo rimborsati con rate di
-1000,0000235424873127452507414 richiedono 360 rate, l'ultima di 1000,0000235424873127106412629,
-dove la versione 3, che arrotondava ogni importo dovuto, dava 361 rate con un'ultima rata di circa
+l'importo dovuto esatto arrotondato una sola volta. Con essa il numero delle rate può cambiare:
+20.000 al 5% per periodo rimborsati con rate di 1000,0000235424873127452507414 richiedono 360
+rate, l'ultima di 1000,0000235424873127106412629, dove la versione 3, che arrotondava ogni importo dovuto, dava 361 rate con un'ultima rata di circa
 $10^{-15}$. `FM-E021` è deciso sulla condizione esatta della ricorrenza del debito residuo
 (issue #561; vedi la [guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La

@@ -8,7 +8,8 @@ and the question is how long the loan lasts.
 Method version: 4. Version 4 computes the exact number of periods from the exact share of the
 instalment left after the interest, with no quotient rounded first, and holds every amount owed of
 the balance recurrence exactly, so the final instalment is the exact amount owed rounded once.
-The number of instalments can change with it: 20,000 at 5% a period repaid by 1000.0000235424873127452507414 takes 360 instalments, the last of
+The number of instalments can change with it: 20,000 at 5% a period repaid by
+1000.0000235424873127452507414 takes 360 instalments, the last of
 1000.0000235424873127106412629, where version 3, which rounded every amount owed, gave 361 with a
 last instalment of about $10^{-15}$. `FM-E021` is decided on the exact condition of the balance
 recurrence (issue #561; see the [migration

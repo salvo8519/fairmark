@@ -828,8 +828,8 @@ the product first.
 ### Requirements (EARS)
 - **R33** — THE ENGINE SHALL compute the total paid n × A + B, from the instalment as returned,
   and the exact number of periods q × f_ratio / f_i, from the values its step writes, exactly and
-  rounded once (the exact number of periods is superseded by R36 item 1); the totals of `loans.amortisation_schedule` and its final adjustment with the
-  totals rule (in integer units under `every_amount`, as before).
+  rounded once (the exact number of periods is superseded by R36 item 1); the totals of
+  `loans.amortisation_schedule` and its final adjustment with the totals rule (in integer units under `every_amount`, as before).
 - **R34** (amends R7; maintainer decision of 2026-12-26) — THE ENGINE SHALL compute every amount
   owed of the balance recurrence of `loans.number_of_instalments` as the exact value of the
   recurrence from b_1 as its step writes it, in closed form, b_1 u^(k−1) − A u (u^(k−1) − 1) / i
