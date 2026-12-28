@@ -331,6 +331,46 @@ fn fm_e021_is_the_exact_condition_of_the_recurrence() {
     assert_eq!(out["value"]["number_of_instalments"], 2616);
 }
 
+/// Fourth round of pull request #570, audit item 1, in arrears: the amount the instalment must
+/// exceed is i × b_1 / (1 + i) with b_1 = P × (1 + i) rounded once, as its step shows. For
+/// 819945763876112785388094.1 at 0.02563, P × 1.02563 = 840960973804257556077590.951783 needs 30
+/// digits and b_1 is 840960973804257556077590.9518 (half to even at 28 digits); i × b_1 / 1.02563
+/// rounded towards zero is 21015209928144770689496.851783. That instalment is refused
+/// (A × (1 + i) ≤ i × b_1) and one unit of its last digit more is repaid in 2599 instalments,
+/// the last of 16967692318974051177413.016203 (Python `fractions`, the recurrence in closed form
+/// on exact integers, bisected).
+#[test]
+fn fm_e021_names_the_amount_to_exceed_in_arrears() {
+    let run_loan = |instalment: &str| {
+        let input = json!({"principal": "819945763876112785388094.1", "periodic_rate": "0.02563",
+                           "timing": "ordinary", "instalment": instalment});
+        run("loans.number_of_instalments", &input.to_string())
+    };
+    let never = run_loan("21015209928144770689496.851783").unwrap_err();
+    assert_eq!(never.code(), "FM-E021");
+    assert!(
+        never
+            .to_string()
+            .contains("must exceed 21015209928144770689496.851783"),
+        "{never}"
+    );
+    let out = run_loan("21015209928144770689496.851784")
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(
+        step(&out, "First amount owed, b_1")["value"],
+        "840960973804257556077590.9518"
+    );
+    assert_eq!(
+        step(&out, "Amount the instalment must exceed")["value"],
+        "21015209928144770689496.851783"
+    );
+    assert_eq!(out["value"]["number_of_instalments"], 2599);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "16967692318974051177413.016203"
+    );
+}
+
 /// Fourth round of pull request #570, review blocking 2: n* is taken from the exact share of
 /// the instalment left after the interest in every case, so it is right next to the boundary
 /// too. 150 at 0.02563 in advance repaid by 3.748427795598802687128886636: the exact n* is
