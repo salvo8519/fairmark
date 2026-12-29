@@ -197,8 +197,9 @@ number of steps does not grow with the number of periods.
 | `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: at `/base_value`, with the stated growth and `/timeline` in `pointers`; a growth per period of a period longer than a year at the stated growth, with `/growth_basis` and `/timeline`; with `annual_compound` and periods that divide a year, a stated growth $g$ whose $1 + g$ is beyond the range, at the stated growth, with `/growth_basis` and `/timeline`. A stated growth of the linear rule is never beyond the range: it lies between `from_growth` and `to_growth` |
 | `FM-E009` | A date of the `schedule` timeline out of range, named at `/timeline/schedule/...` as in [`dates.schedule`](dates-schedule.md) |
 
-Every error carries its `fix`, the text the message ends with, and a whole number out of range
-states the range of its field, as in [`dates.schedule`](dates-schedule.md#errors).
+Every error of the method's checks carries its `fix`, the text its message ends with, and a whole
+number out of range states the range of its field, as in
+[`dates.schedule`](dates-schedule.md#errors).
 
 ## Accuracy
 

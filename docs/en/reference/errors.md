@@ -289,11 +289,16 @@ domain:". The upper bound, 10000, is the one maximum of every number of periods:
 schemas state it as `maximum`.
 
 A whole number that its field cannot hold, below 0 or above 4294967295, or a value of another
-kind at a whole-number field, is refused with the `expected` and `fix` of the method's own check
-of that field, so one field states one range: `-1` for `/periods` of `tvm.annuity` gives
-`a whole number from 1 to 10000`, as 0 does. When the method accepts every value the field
-holds on that side, the range of the input schema is stated, for example
-`a whole number from 1 to 4294967295` for a `period_months` of 4294967296.
+kind at a whole-number field, is an error of the reading. When the method's own check of that
+field refuses 0 (for a number below 0 or a value of another kind) or 4294967295 there, the
+reading states the `expected` and `fix` of that check, so the field states one range: `-1` for
+`/periods` of `tvm.annuity` gives `a whole number from 1 to 10000`, as 0 does. A property test
+checks it for every whole-number field of the inputs of the golden cases. When the check
+accepts that value, `expected` is the range of the input schema, for example
+`a whole number from 1 to 4294967295` for a `period_months` of 4294967296, with the fix of the
+check of 0 when it has one. The message of an error of the reading quotes the value as written
+and ends with `expected` (``invalid value: integer `-1`, expected a whole number from 1 to
+10000``); the `fix` says what to give.
 
 **A rate that a decimal cannot hold (`FM-E008` at the rate).** A rate inside its domain can
 still be too close to its bound for a decimal, which holds 28 decimal places, or so large that

@@ -151,7 +151,8 @@ not already grown. `dates.schedule` builds the periods as financial markets defi
   - `per_period`: the growth per period of the timeline, used as given, for any p;
   - `annual_compound`: an annual growth g, converted to the growth per period that compounds
     exactly to g over a year. WHEN p divides 12 (m = 12 / p periods a year), the rate per period
-    is (1 + g)^(1/m) − 1, the root of the exact base 1 + g correctly rounded once, by the one
+    is (1 + g)^(1/m) − 1, the root of the exact base 1 + g computed at the working width and
+    rounded once, within one unit of its last digit (`rates::root_rate`), by the one
     implementation of the rate per period of the core (the function of `rates.convert` and
     `loans.*`), never the equivalent rate of `rates.convert` divided by m (amended on 2026-12-29,
     issue #600, by the decision of issue #561). WHEN p is a multiple of 12 (k = p / 12 years per
@@ -310,9 +311,12 @@ not already grown. `dates.schedule` builds the periods as financial markets defi
 - [x] **AC8** (R12) — Under `period_1`, 4 periods, a list of 4 rates returns `FM-E001` naming
   `/growth/per_period/growth_rates`, expected 3, actual 4; a list of 3 matches the reference.
 - [x] **AC9** (R13) — Base 1000, `constant` 0.12, `monthly`, 12 periods, `period_0`:
-  `annual_compound` gives a rate per period equal to 1.12^(1/12) − 1 correctly rounded once
-  (amended on 2026-12-29, issue #600: not `rates.convert` of 0.12 to `monthly` divided by 12,
-  which rounds twice), and V_12 = 1120 within 1e-20 relative; `annual_simple` gives 0.01 per
+  `annual_compound` gives a rate per period equal to 1.12^(1/12) − 1 correctly rounded, the
+  decimal of 28 places nearest to the value of an independent Python `decimal` reference at 80
+  digits, and so for each of the five sub-annual frequencies, pinned in the test (amended on
+  2026-12-29, issue #600: not `rates.convert` of 0.12 to `monthly` divided by 12, which rounds
+  twice; correct rounding is stated for these cases only, R13 bounds the general case), and
+  V_12 = 1120 within 1e-20 relative; `annual_simple` gives 0.01 per
   period and V_12 equal to the reference value of 1000 × 1.01^12 exactly; the same for every
   sub-annual frequency and for `period_months` 1, 2, 3, 4 and 6, bit for bit equal to the named
   frequency. `period_months` 24, 2 periods: `annual_compound` gives 0.2544 per period and
@@ -575,8 +579,10 @@ c22cad4 (T22, 2026-12-29); no computed value, date, error code, pointer or golde
 The text above stays Approved. Tier: substantial.
 
 - **R13 and AC9** now state the rate per period of `annual_compound` as the engine computes it
-  since version 4 (issue #561): the correctly rounded (1 + g)^(1/m) − 1, never the equivalent
-  rate of `rates.convert` divided by m. The convention of the method says what is computed,
+  since version 4 (issue #561): (1 + g)^(1/m) − 1, the root of the exact base computed at the
+  working width and rounded once, within one unit of its last digit, never the equivalent rate
+  of `rates.convert` divided by m; AC9 pins the correctly rounded values of its cases from an
+  independent 80-digit reference (code review of pull request #601, finding B2). The convention of the method says what is computed,
   without that division.
 - **R19** has one reading: under `period_1` the explain shows the base value as the value of
   period 1, the first grown value (period 2) and the last value, each with the numbers
@@ -591,3 +597,18 @@ The text above stays Approved. Tier: substantial.
 - The `FM-E008` of a linear step at `/growth/linear` is removed from the methodology page: a
   linear step lies between `from_growth` and `to_growth`, both decimals, so it is always held.
 
+
+### Review round of 2026-12-29 (pull request #601)
+- A whole number refused by the reading at a whole-number field states the `expected` of the
+  method's own check of that field whenever that check refuses 0 or 4294967295 there; every
+  such check states its accepted values (`analysis.goal_seek` `/max_iterations` from 1 to 1000,
+  `loans.amortisation_schedule` `/principal_grace_periods` from 0 to n − 1). A property test
+  over the whole-number fields of the golden inputs checks it. Above the type, when the check
+  accepts the largest value, `expected` is the range of the schema and the fix that of the check
+  of 0. The message quotes the number as written.
+- R7: WHEN no period of the schedule fits before 2199-12-31, THE ENGINE SHALL name in `pointers`
+  the number of periods, the period length given and the start date, and SHALL give as the fix
+  the longest period that fits from the start date (whole months to December 2199) and, WHEN
+  the start date is after 1900-01-01, an earlier start date.
+- R13 and AC9 state the precision of the root as the engine guarantees it (within one unit of
+  its last digit); AC9 pins its own cases from an independent 80-digit reference.

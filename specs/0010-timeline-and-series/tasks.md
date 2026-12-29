@@ -103,10 +103,12 @@ golden file is edited; if a task would change one, stop and ask the maintainer.
       references): no wrong value, date, error code or pointer in 73 golden cases and more than
       12,000 random cases; its eight findings (error text, error report and spec wording) are
       fixed in the pull request of issue #600 (spec amendment of 2026-12-29).
-- [ ] T23 Code review (code-reviewer) of the full diff against AGENTS.md, the constitution and
+- [x] T23 Code review (code-reviewer) of the full diff against AGENTS.md, the constitution and
       this spec: decimal-only arithmetic, no adapter logic, schema docs, explain completeness,
       errors with pointers and fixes, a test for every acceptance criterion; fixes in their own
-      commits.
+      commits. Done on 2026-12-29 on pull request #601 (request changes: B1, B2, S1 to S4 and
+      nits), every finding fixed in that pull request, mutation run of the changed lines with no
+      survivor.
 - [x] T24 Method evidence: entry `"0010"` in `specs/method-evidence.yaml` with methods
       `dates.schedule` and `series.project`, `numerical_audit: T22`, `code_review: T23`; both
       methods stay `preview` (not in `AVAILABLE`); `python scripts/method_status.py check`
