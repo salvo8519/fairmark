@@ -1947,6 +1947,8 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
             ))
             .at("/principal_grace_periods", Reason::Range)
             .between(["/principal_grace_periods", "/number_of_instalments"])
+            .expected([format!("a whole number from 0 to {}", n - 1)])
+            .fix(format!("give a whole number from 0 to {}", n - 1))
             // Checked when the amortisation type accepts a grace period.
             .reads(["/amortisation_type"]),
         );

@@ -89,6 +89,12 @@ specs:
       - loans.amortisation_schedule
     numerical_audit: T23
     code_review: T23
+  # Numerical audit of 2026-12-29 (numerical-auditor, on main at c22cad4): every golden case
+  # and more than 12,000 random cases confirmed by independent references (python-dateutil,
+  # QuantLib, `fractions`); code review of pull request #601 on 2026-12-29 (request changes,
+  # every finding fixed in #601, through fe663ae and the review round after it). T22 and T23
+  # are ticked; the two methods are available since issue #600 (maintainer decision of
+  # 2026-12-29).
   "0010":
     methods:
       - dates.schedule

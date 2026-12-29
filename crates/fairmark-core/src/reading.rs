@@ -1226,6 +1226,11 @@ fn reading_errors(
     refused.extend(replaced.iter().filter_map(|t| pointer(t)));
     for error in errors {
         let error = with_enumeration_values(renamed(error, &renames), &value, &walk);
+        let as_read = reads.then_some(AsRead {
+            repairs: &repairs,
+            replaced: &replaced,
+        });
+        let error = whole_number_range(error, &value, as_read, &walk, reading);
         let d = error.details();
         // An error met before the reading found that its object is refused as a whole (a
         // choice given two keys, read in the order of the keys) is dropped like those met after:
@@ -1331,18 +1336,8 @@ fn method_errors(
     walk: &UnknownKeys<'_>,
     reading: &Reading<'_>,
 ) -> Vec<FairmarkError> {
-    let mut v = value.clone();
-    for (tokens, reason) in repairs {
-        if !repair(&mut v, tokens, *reason, walk) {
-            return Vec::new();
-        }
-    }
-    for tokens in replaced {
-        if !repair(&mut v, tokens, Some(Reason::Type), walk) {
-            return Vec::new();
-        }
-    }
-    let Some(errors) = (reading.check)(&v) else {
+    let Some(errors) = repaired(value, repairs, replaced, walk).and_then(|v| (reading.check)(&v))
+    else {
         return Vec::new();
     };
     errors
@@ -1361,6 +1356,204 @@ fn method_errors(
                     .any(|p| refused.iter().any(|r| related(p, r)))
         })
         .collect()
+}
+
+/// The input with every refused value replaced by one its schema accepts, as the method's own
+/// checks read it; `None` when a value cannot be replaced.
+fn repaired(
+    value: &Value,
+    repairs: &[(Vec<String>, Option<Reason>)],
+    replaced: &[Vec<String>],
+    walk: &UnknownKeys<'_>,
+) -> Option<Value> {
+    let mut v = value.clone();
+    for (tokens, reason) in repairs {
+        if !repair(&mut v, tokens, *reason, walk) {
+            return None;
+        }
+    }
+    for tokens in replaced {
+        if !repair(&mut v, tokens, Some(Reason::Type), walk) {
+            return None;
+        }
+    }
+    Some(v)
+}
+
+/// Where a whole number given at a whole-number field lies against the range of its type.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Beyond {
+    /// Below 0.
+    Below,
+    /// Above the largest value of the type.
+    Above,
+}
+
+/// The range of a whole-number field of the schema: its `minimum`, its `maximum` when the
+/// schema states one, and the largest value of its type (`format`).
+struct WholeNumberField {
+    minimum: u64,
+    maximum: Option<u64>,
+    type_maximum: u64,
+}
+
+impl WholeNumberField {
+    /// The range of the field of `schema`; `None` for a type whose largest value depends on the
+    /// platform (`uint`, `usize`), which no input has.
+    fn of(schema: &Value) -> Option<Self> {
+        let type_maximum = match schema.get("format").and_then(Value::as_str)? {
+            "uint8" => u64::from(u8::MAX),
+            "uint16" => u64::from(u16::MAX),
+            "uint32" => u64::from(u32::MAX),
+            "uint64" => u64::MAX,
+            _ => return None,
+        };
+        Some(Self {
+            minimum: schema.get("minimum").and_then(Value::as_u64).unwrap_or(0),
+            maximum: schema.get("maximum").and_then(Value::as_u64),
+            type_maximum,
+        })
+    }
+
+    /// Where the JSON number `node` lies, when it is a whole number beyond the type.
+    fn beyond(&self, node: &Value) -> Option<Beyond> {
+        let Value::Number(n) = node else {
+            return None;
+        };
+        let text = n.to_string();
+        let (negative, digits) = match text.strip_prefix('-') {
+            Some(digits) => (true, digits),
+            None => (false, text.as_str()),
+        };
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        if negative {
+            return digits.bytes().any(|b| b != b'0').then_some(Beyond::Below);
+        }
+        match digits.parse::<u128>() {
+            Ok(v) if v <= u128::from(self.type_maximum) => None,
+            _ => Some(Beyond::Above),
+        }
+    }
+
+    /// The range the schema states, in words: the largest value of the type is named only for
+    /// a number above it, when the schema states no maximum.
+    fn words(&self, beyond: Option<Beyond>) -> String {
+        match (self.maximum, beyond) {
+            (Some(max), _) => format!("a whole number from {} to {max}", self.minimum),
+            (None, Some(Beyond::Above)) => {
+                format!(
+                    "a whole number from {} to {}",
+                    self.minimum, self.type_maximum
+                )
+            }
+            (None, _) => format!("a whole number of {} or more", self.minimum),
+        }
+    }
+}
+
+/// The refused values of an input that reads once they are replaced, as the method's own checks
+/// read it ([`repaired`]).
+#[derive(Clone, Copy)]
+struct AsRead<'a> {
+    repairs: &'a [(Vec<String>, Option<Reason>)],
+    replaced: &'a [Vec<String>],
+}
+
+/// A whole number refused by `serde` at a whole-number field, below 0 or above the largest
+/// value of its type, or a value of another kind there, states the range of the method, not the
+/// range of the Rust type (SPEC-0010 R3, R7, R24; audit of 2026-12-29, issue #600): the
+/// accepted values and the fix of the method's own check of the field, which states one range
+/// per field (maintainer decision of 2026-12-21). That check is run on the input as the method
+/// reads it ([`AsRead`]), with the field set to the nearest value its type holds on the same
+/// side: 0 for a negative number, the largest value for a larger number; for a value of another
+/// kind, 0 and then the largest value. When the check accepts that value, or the input cannot be
+/// read, the range of the schema is stated. The condition and its code are those of the
+/// reading; a whole number is refused for its range (`range`), any other kind for its type.
+fn whole_number_range(
+    error: FairmarkError,
+    value: &Value,
+    as_read: Option<AsRead<'_>>,
+    walk: &UnknownKeys<'_>,
+    reading: &Reading<'_>,
+) -> FairmarkError {
+    // Only the reading of a whole-number field gives this `expected` (`plain`), with the reason
+    // `range` or `type` (`classify`).
+    let d = error.details();
+    if d.expected != [UNSIGNED] {
+        return error;
+    }
+    let Some(at) = d.pointer else {
+        return error;
+    };
+    // The text of `serde` after the pointer: "invalid value: integer `-3`, expected u32".
+    let message = error.to_string();
+    let Some((given, _)) = message
+        .strip_prefix(&format!("invalid input at `{at}`: "))
+        .and_then(|detail| detail.rsplit_once(", expected "))
+    else {
+        return error;
+    };
+    let tokens = tokens_of(&at);
+    let Some(field) = walk
+        .schema_at(&tokens, value)
+        .and_then(|schema| WholeNumberField::of(&schema))
+    else {
+        return error;
+    };
+    let node = value.pointer(&at);
+    let beyond = node.and_then(|node| field.beyond(node));
+    // The accepted values and the fix of the method's own check of the field set to
+    // `substitute`, when it refuses it for its range.
+    let input = as_read.and_then(|r| repaired(value, r.repairs, r.replaced, walk));
+    let check_at = |substitute: u64| -> Option<(String, Option<String>)> {
+        let mut input = input.clone()?;
+        *input.pointer_mut(&at)? = Value::from(substitute);
+        (reading.check)(&input)?.into_iter().find_map(|e| {
+            let d = e.details();
+            let own = d.pointer.as_deref() == Some(at.as_str())
+                && d.reason == Some(Reason::Range)
+                && d.expected.len() == 1;
+            own.then(|| (d.expected[0].clone(), d.fix))
+        })
+    };
+    let substitutes: &[u64] = match beyond {
+        Some(Beyond::Below) | None => &[0, field.type_maximum],
+        Some(Beyond::Above) => &[field.type_maximum],
+    };
+    let (expected, fix) = match substitutes.iter().find_map(|&s| check_at(s)) {
+        Some((expected, fix)) => {
+            let fix = fix.unwrap_or_else(|| format!("give {expected}"));
+            (expected, fix)
+        }
+        None => {
+            let words = field.words(beyond);
+            // Above the type, a method that accepts every value up to it keeps the fix of its
+            // own check of the field, for 0 (code review of pull request #601, finding S2).
+            let fix = match beyond {
+                Some(Beyond::Above) => check_at(0).and_then(|(_, fix)| fix),
+                _ => None,
+            };
+            let fix = fix.unwrap_or_else(|| format!("give {words}"));
+            (words, fix)
+        }
+    };
+    // A whole number beyond its type is quoted as written: `serde` writes a number beyond 64
+    // bits as a floating-point number (`1e+32`), which is not what was given (finding S3).
+    let given = match (beyond, node) {
+        (Some(_), Some(Value::Number(n))) => format!("invalid value: integer `{n}`"),
+        _ => given.to_owned(),
+    };
+    let reason = if beyond.is_some() {
+        Reason::Range
+    } else {
+        d.reason.unwrap_or(Reason::Type)
+    };
+    at_error(&tokens, format!("{given}, expected {expected}"))
+        .because(reason)
+        .expected([expected])
+        .fix(fix)
 }
 
 /// True when one pointer names the other or a value within it.
@@ -3048,6 +3241,62 @@ mod tests {
         );
         assert!(expected(at("x", Reason::Type), serde_json::json!({"x": 5})).is_empty());
         assert!(expected(at("y", Reason::Missing), serde_json::json!({})).is_empty());
+    }
+
+    /// The range of a whole-number field and where a JSON number lies against its type
+    /// (code review of pull request #601, findings S3 and S4).
+    #[test]
+    fn a_whole_number_field_knows_its_range() {
+        let field = |schema: serde_json::Value| WholeNumberField::of(&schema).unwrap();
+        let n = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+        let u32_field = field(serde_json::json!({"format": "uint32", "minimum": 1}));
+        assert_eq!(u32_field.minimum, 1);
+        assert_eq!(u32_field.type_maximum, u64::from(u32::MAX));
+        for (text, side) in [
+            ("-0", None),
+            ("0", None),
+            ("-1", Some(Beyond::Below)),
+            ("-18446744073709551617", Some(Beyond::Below)),
+            ("4294967295", None),
+            ("4294967296", Some(Beyond::Above)),
+            ("100000000000000000000000000000000", Some(Beyond::Above)),
+            ("1.5", None),
+            ("-1.5", None),
+        ] {
+            assert!(u32_field.beyond(&n(text)) == side, "{text}");
+        }
+        assert!(u32_field.beyond(&serde_json::json!("3")).is_none());
+        for (format, max) in [
+            ("uint8", u64::from(u8::MAX)),
+            ("uint16", u64::from(u16::MAX)),
+            ("uint64", u64::MAX),
+        ] {
+            assert_eq!(
+                field(serde_json::json!({"format": format})).type_maximum,
+                max
+            );
+        }
+        assert!(WholeNumberField::of(&serde_json::json!({"format": "uint"})).is_none());
+        assert!(WholeNumberField::of(&serde_json::json!({"type": "integer"})).is_none());
+        // The schema's maximum wins over the type's, on either side.
+        let bounded =
+            field(serde_json::json!({"format": "uint32", "minimum": 1, "maximum": 10000}));
+        for side in [None, Some(Beyond::Below), Some(Beyond::Above)] {
+            assert_eq!(bounded.words(side), "a whole number from 1 to 10000");
+        }
+        assert_eq!(
+            u32_field.words(Some(Beyond::Above)),
+            "a whole number from 1 to 4294967295"
+        );
+        assert_eq!(
+            u32_field.words(Some(Beyond::Below)),
+            "a whole number of 1 or more"
+        );
+        assert_eq!(u32_field.words(None), "a whole number of 1 or more");
+        assert_eq!(
+            field(serde_json::json!({"format": "uint32"})).words(None),
+            "a whole number of 0 or more"
+        );
     }
 
     /// `plain` names every integer form of `serde` in words, never as a Rust type (ADR 0014

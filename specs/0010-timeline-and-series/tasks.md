@@ -95,18 +95,24 @@ golden file is edited; if a task would change one, stop and ask the maintainer.
       `uv run just docs`.
 
 ## Verification
-- [ ] T22 Independent numerical audit (numerical-auditor): recompute the golden cases of both
+- [x] T22 Independent numerical audit (numerical-auditor): recompute the golden cases of both
       methods and of the shared frequencies from the sources, check every convention in
       `explain.conventions`, determinism, the accuracy statements and the unchanged results of
-      every existing value (AC15); fixes in their own commits.
-- [ ] T23 Code review (code-reviewer) of the full diff against AGENTS.md, the constitution and
+      every existing value (AC15); fixes in their own commits. Done on 2026-12-29 by the
+      numerical-auditor on `main` at c22cad4 (python-dateutil, QuantLib and `fractions`
+      references): no wrong value, date, error code or pointer in 73 golden cases and more than
+      12,000 random cases; its eight findings (error text, error report and spec wording) are
+      fixed in the pull request of issue #600 (spec amendment of 2026-12-29).
+- [x] T23 Code review (code-reviewer) of the full diff against AGENTS.md, the constitution and
       this spec: decimal-only arithmetic, no adapter logic, schema docs, explain completeness,
       errors with pointers and fixes, a test for every acceptance criterion; fixes in their own
-      commits.
+      commits. Done on 2026-12-29 on pull request #601 (request changes: B1, B2, S1 to S4 and
+      nits), every finding fixed in that pull request, mutation run of the changed lines with no
+      survivor.
 - [x] T24 Method evidence: entry `"0010"` in `specs/method-evidence.yaml` with methods
       `dates.schedule` and `series.project`, `numerical_audit: T22`, `code_review: T23`; both
       methods stay `preview` (not in `AVAILABLE`); `python scripts/method_status.py check`
-      green. Promotion is a separate maintainer decision.
+      green. Promotion is a separate maintainer decision (taken on 2026-12-29: T30).
 - [ ] T25 Pull request: `uv run just check` green, `python scripts/roadmap.py check` green,
       body `Closes #206`, every requirement cited in the commits; reviewers named in the body.
 
@@ -117,3 +123,9 @@ golden file is edited; if a task would change one, stop and ask the maintainer.
 - [x] T28 Methodology page, migration guide and release notes in English and Italian [R25]
 - [x] T29 Review round of pull request #570: a growth whose 1 + g is beyond the range is
   reported at the stated growth; test AC17; the methodology page [R26, AC17]
+
+## Promotion (issue #600)
+- [x] T30 Promotion of `dates.schedule` (version 2) and `series.project` (version 4) to
+  available (ADR 0012), maintainer decision of 2026-12-29 on the evidence of T22 (numerical
+  audit of `main` at c22cad4) and T23 (code review of pull request #601), every finding fixed in
+  pull request #601: one line each in `AVAILABLE` of `crates/fairmark-core/src/registry.rs`

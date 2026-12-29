@@ -125,7 +125,6 @@ impl PeriodLength {
     /// when defined, the periods a year.
     pub fn describe(self) -> String {
         let m = self.months();
-        let unit = if m == 1 { "month" } else { "months" };
         let per_year = match self.per_year() {
             Some(p) => format!(", {p} periods a year"),
             None => match self.years() {
@@ -134,11 +133,28 @@ impl PeriodLength {
             },
         };
         format!(
-            "period length: {m} {unit} per period, {}{per_year}",
+            "period length: {} per period, {}{per_year}",
+            months_text(m),
             self.source()
         )
     }
 }
+
+/// A number of months in words, the unit in the singular for one: "1 month", "3 months".
+pub(crate) fn months_text(m: u32) -> String {
+    if m == 1 {
+        "1 month".to_owned()
+    } else {
+        format!("{m} months")
+    }
+}
+
+/// The accepted values of `period_months`, in `expected` (R3).
+const PERIOD_MONTHS_EXPECTED: &str = "a whole number of months, 1 or more";
+
+/// The fix of a `period_months` out of range (R3, R24).
+const PERIOD_MONTHS_FIX: &str =
+    "give for example 3 for quarterly periods or 18 for periods of eighteen months";
 
 /// The period length of an input that gives it in two optional fields, `frequency` and
 /// `period_months`, at the JSON pointer `prefix` (for example `` or `/timeline/periods`).
@@ -151,46 +167,53 @@ pub(crate) fn period_length(
     prefix: &str,
     required: bool,
 ) -> Result<Option<PeriodLength>> {
-    // The form first; then a number of months given is checked whatever the form.
+    // The form first; then a number of months given is checked whatever the form. Each error
+    // carries its fix, the text its message ends with (R24, ADR 0014 G5).
     let mut found = crate::error::Found::new();
+    let both = [
+        format!("{prefix}/frequency"),
+        format!("{prefix}/period_months"),
+    ];
     match (frequency, period_months) {
-        (Some(_), Some(_)) => found.push(
-            FairmarkError::InvalidInput(format!(
-                "`{prefix}/frequency` and `{prefix}/period_months` are both given; give exactly \
-                 one: a named frequency, or the number of months per period (for example \
-                 `quarterly` or 3), and remove the other"
-            ))
-            .at(format!("{prefix}/frequency"), Reason::Conflict)
-            .between([
-                format!("{prefix}/frequency"),
-                format!("{prefix}/period_months"),
-            ]),
-        ),
-        (None, None) if required => found.push(
-            FairmarkError::InvalidInput(format!(
-                "no period length: give exactly one of `{prefix}/frequency` (`monthly`, \
-                 `bimonthly`, `quarterly`, `four_monthly`, `semi_annual` or `annual`) and \
-                 `{prefix}/period_months` (a positive whole number of months per period)"
-            ))
-            .at(format!("{prefix}/frequency"), Reason::Missing)
-            .between([
-                format!("{prefix}/frequency"),
-                format!("{prefix}/period_months"),
-            ]),
-        ),
+        (Some(_), Some(_)) => {
+            let fix = "give exactly one: a named frequency, or the number of months per period \
+                       (for example `quarterly` or 3), and remove the other";
+            found.push(
+                FairmarkError::InvalidInput(format!(
+                    "`{prefix}/frequency` and `{prefix}/period_months` are both given; {fix}"
+                ))
+                .at(both[0].clone(), Reason::Conflict)
+                .between(both.clone())
+                .fix(fix),
+            );
+        }
+        (None, None) if required => {
+            let fix = format!(
+                "give exactly one of `{prefix}/frequency` (`monthly`, `bimonthly`, `quarterly`, \
+                 `four_monthly`, `semi_annual` or `annual`) and `{prefix}/period_months` (a \
+                 positive whole number of months per period)"
+            );
+            found.push(
+                FairmarkError::InvalidInput(format!("no period length: {fix}"))
+                    .at(both[0].clone(), Reason::Missing)
+                    .between(both.clone())
+                    .fix(fix),
+            );
+        }
         _ => {}
     }
     if period_months == Some(0) {
         found.push(
             FairmarkError::InvalidInputAt {
-                pointer: format!("{prefix}/period_months"),
-                detail: "must be a positive whole number of months per period (got 0); give \
-                         for example 3 for quarterly periods or 18 for periods of eighteen \
-                         months"
-                    .to_owned(),
+                pointer: both[1].clone(),
+                detail: format!(
+                    "must be a positive whole number of months per period (got 0); \
+                     {PERIOD_MONTHS_FIX}"
+                ),
             }
             .because(Reason::Range)
-            .expected(["a whole number of months, 1 or more"]),
+            .expected([PERIOD_MONTHS_EXPECTED])
+            .fix(PERIOD_MONTHS_FIX),
         );
     }
     found.finish()?;

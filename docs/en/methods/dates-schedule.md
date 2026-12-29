@@ -163,8 +163,17 @@ vectors, so the number of steps does not grow with the number of periods.
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Both `frequency` and `period_months`, or neither (the message names both pointers); `period_months` of 0; `number_of_periods` outside 1 to 10000; an unknown field such as `end_date`, `calendar`, `business_day_convention` or `stub` |
-| `FM-E009` | `start_date` is malformed, does not exist (`2023-02-29`) or is out of range; a generated end date falls after 2199-12-31: the message names `/number_of_periods`, the first date out of range and the last period that fits |
+| `FM-E001` | Both `frequency` and `period_months`, or neither (the message names both pointers); `period_months` of 0 or less; `number_of_periods` outside 1 to 10000; an unknown field such as `end_date`, `calendar`, `business_day_convention` or `stub` |
+| `FM-E009` | `start_date` is malformed, does not exist (`2023-02-29`) or is out of range; a generated end date falls after 2199-12-31: the message names `/number_of_periods`, the first date out of range and the last period that fits, and `expected` states the number of periods that fits (`a whole number from 1 to 2`). When no period fits, `expected` says so, `pointers` names `/number_of_periods`, the period length given and `/start_date`, and the fix gives the longest period that fits from the start date (for example `give a period length of at most 6 months`) and, when the start date is after 1900-01-01, an earlier start date |
+
+Every error of the method's checks carries its `fix`, the text its message ends with. A whole
+number out of range states the range of the field, whatever its size: `number_of_periods` of −1
+or 4294967296 gives `a whole number from 1 to 10000`, as 0 and 10001 do; a negative
+`period_months` gives `a whole number of months, 1 or more`, as 0 does; a `period_months` above
+4294967295, the largest whole number the field holds, gives
+`a whole number from 1 to 4294967295`, with the fix of a `period_months` of 0. Such an error of
+the reading quotes the value as written and ends with `expected` (see the
+[error reference](../reference/errors.md)).
 
 ## Accuracy
 

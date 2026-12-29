@@ -142,7 +142,11 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
                 "max_iterations must be between 1 and {MAX_ITERATIONS_LIMIT} (got {})",
                 input.max_iterations
             ))
-            .at("/max_iterations", crate::error::Reason::Range),
+            .at("/max_iterations", crate::error::Reason::Range)
+            .expected([format!("a whole number from 1 to {MAX_ITERATIONS_LIMIT}")])
+            .fix(format!(
+                "give a whole number from 1 to {MAX_ITERATIONS_LIMIT}"
+            )),
         );
     }
     let base = base_value(&input.base_input);
