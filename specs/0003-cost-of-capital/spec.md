@@ -336,7 +336,9 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
   In `coc.cost_of_equity` each line starts with `relever: `. For the same other inputs, every
   output value and every step of `explain` SHALL be the same whatever the declarations, and the
   same as in version 3 for an input that version 3 accepts (with `procedure`
-  `unlever_each_then_aggregate` in `coc.beta_peers`): only the conventions, the warnings and
+  `unlever_each_then_aggregate` in `coc.beta_peers`, whose steps are the steps of version 3, in
+  their order, followed by `Sum of levered betas`, `Mean levered beta`, `Median levered beta`,
+  the steps of the outputs R18 adds; decision 18): only the conventions, the warnings and
   `meta` (method version, input hash) differ.
 - **R15** (R3) — THE ENGINE SHALL require in `coc.beta_peers` version 4 the field `procedure`,
   with no default:
@@ -667,8 +669,8 @@ and `debt_definition` `gross`, unless a criterion says otherwise.
   Reasons: `conflict` only for both D/E forms; `requires` for every field the procedure or
   measure chosen does not use; `missing` and `sign` as R16 and R17 state.
 - **AC19** (R18) — The three computed cases of AC17 (A, B, D) list exactly three
-  `not_computed` entries, at `/value/unlevered_betas`, `/value/mean_unlevered_beta` and
-  `/value/median_unlevered_beta`, in that order of pointers; AC15 lists exactly one.
+  `not_computed` entries, at `/value/mean_unlevered_beta`, `/value/median_unlevered_beta` and
+  `/value/unlevered_betas`, ordered by pointer (SPEC-0012 R13); AC15 lists exactly one.
 - **AC20** (R20) — `scripts/schema_snapshots.py` finds versions 1 to 3 of the four methods
   unchanged and reports version 4 as a breaking input change for each and a breaking output
   change for `coc.beta_peers` (fields that become nullable); `coc.wacc`, `coc.beta_relever` and
@@ -920,8 +922,8 @@ section replaces, and approve the amendment.
     methods and in the `relever` object of `coc.cost_of_equity`; never "value basis", the IVS
     "basis of value" being a different concept (Terms).
 11. **Q11, PIV.** Cited as the exposure draft until the 2026 volumes are read (R21, Sources).
-12. **Q12, unsourced statements.** The marginal tax rate of the tax shield and the cost of debt
-    as the long-term borrowing rate today appear on a page only after their source is verified
+12. **Q12, unsourced statements** (superseded by decision 17 f). The marginal tax rate of the
+    tax shield and the cost of debt as the long-term borrowing rate today appear on a page only after their source is verified
     in Damodaran; a task verifies the source first (R21, task T18a). Closed by the source
     verification of 2026-12-29 (decision 17): both are now verified, the second in the source's
     own words.
@@ -953,3 +955,8 @@ section replaces, and approve the amendment.
     "uses"; (f) R21 items 7 and 8 verified in D-CH8 (pp. 42 and 56), item 8 in the source's
     words, without "long term"; (g) K-6 pp. 148 to 149; D-CH8 pages are printed pages; BI-04
     says "valore corrente".
+18. **Steps of procedure 1 (orchestrator decision of 2026-12-29, code review of #602).** A
+    clarification of R14 matching R18: with `unlever_each_then_aggregate` the steps of version 3
+    keep their order and are followed by `Sum of levered betas`, `Mean levered beta` and
+    `Median levered beta`, the steps of the outputs that version 4 adds. AC19 states the order of
+    `diagnostics.not_computed` of the envelope (SPEC-0012 R13).

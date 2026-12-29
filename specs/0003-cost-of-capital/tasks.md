@@ -63,12 +63,15 @@ T12 to T14 are ticked when their own done condition holds and `just lint` and
   `coc.beta_peers`, `coc.cost_of_equity` and `coc.cost_of_debt` with items 1 to 6 and 9 to 12
   of R21; `warnings.md` pointer row; migration guide section; release note fragment; glossary
   terms; Italian edition. Done when AC22 passes and `scripts/i18n.py check` is clean [R21, AC22]
-- [ ] T18a Verify the source first: the source verification of 2026-12-29 found both sources
+- [x] T18a Verify the source first: the source verification of 2026-12-29 found both sources
   (D-CH8 printed p. 42 for item 7; printed pp. 39 and 56 for item 8, in the source's words,
   without "long term"). The docs-writer re-reads the two passages, then adds items 7 and 8 to
   the pages of `coc.wacc` and `coc.cost_of_debt`, in both editions, with exactly those
   citations. Done when both statements are on the pages with their citations and match the
   source's words [R21.7, R21.8, Q12]
+  Ticked on 2026-12-29: the source verification of that date (independent agent) read D-CH8
+  printed pp. 42, 56 and 39 and recorded the words the pages use; the wording of the pages
+  matches it.
 - [ ] T19 Review by tier: `code-reviewer` and `numerical-auditor` (independent recomputation of
   AC17 and of the no-number property), every finding fixed; full `uv run just check` green.
   Done when both reports are closed in the pull request [all]
