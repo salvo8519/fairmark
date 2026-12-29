@@ -1,6 +1,6 @@
 ---
 source: methods/coc-beta-peers.md
-source_hash: fcfcb2fc5a9a
+source_hash: b2de00c3b523
 ---
 # Beta da società comparabili (`coc.beta_peers`)
 
@@ -74,8 +74,8 @@ un input, `procedure`, senza default, ed è riportata nelle convenzioni.
   unlevered. Nessuna fonte letta indica questo ordine, quindi qui non gliene è attribuita
   alcuna.
 
-Nessuna fonte letta lega l'ordine alla configurazione di valore. Il D/E di ciascuna comparabile è
-a valori di mercato, e la sua aliquota fiscale (procedura 1) è la scelta dell'analista tra
+Nessuna fonte letta lega l'ordine alla configurazione di valore. Il D/E di ciascuna comparabile dovrebbe
+essere a valori di mercato (`debt_to_equity_basis` registra la base usata), e la sua aliquota fiscale (procedura 1) è la scelta dell'analista tra
 l'aliquota marginale e quella effettiva. Gli importi `debt` ed `equity` di tutte le comparabili
 sono in un'unica valuta e unità: nessun campo lo registra e il motore non può verificarlo.
 

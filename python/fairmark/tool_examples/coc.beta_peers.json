@@ -34,46 +34,37 @@
     }
   },
   "maximal": {
-    "source": "tests/golden/coc.beta_peers/five-peers-median.yaml",
+    "source": "tests/golden/coc.beta_peers/aggregate-harris-pringle-debt-beta-tie.yaml",
     "input": {
       "debt_to_equity_basis": "market_value",
-      "capital_structure_reference": "current",
+      "capital_structure_reference": "target",
       "debt_definition": "gross",
-      "procedure": "unlever_each_then_aggregate",
-      "formula": "hamada",
-      "statistic": "median",
+      "procedure": "aggregate_then_unlever",
+      "sector_debt_to_equity_measure": "aggregate",
+      "sector_tax_rate": "0.25",
+      "formula": "harris_pringle",
+      "statistic": "mean",
+      "debt_beta": "0.1",
       "target_debt_to_equity": "0.5",
-      "target_tax_rate": "0.24",
+      "target_tax_rate": "0.25",
       "peers": [
         {
           "name": "Peer A",
-          "levered_beta": "1.15",
-          "debt_to_equity": "0.40",
-          "tax_rate": "0.24"
+          "levered_beta": "1.2",
+          "debt": "40",
+          "equity": "100"
         },
         {
           "name": "Peer B",
-          "levered_beta": "0.95",
-          "debt_to_equity": "0.20",
-          "tax_rate": "0.25"
+          "levered_beta": "0.9",
+          "debt": "5",
+          "equity": "50"
         },
         {
           "name": "Peer C",
-          "levered_beta": "1.30",
-          "debt_to_equity": "0.75",
-          "tax_rate": "0.21"
-        },
-        {
-          "name": "Peer D",
-          "levered_beta": "1.05",
-          "debt_to_equity": "0.35",
-          "tax_rate": "0.24"
-        },
-        {
-          "name": "Peer E",
-          "levered_beta": "0.88",
-          "debt_to_equity": "0.10",
-          "tax_rate": "0.28"
+          "levered_beta": "1.8",
+          "debt": "150",
+          "equity": "250"
         }
       ]
     }

@@ -67,8 +67,8 @@ choice is an input, `procedure`, with no default, and is echoed in the conventio
   at its own D/E and tax rate, then the mean or median of the unlevered betas is taken. No
   source read states this order, so none is attributed to it here.
 
-No source read ties the order to the basis of value. The D/E of each comparable is at market
-values, and its tax rate (procedure 1) is the analyst's choice of the marginal or the effective
+No source read ties the order to the basis of value. The D/E of each comparable should be at
+market values (`debt_to_equity_basis` records the basis used), and its tax rate (procedure 1) is the analyst's choice of the marginal or the effective
 rate. The amounts `debt` and `equity` of all comparables are in one currency and unit: no field
 records it, and the engine cannot check it.
 

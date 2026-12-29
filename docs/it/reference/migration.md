@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 4e153bfc75da
+source_hash: 5765bbabb908
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -1178,12 +1178,14 @@ alcun numero. Una richiesta della versione 3 è rifiutata dalla versione 4 con `
   oppure cambia la dichiarazione.
 - **Che cosa dice il risultato.** Ogni dichiarazione è riportata in `explain.conventions` come
   `<name>: <value>, declared (changes no number)` (con il prefisso `relever: ` in
-  `coc.cost_of_equity`); valori e passaggi sono quelli della versione 3. La convenzione
+  `coc.cost_of_equity`); valori e passaggi sono quelli della versione 3, e `coc.beta_peers` con
+`unlever_each_then_aggregate` aggiunge dopo di essi i passaggi dei suoi nuovi output. La convenzione
   "target weights from ..." di `coc.wacc` si legge "weights from ...". `meta.input_hash`
   cambia, perché cambia l'input: un risultato salvato con la versione 3 non supera
   `fairmark verify` con la versione 4; verificalo con la release che lo ha prodotto.
 - **`coc.beta_peers`: `procedure`, obbligatorio.** `unlever_each_then_aggregate` è la procedura
-  della versione 3, con i suoi numeri e passaggi; `aggregate_then_unlever` calcola la media o la
+  della versione 3, con i suoi numeri, e i suoi passaggi nel loro ordine seguiti da `Sum of
+  levered betas`, `Mean levered beta` e `Median levered beta`; `aggregate_then_unlever` calcola la media o la
   mediana dei beta levered e vi applica l'unlevering al D/E di settore, che richiede
   `sector_debt_to_equity_measure` (`aggregate` o `median`) e `sector_tax_rate`, e rifiuta il
   `tax_rate` di ciascuna comparabile. I campi di settore sono rifiutati con

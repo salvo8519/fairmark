@@ -158,7 +158,8 @@ the valuation, so its market D/E is not observed. Either the ratio comes from ou
 valuation (`target`, `industry`), or it is iterated until the ratio given and the ratio implied
 by the result agree (`implied_by_valuation`) (Damodaran, valuation questions, answer 13;
 Fernandez, "WACC: Definition, Misconceptions and Errors", IESE WP-914, 2011, section 2.2 and
-footnote 1).
+footnote 1). Fairmark does not iterate: declare `implied_by_valuation` for a ratio obtained by
+iterating outside this method.
 
 **A constant ratio.** One WACC assumes that the ratio stays constant. When the ratio changes
 over the forecast, give a rate per period (`wacc_per_period` of [`dcf.fcff`](dcf-fcff.md)) or

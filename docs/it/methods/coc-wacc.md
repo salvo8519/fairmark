@@ -1,6 +1,6 @@
 ---
 source: methods/coc-wacc.md
-source_hash: 2bce767c4cbb
+source_hash: 6a5b41b6d792
 ---
 # Costo medio ponderato del capitale (`coc.wacc`)
 
@@ -164,7 +164,8 @@ risultato della valutazione, quindi il suo D/E di mercato non è osservato. O il
 da fuori della valutazione (`target`, `industry`), oppure si itera finché il rapporto fornito e
 il rapporto implicito nel risultato coincidono (`implied_by_valuation`) (Damodaran, valuation
 questions, risposta 13; Fernandez, "WACC: Definition, Misconceptions and Errors", IESE WP-914,
-2011, sezione 2.2 e nota 1).
+2011, sezione 2.2 e nota 1). Fairmark non esegue l'iterazione: dichiara `implied_by_valuation`
+per un rapporto ottenuto iterando al di fuori di questo metodo.
 
 **Un rapporto costante.** Un unico WACC presuppone che il rapporto resti costante. Quando il
 rapporto cambia nel periodo di previsione, fornisci un tasso per periodo (`wacc_per_period` di

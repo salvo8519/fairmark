@@ -1104,12 +1104,14 @@ to add.
   declaration.
 - **What the result says.** Each declaration is echoed in `explain.conventions` as
   `<name>: <value>, declared (changes no number)` (prefixed `relever: ` in
-  `coc.cost_of_equity`); values and steps are those of version 3. The convention
+  `coc.cost_of_equity`); values and steps are those of version 3, and `coc.beta_peers` with
+`unlever_each_then_aggregate` adds the steps of its new outputs after them. The convention
   "target weights from ..." of `coc.wacc` reads "weights from ...". `meta.input_hash` differs,
   since the input differs: a result saved with version 3 does not pass `fairmark verify`
   against version 4; verify it with the release that produced it.
 - **`coc.beta_peers`: `procedure`, required.** `unlever_each_then_aggregate` is the procedure
-  of version 3, with its numbers and steps; `aggregate_then_unlever` takes the mean or the median
+  of version 3, with its numbers, and its steps in their order followed by `Sum of levered
+  betas`, `Mean levered beta` and `Median levered beta`; `aggregate_then_unlever` takes the mean or the median
   of the levered betas and unlevers it at the sector D/E, which requires
   `sector_debt_to_equity_measure` (`aggregate` or `median`) and `sector_tax_rate`, and refuses
   the `tax_rate` of each comparable. The sector fields are refused with
