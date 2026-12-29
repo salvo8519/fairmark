@@ -34,22 +34,22 @@ T12 to T14 are ticked when their own done condition holds and `just lint` and
   in the commit message. If the source of `damodaran-tata-motors.yaml` states net debt, stop
   and report to the maintainer. Done when `git diff` touches only the listed input keys of the
   20 files [R11, R15]
-- [ ] T13 (test-engineer) Tests first: the four golden cases of AC17, the declaration cases of
+- [x] T13 (test-engineer) Tests first: the four golden cases of AC17, the declaration cases of
   AC10 to AC13b and AC24 for each method, the error cases of AC18; `scripts/reference_coc.py`
   extended with `aggregate_then_unlever` (Python `fractions`, from R17 only) and its test
   confirming cases A, B and D of AC17. Done when the reference script reproduces every computed
   AC17 value and the new golden cases fail on version 3 for the expected reason [AC10 to AC13b,
   AC17, AC18, AC24]
-- [ ] T14 (test-engineer) Unit and property tests: AC8, AC9 (24 combinations on every golden
+- [x] T14 (test-engineer) Unit and property tests: AC8, AC9 (24 combinations on every golden
   input), AC14 to AC16, AC19, AC21 catalogue expectations, AC23. Done when they compile and fail
   only for the missing version 4 behaviour [AC8, AC9, AC14 to AC16, AC19, AC21, AC23]
-- [ ] T15 (core-engineer) Shared declarations in `coc.rs` (enums, set check with prefix,
+- [x] T15 (core-engineer) Shared declarations in `coc.rs` (enums, set check with prefix,
   justification, `prescribed_reference`, conventions, refusal of unused companions), `FM-W023` in
   `diagnostics.rs` and `codes.rs`; `coc.wacc`, `coc.beta_relever` and `coc.cost_of_equity`
   version 4, with the two `requires` checks of R13a in `coc.cost_of_equity`. Done when AC8 to
   AC14 (AC13a and AC13b included), AC21, AC23 and AC24 pass for these three methods [R11 to
   R14, R13a, R19, R20]
-- [ ] T16 (core-engineer) `coc.beta_peers` version 4: declarations, `procedure`, comparable
+- [x] T16 (core-engineer) `coc.beta_peers` version 4: declarations, `procedure`, comparable
   amounts, sector measures, shared mean and median, nullable outputs with `not_applicable`;
   `uv run just generate`. Done when AC15 to AC20 pass and the version 1 to 3 snapshots are
   unchanged [R11, R15 to R18, R20]
