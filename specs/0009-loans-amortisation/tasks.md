@@ -146,7 +146,7 @@ One task per commit, scope `loans`.
   touched before [R38, R39, R45, R52, R54]
 
 ### Tests (write first, they must fail)
-- [ ] T39 Exact-rational reference in `scripts/reference_loans.py`, written from R39 to R53
+- [x] T39 Exact-rational reference in `scripts/reference_loans.py`, written from R39 to R53
   without reading the Rust code: the scale of R40; the schedule in both regimes, both modes of
   the contractual schedule and both timings, with grace periods, balloon amounts, interest in
   advance (w = i / (1 + i)) and the maturity row (B v and i × B v with a balloon amount, R6);

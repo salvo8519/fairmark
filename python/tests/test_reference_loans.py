@@ -877,3 +877,322 @@ def test_ac3_an_instalment_rounded_to_its_last_digit_gives_back_its_number_of_in
     print(f"\nAC3: {returned} returned, {warned} FM-W022, {refused} refused, {skipped} skipped")
     assert returned >= count // 2 and warned > 0 and refused > 0, (returned, warned, refused)
     assert skipped <= count // 10, (skipped, count)
+
+
+# ------------------------------------------- SPEC-0009 Amendment B (issue #580), the reference
+#
+# Task T39: the exact-rational reference of Amendment B reproduces the eight hand derivations
+# of the spec ("Worked derivations"), present values included, and the values of AC37, AC42,
+# AC43, AC44, AC54 and AC56. These tests check the reference only, not the engine.
+
+F = Fraction
+THREE_PERIODS = (F(1000), F("0.1"), 3)
+
+
+def _rows(plan: Any) -> list[tuple[int, int, str, str, str, str]]:
+    return [
+        (
+            r.period,
+            r.time,
+            ref.decimal_text(r.instalment),
+            ref.decimal_text(r.interest),
+            ref.decimal_text(r.principal),
+            ref.decimal_text(r.balance),
+        )
+        for r in plan.rows
+    ]
+
+
+def _totals(plan: Any) -> tuple[str, str, str, str]:
+    return (
+        ref.decimal_text(plan.total_instalments),
+        ref.decimal_text(plan.total_interest),
+        ref.decimal_text(plan.total_principal),
+        ref.decimal_text(plan.final_adjustment),
+    )
+
+
+def _equivalent(plan: Any, rate: Fraction, principal: Fraction) -> None:
+    """R48: the present value of the payments returned less the principal is the discounted
+    net rounding of interest, exactly."""
+    gap = ref.present_value_exact(plan.rows, rate) - principal
+    assert gap == ref.discounted_interest_rounding(plan.rows, rate)
+
+
+def test_t39_scale_of_ac37() -> None:
+    cases = [
+        (F(1000), F("0.1"), 3, None, (F(3300), 4, 24, 24)),
+        (F(150000), F("0.005"), 360, None, (F(54270000), 8, 20, 20)),
+        (F(1000), F("0.1"), 10000, None, (F(11000000), 8, 20, 20)),
+        (F("0.5"), F(0), 1, None, (F("0.5"), 0, 28, 28)),
+        (F(1000), F("-0.1"), 3, None, (F(3000), 4, 24, 24)),
+        (F(1000), F("-0.6"), 3, None, (F(4500), 4, 24, 24)),
+        (F(10**27), F("0.1"), 1, None, (F(11 * 10**26), 28, 0, 0)),
+        (F(10**27), F("0.1"), 10, None, (F(11 * 10**27), 29, 0, 0)),
+        (F(1000), F("0.1"), 10000, F("402.11"), (F(11000000), 8, 20, 20)),
+    ]
+    for p, i, n, a, (x, q, s0, s) in cases:
+        got = ref.scale_of(p, i, n, instalment=a)
+        assert (got.x, got.q, got.s0, got.s) == (x, q, s0, s), (p, i, n)
+    long = ref.scale_of(F("1000.1234567890123456789012345"), F("0.1"), 3)
+    assert (long.s0, long.s) == (24, 25)
+
+
+def test_t39_analytical_french_in_arrears_ac33() -> None:
+    p, i, n = THREE_PERIODS
+    plan = ref.schedule_exact(p, i, n, "french")
+    assert plan.scale is not None and plan.scale.s == 24
+    assert _rows(plan) == [
+        (
+            1,
+            1,
+            "402.114803625377643504531722",
+            "100",
+            "302.114803625377643504531722",
+            "697.885196374622356495468278",
+        ),
+        (
+            2,
+            2,
+            "402.114803625377643504531722",
+            "69.788519637462235649546828",
+            "332.326283987915407854984894",
+            "365.558912386706948640483384",
+        ),
+        (
+            3,
+            3,
+            "402.114803625377643504531722",
+            "36.555891238670694864048338",
+            "365.558912386706948640483384",
+            "0",
+        ),
+    ]
+    assert _totals(plan) == (
+        "1206.344410876132930513595166",
+        "206.344410876132930513595166",
+        "1000",
+        "0",
+    )
+    _equivalent(plan, i, p)
+
+
+def test_t39_analytical_instalments_ac34() -> None:
+    p, i, n = THREE_PERIODS
+    arrears = ref.instalment_exact(p, i, n, "ordinary")
+    assert ref.decimal_text(arrears.instalment) == "402.114803625377643504531722"
+    assert ref.decimal_text(arrears.total_paid) == "1206.344410876132930513595166"
+    assert ref.decimal_text(arrears.total_interest) == "206.344410876132930513595166"
+    advance = ref.instalment_exact(p, i, n, "due")
+    assert ref.decimal_text(advance.instalment) == "365.558912386706948640483384"
+    plan = ref.schedule_exact(p, i, n, "french", timing="due")
+    assert plan.rows[0].instalment == advance.instalment
+
+
+def test_t39_contractual_french_in_advance_ac35() -> None:
+    p, i, n = THREE_PERIODS
+    plan = ref.schedule_exact(p, i, n, "french", timing="due", places=2, mode="half_up")
+    assert _rows(plan) == [
+        (1, 0, "365.56", "0", "365.56", "634.44"),
+        (2, 1, "365.56", "63.44", "302.12", "332.32"),
+        (3, 2, "365.55", "33.23", "332.32", "0"),
+    ]
+    assert _totals(plan) == ("1096.67", "96.67", "1000", "-0.01")
+    _equivalent(plan, i, p)
+
+
+def test_t39_contractual_french_in_advance_at_a_negative_rate_ac36() -> None:
+    p, i, n = F(1000), F("-0.1"), 3
+    plan = ref.schedule_exact(p, i, n, "french", timing="due", places=2, mode="half_up")
+    assert _rows(plan) == [
+        (1, 0, "298.89", "0", "298.89", "701.11"),
+        (2, 1, "298.89", "-70.11", "369", "332.11"),
+        (3, 2, "298.9", "-33.21", "332.11", "0"),
+    ]
+    assert _totals(plan) == ("896.68", "-103.32", "1000", "0.01")
+    assert ref.negative_rate_warning(i)
+    assert not ref.negative_rate_warning(F(0)) and not ref.negative_rate_warning(F("0.1"))
+    _equivalent(plan, i, p)
+
+
+def test_t39_contractual_schedule_and_its_number_of_instalments_ac44() -> None:
+    p, i, n = THREE_PERIODS
+    plan = ref.schedule_exact(p, i, n, "french", places=2, mode="half_up")
+    assert _rows(plan) == [
+        (1, 1, "402.11", "100", "302.11", "697.89"),
+        (2, 2, "402.11", "69.79", "332.32", "365.57"),
+        (3, 3, "402.13", "36.56", "365.57", "0"),
+    ]
+    assert _totals(plan)[3] == "0.02"
+    term = ref.number_of_instalments_v5(p, i, F("402.11"), "ordinary", places=2)
+    assert term.e_a == F("0.005")
+    assert (term.count, term.final, term.n_lo, term.n_hi) == (4, F("0.01749"), 3, 3)
+    assert term.notice and not term.depends_on_last_digit
+    assert term.contract_last == F("402.1259")
+    refused = ref.number_of_instalments_v5(p, i, F("402.115"), "ordinary", places=2)
+    assert refused.error == "FM-E001"
+
+
+def test_t39_analytical_round_trip_ac43() -> None:
+    p, i, _ = THREE_PERIODS
+    a = F("402.114803625377643504531722")
+    term = ref.number_of_instalments_v5(p, i, a, "ordinary")
+    assert term.scale is not None and (term.scale.s0, term.scale.s) == (20, 24)
+    assert term.e_a == F(5, 10**25)
+    assert (term.count, term.n_lo, term.n_hi) == (4, 3, 3)
+    assert term.final == F("0.000000000000000000000000198") == term.final_exact
+    assert term.notice and not term.depends_on_last_digit
+    assert term.contract_last is not None
+    assert ref.nearest_decimal(term.contract_last) == F("402.11480362537764350453172218")
+
+
+def test_t39_french_in_advance_with_a_grace_period_ac45() -> None:
+    p, i, n = THREE_PERIODS
+    exact = ref.schedule_exact(p, i, n, "french", timing="due", grace=1, exact_plan=True)
+    assert [r.interest for r in exact.rows] == [F(1000, 11), 0, F(1000, 21)]
+    assert [r.instalment for r in exact.rows] == [F(1000, 11), F(11000, 21), F(11000, 21)]
+    assert ref.present_value_exact(exact.rows, i) == p
+    contractual = ref.schedule_exact(
+        p, i, n, "french", timing="due", grace=1, places=2, mode="half_up"
+    )
+    assert _rows(contractual) == [
+        (1, 0, "90.91", "90.91", "0", "1000"),
+        (2, 1, "523.81", "0", "523.81", "476.19"),
+        (3, 2, "523.81", "47.62", "476.19", "0"),
+    ]
+    assert _totals(contractual) == ("1138.53", "138.53", "1000", "0")
+    gap = ref.present_value_exact(contractual.rows, i) - p
+    assert gap == F(1, 1100) + F("0.001") / F("1.21")
+    _equivalent(contractual, i, p)
+    analytical = ref.schedule_exact(p, i, n, "french", timing="due", grace=1)
+    assert _rows(analytical) == [
+        (
+            1,
+            0,
+            "90.909090909090909090909091",
+            "90.909090909090909090909091",
+            "0",
+            "1000",
+        ),
+        (
+            2,
+            1,
+            "523.809523809523809523809524",
+            "0",
+            "523.809523809523809523809524",
+            "476.190476190476190476190476",
+        ),
+        (
+            3,
+            2,
+            "523.809523809523809523809524",
+            "47.619047619047619047619048",
+            "476.190476190476190476190476",
+            "0",
+        ),
+    ]
+    assert _totals(analytical) == (
+        "1138.528138528138528138528139",
+        "138.528138528138528138528139",
+        "1000",
+        "0",
+    )
+    _equivalent(analytical, i, p)
+
+
+def test_t39_bullet_in_advance_ac46() -> None:
+    p, i, n = THREE_PERIODS
+    exact = ref.schedule_exact(p, i, n, "bullet", timing="due", exact_plan=True)
+    assert ref.present_value_exact(exact.rows, i) == p
+    contractual = ref.schedule_exact(p, i, n, "bullet", timing="due", places=2, mode="half_up")
+    assert _rows(contractual) == [
+        (1, 0, "90.91", "90.91", "0", "1000"),
+        (2, 1, "90.91", "90.91", "0", "1000"),
+        (3, 2, "90.91", "90.91", "0", "1000"),
+        (4, 3, "1000", "0", "1000", "0"),
+    ]
+    assert _totals(contractual) == ("1272.73", "272.73", "1000", "0")
+    analytical = ref.schedule_exact(p, i, n, "bullet", timing="due")
+    assert [ref.decimal_text(r.interest) for r in analytical.rows[:3]] == [
+        "90.909090909090909090909091"
+    ] * 3
+    assert _totals(analytical)[:2] == (
+        "1272.727272727272727272727273",
+        "272.727272727272727272727273",
+    )
+    for plan in (contractual, analytical):
+        _equivalent(plan, i, p)
+
+
+def test_t39_french_in_advance_with_a_balloon_amount_ac47() -> None:
+    p, i, b = F(1000), F("0.1"), F(100)
+    exact = ref.schedule_exact(p, i, 2, "french", timing="due", balloon=b, exact_plan=True)
+    assert [(r.period, r.time) for r in exact.rows] == [(1, 0), (2, 1), (3, 2)]
+    maturity = exact.rows[2]
+    assert (maturity.principal, maturity.interest, maturity.instalment) == (
+        F(1000, 11),
+        F(100, 11),
+        b,
+    )
+    assert ref.present_value_exact(exact.rows, i) == p
+    plan = ref.schedule_exact(p, i, 2, "french", timing="due", balloon=b, places=2, mode="half_up")
+    assert _rows(plan) == [
+        (1, 0, "480.52", "0", "480.52", "519.48"),
+        (2, 1, "480.52", "51.95", "428.57", "90.91"),
+        (3, 2, "100", "9.09", "90.91", "0"),
+    ]
+    assert plan.rows[2].balloon == b
+    assert _totals(plan) == ("1061.04", "61.04", "1000", "0")
+    _equivalent(plan, i, p)
+    instalment = ref.instalment_exact(p, i, 2, "due", b, places=2, mode="half_up")
+    assert (instalment.instalment, instalment.total_paid, instalment.total_interest) == (
+        F("480.52"),
+        F("1061.04"),
+        F("61.04"),
+    )
+
+
+def test_t39_number_of_instalments_values_ac42_ac54_ac56() -> None:
+    ac42 = ref.number_of_instalments_v5(
+        F("48310.1"), F("0.001739192908556241331787973"), F("212.2480531"), "ordinary"
+    )
+    assert ac42.scale is not None and ac42.scale.s == 19
+    assert (ac42.count, ac42.final) == (291, F("2.6896843895113554987789218262"))
+    assert not ac42.notice and not ac42.depends_on_last_digit
+    ac54 = ref.number_of_instalments_v5(F(1000), F("-0.05"), F(1, 10**28), "ordinary")
+    assert ac54.count == 1334 and ac54.final == 0 and ac54.below_precision
+    assert F(199, 10**31) < ac54.final_exact < F(2, 10**29)
+    p, i = F(1016), F("0.05")
+    short = ref.number_of_instalments_v5(p, i, F("131.57"), "ordinary")
+    assert (short.count, short.final) == (11, F("0.0878008989072099609375"))
+    tiny = ref.number_of_instalments_v5(p, i, F("131.5766481649"), "ordinary")
+    assert tiny.count == 11
+    assert tiny.final_exact == F("5.2861853491904296875e-11")
+    assert tiny.final == F("0.0000000000528618534919042969")
+    kept = ref.number_of_instalments_v5(p, i, F("131.58"), "ordinary")
+    assert (kept.count, kept.final) == (10, F("131.5378409783656640625"))
+    long = ref.number_of_instalments_v5(
+        F(150000),
+        F("0.0034469485218691528261124614"),
+        F("517.04227828037353247786336849"),
+        "ordinary",
+    )
+    assert long.count == 9991 and F("7.694e-11") < long.final_exact < F("7.695e-11")
+    for principal, rate, a, timing, count in [
+        ("2.21", "1", "3", "ordinary", 2),
+        ("481.87", "1.5", "289.2", "due", 9),
+        ("313.24", "1.1", "165", "due", 7),
+        ("0.9", "5", "1", "due", 1),
+    ]:
+        term = ref.number_of_instalments_v5(F(principal), F(rate), F(a), timing)
+        assert term.count == count, principal
+
+
+def test_t39_every_amount_wrapper_keeps_version_5() -> None:
+    """The reference of Amendment A is the one code path of Amendment B with d places: the
+    golden case french-every-amount-watts gives the same last row through both names."""
+    i = F(ref.periodic_rate(D("0.05"), "quarterly", "semi_annual"))
+    args = (F(50000), F(ref.nearest_decimal(i)), 6, "french")
+    old = ref.schedule_every_amount(*args, 2, "half_up")
+    new = ref.schedule_exact(*args, places=2, mode="half_up", refuse_zero_last=False)
+    assert _rows(old) == _rows(new)
