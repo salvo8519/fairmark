@@ -503,8 +503,8 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
 
 Sources of the rows: basis D-CH8, K-6, PIV-ED, BI-04, IVS-25; capital structure reference
 PIV-ED, IVS-25, D-25, F-914, D-A13, CFA-26; debt definition D-CH8; peer procedure D-CH8 and
-D-10Q for `aggregate_then_unlever`, none verified for the order of
-`unlever_each_then_aggregate`; sector D/E and sector tax rate D-10Q, D-CH8. The three
+D-10Q for `aggregate_then_unlever`, and no source for the order of
+`unlever_each_then_aggregate`, a procedure Fairmark offers; sector D/E and sector tax rate D-10Q, D-CH8. The three
 declarations change no number; they are listed because they fix the meaning of a number the analyst gives
 (constitution II and IX; ADR 0014, required declarations).
 
