@@ -462,7 +462,7 @@ fn rate_interval(
             let base = Exact::one().add(&Exact::of(rate).div(&m_exact).ok_or(
                 FairmarkError::Internal("loans: a division by the periods a year"),
             )?);
-            let g = base.powi(m);
+            let g = Rational::powi(&base, m);
             (
                 g.clone(),
                 g,
@@ -478,7 +478,7 @@ fn rate_interval(
                 return Ok(None);
             };
             let margin = Exact::one()
-                .div(&Exact::of(Decimal::TWO).powi(218))
+                .div(&Rational::powi(&Exact::of(Decimal::TWO), 218))
                 .ok_or(FairmarkError::Internal("loans: a power of two"))?;
             (
                 held.mul(&Exact::one().sub(&margin)),
