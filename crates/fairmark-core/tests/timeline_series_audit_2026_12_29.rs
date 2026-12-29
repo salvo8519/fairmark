@@ -377,3 +377,64 @@ fn a_linear_step_is_never_beyond_the_decimal_range() {
         assert_ne!(e["pointer"], "/growth/linear", "{r:#}");
     }
 }
+
+// ------------------------------------------- finding 8: the first grown value under period_1
+
+fn steps(out: &Value) -> Vec<(String, String, String)> {
+    out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["label"].as_str().unwrap().to_owned(),
+                s["formula"].as_str().unwrap().to_owned(),
+                s["value"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// Base 100, `constant` 0.05, `period_1`, 3 periods: period 1 is the base value, period 2 the
+/// first grown value 100 × 1.05 = 105, period 3 the last, 105 × 1.05 = 110.25 (by hand).
+#[test]
+fn period_one_shows_the_first_grown_value() {
+    let mut input = series(
+        json!({"constant": {"growth": "0.05"}}),
+        None,
+        json!({"periods": {"number_of_periods": 3}}),
+    );
+    input["base_period"] = json!("period_1");
+    let out = run("series.project", &input.to_string()).unwrap();
+    let steps = steps(&out);
+    let value = |label: &str| {
+        steps
+            .iter()
+            .find(|(l, _, _)| l == label)
+            .unwrap_or_else(|| panic!("no step {label}: {steps:?}"))
+            .clone()
+    };
+    assert_eq!(value("Value of period 1").2, "100");
+    let second = value("Value of period 2");
+    assert_eq!(second.1, "100 × (1 + 0.05)");
+    assert_eq!(second.2, "105");
+    let last = value("Value of period 3");
+    assert_eq!(last.1, "105 × (1 + 0.05)");
+    assert_eq!(last.2, "110.25");
+    // With two periods, period 2 is both the first grown value and the last: shown once.
+    input["timeline"]["periods"]["number_of_periods"] = json!(2);
+    let two = steps_of(&input);
+    assert_eq!(
+        two.iter().filter(|(l, _, _)| l == "Value of period 2").count(),
+        1
+    );
+    // The number of steps does not grow with the number of periods.
+    input["timeline"]["periods"]["number_of_periods"] = json!(3);
+    let three = steps_of(&input).len();
+    input["timeline"]["periods"]["number_of_periods"] = json!(300);
+    assert_eq!(steps_of(&input).len(), three);
+}
+
+fn steps_of(input: &Value) -> Vec<(String, String, String)> {
+    steps(&run("series.project", &input.to_string()).unwrap())
+}

@@ -776,6 +776,9 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     let mut v = input.base_value;
     let mut not_computed = Vec::new();
     let mut first_value_formula = None;
+    // The formula of the first grown value: that of period 1 under `period_0`, of period 2
+    // under `period_1` (R19 as amended on 2026-12-29).
+    let mut first_grown_formula = None;
     let mut last_value_formula = String::new();
     let offset = n - steps; // 0 under period_0, 1 under period_1
     for k in 1..=n {
@@ -794,6 +797,9 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                     previous = text(previous),
                     g = operand(g)
                 );
+                if first_grown_formula.is_none() {
+                    first_grown_formula = Some(last_value_formula.clone());
+                }
                 if first_value_formula.is_none() {
                     first_value_formula = Some(last_value_formula.clone());
                 }
@@ -954,6 +960,15 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         first_value_formula.unwrap_or_default(),
         values[0],
     );
+    // Under `period_1` period 1 is the base value: the first grown value, of period 2, is shown
+    // too, unless it is the last value, shown below (R19).
+    if offset == 1 && n > 2 {
+        ex.step(
+            "Value of period 2",
+            first_grown_formula.unwrap_or_default(),
+            values[1],
+        );
+    }
     if n > 1 {
         ex.step(
             format!("Value of period {n}"),
