@@ -1,6 +1,6 @@
 ---
 source: methods/dates-schedule.md
-source_hash: 87b69a97d50e
+source_hash: 83371d7aa9c2
 ---
 # Schedule dei periodi (`dates.schedule`)
 
@@ -175,14 +175,17 @@ periodi.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Sia `frequency` sia `period_months`, oppure nessuno dei due (il messaggio indica entrambi i pointer); `period_months` pari a 0 o inferiore; `number_of_periods` fuori dall'intervallo da 1 a 10000; un campo sconosciuto come `end_date`, `calendar`, `business_day_convention` o `stub` |
-| `FM-E009` | `start_date` è malformata, inesistente (`2023-02-29`) o fuori intervallo; una data di fine generata cade dopo il 2199-12-31: il messaggio indica `/number_of_periods`, la prima data fuori intervallo e l'ultimo periodo che rientra, e `expected` indica il numero di periodi che rientra (`a whole number from 1 to 2`), oppure che nessuno rientra con quella durata del periodo e quella data di inizio |
+| `FM-E009` | `start_date` è malformata, inesistente (`2023-02-29`) o fuori intervallo; una data di fine generata cade dopo il 2199-12-31: il messaggio indica `/number_of_periods`, la prima data fuori intervallo e l'ultimo periodo che rientra, e `expected` indica il numero di periodi che rientra (`a whole number from 1 to 2`). Quando non rientra nessun periodo, `expected` lo dice, `pointers` indica `/number_of_periods`, la durata del periodo indicata e `/start_date`, e il `fix` indica il periodo più lungo che rientra dalla data di inizio (per esempio `give a period length of at most 6 months`) e, quando la data di inizio è successiva al 1900-01-01, una data di inizio anteriore |
 
-Ogni errore riporta il suo `fix`, il testo con cui termina il messaggio. Un numero intero fuori
-intervallo indica l'intervallo del campo, qualunque sia la sua grandezza: un `number_of_periods`
-di −1 o di 4294967296 riceve `a whole number from 1 to 10000`, come 0 e 10001; un
-`period_months` negativo riceve `a whole number of months, 1 or more`, come 0; un
-`period_months` oltre 4294967295, il numero intero più grande che il campo contiene, riceve
-`a whole number from 1 to 4294967295`.
+Ogni errore dei controlli del metodo riporta il suo `fix`, il testo con cui termina il suo
+messaggio. Un numero intero fuori intervallo indica l'intervallo del campo, qualunque sia la sua
+grandezza: un `number_of_periods` di −1 o di 4294967296 riceve
+`a whole number from 1 to 10000`, come 0 e 10001; un `period_months` negativo riceve
+`a whole number of months, 1 or more`, come 0; un `period_months` oltre 4294967295, il numero
+intero più grande che il campo contiene, riceve `a whole number from 1 to 4294967295`, con il
+`fix` di un `period_months` pari a 0. Un errore di questo tipo, della lettura, cita il valore come
+è stato scritto e termina con `expected` (vedi il [riferimento degli
+errori](../reference/errors.md)).
 
 ## Precisione
 

@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 6635c839b4da
+source_hash: a389228da462
 ---
 # Codici di errore
 
@@ -311,11 +311,16 @@ domain:". Il limite superiore, 10000, è l'unico massimo di ogni numero di perio
 input lo riportano come `maximum`.
 
 Un numero intero che il suo campo non può contenere, sotto 0 o sopra 4294967295, o un valore di
-altro tipo in un campo a numero intero, è rifiutato con `expected` e `fix` del controllo del
-metodo stesso su quel campo, così un campo indica un solo intervallo: `-1` per `/periods` di
-`tvm.annuity` riceve `a whole number from 1 to 10000`, come 0. Quando il metodo accetta ogni
-valore che il campo contiene da quel lato, viene indicato l'intervallo dello schema di input, per
-esempio `a whole number from 1 to 4294967295` per un `period_months` di 4294967296.
+altro tipo in un campo a numero intero, è un errore della lettura. Quando il controllo del metodo
+stesso su quel campo rifiuta lì 0 (per un numero sotto 0 o un valore di altro tipo) o
+4294967295, la lettura riporta `expected` e `fix` di quel controllo, così il campo indica un solo
+intervallo: `-1` per `/periods` di `tvm.annuity` riceve `a whole number from 1 to 10000`, come 0.
+Un test di proprietà lo verifica per ogni campo a numero intero degli input dei golden case.
+Quando il controllo accetta quel valore, `expected` è l'intervallo dello schema di input, per
+esempio `a whole number from 1 to 4294967295` per un `period_months` di 4294967296, con il `fix`
+del controllo di 0 quando ne ha uno. Il messaggio di un errore della lettura cita il valore come
+è stato scritto e termina con `expected` (``invalid value: integer `-1`, expected a whole number
+from 1 to 10000``); il `fix` dice che cosa indicare.
 
 **Un tasso che un decimale non può contenere (`FM-E008` sul tasso).** Un tasso all'interno del
 suo dominio può comunque essere troppo vicino al suo limite per un decimale, che contiene 28 cifre

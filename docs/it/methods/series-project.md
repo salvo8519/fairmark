@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: 74dc9f6a33b8
+source_hash: 286f3269dbff
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -211,8 +211,9 @@ di periodi.
 | `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: su `/base_value`, con la crescita indicata e `/timeline` in `pointers`; una crescita per periodo di un periodo più lungo di un anno alla crescita indicata, con `/growth_basis` e `/timeline`; con `annual_compound` e periodi che dividono l'anno, una crescita indicata $g$ il cui $1 + g$ è oltre l'intervallo, alla crescita indicata, con `/growth_basis` e `/timeline`. Una crescita dichiarata della regola lineare non è mai oltre l'intervallo: si trova tra `from_growth` e `to_growth` |
 | `FM-E009` | Una data della `timeline` di tipo `schedule` fuori intervallo, indicata in `/timeline/schedule/...` come in [`dates.schedule`](dates-schedule.md) |
 
-Ogni errore riporta il suo `fix`, il testo con cui termina il messaggio, e un numero intero fuori
-intervallo indica l'intervallo del suo campo, come in [`dates.schedule`](dates-schedule.md#errori).
+Ogni errore dei controlli del metodo riporta il suo `fix`, il testo con cui termina il suo
+messaggio, e un numero intero fuori intervallo indica l'intervallo del suo campo, come in
+[`dates.schedule`](dates-schedule.md#errori).
 
 ## Precisione
 
