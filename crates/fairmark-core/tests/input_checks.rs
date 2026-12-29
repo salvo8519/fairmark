@@ -225,7 +225,8 @@ fn a_growth_of_minus_one_or_lower_has_one_text() {
 #[test]
 fn a_fraction_outside_zero_to_one_has_one_text() {
     let wacc = json!({"cost_of_equity": "0.10", "pre_tax_cost_of_debt": "0.06",
-                      "tax_rate": "1", "debt_weight": "1.2"});
+                      "tax_rate": "1", "debt_weight": "1.2", "weight_basis": "market_value",
+                      "capital_structure_reference": "current", "debt_definition": "gross"});
     assert_entry(
         "coc.wacc",
         &wacc,
@@ -244,6 +245,8 @@ fn a_fraction_outside_zero_to_one_has_one_text() {
     );
     let peers = json!({
         "formula": "hamada", "statistic": "median",
+        "procedure": "unlever_each_then_aggregate", "debt_to_equity_basis": "market_value",
+        "capital_structure_reference": "current", "debt_definition": "gross",
         "target_debt_to_equity": "0.5", "target_tax_rate": "0.24",
         "peers": [{"name": "A", "levered_beta": "1.1", "debt_to_equity": "0.4",
                    "tax_rate": "-0.1"}]

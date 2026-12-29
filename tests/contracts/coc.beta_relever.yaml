@@ -9,6 +9,9 @@ extreme_inputs:
   tax_rate: '0'
   formula: harris_pringle
   debt_beta: MAX
+  debt_to_equity_basis: market_value
+  capital_structure_reference: current
+  debt_definition: gross
 conventions:
 - input:
     beta: '1'
@@ -16,6 +19,10 @@ conventions:
     debt_to_equity: '0.5'
     tax_rate: '0.2'
     formula: hamada
+    debt_to_equity_basis: market_value
+    capital_structure_reference: current
+    debt_definition: gross
   expect:
   - Hamada
   - debt beta 0 (default
+  - 'debt_to_equity_basis: market_value, declared (changes no number)'

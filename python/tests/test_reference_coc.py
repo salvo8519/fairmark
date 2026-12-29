@@ -21,6 +21,11 @@ import fairmark as fm
 ROOT = Path(__file__).resolve().parents[2]
 SEED = 553
 SAMPLE = 150
+WEIGHT_DECLARATIONS = {
+    "weight_basis": "market_value",
+    "capital_structure_reference": "target",
+    "debt_definition": "gross",
+}
 
 
 def _load(name: str) -> ModuleType:
@@ -64,7 +69,13 @@ def test_wacc_with_debt_to_equity_is_the_closed_form_rounded_once() -> None:
         ke, kd, t, de = x["cost_of_equity"], x["pre_tax_cost_of_debt"], x["tax_rate"], x["ratio"]
         out = fm.run(
             "coc.wacc",
-            {"cost_of_equity": ke, "pre_tax_cost_of_debt": kd, "tax_rate": t, "debt_to_equity": de},
+            {
+                "cost_of_equity": ke,
+                "pre_tax_cost_of_debt": kd,
+                "tax_rate": t,
+                "debt_to_equity": de,
+                **WEIGHT_DECLARATIONS,
+            },
         ).value
         exact = ref_coc.wacc_exact(ke, kd, t, de=de)
         assert out["debt_to_equity"] == D(de), x
@@ -86,7 +97,13 @@ def test_wacc_with_debt_weight_is_the_closed_form_rounded_once() -> None:
         ke, kd, t, w = x["cost_of_equity"], x["pre_tax_cost_of_debt"], x["tax_rate"], x["weight"]
         out = fm.run(
             "coc.wacc",
-            {"cost_of_equity": ke, "pre_tax_cost_of_debt": kd, "tax_rate": t, "debt_weight": w},
+            {
+                "cost_of_equity": ke,
+                "pre_tax_cost_of_debt": kd,
+                "tax_rate": t,
+                "debt_weight": w,
+                **WEIGHT_DECLARATIONS,
+            },
         ).value
         exact = ref_coc.wacc_exact(ke, kd, t, w=w)
         assert out["debt_weight"] == D(w), x

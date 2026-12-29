@@ -74,7 +74,8 @@ fn reading_errors_do_not_hide_the_checks_of_the_method() {
     let r = report(
         "coc.wacc",
         &json!({"cost_of_equity": "0.10", "pre_tax_cost_of_debt": "+0.1", "tax_rate": "-1",
-                "debt_to_equity": ".1"}),
+                "debt_to_equity": ".1", "weight_basis": "market_value",
+                "capital_structure_reference": "current", "debt_definition": "gross"}),
     );
     assert_eq!(
         sorted(pointers(&r)),

@@ -174,7 +174,8 @@ fn every_warning_code_is_documented_and_emitted() {
     assert!(found.is_empty(), "{}", found.join("\n"));
     let declared = declared(&sources().into_iter().find(|(n, _)| n == API).unwrap().1);
     let codes: Vec<&str> = declared.values().map(String::as_str).collect();
-    let expected: Vec<String> = (1..=22).map(|n| format!("FM-W{n:03}")).collect();
+    // FM-W023: SPEC-0003 R19 (issue #577).
+    let expected: Vec<String> = (1..=23).map(|n| format!("FM-W{n:03}")).collect();
     let mut sorted = codes.clone();
     sorted.sort_unstable();
     assert_eq!(sorted, expected);

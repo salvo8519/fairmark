@@ -16,6 +16,9 @@ extreme_inputs:
     tax_rate: '0.5'
     formula: hamada
     debt_beta: MIN
+    debt_to_equity_basis: market_value
+    capital_structure_reference: current
+    debt_definition: gross
 conventions:
 - input:
     risk_free_rate: '0.03'
@@ -26,3 +29,18 @@ conventions:
   - levered beta 1 (given)
   - size premium 0 (default)
   - country exposure (lambda) 1 (default)
+- input:
+    risk_free_rate: '0.03'
+    equity_risk_premium: '0.05'
+    relever:
+      unlevered_beta: '0.8'
+      debt_to_equity: '0.5'
+      tax_rate: '0.24'
+      formula: hamada
+      debt_to_equity_basis: market_value
+      capital_structure_reference: target
+      debt_definition: gross
+  expect:
+  - 'relever: debt_to_equity_basis: market_value, declared (changes no number)'
+  - 'relever: capital structure reference: target, declared (changes no number)'
+  - 'relever: debt definition: gross, declared (changes no number)'
