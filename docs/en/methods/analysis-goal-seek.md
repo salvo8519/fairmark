@@ -192,7 +192,7 @@ The last convention reported is the number of evaluations of the inner method.
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | low ≥ high, tolerance ≤ 0, `max_iterations` outside 1 to 1,000, or a field is missing or unknown |
+| `FM-E001` | low ≥ high, tolerance ≤ 0, `max_iterations` outside 1 to 1,000 (`expected` `a whole number from 1 to 1000`, also for a negative or too large whole number), or a field is missing or unknown |
 | `FM-E007` | `method` names no registered method |
 | `FM-E013` | The output minus the target has the same sign at both ends of the bracket and neither end meets the tolerance; the message reports both values |
 | `FM-E014` | The tolerance was not met within `max_iterations`, or the output jumps across the target; the message reports the closest evaluation and the interval that still brackets the target |
