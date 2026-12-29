@@ -1530,6 +1530,19 @@ fn first_repaid(
     limit: u32,
     repaid: impl Fn(u32) -> Result<bool>,
 ) -> Result<Option<u32>> {
+    // Every `k` evaluated is at most `limit`: a defect that would reach beyond it is an error
+    // at once, not the exact power of a number of periods far beyond the limit.
+    let repaid = |k: u32| {
+        if k > limit {
+            return Err(FairmarkError::Internal(
+                "loans: a number of instalments beyond the limit was evaluated",
+            ));
+        }
+        repaid(k)
+    };
+    // The search is from 1 to `limit`: a candidate beyond it starts at the limit (the fast
+    // corner is searched up to the plain count, which a candidate from n* can exceed).
+    let candidate = candidate.min(limit);
     // `below` is not repaid (0 stands for "before the first instalment"); `at` is repaid.
     let (mut below, mut at);
     let mut step = 1;
