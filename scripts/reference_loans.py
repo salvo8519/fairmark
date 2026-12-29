@@ -171,8 +171,9 @@ def amortises(p: Fraction, a: Fraction, u: Fraction, e: int) -> bool:
 
 
 def instalment_uncertainty(a: Fraction) -> Fraction:
-    """e_A (maintainer decision of 2026-12-28): one unit of the last significant digit of the
-    instalment, its trailing zeros ignored (131.570 and 131.57 have the unit 0.01), plus half a
+    """e_A (maintainer decision of 2026-12-28): one unit of the last nonzero decimal place of the
+    instalment, the units for a whole number (1010 has the unit 1; 131.570 and 131.57 have
+    0.01), plus half a
     unit when its digits fill a decimal, since such a value may have been rounded as it was
     read (FM-W001)."""
     places = 0
@@ -252,15 +253,15 @@ def _root(x: Fraction, m: int, up: bool) -> Fraction:
 
 
 def rate_interval(
-    rate: D, compounding: str, payment_frequency: str, i: Fraction, growth: D | None
+    rate: D, compounding: str, payment_frequency: str, i: Fraction
 ) -> tuple[Fraction, Fraction]:
     """The gross periodic rates u = 1 + i that a rate of form (a) allows (SPEC-0009 R36 item
-    7), from the roundings the conversion performs: half a unit of the last place of the
-    periodic rate when it is one exact expression of the rate given (a whole ratio of the
-    compoundings, or equal ones); otherwise the growth over one year `growth` as the engine
-    shows it, within half a unit of its last place (one unit under continuous compounding),
-    its root g^(1/m') - 1 at both ends, bounded in its direction. The rate used, `i`, is in the
-    interval."""
+    7): half a unit of the last place of the periodic rate when it is one exact expression of
+    the rate given (a whole ratio of the compoundings, or equal ones); otherwise the root
+    g^(1/m') - 1 at the two ends of the exact growth over one year g, (1 + r / m)^m exactly or
+    e^r within 10^-100 of itself (at 120 digits), each root bounded in its direction. The
+    rate used, `i`, is in the interval. This interval is a little tighter than the engine's,
+    which widens each root by one unit of its last place."""
     u = 1 + i
     source = PER_YEAR.get(compounding)
     target = PER_YEAR[payment_frequency]
@@ -268,10 +269,13 @@ def rate_interval(
     if whole or compounding == payment_frequency:
         h = ulp(i) / 2
         return (u - h, u + h)
-    assert growth is not None
-    g = Fraction(growth)
-    e_g = ulp(g) / 2 if source is not None else ulp(g)
-    low, high = g - e_g, g + e_g
+    if source is not None:
+        low = high = (1 + Fraction(rate) / source) ** source
+    else:
+        with localcontext(Context(prec=120)):
+            e = Fraction(D(rate).exp())
+        margin = Fraction(1, 10**100)
+        low, high = e * (1 - margin), e * (1 + margin)
     if target == 1:
         lo, hi = low, high
     else:

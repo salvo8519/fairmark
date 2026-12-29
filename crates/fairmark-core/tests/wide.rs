@@ -1812,3 +1812,59 @@ fn the_decimal_text_of_an_exact_value_has_every_digit() {
     let third = Exact::of(dec("1")).div(&Exact::of(dec("3"))).unwrap();
     assert_eq!(third.decimal_text(), "0.3333333333333333333333333333");
 }
+
+// ---------------------------------------------------------------- loans intervals (#570)
+
+/// `Exact::rounded_to` rounds in one direction, never towards the other, and keeps a value
+/// that has no more places as it is: 1/3 to 2 places is 0.34 up and 0.33 down; −1/3 is −0.33 up
+/// and −0.34 down; 0.25 to 2 places is 0.25 either way (by hand).
+#[test]
+fn rounded_to_rounds_in_its_direction() {
+    let third = Exact::one().div(&Exact::of(dec("3"))).unwrap();
+    let minus_third = third.neg();
+    let at = |x: &Exact, up: bool| x.rounded_to(2, up).unwrap().exact_text(2).unwrap();
+    assert_eq!(at(&third, true), "0.34");
+    assert_eq!(at(&third, false), "0.33");
+    assert_eq!(at(&minus_third, true), "-0.33");
+    assert_eq!(at(&minus_third, false), "-0.34");
+    let quarter = Exact::of(dec("0.25"));
+    assert_eq!(at(&quarter, true), "0.25");
+    assert_eq!(at(&quarter, false), "0.25");
+    assert!(quarter.rounded_to(2, true).unwrap() == quarter);
+}
+
+/// `Exact::exact_text` writes every digit of a value with at most the places asked, and
+/// nothing for a value with more: 10^-40 at 40 places, none for 1/3.
+#[test]
+fn exact_text_writes_every_digit_or_none() {
+    let tiny = Exact::unit_of_place(40);
+    assert_eq!(
+        tiny.exact_text(40).unwrap(),
+        "0.0000000000000000000000000000000000000001"
+    );
+    assert!(tiny.exact_text(39).is_none());
+    assert!(Exact::one()
+        .div(&Exact::of(dec("3")))
+        .unwrap()
+        .exact_text(40)
+        .is_none());
+    assert_eq!(Exact::of(dec("-2.50")).exact_text(40).unwrap(), "-2.5");
+}
+
+/// `Exact::in_arithmetic` holds values of three and four limbs of 28 places: 1 + 10^-70 (70
+/// places, q = 3) and 1 + 10^-100 (100 places, q = 4) are formed within the bound of the fixed
+/// width, so their exact rounding to a decimal is 1, and 10^-100 alone is below the precision;
+/// a value with more than 112 places has no value.
+#[test]
+fn in_arithmetic_holds_three_and_four_limbs() {
+    for places in [70, 100] {
+        let x = Exact::one().add(&Exact::unit_of_place(places));
+        let held: Bounded = x.in_arithmetic().unwrap();
+        assert_eq!(held.round(), Some(Rounded::Value(Decimal::ONE)), "{places}");
+        let small: Bounded = Exact::unit_of_place(places).in_arithmetic().unwrap();
+        assert_eq!(small.round(), Some(Rounded::BelowPrecision), "{places}");
+    }
+    assert!(Exact::unit_of_place(113)
+        .in_arithmetic::<Bounded>()
+        .is_none());
+}

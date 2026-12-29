@@ -400,20 +400,22 @@ struct RateInterval {
 /// - one exact expression of the rate given rounded once, a whole ratio of the compoundings
 ///   (m a multiple of m') or the rate given divided by m': i within half a unit of its last
 ///   place of the exact rate;
-/// - otherwise the growth over one year g, rounded once (half a unit of its last place) for a
-///   periodic compounding or an exponential within one unit for continuous compounding, so
-///   the exact growth is in [g − e_g, g + e_g]; the rate per payment period g^(1/m') − 1 is
-///   increasing in g, so it lies between its values at the two ends; each is the root of
-///   `rates::rate_from_growth`, within one unit of its last place, widened by that unit and
-///   divided by m' (for m' = 1 the root is g − 1, exact).
+/// - otherwise the exact growth over one year g* bounds the rate: (1 + r / m)^m, exact, for a
+///   periodic compounding; e^r for continuous compounding, held by `wide::exp` within 2^-220 of
+///   itself in relative terms (2^-219 with the reading of r at the working width), so in
+///   [e (1 − 2^-218), e (1 + 2^-218)], above zero. The rate per payment period
+///   g^(1/m') − 1 is increasing in g, so the exact rate lies between its values at the two
+///   ends of g*; each is the root of `rates::rate_from_growth`, within one unit of its last
+///   place, widened by that unit and divided by m' (for m' = 1 the end is g − 1, exact).
 ///
 /// The rate the engine uses is added to the interval, and each end is rounded outwards to
-/// [`INTERVAL_PLACES`]. `None` when the lower growth is not above zero: no rate bounds it.
+/// [`INTERVAL_PLACES`]. `None` when an end of the gross rate is not above zero, or the growth
+/// cannot be held: no interval bounds the rate.
 fn rate_interval(
+    rate: Decimal,
     compounding: Compounding,
     target: Compounding,
     per_year: u32,
-    growth: Option<Decimal>,
     i: Decimal,
 ) -> Result<Option<RateInterval>> {
     let u = Exact::one().add(&Exact::of(i));
@@ -428,8 +430,13 @@ fn rate_interval(
         } else {
             hi
         };
+        let lo = lo.rounded_to(INTERVAL_PLACES, false)?;
+        // A gross rate of zero or below has no balance recurrence: no interval.
+        if lo.is_negative() || lo.is_zero() {
+            return None;
+        }
         Some(RateInterval {
-            lo: lo.rounded_to(INTERVAL_PLACES, false)?,
+            lo,
             hi: hi.rounded_to(INTERVAL_PLACES, true)?,
             rule,
         })
@@ -437,8 +444,8 @@ fn rate_interval(
     let unit = num::unit_in_the_last_place(i);
     if rates::WholeRatio::of(compounding, target).is_some() || compounding == target {
         let half = Exact::of(unit)
-            .div(&Exact::of(Decimal::TWO))
-            .ok_or(FairmarkError::Internal("loans: a division by two"))?;
+            .mul(&Exact::unit_of_place(1))
+            .mul(&Exact::of(Decimal::from(5)));
         return Ok(outwards(
             u.sub(&half),
             u.add(&half),
@@ -449,16 +456,40 @@ fn rate_interval(
             ),
         ));
     }
-    let g = growth.ok_or(FairmarkError::Internal(
-        "loans: a conversion without its growth",
-    ))?;
-    let g_unit = num::unit_in_the_last_place(g);
-    let e_g = match compounding.per_year() {
-        Some(_) => Exact::of(g_unit).div(&Exact::of(Decimal::TWO)),
-        None => Some(Exact::of(g_unit)),
-    }
-    .ok_or(FairmarkError::Internal("loans: a division by two"))?;
-    let (g_lo, g_hi) = (Exact::of(g).sub(&e_g), Exact::of(g).add(&e_g));
+    let (g_lo, g_hi, growth_rule) = match compounding.per_year() {
+        Some(m) => {
+            let m_exact = Exact::of(Decimal::from(m));
+            let base = Exact::one().add(&Exact::of(rate).div(&m_exact).ok_or(
+                FairmarkError::Internal("loans: a division by the periods a year"),
+            )?);
+            let g = base.powi(m);
+            (
+                g.clone(),
+                g,
+                format!(
+                    "the exact growth over one year (1 + {} / {m})^{m}",
+                    operand(rate)
+                ),
+            )
+        }
+        None => {
+            let held = wide::exp(&wide::Series::of(&Exact::of(rate))).to_exact();
+            let Some(held) = held else {
+                return Ok(None);
+            };
+            let margin = Exact::one()
+                .div(&Exact::of(Decimal::TWO).powi(218))
+                .ok_or(FairmarkError::Internal("loans: a power of two"))?;
+            (
+                held.mul(&Exact::one().sub(&margin)),
+                held.mul(&Exact::one().add(&margin)),
+                format!(
+                    "the growth over one year e^{}, within 2^-218 of itself",
+                    operand(rate)
+                ),
+            )
+        }
+    };
     if g_lo.is_negative() || g_lo.is_zero() {
         return Ok(None);
     }
@@ -485,13 +516,8 @@ fn rate_interval(
         Exact::one().add(&lo),
         Exact::one().add(&hi),
         format!(
-            "1 + (g^(1/{per_year}) − 1) at the two ends of the growth over one year {g} ± {}, \
-             each root widened by one unit of its last place",
-            match compounding.per_year() {
-                Some(_) => format!("{} / 2", text(g_unit)),
-                None => text(g_unit).to_string(),
-            },
-            g = text(g)
+            "1 + (g^(1/{per_year}) − 1) at the ends of {growth_rule}, each root widened by one \
+             unit of its last place"
         ),
     ))
 }
@@ -563,13 +589,7 @@ fn periodic_rate_bounded(
         }
     ));
     ex.convention(format!("periodic rate: {i}", i = text(i)));
-    let interval = rate_interval(
-        compounding,
-        target,
-        per_year,
-        converted.annual_growth_factor,
-        i,
-    )?;
+    let interval = rate_interval(rate, compounding, target, per_year, i)?;
     Ok((i, rates::conversion_blocks(compounding, target), interval))
 }
 
@@ -1014,7 +1034,8 @@ pub struct NumberOfInstalmentsOutput {
     pub exact_number_of_periods: Decimal,
     /// Number of instalments (a count of payment periods), from 1 to 10000: the one whole
     /// number in the interval of the number of instalments of every instalment within one unit
-    /// of its last significant digit and every rate the rate given allows; otherwise the
+    /// of its last nonzero decimal place (the units for a whole number) and every rate the rate
+    /// given allows; otherwise the
     /// first instalment whose amount owed does not exceed the instalment (SPEC-0009 R36).
     pub number_of_instalments: u32,
     /// Amount of the last instalment, in currency units: the amount owed on its payment date,
@@ -1059,7 +1080,8 @@ pub fn number_of_instalments(
     ex.convention("rounding: none (the instalment is used as given)");
     ex.convention(
         "number of instalments (maintainer decisions of 2026-12-28): every instalment within e_A \
-         of the one given, e_A one unit of its last significant digit, and every rate \
+         of the one given, e_A one unit of its last nonzero decimal place (the units for a \
+         whole number), and every rate \
          the rate given allows, from u_lo to u_hi, repays the loan in a fractional number of \
          instalments that lies between its values at the fast corner (A + e_A, u_lo) and the \
          slow corner (A − e_A, u_hi); n_lo is the first k whose balance at the fast corner is \
@@ -1257,6 +1279,13 @@ pub fn number_of_instalments(
     // the fast corner is at most zero, and n_hi, the last k whose balance at the slow corner
     // is at least zero, are the whole numbers at its ends.
     let e_a = instalment_uncertainty(a);
+    let at_text = |value: &Exact| {
+        value
+            .exact_text(INTERVAL_PLACES)
+            .ok_or(FairmarkError::Internal(
+                "loans: an end of an interval as text",
+            ))
+    };
     let at_places = |value: Exact, up: bool| {
         value
             .rounded_to(INTERVAL_PLACES, up)
@@ -1268,16 +1297,17 @@ pub fn number_of_instalments(
     ex.step(
         "Uncertainty of the instalment, e_A",
         format!(
-            "one unit of the last significant digit of the instalment ({significant} decimal \
-             places, trailing zeros ignored){}",
+            "one unit of the last nonzero decimal place of the instalment, the units for a whole \
+             number ({significant} decimal places, trailing zeros ignored){}: {}",
             if fills_a_decimal(a) {
                 ", plus half a unit, since its digits fill a decimal and the reading may have \
                  rounded it"
             } else {
                 ""
-            }
+            },
+            at_text(&e_a)?
         ),
-        shown_exact(&e_a),
+        shown_exact(&e_a)?,
     );
     let fast = interval
         .as_ref()
@@ -1288,13 +1318,13 @@ pub fn number_of_instalments(
     if let Some(interval) = &interval {
         ex.step(
             "Lowest gross periodic rate, u_lo",
-            interval.rule.clone(),
-            shown_exact(&interval.lo),
+            format!("{}: {}", interval.rule, at_text(&interval.lo)?),
+            shown_exact(&interval.lo)?,
         );
         ex.step(
             "Highest gross periodic rate, u_hi",
-            interval.rule.clone(),
-            shown_exact(&interval.hi),
+            format!("{}: {}", interval.rule, at_text(&interval.hi)?),
+            shown_exact(&interval.hi)?,
         );
     }
     // The fast corner repays the loan no later than the instalment and rate used.
@@ -1317,22 +1347,26 @@ pub fn number_of_instalments(
             text(shown(&corner.owed(p, k, true)).map_err(&beyond)?)
         ))
     };
-    if let (Some(fast), Some(n_lo)) = (&fast, n_lo) {
+    if let (Some(fast), Some(n_lo), Some(interval)) = (&fast, n_lo, &interval) {
         ex.step(
             "Fast corner, n_lo",
             format!(
-                "first k whose balance at A + e_A and u_lo is at most zero: {}, {}",
+                "first k whose balance at A + e_A = {} and u_lo = {} is at most zero: {}, {}",
+                at_text(&fast_a)?,
+                at_text(&interval.lo)?,
                 balance(fast, n_lo - 1)?,
                 balance(fast, n_lo)?
             ),
             Decimal::from(n_lo),
         );
     }
-    if let (Some(slow), Some(n_hi)) = (&slow, n_hi) {
+    if let (Some(slow), Some(n_hi), Some(interval)) = (&slow, n_hi, &interval) {
         ex.step(
             "Slow corner, n_hi",
             format!(
-                "last k whose balance at A − e_A and u_hi is at least zero: {}, {}",
+                "last k whose balance at A − e_A = {} and u_hi = {} is at least zero: {}, {}",
+                at_text(&slow_a)?,
+                at_text(&interval.hi)?,
                 balance(slow, n_hi)?,
                 balance(slow, n_hi + 1)?
             ),
@@ -1368,19 +1402,27 @@ pub fn number_of_instalments(
     let lo_text = n_lo.map_or("none".to_owned(), |n| n.to_string());
     let hi_text = n_hi.map_or("none".to_owned(), |n| n.to_string());
     if matches!(decision, Decision::Several) {
-        let condition = slow_reason.clone().unwrap_or_else(|| {
-            format!("n_lo = {lo_text} and n_hi = {hi_text}: the interval holds more than one")
-        });
+        let condition = match &slow_reason {
+            Some(reason) => format!("{reason}."),
+            None => format!(
+                "The instalments within one unit of its last nonzero decimal place and the rates \
+                 the rate given allows repay the loan in a fractional number of instalments \
+                 whose interval holds more than one whole number: n_lo = {lo_text} and n_hi = \
+                 {hi_text}."
+            ),
+        };
+        let reason = match &slow_reason {
+            Some(_) => "it cannot be decided by the interval of the inputs",
+            None => "the interval of the inputs holds more than one whole number",
+        };
         ex.warn(
             WarningCode::NumberOfInstalmentsDependsOnLastDigit,
             Some("/instalment".to_owned()),
             format!(
-                "the number of instalments depends on the last digit of `instalment`: the \
-                 instalments within one unit of its last significant digit and the rates the \
-                 rate given allows repay the loan in a fractional number of instalments whose \
-                 interval holds no single whole number ({condition}); the result is the \
-                 number of instalments of the instalment as given, {plain}, with no final \
-                 adjustment, and it stands for that instalment only"
+                "The number of instalments depends on the last digit of `instalment`: \
+                 {reason}. {condition} The result is the number of instalments of the \
+                 instalment as given, {plain}, with no final adjustment, and it stands for \
+                 that instalment only."
             ),
         );
     }
@@ -1412,10 +1454,17 @@ pub fn number_of_instalments(
                     "n_hi = {hi_text} < n_lo = {lo_text}: the interval holds no whole number, \
                      so the first k whose amount owed does not exceed the instalment"
                 ),
-                Decision::Several => format!(
-                    "n_lo = {lo_text}, n_hi = {hi_text}: no single whole number, warning \
-                     FM-W022, so the first k whose amount owed does not exceed the instalment"
-                ),
+                Decision::Several => match &slow_reason {
+                    Some(reason) => format!(
+                        "n_lo = {lo_text}, n_hi = {hi_text}. {reason}: warning FM-W022, so the \
+                         first k whose amount owed does not exceed the instalment"
+                    ),
+                    None => format!(
+                        "n_lo = {lo_text} < n_hi = {hi_text}: the interval holds more than one \
+                         whole number, warning FM-W022, so the first k whose amount owed does \
+                         not exceed the instalment"
+                    ),
+                },
             }
         ),
         Decimal::from(count),
@@ -1461,38 +1510,39 @@ enum Decision {
 }
 
 /// An exact amount rounded once, as a step shows it: a value nearer to zero than any decimal
-/// is shown 0 (ADR 0019 decision 8).
-fn shown_exact(value: &Exact) -> Decimal {
-    value.round().value().unwrap_or(Decimal::MAX)
+/// is shown 0 (ADR 0019 decision 8); `FM-E008` beyond the range.
+fn shown_exact(value: &Exact) -> Result<Decimal> {
+    value.round().value().ok_or(FairmarkError::Overflow(
+        "an amount of the number of instalments",
+    ))
 }
 
-/// An amount owed rounded once; `FM-E008` beyond the range.
+/// An amount owed or a balance rounded once; `FM-E008` beyond the range.
 fn shown(owed: &Owed) -> Result<Decimal> {
     round_once(owed)
         .and_then(|(rounded, _)| rounded.value())
-        .ok_or(FairmarkError::Overflow("the final instalment"))
+        .ok_or(FairmarkError::Overflow(
+            "an amount owed of the balance recurrence",
+        ))
 }
 
-/// True when the digits of `a` fill a decimal: its last significant digit is the last one a
+/// True when the digits of `a` fill a decimal: its last nonzero decimal place is the last one a
 /// decimal holds, so the reading may have rounded the value written (warning FM-W001).
 fn fills_a_decimal(a: Decimal) -> bool {
     num::unit_in_the_last_place(a) == Decimal::new(1, a.normalize().scale())
 }
 
 /// e_A (maintainer decision of 2026-12-28; SPEC-0009 R36 item 7): one unit of the last
-/// significant digit of the instalment, its trailing zeros ignored (131.570 has the unit 0.01,
-/// as in practice), so that an instalment rounded in any way to that digit (to nearest, down
-/// or up) is within e_A of the exact one; plus half a unit when its digits fill a decimal,
-/// since the reading may then have rounded the value written by up to half a unit of that
-/// digit.
+/// nonzero decimal place of the instalment, the units for a whole number (1010 has e_A = 1,
+/// 131.570 has 0.01, as in practice), so that an instalment rounded in any way to that place
+/// (to nearest, down or up) is within e_A of the exact one; plus half a unit, 5 units of the
+/// next place, when its digits fill a decimal, since the reading may then have rounded the
+/// value written by up to half a unit of that place.
 fn instalment_uncertainty(a: Decimal) -> Exact {
-    let unit = Exact::unit_of_place(a.normalize().scale());
+    let places = a.normalize().scale();
+    let unit = Exact::unit_of_place(places);
     if fills_a_decimal(a) {
-        unit.add(
-            &unit
-                .div(&Exact::of(Decimal::TWO))
-                .unwrap_or_else(Exact::zero),
-        )
+        unit.add(&Exact::unit_of_place(places + 1).mul(&Exact::of(Decimal::from(5))))
     } else {
         unit
     }
@@ -2991,6 +3041,31 @@ impl Method for NumberOfInstalments {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `fills_a_decimal` is true when the last nonzero decimal place of a value is the last one
+    /// a decimal holds: 517.04227828037353247786336849 (29 digits) and 10^-28 fill it; 131.57,
+    /// 131.570, 1010 and 1037.032089359152175652094829 (28 digits, one more fits) do not. Its
+    /// e_A follows: 1.5 units of the last place, or one unit.
+    #[test]
+    fn fills_a_decimal_and_the_uncertainty_of_the_instalment() {
+        let d = |s: &str| s.parse::<Decimal>().unwrap();
+        for full in [
+            "517.04227828037353247786336849",
+            "0.0000000000000000000000000001",
+        ] {
+            assert!(fills_a_decimal(d(full)), "{full}");
+        }
+        for room in ["131.57", "131.570", "1010", "1037.032089359152175652094829"] {
+            assert!(!fills_a_decimal(d(room)), "{room}");
+        }
+        let text = |s: &str| instalment_uncertainty(d(s)).exact_text(40).unwrap();
+        assert_eq!(text("131.570"), "0.01");
+        assert_eq!(text("1010"), "1");
+        assert_eq!(
+            text("517.04227828037353247786336849"),
+            "0.000000000000000000000000015"
+        );
+    }
 
     /// `first_repaid` is the smallest k that is repaid, from any candidate, and none when no
     /// k up to the limit is; it asks a number of times that grows with the logarithm of the

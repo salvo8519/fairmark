@@ -383,6 +383,43 @@ fn pow10(n: u32) -> Wide {
 
 // ---------------------------------------------------------------- rational values
 
+/// `units` × 10^-places, with its sign, as canonical decimal text: no trailing zero, no sign
+/// for zero, never an exponent.
+fn units_text(mut units: Wide, places: u32, negative: bool) -> String {
+    // The decimal digits, 19 at a time.
+    const CHUNK: u64 = 10_000_000_000_000_000_000;
+    let mut chunks = Vec::new();
+    while !units.is_zero() {
+        let (rest, chunk) = units.div_rem_limb(CHUNK);
+        chunks.push(chunk);
+        units = rest;
+    }
+    let mut digits = String::new();
+    for (k, chunk) in chunks.iter().rev().enumerate() {
+        if k == 0 {
+            digits.push_str(&chunk.to_string());
+        } else {
+            digits.push_str(&format!("{chunk:019}"));
+        }
+    }
+    let places = places as usize;
+    if digits.len() <= places {
+        digits = format!("{digits:0>width$}", width = places + 1);
+    }
+    let (whole, fraction) = digits.split_at(digits.len() - places);
+    let fraction = fraction.trim_end_matches('0');
+    let unsigned = if fraction.is_empty() {
+        whole.to_owned()
+    } else {
+        format!("{whole}.{fraction}")
+    };
+    if negative && unsigned != "0" {
+        format!("-{unsigned}")
+    } else {
+        unsigned
+    }
+}
+
 /// The largest mantissa of a `Decimal`: 2^96 − 1.
 const MAX_MANTISSA: u128 = (1 << 96) - 1;
 
@@ -734,9 +771,9 @@ impl Exact {
         if remainder.is_zero() {
             return Some(self.clone());
         }
-        // The magnitude grows by one unit when the value is not exact and the direction moves
-        // it away from zero: up for a positive value, down for a negative one.
-        let away = !remainder.is_zero() && (up != self.negative);
+        // The value is not exact at `places`: its magnitude grows by one unit when the direction
+        // moves it away from zero, up for a positive value, down for a negative one.
+        let away = up != self.negative;
         let magnitude = if away {
             quotient.add(&Wide::from_u64(1))
         } else {
@@ -757,39 +794,21 @@ impl Exact {
             return "0".to_owned();
         };
         let order = remainder.shl(1).cmp(&self.denominator);
-        let mut units = nearest(quotient, order, Tie::HalfEven);
-        // The decimal digits, 19 at a time.
-        const CHUNK: u64 = 10_000_000_000_000_000_000;
-        let mut chunks = Vec::new();
-        while !units.is_zero() {
-            let (rest, chunk) = units.div_rem_limb(CHUNK);
-            chunks.push(chunk);
-            units = rest;
-        }
-        let mut digits = String::new();
-        for (k, chunk) in chunks.iter().rev().enumerate() {
-            if k == 0 {
-                digits.push_str(&chunk.to_string());
-            } else {
-                digits.push_str(&format!("{chunk:019}"));
-            }
-        }
-        let places = Decimal::MAX_SCALE as usize;
-        if digits.len() <= places {
-            digits = format!("{digits:0>width$}", width = places + 1);
-        }
-        let (whole, fraction) = digits.split_at(digits.len() - places);
-        let fraction = fraction.trim_end_matches('0');
-        let unsigned = if fraction.is_empty() {
-            whole.to_owned()
-        } else {
-            format!("{whole}.{fraction}")
-        };
-        if self.negative && unsigned != "0" {
-            format!("-{unsigned}")
-        } else {
-            unsigned
-        }
+        let units = nearest(quotient, order, Tie::HalfEven);
+        units_text(units, Decimal::MAX_SCALE, self.negative)
+    }
+
+    /// The exact value as canonical decimal text with every digit, for a value with at most
+    /// `places` decimal places (an end of an interval of `loans.number_of_instalments`); `None`
+    /// for a value with more places. No trailing zero, no sign for zero, never an exponent.
+    pub(crate) fn exact_text(&self, places: u32) -> Option<String> {
+        let (units, remainder) = self
+            .numerator
+            .mul(&pow10(places))
+            .div_rem(&self.denominator)?;
+        remainder
+            .is_zero()
+            .then(|| units_text(units, places, self.negative))
     }
 
     /// The value rounded once to `places` decimal places, a tie decided by `tie`: a rounding
