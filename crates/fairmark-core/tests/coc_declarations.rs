@@ -9,22 +9,14 @@
 #[allow(dead_code)]
 mod common;
 
+use common::{conventions, run_ok, CAPITAL_STRUCTURE_REFERENCES};
+
 use fairmark_core::run;
 use serde_json::{json, Map, Value};
 
 /// The fix of a field given that the choice made does not use (R12, R13; ADR 0014, required
 /// declarations, rule 4).
 const REMOVE_FIX: &str = "remove the field, or change the declaration";
-
-/// The six values of `capital_structure_reference`, in schema order (R11).
-const REFERENCES: [&str; 6] = [
-    "current",
-    "target",
-    "industry",
-    "planned_by_buyer",
-    "implied_by_valuation",
-    "prescribed",
-];
 
 /// The justification of AC10, with the white space it is trimmed of.
 const BOOK_JUSTIFICATION: &str =
@@ -204,11 +196,6 @@ fn cases() -> [Case; 4] {
     [wacc(), beta_relever(), beta_peers(), cost_of_equity()]
 }
 
-fn ok(method: &str, input: &Value) -> Value {
-    run(method, &input.to_string())
-        .unwrap_or_else(|e| panic!("{method} refused {input}: {e} {:?}", e.to_report()))
-}
-
 /// The report of the error `method` raises on `input`, and its entries (one entry when the
 /// report holds one error).
 fn refused(method: &str, input: &Value) -> (Value, Vec<Value>) {
@@ -246,15 +233,6 @@ fn assert_one(method: &str, input: &Value, pointer: &str, reason: &str, pointers
     }
 }
 
-fn conventions(out: &Value) -> Vec<String> {
-    out["explain"]["conventions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c.as_str().unwrap().to_owned())
-        .collect()
-}
-
 // ---------------------------------------------------------------- AC10, AC11 (R12, R19)
 
 /// AC10: `book_value` with a justification computes as `market_value`, raises one `FM-W023` at
@@ -262,8 +240,8 @@ fn conventions(out: &Value) -> Vec<String> {
 #[test]
 fn ac10_book_value_with_a_justification_warns_and_changes_no_value() {
     for case in cases() {
-        let market = ok(case.method, &case.input);
-        let book = ok(
+        let market = run_ok(case.method, &case.input);
+        let book = run_ok(
             case.method,
             &case.with(&[
                 (case.basis, Some(json!("book_value"))),
@@ -355,7 +333,7 @@ fn ac12_every_declaration_is_required_and_closed() {
             (case.basis, vec!["market_value", "book_value"], "fair_value"),
             (
                 "capital_structure_reference",
-                REFERENCES.to_vec(),
+                CAPITAL_STRUCTURE_REFERENCES.to_vec(),
                 "optimal",
             ),
             ("debt_definition", vec!["gross", "net"], "adjusted"),
@@ -435,8 +413,8 @@ fn ac13_a_justification_with_market_value_is_refused() {
         }
         let null = case.with(&[(&justification, Some(Value::Null))]);
         assert_eq!(
-            ok(case.method, &null)["value"],
-            ok(case.method, &case.input)["value"],
+            run_ok(case.method, &null)["value"],
+            run_ok(case.method, &case.input)["value"],
             "{}",
             case.method
         );
@@ -450,7 +428,10 @@ fn ac13a_a_prescribed_reference_without_prescribed_is_refused() {
     for case in cases() {
         let at = case.pointer("prescribed_reference");
         let reference = case.pointer("capital_structure_reference");
-        for value in REFERENCES.iter().filter(|r| **r != "prescribed") {
+        for value in CAPITAL_STRUCTURE_REFERENCES
+            .iter()
+            .filter(|r| **r != "prescribed")
+        {
             for text in ["art. 5", ""] {
                 let input = case.with(&[
                     ("capital_structure_reference", Some(json!(value))),
@@ -470,7 +451,7 @@ fn ac13a_a_prescribed_reference_without_prescribed_is_refused() {
                 ("capital_structure_reference", Some(json!(value))),
                 ("prescribed_reference", Some(Value::Null)),
             ]);
-            ok(case.method, &input);
+            run_ok(case.method, &input);
         }
     }
 }
@@ -494,7 +475,7 @@ fn ac24_prescribed_requires_its_reference() {
                 Some(&[&at, &reference]),
             );
         }
-        let out = ok(
+        let out = run_ok(
             case.method,
             &case.with(&[
                 ("capital_structure_reference", Some(json!("prescribed"))),
@@ -514,7 +495,7 @@ fn ac24_prescribed_requires_its_reference() {
             .as_array()
             .unwrap()
             .is_empty());
-        assert_eq!(out["value"], ok(case.method, &case.input)["value"]);
+        assert_eq!(out["value"], run_ok(case.method, &case.input)["value"]);
     }
 }
 
@@ -570,13 +551,13 @@ fn ac13b_companions_without_their_premium_are_refused() {
     assert_eq!(entries[1]["pointer"], "/specific_risk_justification");
     let golden = golden_case("coc.cost_of_equity/capm-with-premia.yaml");
     assert_eq!(
-        ok(method, &golden.0)["value"]["cost_of_equity"],
+        run_ok(method, &golden.0)["value"]["cost_of_equity"],
         golden.1["cost_of_equity"]
     );
     assert_eq!(golden.1["cost_of_equity"], "0.1355");
     let basic = golden_case("coc.cost_of_equity/capm-basic.yaml");
     assert_eq!(
-        ok(method, &basic.0)["value"]["cost_of_equity"],
+        run_ok(method, &basic.0)["value"]["cost_of_equity"],
         basic.1["cost_of_equity"]
     );
     assert_eq!(basic.1["cost_of_equity"], "0.09");
@@ -733,7 +714,7 @@ fn ac18_the_fields_of_each_procedure() {
     // `median` accepts a comparable given as D/E.
     let mut median = ratio_only.clone();
     median["sector_debt_to_equity_measure"] = json!("median");
-    ok(method, &median);
+    run_ok(method, &median);
     // `procedure` is required and closed.
     let mut no_procedure = procedure_one();
     no_procedure.as_object_mut().unwrap().remove("procedure");
@@ -747,4 +728,70 @@ fn ac18_the_fields_of_each_procedure() {
     let mut average_first = procedure_one();
     average_first["procedure"] = json!("average_first");
     assert_one(method, &average_first, "/procedure", "enum", None);
+}
+
+/// Code review of #602 (S3, S4): the messages name each field as the method does
+/// (`peers[i].tax_rate`) and every refusal says how to resolve it.
+#[test]
+fn the_messages_and_fixes_of_the_peer_refusals() {
+    let method = "coc.beta_peers";
+    let mut debt_only = procedure_two();
+    peer_mut(&mut debt_only, 1).remove("equity");
+    let (report, _) = refused(method, &debt_only);
+    assert!(
+        report["message"]
+            .as_str()
+            .unwrap()
+            .contains("peers[1]: `debt` is given without `equity`"),
+        "{report:#}"
+    );
+    assert_eq!(
+        report["fix"],
+        "give both `debt` and `equity`, or `debt_to_equity` instead"
+    );
+    let mut equity_only = procedure_two();
+    peer_mut(&mut equity_only, 1).remove("debt");
+    let (report, _) = refused(method, &equity_only);
+    assert!(
+        report["message"]
+            .as_str()
+            .unwrap()
+            .contains("peers[1]: `equity` is given without `debt`"),
+        "{report:#}"
+    );
+    let mut no_tax = procedure_one();
+    peer_mut(&mut no_tax, 3).remove("tax_rate");
+    let (report, _) = refused(method, &no_tax);
+    assert!(
+        report["message"]
+            .as_str()
+            .unwrap()
+            .contains("the procedure `unlever_each_then_aggregate` requires `peers[3].tax_rate`"),
+        "{report:#}"
+    );
+    assert_eq!(
+        report["fix"],
+        "give `peers[3].tax_rate`, or change `procedure`"
+    );
+    let mut tax_in_two = procedure_two();
+    peer_mut(&mut tax_in_two, 0).insert("tax_rate".into(), json!("0.24"));
+    let (report, _) = refused(method, &tax_in_two);
+    assert!(
+        report["message"]
+            .as_str()
+            .unwrap()
+            .contains("`peers[0].tax_rate` is not used by the procedure `aggregate_then_unlever`"),
+        "{report:#}"
+    );
+    assert_eq!(report["fix"], "remove the field, or change `procedure`");
+    let mut no_sector_rate = procedure_two();
+    no_sector_rate
+        .as_object_mut()
+        .unwrap()
+        .remove("sector_tax_rate");
+    let (report, _) = refused(method, &no_sector_rate);
+    assert_eq!(
+        report["fix"],
+        "give `sector_tax_rate`, or change `procedure`"
+    );
 }

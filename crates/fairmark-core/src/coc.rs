@@ -122,6 +122,22 @@ fn given_text(text: Option<&str>) -> Option<&str> {
     text.map(str::trim).filter(|t| !t.is_empty())
 }
 
+/// The [`Declarations`] of an input type, from the names of its basis field and of the
+/// justification of that field: the name of the basis field is written once, as the field.
+macro_rules! declaration_set {
+    ($input:expr, $prefix:literal, $basis:ident, $justification:ident) => {
+        Declarations {
+            prefix: $prefix,
+            basis_field: stringify!($basis),
+            basis: $input.$basis,
+            justification: $input.$justification.as_deref(),
+            reference: $input.capital_structure_reference,
+            prescribed_reference: $input.prescribed_reference.as_deref(),
+            debt: $input.debt_definition,
+        }
+    };
+}
+
 /// The declaration set of one ratio (SPEC-0003 R11 to R14), read from the input of a method:
 /// one definition of the checks and the conventions for the four methods that take one. The
 /// declarations are read only here, never by the arithmetic, so they change no number (R14).
@@ -206,10 +222,10 @@ impl Declarations<'_> {
     /// The echo of every declaration in the conventions (R14) and, with `book_value`, warning
     /// FM-W023 at the basis field (R19). Called after [`Declarations::check`] passed.
     fn write(&self, ex: &mut Explain) {
-        let lead = if self.prefix.is_empty() {
-            ""
-        } else {
-            "relever: "
+        // `relever: ` for the set at `/relever`: the echo names the object that holds it.
+        let lead = match self.prefix.trim_start_matches('/') {
+            "" => String::new(),
+            holder => format!("{holder}: "),
         };
         let mut basis = format!(
             "{lead}{}: {}, declared (changes no number)",
@@ -441,15 +457,12 @@ pub struct BetaReleverInput {
 
 impl BetaReleverInput {
     fn declarations(&self) -> Declarations<'_> {
-        Declarations {
-            prefix: "",
-            basis_field: "debt_to_equity_basis",
-            basis: self.debt_to_equity_basis,
-            justification: self.debt_to_equity_basis_justification.as_deref(),
-            reference: self.capital_structure_reference,
-            prescribed_reference: self.prescribed_reference.as_deref(),
-            debt: self.debt_definition,
-        }
+        declaration_set!(
+            self,
+            "",
+            debt_to_equity_basis,
+            debt_to_equity_basis_justification
+        )
     }
 }
 
@@ -645,15 +658,12 @@ pub struct BetaPeersInput {
 
 impl BetaPeersInput {
     fn declarations(&self) -> Declarations<'_> {
-        Declarations {
-            prefix: "",
-            basis_field: "debt_to_equity_basis",
-            basis: self.debt_to_equity_basis,
-            justification: self.debt_to_equity_basis_justification.as_deref(),
-            reference: self.capital_structure_reference,
-            prescribed_reference: self.prescribed_reference.as_deref(),
-            debt: self.debt_definition,
-        }
+        declaration_set!(
+            self,
+            "",
+            debt_to_equity_basis,
+            debt_to_equity_basis_justification
+        )
     }
 }
 
@@ -702,10 +712,27 @@ struct PeerTerms {
 }
 
 /// `FM-E001` `requires` (decision Q4): a field of the other procedure.
+/// The field at a JSON pointer named as in the messages of this module, the inverse of
+/// [`pointer`]: `/peers/0/tax_rate` is `peers[0].tax_rate`.
+fn field_name(pointer: &str) -> String {
+    let mut name = String::new();
+    for token in pointer.trim_start_matches('/').split('/') {
+        if token.bytes().all(|b| b.is_ascii_digit()) && !token.is_empty() {
+            name.push_str(&format!("[{token}]"));
+        } else {
+            if !name.is_empty() {
+                name.push('.');
+            }
+            name.push_str(token);
+        }
+    }
+    name
+}
+
 fn other_procedure_error(pointer: &str, procedure: &str) -> FairmarkError {
     FairmarkError::invalid(format!(
         "`{field}` is not used by the procedure `{procedure}`",
-        field = pointer.trim_start_matches('/').replace('/', ".")
+        field = field_name(pointer)
     ))
     .at(pointer, Reason::Requires)
     .between([pointer, "/procedure"])
@@ -714,12 +741,11 @@ fn other_procedure_error(pointer: &str, procedure: &str) -> FairmarkError {
 
 /// `FM-E001` `missing`: a field the procedure chosen needs.
 fn procedure_field_missing(pointer: &str, procedure: &str) -> FairmarkError {
-    FairmarkError::invalid(format!(
-        "the procedure `{procedure}` requires `{field}`",
-        field = pointer.trim_start_matches('/').replace('/', ".")
-    ))
-    .at(pointer, Reason::Missing)
-    .between([pointer, "/procedure"])
+    let field = field_name(pointer);
+    FairmarkError::invalid(format!("the procedure `{procedure}` requires `{field}`"))
+        .at(pointer, Reason::Missing)
+        .between([pointer, "/procedure"])
+        .fix(format!("give `{field}`, or change `procedure`"))
 }
 
 /// The form of the D/E of comparable `i` (R16), its errors recorded in `found`.
@@ -810,16 +836,17 @@ fn check_peer_leverage(
             None
         }
         (None, debt, _) => {
-            let absent = if debt.is_none() {
-                debt_at.clone()
+            let (given, absent, absent_at) = if debt.is_none() {
+                ("equity", "debt", debt_at.clone())
             } else {
-                equity_at.clone()
+                ("debt", "equity", equity_at.clone())
             };
             found.push(
                 FairmarkError::invalid(format!(
-                    "peers[{i}]: `debt` and `equity` are given together"
+                    "peers[{i}]: `{given}` is given without `{absent}`"
                 ))
-                .at(absent, Reason::Missing)
+                .at(absent_at, Reason::Missing)
+                .fix("give both `debt` and `equity`, or `debt_to_equity` instead")
                 .between([debt_at, equity_at])
                 .reads([de_at]),
             );
@@ -1018,11 +1045,26 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
          sector D/E and the sector tax rate)"
     });
     formula_conventions(&mut ex, input.formula);
-    ex.convention(crate::num::formulas_convention(if each {
-        "the leverage factors, the unlevered betas, the mean, the median and the relevered beta"
+    // The D/E of a comparable is a formula only when it is given as amounts.
+    let ratios = if terms
+        .leverage
+        .iter()
+        .any(|l| matches!(l, PeerLeverage::Amounts { .. }))
+    {
+        "the debt-to-equity ratios, "
     } else {
-        "the debt-to-equity ratios, the sector debt-to-equity ratio, the mean, the median, the \
-         leverage factors, the unlevered beta and the relevered beta"
+        ""
+    };
+    ex.convention(crate::num::formulas_convention(&if each {
+        format!(
+            "{ratios}the leverage factors, the unlevered betas, the means, the medians and the \
+             relevered beta"
+        )
+    } else {
+        format!(
+            "{ratios}the sector debt-to-equity ratio, the mean, the median, the leverage factors, \
+             the unlevered beta and the relevered beta"
+        )
     }));
     ex.convention(crate::num::totals_convention(if each {
         "the sum of the unlevered betas and the sum of the levered betas"
@@ -1266,15 +1308,12 @@ pub struct Relever {
 
 impl Relever {
     fn declarations(&self) -> Declarations<'_> {
-        Declarations {
-            prefix: "/relever",
-            basis_field: "debt_to_equity_basis",
-            basis: self.debt_to_equity_basis,
-            justification: self.debt_to_equity_basis_justification.as_deref(),
-            reference: self.capital_structure_reference,
-            prescribed_reference: self.prescribed_reference.as_deref(),
-            debt: self.debt_definition,
-        }
+        declaration_set!(
+            self,
+            "/relever",
+            debt_to_equity_basis,
+            debt_to_equity_basis_justification
+        )
     }
 }
 
@@ -1735,15 +1774,7 @@ pub struct WaccInput {
 
 impl WaccInput {
     fn declarations(&self) -> Declarations<'_> {
-        Declarations {
-            prefix: "",
-            basis_field: "weight_basis",
-            basis: self.weight_basis,
-            justification: self.weight_basis_justification.as_deref(),
-            reference: self.capital_structure_reference,
-            prescribed_reference: self.prescribed_reference.as_deref(),
-            debt: self.debt_definition,
-        }
+        declaration_set!(self, "", weight_basis, weight_basis_justification)
     }
 }
 

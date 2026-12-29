@@ -5,31 +5,10 @@
 #[allow(dead_code)]
 mod common;
 
+use common::{conventions, run_ok, CAPITAL_STRUCTURE_REFERENCES};
+
 use fairmark_core::{codes, run, Methods, CATALOGUE};
 use serde_json::{json, Map, Value};
-
-const REFERENCES: [&str; 6] = [
-    "current",
-    "target",
-    "industry",
-    "planned_by_buyer",
-    "implied_by_valuation",
-    "prescribed",
-];
-
-fn ok(method: &str, input: &Value) -> Value {
-    run(method, &input.to_string())
-        .unwrap_or_else(|e| panic!("{method} refused {input}: {e} {:?}", e.to_report()))
-}
-
-fn conventions(out: &Value) -> Vec<String> {
-    out["explain"]["conventions"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|c| c.as_str().unwrap().to_owned())
-        .collect()
-}
 
 fn golden(relative: &str) -> Value {
     let path = common::repository("tests/golden").join(relative);
@@ -54,7 +33,7 @@ fn declared(field: &str, value: &str) -> String {
 
 #[test]
 fn ac8_wacc_version_4_keeps_the_values_of_version_3() {
-    let out = ok(
+    let out = run_ok(
         "coc.wacc",
         &json!({"cost_of_equity": "0.0852", "pre_tax_cost_of_debt": "0.055", "tax_rate": "0.24",
                 "debt_to_equity": "0.5", "weight_basis": "market_value",
@@ -97,7 +76,7 @@ fn set_of(method: &str) -> Option<(&'static str, &'static str)> {
 /// (`book_value` with its justification) and two debt definitions.
 fn combinations(basis: &str) -> Vec<Map<String, Value>> {
     let mut out = Vec::new();
-    for reference in REFERENCES {
+    for reference in CAPITAL_STRUCTURE_REFERENCES {
         for book in [false, true] {
             for debt in ["gross", "net"] {
                 let mut set = Map::new();
@@ -135,6 +114,37 @@ fn outcome(method: &str, input: &Value) -> Value {
     }
 }
 
+/// Every expected value of a golden case in `value`, within the tolerance of the case (0 when
+/// it states none); `'null'` expects `null`.
+fn matches_expect(value: &Value, expect: &Value, tolerance: &Value, path: &std::path::Path) {
+    use rust_decimal::Decimal;
+    let tolerance: Decimal = tolerance
+        .as_str()
+        .map_or(Decimal::ZERO, |t| t.parse().unwrap());
+    for (key, want) in expect.as_object().unwrap() {
+        let at = if key.starts_with('/') {
+            key.clone()
+        } else {
+            format!("/{key}")
+        };
+        let got = value.pointer(&at).unwrap_or(&Value::Null);
+        let want = want.as_str().unwrap();
+        if want == "null" {
+            assert!(got.is_null(), "{} {at}: {got}", path.display());
+            continue;
+        }
+        let (got, want): (Decimal, Decimal) = (
+            got.as_str().unwrap().parse().unwrap(),
+            want.parse().unwrap(),
+        );
+        assert!(
+            (got - want).abs() <= tolerance,
+            "{} {at}: {got} against {want}",
+            path.display()
+        );
+    }
+}
+
 /// AC9: on every golden input of the four methods that carries a declaration set, the 24
 /// combinations give the same value and steps, or the same error report, as the golden input.
 #[test]
@@ -165,6 +175,9 @@ fn ac9_the_declarations_change_no_number() {
             "{}: the golden input gives its expected kind of result",
             path.display()
         );
+        if let Some(expect) = case.get("expect") {
+            matches_expect(&base["value"], expect, &case["tolerance"], &path);
+        }
         for set in combinations(basis) {
             let mut changed = input.clone();
             let target = if prefix.is_empty() {
@@ -199,7 +212,7 @@ fn ac9_the_declarations_change_no_number() {
 
 #[test]
 fn ac14_beta_relever_version_4() {
-    let out = ok(
+    let out = run_ok(
         "coc.beta_relever",
         &json!({"beta": "0.8", "direction": "relever", "debt_to_equity": "0.5",
                 "tax_rate": "0.24", "formula": "hamada", "debt_to_equity_basis": "market_value",
@@ -210,7 +223,7 @@ fn ac14_beta_relever_version_4() {
     let conv = conventions(&out);
     assert!(conv.contains(&declared("debt_to_equity_basis", "market_value")));
     let case = golden("coc.beta_relever/damodaran-studio-unlever.yaml");
-    let out = ok("coc.beta_relever", &case["input"]);
+    let out = run_ok("coc.beta_relever", &case["input"]);
     let want: rust_decimal::Decimal = case["expect"]["beta"].as_str().unwrap().parse().unwrap();
     let got: rust_decimal::Decimal = out["value"]["beta"].as_str().unwrap().parse().unwrap();
     let tolerance: rust_decimal::Decimal = case["tolerance"].as_str().unwrap().parse().unwrap();
@@ -235,7 +248,7 @@ fn not_computed(out: &Value) -> Vec<(String, String)> {
 
 #[test]
 fn ac15_procedure_one_keeps_version_3_and_adds_the_levered_statistics() {
-    let out = ok(
+    let out = run_ok(
         "coc.beta_peers",
         &golden("coc.beta_peers/five-peers-median.yaml")["input"],
     );
@@ -260,7 +273,7 @@ fn ac15_procedure_one_keeps_version_3_and_adds_the_levered_statistics() {
     assert!(conv.iter().any(|c| c
         == "procedure: unlever_each_then_aggregate (each comparable unlevered at its own D/E \
             and tax rate, then the statistic of the unlevered betas)"));
-    let out = ok(
+    let out = run_ok(
         "coc.beta_peers",
         &golden("coc.beta_peers/three-peers-mean-harris-pringle.yaml")["input"],
     );
@@ -279,7 +292,10 @@ fn ac16_a_comparable_given_as_amounts() {
     peer.remove("debt_to_equity");
     peer.insert("debt".into(), json!("40"));
     peer.insert("equity".into(), json!("100"));
-    let (a, b) = (ok("coc.beta_peers", &base), ok("coc.beta_peers", &amounts));
+    let (a, b) = (
+        run_ok("coc.beta_peers", &base),
+        run_ok("coc.beta_peers", &amounts),
+    );
     assert_eq!(a["value"], b["value"]);
     assert_eq!(step(&b, "Debt-to-equity ratio, Peer A")["value"], "0.4");
     assert_eq!(
@@ -288,7 +304,7 @@ fn ac16_a_comparable_given_as_amounts() {
     );
     let mut thousands = amounts.clone();
     thousands["peers"][0]["equity"] = json!("1.500");
-    let out = ok("coc.beta_peers", &thousands);
+    let out = run_ok("coc.beta_peers", &thousands);
     let warnings = out["diagnostics"]["warnings"].as_array().unwrap();
     assert!(
         warnings
@@ -305,7 +321,7 @@ fn ac19_procedure_two_lists_the_unlevered_outputs_not_computed() {
         "median-hamada-median.yaml",
         "aggregate-harris-pringle-debt-beta-tie.yaml",
     ] {
-        let out = ok(
+        let out = run_ok(
             "coc.beta_peers",
             &golden(&format!("coc.beta_peers/{case}"))["input"],
         );
@@ -354,7 +370,7 @@ fn ac19_procedure_two_lists_the_unlevered_outputs_not_computed() {
             step(&out, label);
         }
     }
-    let out = ok(
+    let out = run_ok(
         "coc.beta_peers",
         &golden("coc.beta_peers/aggregate-hamada-mean.yaml")["input"],
     );
@@ -428,7 +444,7 @@ fn ac21_fm_w023_is_in_the_catalogue() {
 #[test]
 fn ac23_cost_of_equity_takes_the_set_inside_relever() {
     let case = golden("coc.cost_of_equity/relevered-beta.yaml");
-    let out = ok("coc.cost_of_equity", &case["input"]);
+    let out = run_ok("coc.cost_of_equity", &case["input"]);
     assert_eq!(out["meta"]["method_version"], "4");
     assert_eq!(out["value"]["cost_of_equity"], "0.0852");
     assert_eq!(out["value"]["levered_beta"], "1.104");
@@ -479,7 +495,102 @@ fn ac23_cost_of_equity_takes_the_set_inside_relever() {
     assert_eq!(report["pointer"], "/debt_definition");
     assert_eq!(report["reason"], "unknown_field");
     let basic = golden("coc.cost_of_equity/capm-basic.yaml");
-    let out = ok("coc.cost_of_equity", &basic["input"]);
+    let out = run_ok("coc.cost_of_equity", &basic["input"]);
     assert_eq!(out["value"]["cost_of_equity"], "0.09");
     assert!(!conventions(&out).iter().any(|c| c.contains("declared")));
+}
+
+// ---------------------------------------------------------------- R14, decision 18
+
+/// R14 as clarified by decision 18: with `unlever_each_then_aggregate` the steps of version 3
+/// keep their order and values, followed by the three steps of the levered statistics. Values
+/// recomputed with Python `fractions` from the closed forms: k_i = (1 − t_i) × D/E_i, β_U,i =
+/// β_L,i / (1 + k_i), each rounded once; the sum and the mean of the unlevered betas; the median
+/// is Peer B; k* = 0.76 × 0.5; β_L = 0.95 / 1.15 × 1.38 = 1.14; Σ β_L = 5.33, mean 1.066,
+/// median 1.05.
+#[test]
+fn procedure_one_keeps_the_steps_of_version_3_then_the_levered_statistics() {
+    let out = run_ok(
+        "coc.beta_peers",
+        &golden("coc.beta_peers/five-peers-median.yaml")["input"],
+    );
+    let steps: Vec<(&str, &str)> = out["explain"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| (s["label"].as_str().unwrap(), s["value"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ("Leverage factor, Peer A", "0.304"),
+            ("Unlevered beta, Peer A", "0.8819018404907975460122699387"),
+            ("Leverage factor, Peer B", "0.15"),
+            ("Unlevered beta, Peer B", "0.8260869565217391304347826087"),
+            ("Leverage factor, Peer C", "0.5925"),
+            ("Unlevered beta, Peer C", "0.8163265306122448979591836735"),
+            ("Leverage factor, Peer D", "0.266"),
+            ("Unlevered beta, Peer D", "0.8293838862559241706161137441"),
+            ("Leverage factor, Peer E", "0.072"),
+            ("Unlevered beta, Peer E", "0.8208955223880597014925373134"),
+            ("Sum of unlevered betas", "4.1745947362687654465148872784"),
+            ("Mean unlevered beta", "0.8349189472537530893029774557"),
+            ("Median unlevered beta", "0.8260869565217391304347826087"),
+            ("Leverage factor, target", "0.38"),
+            ("Relevered beta at the target structure", "1.14"),
+            ("Sum of levered betas", "5.33"),
+            ("Mean levered beta", "1.066"),
+            ("Median levered beta", "1.05"),
+        ]
+    );
+}
+
+/// The convention of the closed formulas names the D/E of the comparables only when one of them
+/// is given as amounts, and the means and medians of both statistics in procedure 1.
+#[test]
+fn the_formulas_convention_names_what_is_computed() {
+    let formulas = |out: &Value| {
+        conventions(out)
+            .into_iter()
+            .find(|c| c.starts_with("closed formulas: "))
+            .expect("the convention of the closed formulas")
+    };
+    let ratios = golden("coc.beta_peers/five-peers-median.yaml")["input"].clone();
+    let text = formulas(&run_ok("coc.beta_peers", &ratios));
+    assert!(
+        text.starts_with(
+            "closed formulas: the leverage factors, the unlevered betas, the means, the medians \
+             and the relevered beta,"
+        ),
+        "{text}"
+    );
+    let mut amounts = ratios.clone();
+    let peer = amounts["peers"][0].as_object_mut().unwrap();
+    peer.remove("debt_to_equity");
+    peer.insert("debt".into(), json!("40"));
+    peer.insert("equity".into(), json!("100"));
+    let text = formulas(&run_ok("coc.beta_peers", &amounts));
+    assert!(
+        text.starts_with("closed formulas: the debt-to-equity ratios, the leverage factors,"),
+        "{text}"
+    );
+    let sector = golden("coc.beta_peers/aggregate-hamada-mean.yaml")["input"].clone();
+    let text = formulas(&run_ok("coc.beta_peers", &sector));
+    assert!(
+        text.starts_with("closed formulas: the debt-to-equity ratios, the sector debt-to-equity"),
+        "{text}"
+    );
+    let mut median = sector.clone();
+    median["sector_debt_to_equity_measure"] = json!("median");
+    for (i, de) in ["0.4", "0.1", "0.6"].iter().enumerate() {
+        let peer = median["peers"][i].as_object_mut().unwrap();
+        peer.remove("debt");
+        peer.remove("equity");
+        peer.insert("debt_to_equity".into(), json!(de));
+    }
+    let text = formulas(&run_ok("coc.beta_peers", &median));
+    assert!(
+        text.starts_with("closed formulas: the sector debt-to-equity ratio,"),
+        "{text}"
+    );
 }
