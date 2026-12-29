@@ -1196,3 +1196,223 @@ def test_t39_every_amount_wrapper_keeps_version_5() -> None:
     old = ref.schedule_every_amount(*args, 2, "half_up")
     new = ref.schedule_exact(*args, places=2, mode="half_up", refuse_zero_last=False)
     assert _rows(old) == _rows(new)
+
+
+# ------------------------------------------- SPEC-0009 Amendment B, the engine (task T41)
+#
+# The seeded checks of AC34, AC43, AC48, AC54 and AC55 against the exact reference.
+
+B_SEED = 20261229
+
+
+def _schedule_rows(got: Any) -> list[Any]:
+    return [
+        ref.ExactRow(
+            r["period"],
+            Fraction(r["instalment"]),
+            Fraction(r["interest_portion"]),
+            Fraction(r["principal_portion"]),
+            Fraction(r["outstanding_balance"]),
+            Fraction(0),
+            r["time"],
+        )
+        for r in got.rows
+    ]
+
+
+def test_ac34_the_analytical_instalment_is_the_regular_instalment_of_its_schedule() -> None:
+    rng = random.Random(B_SEED)
+    for _ in range(60):
+        principal = f"{rng.randrange(1, 10**7)}.{rng.randrange(100):02d}"
+        rate = rng.choice(["0", "0.004", "0.01", "0.05", "-0.01", "0.3"])
+        n = rng.choice([1, 2, 3, 12, 60, 360])
+        timing = rng.choice(["ordinary", "due"])
+        balloon = "0" if rng.random() < 0.5 else str(D(principal) * D("0.2"))
+        common = {
+            "principal": principal,
+            "periodic_rate": rate,
+            "number_of_instalments": n,
+            "timing": timing,
+            "balloon_amount": balloon,
+            "regime": "analytical",
+        }
+        level = fm.run("loans.instalment", common)
+        plan = fm.run("loans.amortisation_schedule", {**common, "amortisation_type": "french"})
+        assert level.value["scale"] == plan.value["scale"], common
+        assert level.instalment == D(plan.rows[0]["instalment"]), common
+        want = ref.instalment_exact(Fraction(principal), Fraction(rate), n, timing, F(balloon))
+        assert Fraction(level.instalment) == want.instalment, common
+
+
+def test_ac48_the_schedules_returned_are_equivalent_up_to_their_rounding() -> None:
+    """R48 on seeded schedules of the three types in both timings and both regimes: every row
+    equals the exact reference, the exact plan has present value P, and the plan returned
+    differs from P by the discounted net rounding of interest."""
+    rng = random.Random(B_SEED + 1)
+    compared = 0
+    for _ in range(90):
+        kind = rng.choice(["french", "fixed_amortisation_schedule", "bullet"])
+        timing = rng.choice(["ordinary", "due"])
+        rate = rng.choice(["0", "0.01", "0.05", "0.1", "-0.05", "-0.6", "1"])
+        n = rng.choice([1, 2, 3, 5, 12, 60])
+        places = rng.randrange(0, 4)
+        principal = Fraction(rng.randrange(100, 10**8), 10**places)
+        grace, balloon = 0, Fraction(0)
+        payload: dict[str, Any] = {
+            "principal": ref.decimal_text(principal),
+            "periodic_rate": rate,
+            "number_of_instalments": n,
+            "timing": timing,
+            "amortisation_type": kind,
+        }
+        if kind != "bullet" and n > 1:
+            grace = rng.randrange(0, n)
+            balloon = ref.round_fraction(principal * rng.randrange(0, 40) / 100, places, "half_up")
+            payload |= {
+                "principal_grace_periods": grace,
+                "balloon_amount": ref.decimal_text(balloon),
+            }
+        contractual = rng.random() < 0.5
+        mode = rng.choice(["half_up", "half_even"])
+        if contractual:
+            payload |= {
+                "regime": "contractual",
+                "rounding": {"decimal_places": places, "mode": mode, "applies_to": "every_amount"},
+            }
+        else:
+            payload["regime"] = "analytical"
+        i = Fraction(rate)
+        kw: dict[str, Any] = {"timing": timing, "grace": grace, "balloon": balloon}
+        want = ref.schedule_exact(
+            principal, i, n, kind, **kw, **({"places": places, "mode": mode} if contractual else {})
+        )
+        exact = ref.schedule_exact(principal, i, n, kind, **kw, exact_plan=True)
+        assert ref.present_value_exact(exact.rows, i) == principal, payload
+        try:
+            got = fm.run("loans.amortisation_schedule", payload)
+        except fm.FairmarkError as err:
+            assert err.code == want.error, (payload, err.code, want.error)
+            continue
+        assert want.error is None, payload
+        rows = _schedule_rows(got)
+        for row, expected in zip(rows, want.rows, strict=True):
+            assert (row.period, row.time, row.instalment, row.interest, row.principal) == (
+                expected.period,
+                expected.time,
+                expected.instalment,
+                expected.interest,
+                expected.principal,
+            ), (payload, row.period)
+            assert row.balance == expected.balance, (payload, row.period)
+        assert Fraction(got.final_adjustment) == want.final_adjustment, payload
+        gap = ref.present_value_exact(want.rows, i) - principal
+        assert gap == ref.discounted_interest_rounding(want.rows, i), payload
+        compared += 1
+    assert compared >= 45, compared
+
+
+def _round_trip_loans(count: int) -> list[tuple[str, str, int, str]]:
+    rng = random.Random(570_283)
+    loans = []
+    for _ in range(count):
+        principal = rng.choice(
+            ["150", "10000", "250000.37", "829357.22", f"{rng.randrange(1, 10**9)}"]
+        )
+        n = rng.choice([1, 2, 3, 12, 60, 120, 360, 1200, 5000, 9999])
+        rate = rng.choice(["0", "0.004", "0.0123456789", "-0.000000001", "-0.05", "0.05", "0.3"])
+        loans.append((principal, rate, n, rng.choice(["ordinary", "due"])))
+    return loans
+
+
+def _round_trip(regime: str, count: int) -> dict[str, Any]:
+    """AC43 and AC55: the instalment of `loans.instalment` given back to
+    `loans.number_of_instalments`, per regime; the shares of FM-W025 and FM-W022 and the
+    distribution of N0 - n."""
+    figures: dict[str, Any] = {"loans": 0, "FM-W025": 0, "FM-W022": 0, "shift": {}}
+    for principal, rate, n, timing in _round_trip_loans(count):
+        rounding = {"decimal_places": 2, "mode": "half_even"}
+        extra: dict[str, Any] = {"regime": regime}
+        if regime == "contractual":
+            extra["rounding"] = rounding
+        try:
+            given = fm.run(
+                "loans.instalment",
+                {
+                    "principal": principal,
+                    "periodic_rate": rate,
+                    "number_of_instalments": n,
+                    "timing": timing,
+                    **extra,
+                },
+            )
+        except fm.FairmarkError:
+            continue
+        a = given.value["instalment"]
+        if a <= 0:
+            continue
+        try:
+            out = fm.run(
+                "loans.number_of_instalments",
+                {
+                    "principal": principal,
+                    "periodic_rate": rate,
+                    "instalment": format(a, "f"),
+                    "timing": timing,
+                    **extra,
+                },
+            )
+        except fm.FairmarkError as error:
+            assert error.code in ("FM-E021", "FM-E001"), (principal, rate, n, error)
+            continue
+        places = 2 if regime == "contractual" else None
+        want = ref.number_of_instalments_v5(
+            Fraction(principal), Fraction(rate), Fraction(a), timing, places
+        )
+        codes = [w["code"] for w in out.warnings]
+        assert out.number_of_instalments == want.count, (principal, rate, n, timing)
+        assert Fraction(out.final_instalment) == want.final, (principal, rate, n, timing)
+        assert ("FM-W025" in codes) == want.notice, (principal, rate, n, codes)
+        assert ("FM-W022" in codes) == want.depends_on_last_digit, (principal, rate, n, codes)
+        assert want.final_exact > 0  # AC54: the exact final instalment is never 0
+        exact = ref.exact_level_instalment(Fraction(principal), Fraction(rate), n, timing)
+        if want.n_lo == want.n_hi and not want.depends_on_last_digit:
+            if Fraction(a) >= exact:
+                assert want.count == n and not want.notice, (principal, rate, n)
+            else:
+                assert want.count == n + 1 and want.notice, (principal, rate, n)
+        figures["loans"] += 1
+        figures["FM-W025"] += want.notice
+        figures["FM-W022"] += want.depends_on_last_digit
+        shift = want.count - n
+        figures["shift"][shift] = figures["shift"].get(shift, 0) + 1
+    return figures
+
+
+def _figures_table(analytical: dict[str, Any], contractual: dict[str, Any]) -> str:
+    def row(name: str, f: dict[str, Any]) -> str:
+        shifts = ", ".join(f"{k:+d}: {v}" for k, v in sorted(f["shift"].items()))
+        return f"| {name} | {f['loans']} | {f['FM-W025']} | {f['FM-W022']} | {shifts} |"
+
+    return "\n".join(
+        [
+            "| Regime | Loans | FM-W025 | FM-W022 | N0 \u2212 n: loans |",
+            "| --- | --- | --- | --- | --- |",
+            row("analytical", analytical),
+            row("contractual, 2 places, half_even", contractual),
+        ]
+    )
+
+
+def test_ac43_ac55_the_round_trip_in_both_regimes() -> None:
+    """AC43 per regime on the seeded loans (60, 520 with FAIRMARK_FULL_LOAN_SAMPLE=1) and, on
+    the full sample, AC55: the figures published on the methodology page of
+    `loans.number_of_instalments` (seed 570283)."""
+    count = 520 if full_loan_sample() else 60
+    analytical = _round_trip("analytical", count)
+    contractual = _round_trip("contractual", count)
+    table = _figures_table(analytical, contractual)
+    print(f"\nAC55 ({count} seeded loans, seed 570283):\n{table}")
+    assert analytical["loans"] >= count // 2 and contractual["loans"] >= count // 2
+    if count == 520:
+        page = (ROOT / "docs/en/methods/loans-number-of-instalments.md").read_text()
+        assert table in page, "the page does not publish the figures measured"

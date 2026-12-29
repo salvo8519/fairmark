@@ -51,3 +51,25 @@ conventions:
   - 'rate form (b)'
   - 'rounding: 2 decimal places, half_even'
   - 'balloon amount: 0.2 (given)'
+# SPEC-0009 Amendment B R43 (AC41).
+- input:
+    principal: '1000'
+    periodic_rate: '0.1'
+    number_of_instalments: 3
+    timing: due
+    regime: analytical
+  expect:
+  - 'analytical: every amount at one common scale of 24 decimal places derived from the principal, half_even, not a currency unit'
+  - 'X = 3300, q = 4, s0 = 24'
+  - 'interest of each period on its opening balance first, rounded once; principal portion by difference; closing balance by difference; the last principal portion repays the opening balance'
+- input:
+    principal: '1000'
+    periodic_rate: '0.1'
+    number_of_instalments: 3
+    timing: ordinary
+    regime: contractual
+    rounding:
+      decimal_places: 2
+      mode: half_up
+  expect:
+  - 'contractual: every amount rounded to 2 decimal places, half_up, as chosen by the analyst'

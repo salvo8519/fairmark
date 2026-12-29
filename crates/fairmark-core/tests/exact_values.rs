@@ -572,3 +572,28 @@ fn a_negative_operand_after_an_operator_is_in_parentheses() {
     );
     assert_eq!(at(&out, "/value/cost_of_equity"), d("0.08"));
 }
+
+/// SPEC-0009 Amendment B AC42 (R45): the loan of AC29 under `analytical` (n = 10000,
+/// X = 10000 × 48394.12… = 483941205.8…, q = 9, s0 = 19, places(A) = 7, so s = 19 and
+/// e_A = 5 × 10^-20) has N0 = 291 instalments, as in version 4, and the final instalment
+/// 2.6896843895113554987789218262, the exact amount owed rounded once to a decimal, not to the
+/// grid, with neither FM-W025 nor FM-W022 (Python `fractions`, `scripts/reference_loans.py`).
+#[test]
+fn ac42_the_final_instalment_is_the_exact_amount_owed_in_both_regimes() {
+    let out = ok(
+        "loans.number_of_instalments",
+        &json!({"principal": "48310.1", "periodic_rate": "0.001739192908556241331787973",
+                "instalment": "212.2480531", "timing": "ordinary", "regime": "analytical"}),
+    );
+    assert_eq!(out["value"]["number_of_instalments"], 291);
+    assert_eq!(out["value"]["scale"], 19);
+    assert_eq!(
+        at(&out, "/value/final_instalment"),
+        d("2.6896843895113554987789218262")
+    );
+    assert!(out["diagnostics"]["warnings"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert_eq!(version(&out), "5");
+}

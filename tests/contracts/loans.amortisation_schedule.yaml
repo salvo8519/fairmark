@@ -140,3 +140,46 @@ conventions:
       applies_to: constant_amount
   expect:
   - 'rounding: 2 decimal places, half_up, applied to the instalment (applies_to: constant_amount, given)'
+# SPEC-0009 Amendment B R43 (AC41): the regime, the scale and its derivation, the order of
+# computation, the interest in advance and the residual of the closing.
+- input:
+    principal: '1000'
+    periodic_rate: '0.1'
+    number_of_instalments: 3
+    timing: ordinary
+    amortisation_type: french
+    regime: analytical
+  expect:
+  - 'analytical: every amount at one common scale of 24 decimal places derived from the principal, half_even, not a currency unit'
+  - 'X = 3300, q = 4, s0 = 24'
+  - 'interest of each period on its opening balance first, rounded once; principal portion by difference; closing balance by difference; the last principal portion repays the opening balance'
+  - 'the residual of the closing, the sum of the principal portions less the principal, is 0'
+- input:
+    principal: '1000'
+    periodic_rate: '0.1'
+    number_of_instalments: 3
+    timing: due
+    amortisation_type: bullet
+    regime: contractual
+    rounding:
+      decimal_places: 2
+      mode: half_up
+      applies_to: every_amount
+  expect:
+  - 'contractual: every amount rounded to 2 decimal places, half_up, as chosen by the analyst'
+  - 'w = i / (1 + i)'
+  - 'a Fairmark convention'
+  - 'the residual of the closing, the sum of the principal portions less the principal, is 0'
+- input:
+    principal: '1000'
+    periodic_rate: '0.1'
+    number_of_instalments: 3
+    timing: ordinary
+    amortisation_type: french
+    regime: contractual
+    rounding:
+      decimal_places: 2
+      mode: half_up
+      applies_to: constant_amount
+  expect:
+  - 'only the constant amount is at 2 decimal places and the interest portions are not rounded'

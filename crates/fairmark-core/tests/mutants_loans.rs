@@ -877,3 +877,242 @@ fn a_slow_corner_beyond_the_limit_is_named_in_the_warning() {
         "{message}"
     );
 }
+
+// ------------------------------------------- SPEC-0009 Amendment B (issue #580), version 5
+//
+// `loans.number_of_instalments` version 5 (R45): the count is always N0, the first k whose
+// exact amount owed does not exceed the instalment; e_A comes from the declaration (AC53); the
+// interval decides only FM-W025 and FM-W022 (AC57). Expected values from the exact reference
+// of Amendment B, `scripts/reference_loans.py` (`number_of_instalments_v5`, Python fractions).
+
+/// The result of `loans.number_of_instalments` version 5 for `instalment`, analytical, or
+/// contractual with `places` and `mode`.
+fn term_v5(
+    principal: &str,
+    rate: &str,
+    instalment: &str,
+    timing: &str,
+    contract: Option<(u32, &str)>,
+) -> Value {
+    let mut input = json!({"principal": principal, "periodic_rate": rate,
+                           "instalment": instalment, "timing": timing,
+                           "regime": "analytical"});
+    if let Some((places, mode)) = contract {
+        input["regime"] = json!("contractual");
+        input["rounding"] = json!({"decimal_places": places, "mode": mode});
+    }
+    run("loans.number_of_instalments", &input.to_string())
+        .unwrap_or_else(|e| panic!("{input}: {} {e}", e.code()))
+}
+
+/// AC53: e_A is 10^-d / 2 under `contractual`, in both modes, and 10^-s / 2 under
+/// `analytical`; the digits of the instalment never decide it.
+#[test]
+fn ac53_the_uncertainty_comes_from_the_declaration() {
+    for (places, e_a) in [(0, "0.5"), (2, "0.005"), (6, "0.0000005")] {
+        for mode in ["half_up", "half_even"] {
+            let out = term_v5("1016", "0.05", "132", "ordinary", Some((places, mode)));
+            assert_eq!(
+                step(&out, "Uncertainty of the instalment, e_A")["value"],
+                e_a,
+                "{places} {mode}"
+            );
+        }
+    }
+    // Analytical: 1016 at 5% with n = 10000, X = 10000 × 1016 × 1.05 = 10668000, q = 8,
+    // s = 20, e_A = 5 × 10^-21, whatever the digits of the instalment.
+    for instalment in ["132", "131.5", "131.50", "131.57"] {
+        let out = term_v5("1016", "0.05", instalment, "ordinary", None);
+        assert_eq!(out["value"]["scale"], 20, "{instalment}");
+        assert_eq!(
+            step(&out, "Uncertainty of the instalment, e_A")["value"],
+            "0.000000000000000000005",
+            "{instalment}"
+        );
+    }
+    // The same value written 131.50 and 131.5: the same e_A, decision and result in both
+    // regimes (the value carries no declaration).
+    for contract in [None, Some((2, "half_even"))] {
+        let a = term_v5("1016", "0.05", "131.50", "ordinary", contract);
+        let b = term_v5("1016", "0.05", "131.5", "ordinary", contract);
+        assert_eq!(a["value"], b["value"], "{contract:?}");
+        assert_eq!(warning_codes(&a), warning_codes(&b), "{contract:?}");
+    }
+    // 20900 under contractual with d = 0: e_A = 0.5, not 1 (version 4 read the units).
+    let out = term_v5(
+        "424002",
+        "0.00717",
+        "20900",
+        "ordinary",
+        Some((0, "half_up")),
+    );
+    assert_eq!(
+        step(&out, "Uncertainty of the instalment, e_A")["value"],
+        "0.5"
+    );
+    // The meaning and the fix of FM-W022 name the declaration and never ask to change the
+    // amount.
+    let entry = fairmark_core::CATALOGUE
+        .iter()
+        .find(|e| e.code == "FM-W022")
+        .unwrap();
+    for text in [entry.meaning, entry.fix] {
+        assert!(
+            text.contains("`rounding.decimal_places` and `rounding.mode`")
+                || text.contains("rounding.decimal_places and rounding.mode"),
+            "{text}"
+        );
+    }
+    assert!(
+        !entry.fix.contains("change the instalment"),
+        "{}",
+        entry.fix
+    );
+}
+
+/// AC56 (AC31 restated for version 5): the loans whose version 4 result carried a final
+/// adjustment above the instalment now return N0 = that count + 1 and a final instalment
+/// equal to the residual times 1 + i; the others keep their count and final instalment.
+#[test]
+fn ac56_the_count_is_the_mathematical_one() {
+    for (principal, rate, instalment, timing, count, last) in [
+        (
+            "1016",
+            "0.05",
+            "131.57",
+            "ordinary",
+            11,
+            "0.0878008989072099609375",
+        ),
+        (
+            "1016",
+            "0.05",
+            "131.5766481649",
+            "ordinary",
+            11,
+            "0.0000000000528618534919042969",
+        ),
+        (
+            "1016",
+            "0.05",
+            "131.58",
+            "ordinary",
+            10,
+            "131.5378409783656640625",
+        ),
+        ("2.21", "1", "3", "ordinary", 2, "2.84"),
+    ] {
+        let out = term_v5(principal, rate, instalment, timing, None);
+        assert_eq!(out["value"]["number_of_instalments"], count, "{instalment}");
+        assert_eq!(out["value"]["final_instalment"], last, "{instalment}");
+    }
+    for (principal, rate, instalment, count) in [
+        ("481.87", "1.5", "289.2", 9),
+        ("313.24", "1.1", "165", 7),
+        ("0.9", "5", "1", 1),
+    ] {
+        let out = term_v5(principal, rate, instalment, "due", None);
+        assert_eq!(out["value"]["number_of_instalments"], count, "{instalment}");
+    }
+    // 150,000 at 0.0034469485218691528261124614 repaid by 517.04227828037353247786336849:
+    // N0 = 9991, the final instalment about 7.694 × 10^-11 (version 4: 9990 with the final
+    // adjustment); the interval (e_A = 5 × 10^-27, scale 26) holds only 9990: FM-W025.
+    let out = term_v5(
+        "150000",
+        "0.0034469485218691528261124614",
+        "517.04227828037353247786336849",
+        "ordinary",
+        None,
+    );
+    assert_eq!(out["value"]["number_of_instalments"], 9991);
+    let last = Decimal::from_str(out["value"]["final_instalment"].as_str().unwrap()).unwrap();
+    assert!(
+        last > Decimal::from_str("0.00000000007694").unwrap()
+            && last < Decimal::from_str("0.00000000007695").unwrap(),
+        "{last}"
+    );
+    assert_eq!(warning_codes(&out), ["FM-W025"]);
+    // The boundary of FM-E021 is unchanged.
+    let refused = run(
+        "loans.number_of_instalments",
+        &json!({"principal": "1000", "periodic_rate": "0.01", "instalment": "10",
+                "timing": "ordinary", "regime": "analytical"})
+        .to_string(),
+    )
+    .unwrap_err();
+    assert_eq!(refused.code(), "FM-E021");
+}
+
+/// One case of AC57: the instalment, the declaration (None for analytical), N0, n_lo, n_hi and
+/// the diagnostic expected.
+type Ac57Case<'a> = (
+    &'a str,
+    Option<(u32, &'a str)>,
+    u64,
+    &'a str,
+    &'a str,
+    Option<&'a str>,
+);
+
+/// AC57: the count is N0 whatever the diagnostic; FM-W025 and FM-W022 are never given
+/// together; FM-W025 is given exactly when n_lo = n_hi = N0 − 1 and its message names N0 − 1,
+/// the exact amount owed b_(N0−1) and `loans.amortisation_schedule`.
+#[test]
+fn ac57_the_notice_and_the_warning_are_exclusive_and_exact() {
+    // (instalment, regime, N0, n_lo, n_hi, diagnostic), from the exact reference.
+    let cases: [Ac57Case; 4] = [
+        ("402.11", Some((2, "half_up")), 4, "3", "3", Some("FM-W025")),
+        (
+            "402.114803625377643504531722",
+            None,
+            4,
+            "3",
+            "3",
+            Some("FM-W025"),
+        ),
+        ("402.12", Some((2, "half_up")), 3, "3", "2", None),
+        ("400", None, 4, "4", "3", None),
+    ];
+    for (instalment, contract, count, n_lo, n_hi, diagnostic) in cases {
+        let out = term_v5("1000", "0.1", instalment, "ordinary", contract);
+        assert_eq!(out["value"]["number_of_instalments"], count, "{instalment}");
+        assert_eq!(
+            step(&out, "Fast corner, n_lo")["value"],
+            n_lo,
+            "{instalment}"
+        );
+        assert_eq!(
+            step(&out, "Slow corner, n_hi")["value"],
+            n_hi,
+            "{instalment}"
+        );
+        let codes = warning_codes(&out);
+        assert!(
+            !(codes.contains(&"FM-W025".to_owned()) && codes.contains(&"FM-W022".to_owned())),
+            "{codes:?}"
+        );
+        assert_eq!(
+            codes,
+            diagnostic.into_iter().collect::<Vec<_>>(),
+            "{instalment}"
+        );
+    }
+    let out = term_v5("1000", "0.1", "402.11", "ordinary", Some((2, "half_up")));
+    let notice = &out["diagnostics"]["warnings"][0];
+    assert_eq!(notice["pointer"], "/instalment");
+    let message = notice["message"].as_str().unwrap();
+    for part in ["3 instalments", "402.1259", "loans.amortisation_schedule"] {
+        assert!(message.contains(part), "{message}");
+    }
+    // FM-W022 on a slow corner that does not repay the loan: the count is still N0.
+    let out = term_v5(
+        "1000",
+        "-0.05",
+        "0.0000000000000000000000000001",
+        "ordinary",
+        None,
+    );
+    assert_eq!(out["value"]["number_of_instalments"], 1334);
+    assert!(warning_codes(&out).contains(&"FM-W022".to_owned()));
+    assert!(!warning_codes(&out).contains(&"FM-W025".to_owned()));
+}

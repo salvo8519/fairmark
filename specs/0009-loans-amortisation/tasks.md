@@ -170,7 +170,7 @@ One task per commit, scope `loans`.
   missing `applies_to` under `contractual` included; the final instalment below the precision
   of AC54. Done when every file fails on the current code for the expected reason [AC33 to
   AC36, AC40, AC43 to AC47, AC54]
-- [ ] T41 [P] `crates/fairmark-core/tests/loans_regimes.rs` (AC37 scale cases, AC38 properties
+- [x] T41 [P] `crates/fairmark-core/tests/loans_regimes.rs` (AC37 scale cases, AC38 properties
   with rates down to −90% in advance, AC48 financial equivalence, AC50 zero principal portions,
   AC52 explain size, the measured final adjustment of the analytical regime against
   u × Σ (1 + i)^m, AC9 restated), AC42 in `tests/exact_values.rs`, AC53 (e_A from the
