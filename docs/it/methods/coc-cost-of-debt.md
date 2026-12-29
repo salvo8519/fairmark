@@ -1,6 +1,6 @@
 ---
 source: methods/coc-cost-of-debt.md
-source_hash: c5286ab76755
+source_hash: ccf60e2063fd
 ---
 # Costo del debito (`coc.cost_of_debt`)
 
@@ -55,6 +55,16 @@ assert direct.after_tax_cost_of_debt == Decimal("0.0418")
 L'aliquota fiscale è quella che l'analista considera deducibile ai fini dello scudo fiscale; il
 motore non applica alcuna logica fiscale specifica (per le società italiane, l'inclusione
 dell'IRAP si decide nell'aliquota fornita). L'aliquota è riportata in `explain.conventions`.
+
+## Il debito di cui misura il costo
+
+Il costo del debito riguarda lo stesso debito che i pesi di [`coc.wacc`](coc-wacc.md) misurano e
+che il passaggio all'equity value sottrae: lo dichiara `debt_definition` di `coc.wacc`,
+`coc.beta_relever`, `coc.beta_peers` e `coc.cost_of_equity`, `gross` o `net` della liquidità.
+Damodaran considera il debito lordo la base più sicura e chiede coerenza quando si usano rapporti
+sul debito netto (*Investment Valuation*, capitolo 8, pp. 50-51 della numerazione a stampa).
+Questo metodo non richiede la dichiarazione: non cambia alcun numero e non ha un rapporto da
+qualificare.
 
 ## Output
 

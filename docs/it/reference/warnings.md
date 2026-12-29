@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: 699421515b6a
+source_hash: 5b5a02329029
 ---
 # Codici delle avvertenze
 

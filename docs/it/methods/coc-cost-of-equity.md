@@ -1,6 +1,6 @@
 ---
 source: methods/coc-cost-of-equity.md
-source_hash: 1dda7306153c
+source_hash: b40ac2b20d60
 ---
 # Costo del capitale proprio (`coc.cost_of_equity`)
 
@@ -9,9 +9,15 @@ premi che la prassi aggiunge per le società non quotate: premio per il rischio 
 dimensionale e premio per il rischio specifico. Ogni premio è un input esplicito e ogni premio,
 fornito o assunto al valore di default, è riportato nella tracciabilità del calcolo (audit
 trail). Il beta levered è fornito direttamente oppure ricalcolato all'interno del metodo a
-partire da un beta unlevered, come in [`coc.beta_relever`](coc-beta-relever.md).
+partire da un beta unlevered, come in [`coc.beta_relever`](coc-beta-relever.md), con le
+dichiarazioni del suo D/E.
 
-Versione del metodo: 3. La versione 3 calcola il costo del capitale proprio come un'unica somma
+Versione del metodo: 4. La versione 4 richiede, dentro `relever`, le dichiarazioni del D/E
+(`debt_to_equity_basis`, `capital_structure_reference`, `debt_definition`) e non accetta input
+senza effetto: una motivazione del premio per il rischio specifico senza un premio diverso da
+zero, e un'esposizione al rischio paese senza un premio per il rischio paese diverso da zero,
+sono rifiutate. Nessun numero cambia. Vedi la [migrazione](../reference/migration.md#struttura-finanziaria-dichiarata-e-due-procedure-per-il-beta-da-comparabili).
+La versione 3 calcola il costo del capitale proprio come un'unica somma
 esatta dei suoi cinque termini e, con `relever`, il fattore di leva e il beta levered, ciascuno in
 modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
@@ -46,14 +52,16 @@ $$
   di mercato si riferisce a un mercato maturo e la società genera i propri flussi di cassa in
   un mercato più rischioso. $\lambda$ commisura il premio alla quota di attività esposta (ad
   esempio la quota di ricavi realizzata in quel paese); il default pari a 1 indica
-  un'esposizione totale.
+  un'esposizione totale. Un'esposizione fornita senza un premio per il rischio paese diverso da
+  zero è rifiutata, perché non cambierebbe nulla.
 - **Premio dimensionale**: quando l'analista ritiene che le società di piccole dimensioni
   ottengano rendimenti superiori a quelli spiegati dal beta; di norma è tratto da uno studio
   pubblicato sull'effetto dimensione.
 - **Premio per il rischio specifico**: per i rischi propri della singola società non colti
   altrove, come la dipendenza da pochi clienti o da una figura chiave. Poiché si tratta di una
   valutazione soggettiva, un valore diverso da zero richiede una motivazione scritta, che viene
-  riportata in `explain.conventions`.
+  riportata in `explain.conventions`; una motivazione fornita senza un premio diverso da zero è
+  rifiutata.
 
 Ogni premio compare nelle convenzioni, con il valore fornito o con il default 0, così che chi
 legge il risultato possa vedere quali premi sono stati applicati e quali esclusi.
@@ -92,11 +100,18 @@ relevered = fm.coc.cost_of_equity(
         "debt_to_equity": "0.5",
         "tax_rate": "0.24",
         "formula": "hamada",
+        "debt_to_equity_basis": "market_value",
+        "capital_structure_reference": "target",
+        "debt_definition": "gross",
     },
 )
 # beta 0.8 × (1 + 0.76 × 0.5) = 1.104; ke 0.03 + 1.104 × 0.05 = 0.0852
 assert relevered.levered_beta == Decimal("1.104")
 assert relevered.cost_of_equity == Decimal("0.0852")
+assert (
+    "relever: capital structure reference: target, declared (changes no number)"
+    in relevered.conventions
+)
 ```
 
 ## Input
@@ -106,12 +121,12 @@ assert relevered.cost_of_equity == Decimal("0.0852")
 | `risk_free_rate` | Tasso privo di rischio, frazione decimale annua | obbligatorio |
 | `equity_risk_premium` | Premio per il rischio di mercato, frazione decimale annua | obbligatorio |
 | `levered_beta` | Beta levered, adimensionale; fornire esattamente uno tra `levered_beta` e `relever` | nessuno |
-| `relever` | `{unlevered_beta, debt_to_equity, tax_rate, formula, debt_beta}` per il relevering di un beta unlevered; `formula` è `hamada` oppure `harris_pringle`, `debt_beta` vale 0 per default | nessuno |
+| `relever` | `{unlevered_beta, debt_to_equity, tax_rate, formula, debt_beta}` e le dichiarazioni del D/E, `debt_to_equity_basis`, `capital_structure_reference` e `debt_definition` (obbligatorie), con `debt_to_equity_basis_justification` e `prescribed_reference` dove si applicano, come in [`coc.beta_relever`](coc-beta-relever.md#de-dichiarato); `formula` è `hamada` oppure `harris_pringle`, `debt_beta` vale 0 per default | nessuno |
 | `country_risk_premium` | Premio per il rischio paese, frazione decimale annua, non negativo | `0` |
-| `country_exposure` | Esposizione al rischio paese ($\lambda$), adimensionale, non negativa | `1` |
+| `country_exposure` | Esposizione al rischio paese ($\lambda$), adimensionale, non negativa; fornita solo con un `country_risk_premium` diverso da zero | `1` |
 | `size_premium` | Premio dimensionale, frazione decimale annua | `0` |
 | `specific_risk_premium` | Premio per il rischio specifico della società, frazione decimale annua | `0` |
-| `specific_risk_justification` | Motivazione scritta del premio per il rischio specifico; obbligatoria quando il premio è diverso da zero | nessuno |
+| `specific_risk_justification` | Motivazione scritta del premio per il rischio specifico; obbligatoria quando il premio è diverso da zero, rifiutata quando il premio manca o è zero | nessuno |
 
 ## Output
 
@@ -130,6 +145,7 @@ mercato $\beta_L \cdot ERP$, la componente di rischio paese $CRP \cdot \lambda$ 
 | Tassi | annui effettivi, frazioni decimali | fissa |
 | Beta | fornito, oppure ottenuto con il relevering secondo Hamada o Harris-Pringle | nessuno: uno dei due va fornito |
 | Beta del debito (nel ricalcolo) | qualsiasi valore | 0, debito privo di rischio |
+| Dichiarazioni del D/E di `relever` | come in [`coc.wacc`](coc-wacc.md#struttura-finanziaria-dichiarata), ciascuna riportata con il prefisso `relever: ` | nessuno: vanno dichiarate con `relever`; non cambiano alcun numero |
 | Premio per il rischio paese, esposizione | qualsiasi valore | 0 e 1 |
 | Premio dimensionale | qualsiasi valore | 0 |
 | Premio per il rischio specifico | qualsiasi valore, con motivazione scritta se diverso da zero | 0 |
@@ -139,7 +155,7 @@ mercato $\beta_L \cdot ERP$, la componente di rischio paese $CRP \cdot \lambda$ 
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Sono forniti entrambi o nessuno tra `levered_beta` e `relever`; un premio per il rischio specifico diverso da zero è privo di motivazione; il premio per il rischio paese o l'esposizione al rischio paese sono negativi; in `relever`, il rapporto D/E è negativo o l'aliquota fiscale non è compresa tra 0 (incluso) e 1 (escluso); un campo è mancante o sconosciuto |
+| `FM-E001` | Sono forniti entrambi o nessuno tra `levered_beta` e `relever`; un premio per il rischio specifico diverso da zero è privo di motivazione; è fornita una motivazione senza un premio per il rischio specifico diverso da zero, oppure un'esposizione al rischio paese senza un premio per il rischio paese diverso da zero (`requires`: rimuovi il campo, oppure fornisci il premio); il premio per il rischio paese o l'esposizione al rischio paese sono negativi; in `relever`, il rapporto D/E è negativo, l'aliquota fiscale non è compresa tra 0 (incluso) e 1 (escluso), oppure una dichiarazione manca, non è uno dei suoi valori o è fornita con un campo complementare che non usa; una dichiarazione fornita alla radice è sconosciuta; un campo è mancante o sconosciuto |
 | `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 
 ## Precisione

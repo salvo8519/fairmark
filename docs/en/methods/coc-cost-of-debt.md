@@ -50,6 +50,15 @@ The tax rate is the one the analyst considers deductible for the tax shield; the
 no tax-specific logic (for Italian companies, whether IRAP is included is decided in the rate
 passed). The rate is echoed in `explain.conventions`.
 
+## The debt it prices
+
+The cost of debt prices the same debt that the weights of [`coc.wacc`](coc-wacc.md) measure and
+the bridge to equity subtracts: `debt_definition` of `coc.wacc`, `coc.beta_relever`,
+`coc.beta_peers` and `coc.cost_of_equity` declares it, `gross` or `net` of cash. Damodaran
+calls gross debt the safer basis and asks for consistency when net debt ratios are used
+(*Investment Valuation*, chapter 8, printed pp. 50 to 51). This method takes no declaration:
+it changes no number and has no ratio to qualify.
+
 ## Outputs
 
 | Field | Meaning |
