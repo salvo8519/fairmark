@@ -675,11 +675,11 @@ fn prepare(input: &ProjectInput) -> Result<Prepared> {
     // The number of growth steps comes from the timeline and the base period: the rates stated
     // per step read both.
     let steps_read = ["/timeline", "/base_period"];
-    // A linear step beyond the decimal range names the linear rule (SPEC-0015 decision D27).
+    // A linear step is never beyond the decimal range: it lies between its two ends, both
+    // decimals (`num::linear_step`), so no error of the range names the linear rule (audit of
+    // 2026-12-29, finding 7).
     let stated = found.take(
-        stated_rates(&input.growth, steps, n, input.base_period)
-            .map_err(error::locate_overflow("/growth/linear", &[]))
-            .map_err(|e| e.reads(steps_read)),
+        stated_rates(&input.growth, steps, n, input.base_period).map_err(|e| e.reads(steps_read)),
     );
     if !matches!(input.growth, GrowthRule::Linear(_)) {
         for s in stated.iter().flatten() {

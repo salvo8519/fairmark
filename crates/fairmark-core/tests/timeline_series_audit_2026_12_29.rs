@@ -356,3 +356,24 @@ fn the_compound_convention_states_the_root_without_a_division() {
     assert!(basis.contains("rounded once"), "{basis}");
     assert!(!basis.contains("rates.convert"), "{basis}");
 }
+
+// ------------------------------------------------- finding 7: no FM-E008 at a linear step
+
+/// A linear step lies between its two ends, both decimals, so it is always held: even with ends
+/// at the limits of the decimal range no FM-E008 names `/growth/linear` (the projection then
+/// stops at its first value, at `/base_value`).
+#[test]
+fn a_linear_step_is_never_beyond_the_decimal_range() {
+    let max = "79228162514264337593543950335";
+    let input = series(
+        json!({"linear": {"from_growth": "-0.9999999999999999999999999999", "to_growth": max}}),
+        None,
+        json!({"periods": {"number_of_periods": 7}}),
+    );
+    let r = report("series.project", &input);
+    assert_eq!(r["code"], "FM-E008", "{r:#}");
+    assert_eq!(r["pointer"], "/base_value", "{r:#}");
+    for e in r["errors"].as_array().unwrap() {
+        assert_ne!(e["pointer"], "/growth/linear", "{r:#}");
+    }
+}

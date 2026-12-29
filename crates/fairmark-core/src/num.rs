@@ -71,7 +71,9 @@ pub(crate) fn grown(value: Decimal, g: Decimal) -> Result<Decimal> {
 /// `from + (to − from) × j / m`, the growth of step `j` of `m` of a linear path from `from` to
 /// `to`, computed exactly and rounded once ([`once`]): the one implementation of the
 /// `linear_decline` stage of the DCF and of the linear rule of `series.project`, so that the
-/// two agree to the last digit. `m` is not zero.
+/// two agree to the last digit. `m` is not zero. The exact value lies between `from` and `to`,
+/// both decimals, and rounding to the nearest decimal keeps it there, so it is never beyond the
+/// decimal range: no `FM-E008` comes from a linear step.
 pub(crate) fn linear_step(from: Decimal, to: Decimal, j: u32, m: u32) -> Result<Decimal> {
     use crate::wide::Exact;
     let (from_exact, to_exact) = (Exact::of(from), Exact::of(to));
@@ -194,6 +196,24 @@ mod tests {
     use proptest::test_runner::{Config, RngAlgorithm, RngSeed, TestRunner};
 
     use super::*;
+
+    /// A linear step lies between its two ends, both decimals, even at the limits of the range:
+    /// it is never beyond the range (audit of 2026-12-29, finding 7, issue #600).
+    #[test]
+    fn a_linear_step_stays_between_its_ends() {
+        let ends = [
+            (Decimal::MIN, Decimal::MAX),
+            (Decimal::MAX, Decimal::MIN),
+            (Decimal::from_str("-0.9999999999999999999999999999").unwrap(), Decimal::MAX),
+            (Decimal::MAX, Decimal::from_str("0.0000000000000000000000000001").unwrap()),
+        ];
+        for (from, to) in ends {
+            for (j, m) in [(1, 1), (1, 3), (2, 3), (1, 7), (6, 7), (9_999, 10_000), (1, 10_000)] {
+                let g = linear_step(from, to, j, m).unwrap();
+                assert!(g >= from.min(to) && g <= from.max(to), "{from} {to} {j}/{m}: {g}");
+            }
+        }
+    }
 
     /// The unit of the last representable digit: the most decimal places whose digits fit
     /// 96 bits (2^96 − 1 = 79228162514264337593543950335), at most 28.
