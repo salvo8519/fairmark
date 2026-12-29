@@ -4,6 +4,9 @@ description: 'SPEC-0014 R29, AC20: a beta given as "1.150" matches the pattern o
 source: 'Closed form by hand (Hamada): 1.15 × (1 + (1 − 0.24) × 0.5) = 1.15 × 1.38 = 1.587; no warning from
   SPEC-0014 R29 (betas never raise FM-W018).'
 input:
+  debt_to_equity_basis: market_value
+  capital_structure_reference: current
+  debt_definition: gross
   beta: '1.150'
   direction: relever
   debt_to_equity: '0.5'
