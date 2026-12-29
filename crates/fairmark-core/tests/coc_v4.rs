@@ -311,12 +311,14 @@ fn ac19_procedure_two_lists_the_unlevered_outputs_not_computed() {
         );
         let entries = not_computed(&out);
         let pointers: Vec<&str> = entries.iter().map(|(p, _)| p.as_str()).collect();
+        // The three entries of AC19, in the order of pointers of the envelope (SPEC-0012
+        // R13: `diagnostics.not_computed` is ordered by pointer).
         assert_eq!(
             pointers,
             [
-                "/value/unlevered_betas",
                 "/value/mean_unlevered_beta",
-                "/value/median_unlevered_beta"
+                "/value/median_unlevered_beta",
+                "/value/unlevered_betas"
             ],
             "{case}"
         );

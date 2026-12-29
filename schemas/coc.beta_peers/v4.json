@@ -1,0 +1,301 @@
+{
+  "$defs": {
+    "BetaFormula": {
+      "description": "Formula linking levered and unlevered beta.",
+      "oneOf": [
+        {
+          "const": "hamada",
+          "description": "Hamada: β_L = β_U + (β_U − β_D)(1 − t) D/E (debt at a fixed amount, tax shield at the\ncost of debt).",
+          "type": "string"
+        },
+        {
+          "const": "harris_pringle",
+          "description": "Harris-Pringle: β_L = β_U + (β_U − β_D) D/E (debt rebalanced to a target ratio).",
+          "type": "string"
+        }
+      ]
+    },
+    "CapitalStructureReference": {
+      "description": "The capital structure that a ratio describes (SPEC-0003 R11). A required declaration: it\nchanges no number.",
+      "oneOf": [
+        {
+          "const": "current",
+          "description": "The company's structure at the valuation date.",
+          "type": "string"
+        },
+        {
+          "const": "target",
+          "description": "The structure the company is expected to keep over the forecast, from its financing\npolicy or the analyst's estimate.",
+          "type": "string"
+        },
+        {
+          "const": "industry",
+          "description": "The structure typical of comparable companies.",
+          "type": "string"
+        },
+        {
+          "const": "planned_by_buyer",
+          "description": "The structure a specific buyer plans after the transaction.",
+          "type": "string"
+        },
+        {
+          "const": "implied_by_valuation",
+          "description": "The structure implied by the values of debt and equity that the valuation itself\nproduces.",
+          "type": "string"
+        },
+        {
+          "const": "prescribed",
+          "description": "A structure fixed by law, regulation, contract or the terms of the engagement: requires\n`prescribed_reference`.",
+          "type": "string"
+        }
+      ]
+    },
+    "DebtDefinition": {
+      "description": "The definition of the debt behind a ratio, the same as the debt subtracted in the bridge to\nequity (SPEC-0003 R11, decision Q5). A required declaration: it changes no number.",
+      "oneOf": [
+        {
+          "const": "gross",
+          "description": "Financial debt before subtracting cash and cash equivalents.",
+          "type": "string"
+        },
+        {
+          "const": "net",
+          "description": "Financial debt less cash and cash equivalents.",
+          "type": "string"
+        }
+      ]
+    },
+    "Peer": {
+      "additionalProperties": false,
+      "description": "One comparable company. Its D/E is given as `debt_to_equity` or as the pair `debt` and\n`equity`, exactly one of the two forms (SPEC-0003 R16).",
+      "properties": {
+        "debt": {
+          "description": "Debt of the comparable, in currency units, zero or more, measured as\n`debt_to_equity_basis` and `debt_definition` declare; with `equity`, instead of\n`debt_to_equity`. The amounts of all comparables are in one currency and unit.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "debt_to_equity": {
+          "description": "Debt-to-equity ratio D/E of the comparable, decimal, not negative, measured as\n`debt_to_equity_basis` and `debt_definition` declare. Give either this or `debt` and\n`equity`.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "equity": {
+          "description": "Equity of the comparable, in currency units, greater than zero, measured as\n`debt_to_equity_basis` declares; with `debt`, instead of `debt_to_equity`.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "x-fairmark-unit": "amount"
+        },
+        "levered_beta": {
+          "description": "Observed levered beta, dimensionless.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "name": {
+          "description": "Name of the comparable, used in the audit trail only.",
+          "type": "string"
+        },
+        "tax_rate": {
+          "description": "Tax rate of the comparable, decimal fraction from 0 to below 1: required with\n`unlever_each_then_aggregate`, refused with `aggregate_then_unlever`.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "levered_beta"
+      ],
+      "type": "object"
+    },
+    "PeerProcedure": {
+      "description": "The order in which the betas of the comparables are unlevered and aggregated (SPEC-0003\nR15).",
+      "oneOf": [
+        {
+          "const": "unlever_each_then_aggregate",
+          "description": "Each comparable is unlevered at its own D/E and tax rate, `statistic` selects the mean\nor the median of the unlevered betas, and that value is relevered at the target\nstructure.",
+          "type": "string"
+        },
+        {
+          "const": "aggregate_then_unlever",
+          "description": "`statistic` selects the mean or the median of the levered betas, that value is\nunlevered at the sector D/E and `sector_tax_rate`, and the result is relevered at the\ntarget structure.",
+          "type": "string"
+        }
+      ]
+    },
+    "PeerStatistic": {
+      "description": "Statistic of the betas: of the unlevered betas with `unlever_each_then_aggregate`, of the\nlevered betas with `aggregate_then_unlever`.",
+      "oneOf": [
+        {
+          "const": "mean",
+          "description": "Arithmetic mean.",
+          "type": "string"
+        },
+        {
+          "const": "median",
+          "description": "Median (mean of the two central values for an even count).",
+          "type": "string"
+        }
+      ]
+    },
+    "RatioBasis": {
+      "description": "The basis on which the debt and the equity behind a ratio are measured (SPEC-0003 R11). A\nrequired declaration (ADR 0014, maintainer decision of 2026-12-29): it changes no number.",
+      "oneOf": [
+        {
+          "const": "market_value",
+          "description": "Market values of debt and equity, as the sources of the methodology recommend.",
+          "type": "string"
+        },
+        {
+          "const": "book_value",
+          "description": "Book values of debt and equity, given only under a convention that prescribes them:\nrequires the justification and raises warning FM-W023.",
+          "type": "string"
+        }
+      ]
+    },
+    "SectorDebtToEquityMeasure": {
+      "description": "The sector D/E of `aggregate_then_unlever` (SPEC-0003 R17).",
+      "oneOf": [
+        {
+          "const": "aggregate",
+          "description": "The sum of the comparables' debt over the sum of their equity: every comparable gives\n`debt` and `equity`.",
+          "type": "string"
+        },
+        {
+          "const": "median",
+          "description": "The median of the comparables' D/E.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$id": "urn:fairmark:schema:coc.beta_peers:v4",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Input of `coc.beta_peers`.",
+  "properties": {
+    "capital_structure_reference": {
+      "$ref": "#/$defs/CapitalStructureReference",
+      "description": "The capital structure that `target_debt_to_equity` describes. A required declaration:\nit changes no number."
+    },
+    "debt_beta": {
+      "description": "Beta of debt, dimensionless, for peers and target. Default: 0 (risk-free debt).",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "debt_definition": {
+      "$ref": "#/$defs/DebtDefinition",
+      "description": "`gross` or `net` debt, the same definition as the debt subtracted in the bridge to\nequity. A required declaration: it changes no number."
+    },
+    "debt_to_equity_basis": {
+      "$ref": "#/$defs/RatioBasis",
+      "description": "The basis on which the debt and the equity of the comparables and of the target are\nmeasured (decision Q8: one field for both). A required declaration: it changes no\nnumber and is echoed in the conventions."
+    },
+    "debt_to_equity_basis_justification": {
+      "description": "The convention that prescribes book values, text: required with `book_value`, refused\nwith `market_value`. Echoed in the conventions.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "formula": {
+      "$ref": "#/$defs/BetaFormula",
+      "description": "`hamada` or `harris_pringle`, used to unlever and to relever."
+    },
+    "peers": {
+      "description": "Comparable companies, at least one.",
+      "items": {
+        "$ref": "#/$defs/Peer"
+      },
+      "type": "array"
+    },
+    "prescribed_reference": {
+      "description": "The law, regulation, contract clause or engagement term that fixes the structure, text:\nrequired with `prescribed`, refused with any other reference. Echoed in the conventions.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "procedure": {
+      "$ref": "#/$defs/PeerProcedure",
+      "description": "The order of unlevering and aggregating: `unlever_each_then_aggregate` or\n`aggregate_then_unlever`. Required, no default: the two give different numbers."
+    },
+    "sector_debt_to_equity_measure": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SectorDebtToEquityMeasure"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The sector D/E, `aggregate` or `median`: required with `aggregate_then_unlever`, refused\nwith `unlever_each_then_aggregate`."
+    },
+    "sector_tax_rate": {
+      "description": "Tax rate to unlever the sector beta, decimal fraction from 0 to below 1: required with\n`aggregate_then_unlever`, refused with `unlever_each_then_aggregate`.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "statistic": {
+      "$ref": "#/$defs/PeerStatistic",
+      "description": "`mean` or `median`: of the unlevered betas with `unlever_each_then_aggregate`, of the\nlevered betas with `aggregate_then_unlever`."
+    },
+    "target_debt_to_equity": {
+      "description": "Debt-to-equity ratio D/E of the company being valued, decimal, not negative, for the\nstructure that `capital_structure_reference` names.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "target_tax_rate": {
+      "description": "Tax rate of the company being valued, decimal fraction from 0 to below 1.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number"
+      ]
+    }
+  },
+  "required": [
+    "peers",
+    "formula",
+    "statistic",
+    "procedure",
+    "target_debt_to_equity",
+    "target_tax_rate",
+    "debt_to_equity_basis",
+    "capital_structure_reference",
+    "debt_definition"
+  ],
+  "title": "BetaPeersInput",
+  "type": "object",
+  "x-fairmark-method": "coc.beta_peers",
+  "x-fairmark-method-version": "4"
+}

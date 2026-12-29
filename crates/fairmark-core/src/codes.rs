@@ -759,6 +759,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
         // `base_input` of those methods; checked against the marks of the input schemas.
         methods: methods!(
             analyses,
+            "coc.beta_peers",
             "dcf.fcfe",
             "dcf.fcff",
             "dcf.free_cash_flows",

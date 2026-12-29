@@ -853,3 +853,37 @@ def test_misdated_versions_are_neither_unreleased_nor_up_to_the_release() -> Non
         "tvm.npv/v2.json (introduced_in soon)",
         "tvm.npv/v3.json (introduced_in unreleased)",
     ]
+
+
+COC_V4 = ("coc.wacc", "coc.beta_relever", "coc.beta_peers", "coc.cost_of_equity")
+
+
+def _snapshot(method: str, version: str, *, output: bool = False) -> Any:
+    entry = INDEX["methods"][method]["versions"][version]
+    return json.loads((ROOT / "schemas" / entry["output_file" if output else "file"]).read_text())
+
+
+def test_coc_version_4_is_breaking_and_keeps_earlier_versions() -> None:
+    """SPEC-0003 AC20 (R20): version 4 of the four methods is a breaking input change (the
+    required declarations); `coc.beta_peers` is also a breaking output change (three fields
+    become nullable); the other three keep their output schema; versions 1 to 3 stay listed."""
+    for method in COC_V4:
+        entry = INDEX["methods"][method]
+        assert entry["current"] == "4", method
+        assert {"1", "2", "3", "4"} <= set(entry["versions"]), method
+        inputs = snap.classify(method, _snapshot(method, "3"), _snapshot(method, "4"))
+        assert any("debt_definition: now required" in b for b in inputs), (method, inputs)
+        outputs = snap.classify(
+            method,
+            _snapshot(method, "3", output=True),
+            _snapshot(method, "4", output=True),
+            output=True,
+        )
+        if method == "coc.beta_peers":
+            assert sorted(b.split(":")[0] for b in outputs) == [
+                "coc.beta_peers.mean_unlevered_beta",
+                "coc.beta_peers.median_unlevered_beta",
+                "coc.beta_peers.unlevered_betas",
+            ], outputs
+        else:
+            assert outputs == [], (method, outputs)
