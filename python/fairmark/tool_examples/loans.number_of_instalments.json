@@ -5,7 +5,8 @@
       "principal": "3000",
       "periodic_rate": "0.02",
       "instalment": "800",
-      "timing": "ordinary"
+      "timing": "ordinary",
+      "regime": "analytical"
     }
   },
   "maximal": {
@@ -16,7 +17,8 @@
       "compounding": "annual",
       "payment_frequency": "monthly",
       "instalment": "500",
-      "timing": "due"
+      "timing": "due",
+      "regime": "analytical"
     }
   }
 }

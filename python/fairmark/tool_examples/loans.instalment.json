@@ -5,7 +5,8 @@
       "principal": "20000",
       "periodic_rate": "0.005",
       "number_of_instalments": 36,
-      "timing": "ordinary"
+      "timing": "ordinary",
+      "regime": "analytical"
     }
   },
   "maximal": {
@@ -17,7 +18,8 @@
       "payment_frequency": "monthly",
       "number_of_instalments": 120,
       "timing": "ordinary",
-      "balloon_amount": "50000"
+      "balloon_amount": "50000",
+      "regime": "analytical"
     }
   }
 }

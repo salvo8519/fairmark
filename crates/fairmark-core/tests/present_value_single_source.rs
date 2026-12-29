@@ -318,7 +318,7 @@ fn ac6_debt_service_shows_the_division() {
 fn ac6_loans_show_the_division_of_the_balloon() {
     let instalment = json!({
         "principal": "250000", "periodic_rate": "0.01", "number_of_instalments": 12,
-        "timing": "ordinary", "balloon_amount": "50000"
+        "timing": "ordinary", "balloon_amount": "50000", "regime": "analytical"
     });
     assert_division(
         "loans.instalment",

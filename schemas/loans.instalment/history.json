@@ -1,5 +1,5 @@
 {
-  "current": "5",
+  "current": "6",
   "format": 1,
   "versions": {
     "1": {
@@ -36,6 +36,13 @@
       "output_file": "loans.instalment/v5.output.json",
       "output_sha256": "368626e3bdb809a097ea52a3ff268a0731dd1e9759ebb3c3821d79e066ddc31f",
       "sha256": "b08466b5b4a37e3fc8114efad4465b221e16d78215bb11f3d5b81944777136ca"
+    },
+    "6": {
+      "file": "loans.instalment/v6.json",
+      "introduced_in": "unreleased",
+      "output_file": "loans.instalment/v6.output.json",
+      "output_sha256": "6114d89634b57b20c78e56c383ce1f677c038272fccf11b59ab4db323795220a",
+      "sha256": "36019144c2bbe822db154f351d604d51e19dec42c13b220c4873124f06f7f6ad"
     }
   }
 }

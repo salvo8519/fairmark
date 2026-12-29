@@ -140,7 +140,7 @@ fn the_level_annuity_factor_steps_carry_the_level_labels_and_formulas() {
         ),
     ] {
         let input = json!({"principal": "10000", "periodic_rate": "0.01", "timing": timing,
-                           "number_of_instalments": 12});
+                           "number_of_instalments": 12, "regime": "analytical"});
         let out = run("loans.instalment", &input.to_string()).unwrap();
         assert_eq!(step(&out, label)["formula"], formula, "{timing}");
     }
@@ -173,23 +173,23 @@ fn d12_the_level_annuity_factor_reports_the_one_rounding() {
     for (input, expected) in [
         (
             json!({"principal": "10000", "periodic_rate": "0.01", "timing": "ordinary",
-                   "number_of_instalments": 12}),
+                   "number_of_instalments": 12, "regime": "analytical"}),
             1,
         ),
         (
             json!({"principal": "10000", "periodic_rate": "0.01", "timing": "due",
-                   "number_of_instalments": 12, "balloon_amount": "1000"}),
+                   "number_of_instalments": 12, "balloon_amount": "1000", "regime": "analytical"}),
             1,
         ),
         (
             json!({"principal": "10000", "rate": "0.12", "compounding": "monthly",
                    "payment_frequency": "monthly", "timing": "ordinary",
-                   "number_of_instalments": 12}),
+                   "number_of_instalments": 12, "regime": "analytical"}),
             1,
         ),
         (
             json!({"principal": "10000", "periodic_rate": "0", "timing": "ordinary",
-                   "number_of_instalments": 12}),
+                   "number_of_instalments": 12, "regime": "analytical"}),
             0,
         ),
     ] {

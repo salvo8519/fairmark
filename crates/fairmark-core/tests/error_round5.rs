@@ -99,6 +99,7 @@ fn reading_errors_do_not_hide_the_checks_of_the_method() {
 
     let mut loan = golden_input("loans.instalment/annual-rate-form.yaml");
     loan["rounding"] = json!({"decimal_places": 2, "mood": "half_up"});
+    loan["regime"] = json!("contractual");
     let r = report("loans.instalment", &loan);
     let found = entries(&r);
     assert!(

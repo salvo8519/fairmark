@@ -602,7 +602,7 @@ fn loan_instalment_reports_the_discount_factor_taken_as_zero() {
     let out = ok(
         "loans.instalment",
         &json!({"principal": "100", "periodic_rate": "0.5", "number_of_instalments": 10000,
-                "timing": "ordinary"}),
+                "timing": "ordinary", "regime": "analytical"}),
     );
     assert_eq!(dec(&out["value"]["instalment"]), Decimal::from(50));
     let label =

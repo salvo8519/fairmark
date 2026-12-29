@@ -194,7 +194,7 @@ One task per commit, scope `loans`.
   declared for `loans.number_of_instalments`, with their catalogue entries and tests in
   `codes.rs`, the rewritten meaning of `FM-W022`, `docs/en/reference/errors.md` and the Italian
   edition. Done when the code tests pass and `just check-generated` is clean [R45, R51]
-- [ ] T44 `Regime`, `Grid`, `analytical_scale` (with |w|), the discount rate w and the checks of
+- [x] T44 `Regime`, `Grid`, `analytical_scale` (with |w|), the discount rate w and the checks of
   R38 in `loans.rs`; the output fields `regime` and `scale`; `loans.instalment` version 6 (R44,
   R6 unchanged) with its conventions, scale step and `FM-W024` (R43, R50). Done when the
   instalment golden cases of T40 and T42, AC37 and the instalment part of AC36 pass [R38, R40,

@@ -7,12 +7,14 @@ extreme_inputs:
   periodic_rate: MAX
   number_of_instalments: 10000
   timing: due
+  regime: analytical
 - principal: MAX
   rate: MAX
   compounding: continuous
   payment_frequency: monthly
   number_of_instalments: 10000
   timing: ordinary
+  regime: analytical
 - principal: MAX
   periodic_rate: '-0.999999999'
   number_of_instalments: 10000
@@ -21,6 +23,7 @@ extreme_inputs:
   rounding:
     decimal_places: 6
     mode: half_even
+  regime: contractual
 conventions:
 - input:
     principal: '10000'
@@ -29,13 +32,14 @@ conventions:
     payment_frequency: monthly
     number_of_instalments: 10
     timing: ordinary
+    regime: analytical
   expect:
   - payments in arrears
   - 'rate form (a)'
   - monthly compounding
   - 'payment frequency: monthly'
   - 'periodic rate: 0.0066666666666666666666666667'
-  - 'rounding: none'
+  - 'rounding: the instalment rounded once to the scale'
   - 'balloon amount: 0 (default)'
 - input:
     principal: '1'
@@ -46,6 +50,7 @@ conventions:
     rounding:
       decimal_places: 2
       mode: half_even
+    regime: contractual
   expect:
   - payments in advance
   - 'rate form (b)'

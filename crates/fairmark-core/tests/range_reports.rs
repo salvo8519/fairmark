@@ -61,7 +61,7 @@ fn assert_range_report(method: &str, r: &Value, fields: &[&str], expected: &str)
 fn loan(rate: Value, balloon: &str) -> Value {
     let mut input = json!({
         "principal": "1000", "number_of_instalments": 14, "timing": "ordinary",
-        "balloon_amount": balloon
+        "balloon_amount": balloon, "regime": "analytical"
     });
     for (key, value) in rate.as_object().unwrap() {
         input[key] = value.clone();
@@ -621,7 +621,7 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     // A = 10^28 × 101 at a periodic rate of 100 over one period.
     let instalment = json!({
         "principal": "10000000000000000000000000000", "periodic_rate": "100",
-        "number_of_instalments": 1, "timing": "ordinary"
+        "number_of_instalments": 1, "timing": "ordinary", "regime": "analytical"
     });
     let fields = ["/principal", "/periodic_rate", "/number_of_instalments"];
     let r = report("loans.instalment", &instalment);
@@ -629,7 +629,7 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     // The instalment fits, the total paid of two instalments does not.
     let total = json!({
         "principal": NEAR_MAX, "periodic_rate": "0.5",
-        "number_of_instalments": 2, "timing": "ordinary"
+        "number_of_instalments": 2, "timing": "ordinary", "regime": "analytical"
     });
     let r = report("loans.instalment", &total);
     assert_range_report("loans.instalment", &r, &fields, RESULT_BEYOND_RANGE);
@@ -637,7 +637,7 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     let form_a = json!({
         "principal": NEAR_MAX, "rate": "0.5", "compounding": "annual",
         "payment_frequency": "annual", "number_of_instalments": 2, "timing": "ordinary",
-        "balloon_amount": "1"
+        "balloon_amount": "1", "regime": "analytical"
     });
     let r = report("loans.instalment", &form_a);
     assert_range_report(
@@ -656,7 +656,7 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     // The schedule: the interest of the first period, 1.5 × 7 × 10^28.
     let mut schedule = json!({
         "principal": NEAR_MAX, "periodic_rate": "1.5",
-        "number_of_instalments": 2, "timing": "ordinary"
+        "number_of_instalments": 2, "timing": "ordinary", "regime": "analytical"
     });
     for kind in ["french", "fixed_amortisation_schedule", "bullet"] {
         schedule["amortisation_type"] = json!(kind);

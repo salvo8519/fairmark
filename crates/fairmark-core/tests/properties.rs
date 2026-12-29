@@ -23,7 +23,7 @@ use std::sync::Mutex;
 
 use fairmark_core::dates::{self, Date, DayCount, ScheduleInput};
 use fairmark_core::frequency::Frequency;
-use fairmark_core::loans::{self, InstalmentInput, NumberOfInstalmentsInput};
+use fairmark_core::loans::{self, InstalmentInput, NumberOfInstalmentsInput, Regime};
 use fairmark_core::rates::{self, Compounding, ConvertInput, FisherDirection, RealNominalInput};
 use fairmark_core::series;
 use fairmark_core::tvm::{
@@ -990,6 +990,7 @@ fn instalment_round_trip() {
                 timing,
                 balloon_amount: None,
                 rounding: None,
+                regime: Some(Regime::Analytical),
             })
             .unwrap();
             let (back, _) = loans::number_of_instalments(&NumberOfInstalmentsInput {

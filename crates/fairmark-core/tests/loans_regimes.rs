@@ -606,7 +606,8 @@ fn ac36_a_negative_rate_is_one_warning_in_the_three_methods() {
             }
         }
     }
-    // Form (a): the pointer is /rate, with /compounding and /payment_frequency in pointers.
+    // Form (a): the pointer is /rate; a warning has one pointer, so the message names
+    // `compounding` and `payment_frequency` (R50).
     let input = json!({"principal": "1000", "rate": "-0.12", "compounding": "monthly",
                        "payment_frequency": "monthly", "number_of_instalments": 3,
                        "timing": "ordinary", "regime": "analytical"});
@@ -614,9 +615,10 @@ fn ac36_a_negative_rate_is_one_warning_in_the_three_methods() {
     let warning = &out["diagnostics"]["warnings"][0];
     assert_eq!(warning["code"], "FM-W024");
     assert_eq!(warning["pointer"], "/rate");
-    assert_eq!(
-        warning["pointers"],
-        json!(["/rate", "/compounding", "/payment_frequency"])
+    let message = warning["message"].as_str().unwrap();
+    assert!(
+        message.contains("`compounding` and `payment_frequency`"),
+        "{message}"
     );
 }
 

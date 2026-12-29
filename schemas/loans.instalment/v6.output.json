@@ -1,0 +1,66 @@
+{
+  "$defs": {
+    "Regime": {
+      "description": "How the amounts of a loan result are computed (SPEC-0009 Amendment B R38): required, with\nno default.",
+      "oneOf": [
+        {
+          "const": "contractual",
+          "description": "The amounts the borrower pays: every amount in the currency unit the analyst gives in\n`rounding` (its decimal places and mode); a schedule closes at exactly zero through the\nfinal adjustment.",
+          "type": "string"
+        },
+        {
+          "const": "analytical",
+          "description": "The amounts of a model: no currency unit, but one common number of decimal places for\nthe whole result, derived from the principal (`scale`), `half_even`, so that every row\nidentity and the sum of the principal portions hold exactly.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$id": "urn:fairmark:schema:loans.instalment:v6:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `loans.instalment`.",
+  "properties": {
+    "instalment": {
+      "description": "Constant instalment, in currency units, rounded once to the grid of the regime.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "periodic_rate": {
+      "description": "Rate per payment period used, decimal fraction.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "regime": {
+      "$ref": "#/$defs/Regime",
+      "description": "The regime used, as given."
+    },
+    "scale": {
+      "description": "The number of decimal places of every amount of the result: the places of `rounding`\n(`contractual`) or the scale derived from the principal (`analytical`).",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "total_interest": {
+      "description": "Total paid less the principal, in currency units.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "total_paid": {
+      "description": "Instalments times their number, plus the balloon amount, in currency units.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "instalment",
+    "periodic_rate",
+    "total_paid",
+    "total_interest",
+    "regime",
+    "scale"
+  ],
+  "title": "InstalmentOutput",
+  "type": "object",
+  "x-fairmark-method": "loans.instalment",
+  "x-fairmark-method-version": "6"
+}

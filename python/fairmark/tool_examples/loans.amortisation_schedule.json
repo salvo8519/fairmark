@@ -8,7 +8,8 @@
       "payment_frequency": "annual",
       "number_of_instalments": 10,
       "timing": "ordinary",
-      "amortisation_type": "french"
+      "amortisation_type": "french",
+      "regime": "analytical"
     }
   },
   "maximal": {
@@ -22,7 +23,8 @@
       "timing": "ordinary",
       "amortisation_type": "french",
       "principal_grace_periods": 2,
-      "balloon_amount": "20000"
+      "balloon_amount": "20000",
+      "regime": "analytical"
     }
   }
 }

@@ -395,7 +395,9 @@ fn total_paid_is_one_exact_expression() {
         "loans.instalment",
         &json!({"principal": "535787755225138649235041423.4",
                 "periodic_rate": "0.0107569007200317167", "number_of_instalments": 21,
-                "balloon_amount": "9297426240867799006.70712", "timing": "ordinary"}),
+                "balloon_amount": "9297426240867799006.70712", "timing": "ordinary",
+                "regime": "contractual",
+                "rounding": {"decimal_places": 3, "mode": "half_even"}}),
     );
     assert_eq!(
         at(&out, "/value/instalment"),
@@ -409,7 +411,9 @@ fn total_paid_is_one_exact_expression() {
         at(&out, "/value/total_interest"),
         d("65656734334925697302049832.85")
     );
-    assert_eq!(version(&out), "5");
+    // Version 6 (SPEC-0009 Amendment B): the same values under `contractual` with the places
+    // of the instalment of version 5.
+    assert_eq!(version(&out), "6");
 }
 
 // ---------------------------------------------------------------- cost of capital
