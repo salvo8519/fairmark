@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 7e24184d2eb2
+source_hash: 7bd7f54ab712
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -424,6 +424,14 @@ metodi sono diventati disponibili con la issue #568 (decisione del maintainer de
 
 I risultati salvati con le versioni precedenti conservano il proprio `meta.method_version`; si
 verificano con la release che li ha prodotti.
+
+## Metodi del piano dei periodi e delle serie disponibili
+
+`dates.schedule` versione 2 e `series.project` versione 4 sono diventati disponibili con la issue
+#600 (decisione del maintainer del 2026-12-29), dopo la verifica numerica del 2026-12-29 e la
+revisione del codice della pull request #601. Nessun risultato, input o output cambia: il giro di
+revisione cambia solo i testi dei report di errore e aggiunge un passaggio all'explain di
+`series.project` con `period_1`. Un'analisi che li valuta non riporta più `FM-W016`.
 
 ## La regola dei totali
 

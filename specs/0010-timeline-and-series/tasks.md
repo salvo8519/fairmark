@@ -112,7 +112,7 @@ golden file is edited; if a task would change one, stop and ask the maintainer.
 - [x] T24 Method evidence: entry `"0010"` in `specs/method-evidence.yaml` with methods
       `dates.schedule` and `series.project`, `numerical_audit: T22`, `code_review: T23`; both
       methods stay `preview` (not in `AVAILABLE`); `python scripts/method_status.py check`
-      green. Promotion is a separate maintainer decision.
+      green. Promotion is a separate maintainer decision (taken on 2026-12-29: T30).
 - [ ] T25 Pull request: `uv run just check` green, `python scripts/roadmap.py check` green,
       body `Closes #206`, every requirement cited in the commits; reviewers named in the body.
 
@@ -123,3 +123,9 @@ golden file is edited; if a task would change one, stop and ask the maintainer.
 - [x] T28 Methodology page, migration guide and release notes in English and Italian [R25]
 - [x] T29 Review round of pull request #570: a growth whose 1 + g is beyond the range is
   reported at the stated growth; test AC17; the methodology page [R26, AC17]
+
+## Promotion (issue #600)
+- [x] T30 Promotion of `dates.schedule` (version 2) and `series.project` (version 4) to
+  available (ADR 0012), maintainer decision of 2026-12-29 on the evidence of T22 (numerical
+  audit of `main` at c22cad4) and T23 (code review of pull request #601), every finding fixed in
+  pull request #601: one line each in `AVAILABLE` of `crates/fairmark-core/src/registry.rs`
