@@ -28,7 +28,7 @@ T12 to T14 are ticked when their own done condition holds and `just lint` and
 - [ ] T11a ADR 0014 amended with required declarations (maintainer decision of 2026-12-29,
   below G2; G1 and G2 reworded; status line). Done when the ADR text matches decision Q1 of
   the spec and `uv run just docs` builds [Q1]
-- [ ] T12 Orchestrator only, never a subagent: add with git exactly the fields of the 20 rows
+- [x] T12 Orchestrator only, never a subagent: add with git exactly the fields of the 20 rows
   of "Golden cases on main" to the inputs of those files (authorised by the maintainer on
   2026-12-29), expected values, descriptions and names unchanged; authorisation (files, date)
   in the commit message. If the source of `damodaran-tata-motors.yaml` states net debt, stop
