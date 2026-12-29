@@ -95,10 +95,14 @@ golden file is edited; if a task would change one, stop and ask the maintainer.
       `uv run just docs`.
 
 ## Verification
-- [ ] T22 Independent numerical audit (numerical-auditor): recompute the golden cases of both
+- [x] T22 Independent numerical audit (numerical-auditor): recompute the golden cases of both
       methods and of the shared frequencies from the sources, check every convention in
       `explain.conventions`, determinism, the accuracy statements and the unchanged results of
-      every existing value (AC15); fixes in their own commits.
+      every existing value (AC15); fixes in their own commits. Done on 2026-12-29 by the
+      numerical-auditor on `main` at c22cad4 (python-dateutil, QuantLib and `fractions`
+      references): no wrong value, date, error code or pointer in 73 golden cases and more than
+      12,000 random cases; its eight findings (error text, error report and spec wording) are
+      fixed in the pull request of issue #600 (spec amendment of 2026-12-29).
 - [ ] T23 Code review (code-reviewer) of the full diff against AGENTS.md, the constitution and
       this spec: decimal-only arithmetic, no adapter logic, schema docs, explain completeness,
       errors with pointers and fixes, a test for every acceptance criterion; fixes in their own

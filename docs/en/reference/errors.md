@@ -288,6 +288,13 @@ In `tv.limited_horizon` the message of `FM-E018` starts with "terminal value inp
 domain:". The upper bound, 10000, is the one maximum of every number of periods: the input
 schemas state it as `maximum`.
 
+A whole number that its field cannot hold, below 0 or above 4294967295, or a value of another
+kind at a whole-number field, is refused with the `expected` and `fix` of the method's own check
+of that field, so one field states one range: `-1` for `/periods` of `tvm.annuity` gives
+`a whole number from 1 to 10000`, as 0 does. When the method accepts every value the field
+holds on that side, the range of the input schema is stated, for example
+`a whole number from 1 to 4294967295` for a `period_months` of 4294967296.
+
 **A rate that a decimal cannot hold (`FM-E008` at the rate).** A rate inside its domain can
 still be too close to its bound for a decimal, which holds 28 decimal places, or so large that
 its growth over one year exceeds the largest decimal. Four conditions give an `FM-E008` with
@@ -440,8 +447,9 @@ result is returned.
   is `null` with its numerator and denominator in `inputs_to_change_pointers`.
 - `series.project`: a value names `/base_value`, the stated growth and `/timeline`; a growth
   per period of a period longer than a year names the stated growth, `/growth_basis` and
-  `/timeline`; a linear step names `/growth/linear`; an effective annual growth beyond the
-  range is `null` (`/value/periods/k/effective_annual_growth`).
+  `/timeline`; an effective annual growth beyond the range is `null`
+  (`/value/periods/k/effective_annual_growth`). A stated growth of its linear rule lies between
+  its two ends and is never beyond the range.
 - `rates.real_nominal` locates the exact Fisher relation at `/rate`, with `/inflation`.
 
 The other methods return an `FM-E008` without a pointer for a value beyond the range, a known

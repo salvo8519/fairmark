@@ -58,7 +58,7 @@ With $p$ months per period, the rates of the rule are read according to `growth_
 | `growth_basis` | $p$ divides 12 ($m = 12 / p$ periods a year) | $p$ a multiple of 12 ($k = p / 12$ years) |
 | --- | --- | --- |
 | `per_period` | the rate per period, as given | as given |
-| `annual_compound` | $(1 + g)^{1/m} - 1$: compounds to $g$ over a year (the rate per period of [`rates.convert`](rates-convert.md), from the exact base $1 + g$, rounded once) | $(1 + g)^{k} - 1$, an exact integer power |
+| `annual_compound` | $(1 + g)^{1/m} - 1$: compounds to $g$ over a year, the root of the exact base $1 + g$ computed directly and rounded once | $(1 + g)^{k} - 1$, an exact integer power |
 | `annual_simple` | $g / m$: $m$ periods compound to $(1 + g/m)^m - 1$, more than $g$ | $g \times k$ |
 
 Twelve monthly periods at 12% a year, from 1,000:
@@ -182,17 +182,23 @@ A negative base value is projected, with warning `FM-W002` at `/base_value` in
 `diagnostics.warnings`: a positive growth makes the values more
 negative. `explain` states the recurrence, the base value and base period, the growth rule
 with its parameters, the basis and the effective annual growth it implies, the conversion of
-the first rate with the numbers substituted, the first and the last value and, with a schedule,
-the schedule conventions of [`dates.schedule`](dates-schedule.md). The per-period numbers are in
-the rows, so the number of steps does not grow with the number of periods.
+the first rate with the numbers substituted, the value of period 1, the first grown value and
+the last value, each with the numbers substituted, and, with a schedule, the schedule
+conventions of [`dates.schedule`](dates-schedule.md). Under `period_0` the value of period 1 is
+the first grown value; under `period_1` it is the base value, and the first grown value is that
+of period 2 (with two periods, also the last). The per-period numbers are in the rows, so the
+number of steps does not grow with the number of periods.
 
 ## Errors
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | A growth rate of −1 or lower, as given or after conversion, named by its pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); a `per_period` list without exactly $s$ rates, with the expected and actual count and the base period; `growth_basis` missing with periods other than 12 months, an annual basis without a period length or with a length that neither divides 12 nor is a multiple of 12; `timing` with a `periods` timeline or missing with a `schedule`; both `frequency` and `period_months`; `number_of_periods` outside 1 to 10000 |
-| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: at `/base_value`, with the stated growth and `/timeline` in `pointers`; a growth per period of a period longer than a year at the stated growth, with `/growth_basis` and `/timeline`; with `annual_compound` and periods that divide a year, a stated growth $g$ whose $1 + g$ is beyond the range, at the stated growth, with `/growth_basis` and `/timeline`; a linear step at `/growth/linear` |
+| `FM-E001` | A growth rate of −1 or lower, as given or after conversion, named by its pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); a `per_period` list without exactly $s$ rates, with the expected and actual count and the base period; `growth_basis` missing with periods other than 12 months, an annual basis without a period length or with a length that neither divides 12 nor is a multiple of 12; `timing` with a `periods` timeline or missing with a `schedule`; both `frequency` and `period_months`; `period_months` of 0 or less; `number_of_periods` outside 1 to 10000. A growth converted to −1 or lower is given a fix that applies to its basis: under `annual_simple` a higher growth or `annual_compound`; under `annual_compound`, where the rate per period rounds to −1, a higher growth |
+| `FM-E008` | A value beyond the decimal range, about $7.9 \times 10^{28}$, with `reason` `range`: at `/base_value`, with the stated growth and `/timeline` in `pointers`; a growth per period of a period longer than a year at the stated growth, with `/growth_basis` and `/timeline`; with `annual_compound` and periods that divide a year, a stated growth $g$ whose $1 + g$ is beyond the range, at the stated growth, with `/growth_basis` and `/timeline`. A stated growth of the linear rule is never beyond the range: it lies between `from_growth` and `to_growth` |
 | `FM-E009` | A date of the `schedule` timeline out of range, named at `/timeline/schedule/...` as in [`dates.schedule`](dates-schedule.md) |
+
+Every error carries its `fix`, the text the message ends with, and a whole number out of range
+states the range of its field, as in [`dates.schedule`](dates-schedule.md#errors).
 
 ## Accuracy
 
@@ -200,9 +206,10 @@ Each value of the recurrence, V × (1 + g), is computed exactly from the value b
 shows it and rounded once. The stated growth of the linear rule is computed exactly and rounded
 once. `annual_simple` is one division or multiplication. `annual_compound` with periods of whole
 years is $(1 + g)^k - 1$, the power less 1 computed exactly and rounded once; with $m$ periods a
-year it is the rate per period of [`rates.convert`](rates-convert.md), $(1 + g)^{1/m} - 1$, a
-root of the exact base computed at 256 bits and rounded once, within one unit of its last digit,
-never the equivalent rate divided by $m$ (issue #561). The
+year it is $(1 + g)^{1/m} - 1$, a root of the exact base computed at 256 bits and rounded once,
+within one unit of its last digit, by the function that also gives the rate per period of
+[`rates.convert`](rates-convert.md) and `loans.*`, never the equivalent rate of `rates.convert`
+divided by $m$ (issue #561). The
 effective annual growth $(1 + g)^m - 1$ is the power less 1 computed exactly and rounded once
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). Twelve
 monthly periods at 12% reach 1,120 within $10^{-20}$ relative.
