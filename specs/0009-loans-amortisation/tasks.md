@@ -212,7 +212,7 @@ One task per commit, scope `loans`.
   precision of a decimal (R54), `FM-W024` (R50); the branch of the final adjustment removed
   from the current version. Done when AC42, AC43, AC44, AC53, AC54, AC56 and AC57 pass and the
   seeded sample of AC3 matches the exact reference of T39 [R45, R50, R54]
-- [ ] T47 `uv run just generate`: snapshots v6, v6, v5 and `history.json`; tool examples. Done
+- [x] T47 `uv run just generate`: snapshots v6, v6, v5 and `history.json`; tool examples. Done
   when AC51 holds and CI's immutability check of earlier snapshots passes [R52, AC51]
 
 ### Adapters and docs
