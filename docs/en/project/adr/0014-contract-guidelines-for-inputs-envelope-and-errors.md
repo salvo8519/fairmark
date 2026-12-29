@@ -1,6 +1,6 @@
 # ADR 0014 — Contract guidelines for inputs, the result envelope and errors
 
-Status: accepted · 2026-11-16 (proposed 2026-11-09, #257; accepted by the maintainer on 2026-11-16; maintainer decisions of 2026-11-09 and 2026-11-16 recorded below; G4 amended on 2026-11-16; G7.1 added by the maintainer decision of 2026-11-28; G7 amended by ADR 0019 on 2026-12-13)
+Status: accepted · 2026-11-16 (proposed 2026-11-09, #257; accepted by the maintainer on 2026-11-16; maintainer decisions of 2026-11-09 and 2026-11-16 recorded below; G4 amended on 2026-11-16; G7.1 added by the maintainer decision of 2026-11-28; G7 amended by ADR 0019 on 2026-12-13; G1 and G2 amended on 2026-12-29, required declarations)
 
 ## Context
 Fairmark is used mainly by AI agents, which fill an input from a document, read the result
@@ -86,7 +86,8 @@ Recorded with SPEC-0012 (#259), which implements G4.
 
 ### G1. Minimal input first
 Each spec states a minimal input and a maximal input, and the schema carries both as
-`examples`. A field is required only when the method cannot produce any output without it.
+`examples`. A field is required only when the method cannot produce any output without it, or
+when it is a required declaration (maintainer decision of 2026-12-29, below G2).
 
 ### G2. Best effort
 A method computes every output its inputs allow. Where practice accepts a default for a
@@ -94,8 +95,43 @@ missing input, the method applies it as a documented default (G3) and computes t
 where the result rests on that default in a way the reader could miss, it also adds a
 warning. Only where no accepted default exists is the output `null`, with an entry in
 `diagnostics.not_computed`. Missing data is never an error and never a silent zero.
-An error is raised only for an input that is present and invalid, or for a choice that the
-method cannot make for the analyst and without which no output can be computed.
+An error is raised only for an input that is present and invalid, for a choice that the
+method cannot make for the analyst and without which no output can be computed, or for a
+required declaration that is missing.
+
+#### Maintainer decision of 2026-12-29
+Recorded with issue #577 (SPEC-0003, amendment of 2026-12-29, open question Q1).
+
+**Required declarations (amends G1 and G2).** A required declaration is an input field that
+records a methodological assumption the engine cannot infer or verify, such as the basis on
+which a debt-to-equity ratio is measured. It follows these rules:
+
+1. **Required, no default.** It is required in the schema and has no default, because any
+   default would be a guess about the analyst's assumption (constitution III). A missing
+   declaration is refused with `FM-E001`, reason `missing`, at its pointer, with the accepted
+   values in `expected` (G5).
+2. **Changes no number.** For the same other inputs, every output value and every step of
+   `explain` is the same whatever the declaration; a property test in the spec that introduces
+   it proves this. A field whose value changes a number is a choice (G2), not a declaration.
+3. **Echoed.** Its value is written in `explain.conventions` as
+   `<name>: <value>, declared (changes no number)`, so that the assumption travels with the
+   result (constitution II and IX).
+4. **Closed values, companion text.** It is an enumeration with a description for each value
+   (G6). A value may require a companion text field (a justification, a reference to the rule
+   that prescribes it); the companion is then required for that value, refused as missing when
+   absent or blank, and echoed with the declaration. Given with any other value, the companion
+   is refused (`FM-E001`, reason `conflict`, fix "remove the field, or change the
+   declaration"): no input is accepted without effect.
+5. **Warning where practice departs.** A value that the sources of the methodology do not
+   support as practice (for example a book-value basis where every source uses market values)
+   is accepted with its companion text and a warning (G7.1, case 2).
+6. **Listed.** The spec lists each declaration in its conventions table, with its options and
+   sources, and marks it "changes no number".
+
+Adding a required declaration to an existing method is a breaking input change (G8): it takes
+a new method version. The first required declarations are `weight_basis`,
+`debt_to_equity_basis`, `capital_structure_reference` and `debt_definition` of the cost of
+capital methods (SPEC-0003). G1 and G2 above state the rules as amended.
 
 ### G3. Not given, none, zero
 Absent and `null` mean "not given", in every method and every field. `[]` means "none"; `0`

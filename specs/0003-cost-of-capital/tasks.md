@@ -19,3 +19,53 @@
 - [x] T10 The exact betas, median and cost of equity (`num::total`, `num::once`), the
   conventions; versions 3; `uv run just generate` [R10]
 - [x] T11 Methodology pages, migration guide and release notes in English and Italian [R10]
+
+## Amendment of 2026-12-29 (issue #577)
+Approved by the maintainer on 2026-12-29. One commit per task; tests first across tasks, so
+T12 to T14 are ticked when their own done condition holds and `just lint` and
+`just check-generated` pass; the full `just check` is the condition of T19.
+
+- [ ] T11a ADR 0014 amended with required declarations (maintainer decision of 2026-12-29,
+  below G2; G1 and G2 reworded; status line). Done when the ADR text matches decision Q1 of
+  the spec and `uv run just docs` builds [Q1]
+- [ ] T12 Orchestrator only, never a subagent: add with git exactly the fields of the 20 rows
+  of "Golden cases on main" to the inputs of those files (authorised by the maintainer on
+  2026-12-29), expected values, descriptions and names unchanged; authorisation (files, date)
+  in the commit message. If the source of `damodaran-tata-motors.yaml` states net debt, stop
+  and report to the maintainer. Done when `git diff` touches only the listed input keys of the
+  20 files [R11, R15]
+- [ ] T13 (test-engineer) Tests first: the four golden cases of AC17, the declaration cases of
+  AC10 to AC13a and AC24 for each method, the error cases of AC18; `scripts/reference_coc.py`
+  extended with `aggregate_then_unlever` (Python `fractions`, from R17 only) and its test
+  confirming AC17. Done when the reference script reproduces every AC17 value and the new golden
+  cases fail on version 3 for the expected reason [AC10 to AC13a, AC17, AC18, AC24]
+- [ ] T14 (test-engineer) Unit and property tests: AC8, AC9 (24 combinations on every golden
+  input), AC14 to AC16, AC19, AC21 catalogue expectations, AC23. Done when they compile and fail
+  only for the missing version 4 behaviour [AC8, AC9, AC14 to AC16, AC19, AC21, AC23]
+- [ ] T15 (core-engineer) Shared declarations in `coc.rs` (enums, set check with prefix,
+  justification, `prescribed_reference`, conventions, refusal of unused companions), `FM-W023` in
+  `diagnostics.rs` and `codes.rs`; `coc.wacc`, `coc.beta_relever` and `coc.cost_of_equity`
+  version 4. Done when AC8 to AC14 (AC13a included), AC21, AC23 and AC24 pass for these three
+  methods [R11 to R14, R19, R20]
+- [ ] T16 (core-engineer) `coc.beta_peers` version 4: declarations, `procedure`, comparable
+  amounts, sector measures, shared mean and median, nullable outputs with `not_applicable`;
+  `uv run just generate`. Done when AC15 to AC20 pass and the version 1 to 3 snapshots are
+  unchanged [R11, R15 to R18, R20]
+- [ ] T17 (core-engineer) Adapters and existing tests: Python helpers `fairmark.coc` (new
+  keyword arguments), tool examples, `tests/contracts/coc.*.yaml`, the Rust tests and fixtures
+  and Python tests listed under "Migration impact". Done when `cargo test --workspace` and
+  `uv run pytest` pass with no expected number changed [R11, R15, R20]
+- [ ] T18 (docs-writer, then translator) Methodology pages of `coc.wacc`, `coc.beta_relever`,
+  `coc.beta_peers`, `coc.cost_of_equity` and `coc.cost_of_debt` with items 1 to 6, 9 and 10 of
+  R21; `warnings.md` pointer row; migration guide section; release note fragment; glossary
+  terms; Italian edition. Done when AC22 passes and `scripts/i18n.py check` is clean [R21, AC22]
+- [ ] T18a Verify the source first: find in Damodaran (a text that can be read and cited with
+  edition and location) the statements of R21 items 7 (marginal tax rate of the tax shield) and
+  8 (cost of debt as the rate at which the company could borrow long term today); record each
+  in the Sources table as verified; only then add them to the pages, in both editions. If no
+  source is found, the statement stays off the pages and the result is reported to the
+  maintainer. Done when each item is either verified and on the page, or reported [R21.7,
+  R21.8, Q12]
+- [ ] T19 Review by tier: `code-reviewer` and `numerical-auditor` (independent recomputation of
+  AC17 and of the no-number property), every finding fixed; full `uv run just check` green.
+  Done when both reports are closed in the pull request [all]
