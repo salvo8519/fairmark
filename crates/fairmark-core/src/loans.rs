@@ -407,44 +407,73 @@ struct RateInterval {
 ///   (`rates::Direct`), so the exact rate lies within the gap between two decimals next to each
 ///   other. That gap is one unit of the last place of i when |i| is below 7, where every
 ///   decimal has 28 places, and at most ten units of it otherwise, where the places of two
-///   neighbours can differ by one: the interval is i widened by that margin.
+///   neighbours can differ by one: the interval is i widened by that margin, and its lower end
+///   is raised to a proven lower bound above zero of the exact gross rate when that is higher
+///   (`rates::Direct::gross_lower_bound`; audit of 23e3002, R-A: at −65 compounded
+///   continuously with annual payments u is 10^-28, one unit of its last place, and u − d = 0).
 ///
 /// Each end is rounded outwards to [`INTERVAL_PLACES`]. `None` when the lower end of the gross
 /// rate is not above zero: no interval bounds the rate.
 fn rate_interval(
+    rate: Decimal,
     compounding: Compounding,
     target: Compounding,
     i: Decimal,
 ) -> Result<Option<RateInterval>> {
     let u = Exact::one().add(&Exact::of(i));
     let unit = num::unit_in_the_last_place(i);
-    let (margin, rule) =
-        if rates::WholeRatio::of(compounding, target).is_some() || compounding == target {
-            (
-                Exact::of(unit)
-                    .mul(&Exact::unit_of_place(1))
-                    .mul(&Exact::of(Decimal::from(5))),
-                format!(
-                    "1 + {i} ± {} / 2: one exact expression of the rate given, rounded once to \
+    let direct = rates::WholeRatio::of(compounding, target).is_none() && compounding != target;
+    let (margin, rule) = if !direct {
+        (
+            Exact::of(unit)
+                .mul(&Exact::unit_of_place(1))
+                .mul(&Exact::of(Decimal::from(5))),
+            format!(
+                "1 + {i} ± {} / 2: one exact expression of the rate given, rounded once to \
                  the nearest decimal",
-                    text(unit),
-                    i = operand(i)
-                ),
-            )
-        } else {
-            let units = if i.abs() < Decimal::from(7) { 1 } else { 10 };
-            let margin = num::mul(unit, Decimal::from(units))?;
-            (
-                Exact::of(margin),
-                format!(
-                    "1 + {i} ± {}: one exact expression of the rate given, a power or an \
+                text(unit),
+                i = operand(i)
+            ),
+        )
+    } else {
+        let units = if i.abs() < Decimal::from(7) { 1 } else { 10 };
+        let margin = num::mul(unit, Decimal::from(units))?;
+        (
+            Exact::of(margin),
+            format!(
+                "1 + {i} ± {}: one exact expression of the rate given, a power or an \
                  exponential rounded once, one of the two decimals next to the exact rate",
-                    text(margin),
-                    i = operand(i)
-                ),
-            )
+                text(margin),
+                i = operand(i)
+            ),
+        )
+    };
+    // For a power or an exponential the lower end is never below a proven lower bound L above
+    // zero of the exact gross rate (audit of 23e3002, R-A): a gross rate of one unit of its
+    // last place less that unit is 0, and the exact rate is above zero. L is taken no higher
+    // than u, so u stays inside. A correctly rounded rate is never closer to zero than half a
+    // unit of its last place, so its lower end u − h is above zero already.
+    let mut lo = u.sub(&margin);
+    let mut rule = rule;
+    let bound = if direct {
+        rates::Direct::of(rate, compounding, target)?.gross_lower_bound()
+    } else {
+        None
+    };
+    if let Some(bound) = bound {
+        let bound = if bound.compare(&u).is_gt() {
+            u.clone()
+        } else {
+            bound
         };
-    let lo = u.sub(&margin).rounded_to(INTERVAL_PLACES, false);
+        if bound.compare(&lo).is_gt() {
+            lo = bound;
+            rule.push_str(
+                "; the lower end raised to a lower bound above zero of the exact gross rate",
+            );
+        }
+    }
+    let lo = lo.rounded_to(INTERVAL_PLACES, false);
     let hi = u.add(&margin).rounded_to(INTERVAL_PLACES, true);
     let (Some(lo), Some(hi)) = (lo, hi) else {
         return Ok(None);
@@ -520,7 +549,7 @@ fn periodic_rate_bounded(
         target.label(),
     ));
     ex.convention(format!("periodic rate: {i}", i = text(i)));
-    let interval = rate_interval(compounding, target, i)?;
+    let interval = rate_interval(rate, compounding, target, i)?;
     Ok((i, rates::conversion_blocks(compounding, target), interval))
 }
 

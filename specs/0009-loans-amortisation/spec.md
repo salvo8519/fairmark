@@ -1047,7 +1047,20 @@ the product first.
        within the gap between two neighbouring decimals: one unit of the last place of i when
        |i| < 7, where every decimal has 28 places, and at most ten units of it otherwise, where
        the places of two neighbours differ by at most one. The interval is
-       [u − d, u + d], d that gap.
+       [max(u − d, min(L, u)), u + d], d that gap and L a proven lower bound above zero of the
+       exact gross rate (audit of 23e3002, regression R-A: at −64.2 to −65 compounded
+       continuously with annual payments, u = e^r rounds to 10^-28, one unit of its last place,
+       so u − d = 0 and no interval was left, although one instalment repays the loan). L is the
+       value held by `wide.rs` times (1 − 2^-199) for the power (1 + r / m)^(m/m') and times
+       (1 − 2^-218) for the exponential e^(r / m'). Proof: `wide::pow` holds the power within
+       2^-200 of itself in relative terms, so the exact power is at least held / (1 + 2^-200),
+       above held (1 − 2^-199); `wide::exp` holds the exponential within 2^-220 of the
+       exponential of the argument it holds, itself within |r / m'| × 2^-254 < 2^-247 of r / m'
+       (|r| ≤ 67 for a growth a decimal holds), so within 2^-219 of the exact exponential, which
+       is therefore at least held (1 − 2^-218). Both held values are above zero. min(L, u) keeps
+       u, the rate used, in the interval; the exact rate is in it, since L and u − d are at most
+       the exact rate and u + d at least. A correctly rounded rate (the first case) is never
+       within half a unit of zero, so its lower end u − h is above zero.
      Each end is rounded outwards to 40 decimal places, so it stays a bound; an end of the gross
      rate at or below zero leaves no interval. This covers the rates from a small growth over
      one year (auditor D1 of the review of c7a10ca: −2.84507 compounded four-monthly with

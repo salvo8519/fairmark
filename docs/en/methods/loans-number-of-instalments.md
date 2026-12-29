@@ -95,7 +95,10 @@ For a converted rate, $u_{lo}$ and $u_{hi}$ bound the one rounding of the period
 is one exact expression of the rate given rounded once: half a unit of its last place for a
 whole power or a division, correctly rounded; otherwise, for a power or an exponential within
 one unit of the exact rate, the gap between two neighbouring decimals, one unit of its last
-place when the periodic rate is below 7 in absolute value, ten units above (R36 item 7).
+place when the periodic rate is below 7 in absolute value, ten units above, with the lower end
+never below a proven lower bound above zero of the exact gross rate, so that a gross rate of
+one unit of its last place (−65 compounded continuously with annual payments) keeps an
+interval (R36 item 7).
 
 The periodic rate is derived as in [`loans.instalment`](loans-instalment.md): an annual
 borrowing rate with its compounding and payment frequency, or a periodic rate.

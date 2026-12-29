@@ -488,6 +488,35 @@ impl Direct {
         }
     }
 
+    /// A lower bound above zero of the exact gross rate per target period, the power
+    /// `(1 + r / m)^(m/m')` or the exponential `e^(r / m')` before 1 is subtracted, for a
+    /// periodic target; `None` for a continuous target or a value `wide.rs` cannot hold.
+    ///
+    /// Proof. `wide::pow` holds the power within `2^-200` of itself in relative terms, so the
+    /// exact power is at least `held / (1 + 2^-200) > held (1 − 2^-199)`. `wide::exp` holds the
+    /// exponential within `2^-220` of the exponential of the argument it holds, which is within
+    /// `|r / m'| u ≤ 67 u < 2^-247` of `r / m'` (`u = 2^-254`; `|r| ≤ 67` for a growth a
+    /// decimal holds), so within `2^-219` of the exact exponential: the exact value is at least
+    /// `held (1 − 2^-218)`. Both held values are above zero, and so are the bounds.
+    pub(crate) fn gross_lower_bound(self) -> Option<Exact> {
+        let one = Exact::one();
+        let target = self.target?;
+        let (held, margin_bits) = match self.source {
+            Some(m) => {
+                let exponent =
+                    Exact::of(Decimal::from(m)).div(&Exact::of(Decimal::from(target)))?;
+                (wide::pow(&Self::base(self.rate, m)?, &exponent)?, 199)
+            }
+            None => {
+                let share = Exact::of(self.rate).div(&Exact::of(Decimal::from(target)))?;
+                (wide::exp(&Series::of(&share)), 218)
+            }
+        };
+        let margin = one.div(&Rational::powi(&Exact::of(Decimal::TWO), margin_bits))?;
+        let bound = held.to_exact()?.mul(&one.sub(&margin));
+        (!bound.is_negative() && !bound.is_zero()).then_some(bound)
+    }
+
     /// The converted rate, the nominal rate or the rate per target period, rounded once. A
     /// value below the precision is 0, its limit, reported by the caller ([`converted`],
     /// decision D33); one beyond the range is `FM-E008`.

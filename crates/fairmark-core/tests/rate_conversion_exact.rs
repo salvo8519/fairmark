@@ -154,3 +154,43 @@ fn the_periodic_rate_of_a_loan_is_computed_from_the_rate_given() {
         );
     }
 }
+
+/// Audit of 23e3002, regression R-A: with annual payments the gross periodic rate e^r of a
+/// continuous rate from −64.2 to −65 rounds to 10^-28, one unit of its last place, so the rate
+/// rounded less one unit is 0 and no interval was left (`FM-W022`, "the rate given cannot be
+/// bounded above zero"), where ade1d08 gave one instalment. The lower end of the interval is
+/// never below a proven positive lower bound of the exact gross rate (SPEC-0009 R36 item 7).
+/// Each loan of 1000 repaid by 1000 or 1,000,000 takes one instalment, 1000 × (1 + i), with no
+/// warning; the same rates with quarterly and monthly payments give the same. Expected values:
+/// i = e^(r / m') − 1 rounded to 28 places, Python `decimal` at 90 digits.
+#[test]
+fn a_gross_rate_of_one_unit_keeps_an_interval_above_zero() {
+    let cases = [
+        ("-64.2", "annual", "0.0000000000000000000000001"),
+        ("-64.4", "annual", "0.0000000000000000000000001"),
+        ("-64.47", "annual", "0.0000000000000000000000001"),
+        ("-64.5", "annual", "0.0000000000000000000000001"),
+        ("-65", "annual", "0.0000000000000000000000001"),
+        ("-64.2", "quarterly", "0.0001070467694842881477032"),
+        ("-64.47", "quarterly", "0.0001000595828393579940557"),
+        ("-65", "quarterly", "0.000087642482194436362887"),
+        ("-64.2", "monthly", "4.7481509994114755842143093"),
+        ("-65", "monthly", "4.4419284259342920911933312"),
+    ];
+    for (rate, frequency, last) in cases {
+        for instalment in ["1000", "1000000"] {
+            let input = json!({"principal": "1000", "instalment": instalment,
+                               "timing": "ordinary", "rate": rate,
+                               "compounding": "continuous", "payment_frequency": frequency});
+            let out = run("loans.number_of_instalments", &input.to_string())
+                .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+            let case = format!("{rate} {frequency} {instalment}");
+            assert_eq!(out["value"]["number_of_instalments"], 1, "{case}");
+            assert_eq!(out["value"]["final_instalment"], last, "{case}");
+            let warnings = out["diagnostics"]["warnings"]
+                .as_array()
+                .map_or(0, Vec::len);
+            assert_eq!(warnings, 0, "{case}: {}", out["diagnostics"]);
+        }
+    }
+}

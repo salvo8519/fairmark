@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 72e2f2dfa188
+source_hash: 2b8437eedd32
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -105,7 +105,10 @@ del tasso periodico, che è un'espressione esatta del tasso fornito arrotondata 
 mezza unità della sua ultima cifra per una potenza intera o una divisione, correttamente
 arrotondate; altrimenti, per una potenza o un esponenziale entro un'unità del tasso esatto, la
 distanza tra due decimali vicini, un'unità della sua ultima cifra quando il tasso periodico è
-inferiore a 7 in valore assoluto, dieci unità sopra (R36 punto 7).
+inferiore a 7 in valore assoluto, dieci unità sopra, con l'estremo inferiore mai sotto un limite
+inferiore dimostrato e maggiore di zero del tasso lordo esatto, così che un tasso lordo di
+un'unità della sua ultima cifra (−65 a capitalizzazione continua con rate annuali) conserva un
+intervallo (R36 punto 7).
 
 Il tasso periodico si ricava come in [`loans.instalment`](loans-instalment.md): un tasso annuo
 nominale con capitalizzazione e periodicità della rata, oppure un tasso periodico.
