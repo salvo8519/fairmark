@@ -1,0 +1,30 @@
+method: coc.beta_peers
+description: 'SPEC-0003 AC17 case C (R17, decision Q2 as revised on 2026-12-29): mean is not a sector D/E
+  measure of version 4'
+source: 'SPEC-0003 R17 and decision Q2 as revised on 2026-12-29: the measure is aggregate or median, since
+  Damodaran, "Ten Questions about Bottom-up Betas", question 5, advises against a simple average of D/E;
+  a value outside the enumeration is FM-E001 reason enum (ADR 0014 G5). Written from the spec, not from
+  the engine output.'
+input:
+  debt_to_equity_basis: market_value
+  capital_structure_reference: target
+  debt_definition: gross
+  procedure: aggregate_then_unlever
+  sector_debt_to_equity_measure: mean
+  sector_tax_rate: '0.25'
+  formula: hamada
+  statistic: mean
+  target_debt_to_equity: '0.5'
+  target_tax_rate: '0.25'
+  peers:
+  - { name: Peer A, levered_beta: '1.2', debt: '40', equity: '100' }
+  - { name: Peer B, levered_beta: '0.9', debt: '5', equity: '50' }
+  - { name: Peer C, levered_beta: '1.8', debt: '150', equity: '250' }
+expect_error: FM-E001
+expect_error_report:
+  /pointer: /sector_debt_to_equity_measure
+  /reason: enum
+  /expected/0: aggregate
+  /expected/1: median
+expect_counts:
+  errors: '1'
