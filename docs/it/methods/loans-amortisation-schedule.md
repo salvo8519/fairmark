@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 5141dc791d6c
+source_hash: 832dd494ba22
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -12,9 +12,9 @@ interessi di ogni anno e il debito residuo in un business plan e nella posizione
 netta, o per riconciliare un piano con quello della banca.
 
 Versione del metodo: 5. La versione 5 calcola ogni debito residuo come capitale meno le quote
-capitale fin lì, i totali delle righe e l'aggiustamento finale con la regola dei totali, ciascuno in
+capitale fin lì, i totali delle righe e il conguaglio finale con la regola dei totali, ciascuno in
 modo esatto e arrotondato una sola volta. Rispetto alla versione 4 cambiano le ultime cifre dei
-debiti residui; l'aggiustamento finale cambia nei finanziamenti lunghi a tassi elevati (150.000 al
+debiti residui; il conguaglio finale cambia nei finanziamenti lunghi a tassi elevati (150.000 al
 5% per periodo su 1.200 periodi: circa −11, dove la versione 4 dava 397); le quote capitale
 sommano al capitale entro il margine indicato in [Precisione](#precisione), non sempre
 esattamente; e un piano al limite superiore dell'intervallo dei decimali che la versione 4
@@ -240,7 +240,7 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` o `half_even`, sulla rata (`french`) o sulla quota capitale (`fixed_amortisation_schedule`) | nessuno |
 | Arrotondamento applicato a | `constant_amount` (solo l'importo sopra) o `every_amount` (anche la quota interessi di ogni periodo; l'ultima rata assorbe il residuo) | `constant_amount` quando `rounding` è fornito, riportato come default |
 | Interessi di un periodo | tasso periodico × debito residuo iniziale (regime di interesse composto); non arrotondati, oppure con `every_amount` arrotondati una sola volta dal prodotto esatto (il quoziente esatto $r / m$ nella forma (a) quando la capitalizzazione coincide con la periodicità della rata) | fissa, riportata |
-| Rettifica dell'ultima rata | ultima quota capitale = debito residuo iniziale dell'ultimo periodo | sempre applicata, riportata |
+| Conguaglio finale | ultima quota capitale = debito residuo iniziale dell'ultimo periodo | sempre applicata, riportata |
 | Aritmetica | la rata costante di `french` è un unico razionale esatto arrotondato una sola volta; con un tasso diverso da zero il fattore di rendita e il valore attuale del balloon mostrati (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
 | Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 

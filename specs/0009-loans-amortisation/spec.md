@@ -31,7 +31,7 @@ able to state which one applies and see it in the audit trail.
   grace period (interest only) at the start; an optional balloon amount at maturity.
 - Payments in arrears or in advance for the instalment and the future value; payments in
   arrears for schedules. The periodic rate is derived from an annual borrowing rate or given
-  directly. An explicit rounding convention for the instalment and a final-period adjustment
+  directly. An explicit rounding convention for the instalment and a final adjustment
   that brings the outstanding balance exactly to zero.
 
 **Out of scope:**
@@ -194,7 +194,7 @@ able to state which one applies and see it in the audit trail.
 | Principal grace period | 0 to n − 1 periods, interest only | 0 | Delegated Regulation (EU) 2020/1224 RREL36; World Bank loan terms |
 | Balloon amount | 0 ≤ B < P, currency units | 0 | Delegated Regulation (EU) 2020/1224 RREL41 |
 | Rounding | none, or decimal places 0 to 6 with an explicit mode half_up or half_even; applies to the amount the schedule type keeps constant (instalment, or principal portion for a fixed amortisation schedule) | none | practice varies: an explicit input |
-| Final-period adjustment | last principal portion = opening balance of the last period | always applied, reported | this spec (R20) |
+| Final adjustment | last principal portion = opening balance of the last period | always applied, reported | this spec (R20) |
 | Future value sign convention | same sign accumulates, negative is a withdrawal | fixed | this spec (R10); differs from the spreadsheet cash-flow sign convention |
 | Interest of a period | i × opening balance (compound interest regime) | fixed | Corte di Cassazione 2024 (see sources) |
 
@@ -210,7 +210,7 @@ able to state which one applies and see it in the audit trail.
   returns `FM-E021`; a `balloon_amount` field returns `FM-E001`; agreement with
   `numpy_financial.nper` on ten random loans. The round trip holds when the rounded instalment
   repays the loan and the interval of its number of instalments holds one whole number: the
-  instalment of `loans.instalment`, rounded in any way to its last significant digit (to
+  instalment of `loans.instalment`, rounded in any way to its last nonzero decimal place (to
   nearest, down or up; trailing zeros change nothing), gives back its number of instalments, or the
   result carries `FM-W022` (`python/tests/test_reference_loans.py`: 60 seeded loans on a pull
   request, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`, both timings, both rate forms, periodic rates
@@ -312,7 +312,7 @@ able to state which one applies and see it in the audit trail.
   - `FM-E022` principal grace period not lower than the number of instalments, or given with
     `bullet`;
   - `FM-E023` with rounding, the balance would become negative before the last period or the
-    final-period adjustment would be negative (rounding too coarse for the loan).
+    final adjustment would be negative (rounding too coarse for the loan).
 - Python helpers in `python/fairmark/loans.py` and `fm.tvm.future_value`; methodology pages
   `docs/en/methods/loans-instalment.md`, `loans-number-of-instalments.md`,
   `loans-amortisation-schedule.md`, `tvm-future-value.md`.
@@ -901,7 +901,8 @@ the product first.
   the boundary of `FM-E021` carry `FM-W022`: their slow corner, one unit of the last digit
   lower, does not repay the loan. Decisions of 2026-12-28 (`scripts/reference_loans.py`):
   1000 at −5% repaid by 10^-28 has 1334 instalments, a final instalment of 0 (1.99 × 10^-29
-  rounded once), n_lo = 1320 and `FM-W022` (the slow corner, 0, does not repay it); 1016 at 5%
+  rounded once), n_lo = 1316 (e_A = 1.5 × 10^-28, since the instalment fills a decimal) and
+  `FM-W022` (the slow corner, below zero, does not repay it); 1016 at 5%
   in arrears repaid by 131.57 has 10 instalments, the last of 131.65361990372115234375 (a final
   adjustment of 0.08361990372115234375), by 131.58 10, the last of 131.5378409783656640625, and
   by 131.5766481649 10, the last of 131.57664816495034462237324219; 2.21 at 100% in arrears
@@ -999,36 +1000,42 @@ the product first.
      of instalments of (A', u'), the real x with P = A' V_x(u'), lies in [x_lo, x_hi], whose
      whole numbers are n_lo to n_hi. The round trip: if A* repays the loan exactly in n
      instalments at u* (r_n(A*, u*) = 0) and the instalment given is A* rounded in any way to
-     its last significant digit (|A − A*| ≤ e_A, item 7) with u* in [u_lo, u_hi], then n_lo ≤ n ≤
-     n_hi: the result is n, or `FM-W022`. When n_lo = n_hi = n, (A, u) is in the box, so r_(n−1)(A,
-     u) > 0 and b_n(A, u) = u r_(n−1)(A, u) > 0: the final instalment is above zero, and N0 is n or
-     n + 1. Counting the whole number of instalments at the two corners instead would warn on
-     every rounded instalment, since a rounded annuity sits on the boundary of a whole number:
-     the test is on the interval of the fractional count.
-  7. The box. e_A is one unit of the last significant digit of the instalment value, its
-     trailing zeros ignored, as in practice (maintainer decision of 2026-12-28: "131.570" and
-     "131.5700000000" are 131.57, with the unit 0.01), so that an instalment rounded to
-     nearest, truncated or rounded up to that digit is within e_A of the exact one. It comes
-     from the value itself, never from the text of the input. When the digits of the value
-     fill a decimal (its last significant digit is the last one a decimal holds), the reading
-     may have rounded the value written (warning `FM-W001`) by up to half a unit of that
-     digit, so half a unit is added: e_A = 1.5 units. For a rate given (form b), u_lo = u_hi = u.
-     For form (a), every rounding the conversion performs is bounded in its direction:
+     its last nonzero decimal place (|A − A*| ≤ e_A, item 7) with u* in [u_lo, u_hi], then n_lo ≤ n
+     ≤ n_hi: the result is n, or `FM-W022`. When n_lo = n_hi = n, (A, u) is in the box, so
+     r_(n−1)(A, u) > 0 and b_n(A, u) = u r_(n−1)(A, u) > 0: the final instalment is above zero, and
+     N0 is n or n + 1. Counting the whole number of instalments at the two corners instead would
+     warn on every rounded instalment, since a rounded annuity sits on the boundary of a whole
+     number: the test is on the interval of the fractional count.
+  7. The box. e_A is one unit of the last nonzero decimal place of the instalment value, the
+     units for a whole number (maintainer decision of 2026-12-28): "131.570" and
+     "131.5700000000" are 131.57, with the unit 0.01, and 1010 has the unit 1, as in practice.
+     An instalment rounded to nearest, truncated or rounded up to that place is within e_A of
+     the exact one. It comes from the value itself, never from the text of the input. When
+     the digits of the value fill a decimal (its last nonzero decimal place is the last one a
+     decimal holds), the reading may have rounded the value written (warning `FM-W001`) by up
+     to half a unit of that place, so half a unit is added: e_A = 1.5 units, computed as one
+     unit plus 5 units of the next place. For a rate given (form b), u_lo = u_hi = u. For
+     form (a), every rounding the conversion performs is bounded in its direction:
      - when the rate per payment period is one exact expression of the rate given rounded
        once, a whole ratio of the compoundings (m a multiple of m') or the rate given divided
        by m' (equal compoundings), the exact rate is within half a unit of the last place of
        i: [u − h, u + h] with h = ulp(i) / 2;
-     - otherwise the growth over one year g is rounded once for a periodic compounding (half a
-       unit of its last place) or is an exponential within one unit of its last place
-       (continuous compounding), so the exact growth is in [g − e_g, g + e_g], above zero or
-       no interval exists; the rate per payment period g^(1/m') − 1 is increasing in g, so the
-       exact rate lies between its values at the two ends; the engine evaluates each end with
-       `rates::rate_from_growth`, a nominal rate within one unit of its last place, widens it
-       by that unit outwards and divides it by m' (for m' = 1 the end is g ∓ e_g − 1, exact).
+     - otherwise the exact growth over one year g* bounds the rate: (1 + r / m)^m, exact, for
+       a periodic compounding; e^r for continuous compounding, which `wide::exp` holds within
+       2^-220 of itself in relative terms from the value of r it holds, itself within 2^-254 ×
+       |r| of r, so g* lies in [e (1 − 2^-218), e (1 + 2^-218)], above zero, with e the value
+       held (second review of d17f72f, finding 1: the growth shown, less its rounding, could
+       be zero, and no interval existed; 1000 at −6447% compounded continuously with monthly
+       payments, repaid by 1000, is one instalment); the rate per payment period g^(1/m') − 1
+       is increasing in g, so the exact rate lies between its values at the two ends of g*;
+       the engine evaluates each end with `rates::rate_from_growth`, a nominal rate within
+       one unit of its last place, widens it by that unit outwards and divides it by m' (for
+       m' = 1 the end is g − 1, exact).
      The rate used is added to the interval, and each end is rounded outwards to 40 decimal
-     places, so it stays a bound. This covers the rates from a small growth over one year
-     (auditor D1 of the review of c7a10ca: −2.84507 compounded four-monthly with quarterly
-     payments has a periodic rate 78 times half a unit of its last place from the exact one).
+     places, so it stays a bound; an end of the gross rate at or below zero leaves no interval. This
+     covers the rates from a small growth over one year (auditor D1 of the review of c7a10ca:
+     −2.84507 compounded four-monthly with quarterly payments has a periodic rate 78 times half a
+     unit of its last place from the exact one).
   8. Every corner is evaluated exactly, by the closed form of item 2b with `left` = A' u' −
      (u' − 1) P u'^e, on the fixed width with the exact fallback; the corner rates are held
      apart from 1 + i so that a rate near zero keeps its digits.

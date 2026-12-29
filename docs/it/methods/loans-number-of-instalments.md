@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 23e517ab94f6
+source_hash: 8a9d0042bdbc
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -60,7 +60,8 @@ $$
 Con $e = 1$ con rata posticipata e 0 con rata anticipata, $u = 1 + i$ e
 $s_k(u) = 1 + u + \dots + u^{k-1}$, il debito residuo dopo $k$ rate è
 $r_k(A, u) = P\,u^{k-1+e} - A\,s_k(u) = b_k - A$. La rata è nota a meno di un'unità
-della sua ultima cifra significativa, $e_A$ (gli zeri finali non contano: "131.570" è 131,57,
+della sua ultima cifra decimale diversa da zero, le unità per un numero intero, $e_A$ (gli zeri
+finali non contano: "131.570" è 131,57,
 con unità 0,01; mezza unità in più quando le sue cifre riempiono un decimale, che la lettura
 può aver arrotondato), e
 un tasso convertito a meno degli arrotondamenti della sua conversione, $u_{lo} \le u \le
@@ -148,27 +149,27 @@ Questa versione del metodo non accetta un balloon.
 | Forma del tasso | (a) tasso annuo con capitalizzazione e periodicità della rata, oppure (b) tasso periodico | esattamente una, obbligatoria |
 | Momento di pagamento | `ordinary`, `due` | nessuno: va scelto |
 | Numero delle rate | l'unico numero intero in $[n_{lo}, n_{hi}]$; altrimenti la prima rata il cui importo dovuto, tenuto in modo esatto dal $b_1$ esatto, non supera $A$; senza tolleranza; la ricerca parte da $\lceil n^* \rceil$ | fissa |
-| Incertezza degli input | $e_A$, un'unità dell'ultima cifra significativa della rata (zeri finali esclusi), 1,5 unità quando le sue cifre riempiono un decimale; $u_{lo}$ e $u_{hi}$ dagli arrotondamenti di un tasso convertito; i passaggi "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" e "Slow corner, n_hi" li riportano | fissa, riportata |
+| Incertezza degli input | $e_A$, un'unità dell'ultima cifra decimale diversa da zero della rata, le unità per un numero intero (zeri finali esclusi: 1010 ha $e_A = 1$), 1,5 unità quando le sue cifre riempiono un decimale; $u_{lo}$ e $u_{hi}$ dagli arrotondamenti di un tasso convertito; i passaggi "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" e "Slow corner, n_hi" li riportano | fissa, riportata |
 | Conguaglio finale | quando l'intervallo contiene un solo numero intero, la rata finale è l'importo dovuto esatto a quel numero, superiore o inferiore ad $A$; il passaggio "Final adjustment (final instalment less the instalment)" lo riporta | fissa, riportata |
 | Ultima rata | importo dovuto alla sua data di pagamento, debito residuo esattamente zero: con il conguaglio finale superiore o inferiore ad $A$, altrimenti al massimo $A$ | fissa |
 | Tasso zero | $n^* = P / A$, mostrato come passaggio separato | applicato quando $i = 0$ |
 | Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Il conguaglio finale esiste perché una rata calcolata da [`loans.instalment`](loans-instalment.md)
-e arrotondata in qualsiasi modo alla sua ultima cifra significativa restituisca il proprio numero di
-rate, invece di una rata in più pari a una frazione di centesimo: 10.000 all'8% con capitalizzazione
-mensile rimborsati con la rata di ECMA-376 1037,032089359152175652094829 richiedono 10 rate,
-l'ultima di 1037,0320893591521756520948343; 1016 al 5% rimborsati con rate di 131,57 ne
-richiedono 10, l'ultima di 131,65361990372115234375. Non è una tolleranza: l'intervallo viene
-dalle cifre significative della rata e dagli arrotondamenti del tasso. Gli zeri finali non
-cambiano nulla: la rata di ECMA-376 scritta con uno zero in più, 1037,0320893591521756520948290,
-richiede anch'essa 10 rate, e 131,5700000000 è 131,57.
+e arrotondata in qualsiasi modo alla sua ultima cifra decimale diversa da zero restituisca il
+proprio numero di rate, invece di una rata in più pari a una frazione di centesimo: 10.000 all'8%
+con capitalizzazione mensile rimborsati con la rata di ECMA-376 1037,032089359152175652094829
+richiedono 10 rate, l'ultima di 1037,0320893591521756520948343; 1016 al 5% rimborsati con rate di
+131,57 ne richiedono 10, l'ultima di 131,65361990372115234375. Non è una tolleranza: l'intervallo
+viene dall'ultima cifra decimale diversa da zero della rata e dagli arrotondamenti del tasso. Gli
+zeri finali non cambiano nulla: la rata di ECMA-376 scritta con uno zero in più,
+1037,0320893591521756520948290, richiede anch'essa 10 rate, e 131,5700000000 è 131,57.
 
 ## Avvertenze
 
 | Codice | Quando |
 | --- | --- |
-| `FM-W022` | Il numero delle rate dipende dall'ultima cifra della rata: $n_{hi} > n_{lo}$ (per esempio 250.000,37 allo 0,4% su 5000 periodi con una rata di 8 decimali: $n_{lo} = 4999$, $n_{hi} = 5000$), oppure l'angolo lento non rimborsa il finanziamento o richiede più di 10000 rate (una rata fornita alle unità, 2,21 al 100% rimborsati con rate di 3, oppure una rata che supera appena gli interessi). Il risultato è il primo $k$ il cui importo dovuto non supera la rata, senza conguaglio finale, e vale per la rata così come fornita. Per decidere il numero di rate del finanziamento inteso, fornisci la rata con più decimali significativi, oppure fornisci il numero di rate a `loans.instalment` e usa la rata che restituisce |
+| `FM-W022` | Il numero delle rate dipende dall'ultima cifra della rata: l'intervallo contiene più di un numero intero, $n_{hi} > n_{lo}$ (per esempio 250.000,37 allo 0,4% su 5000 periodi con una rata di 8 decimali: $n_{lo} = 4999$, $n_{hi} = 5000$). Oppure l'intervallo non può deciderlo: l'angolo lento non rimborsa il finanziamento o richiede più di 10000 rate (una rata fornita alle unità, 2,21 al 100% rimborsati con rate di 3, oppure una rata che supera appena gli interessi). Il risultato è il primo $k$ il cui importo dovuto non supera la rata, senza conguaglio finale, e vale per la rata così come fornita. Per decidere il numero di rate del finanziamento inteso, fornisci la rata con più decimali significativi, oppure fornisci il numero di rate a `loans.instalment` e usa la rata che restituisce |
 
 ## Errori
 

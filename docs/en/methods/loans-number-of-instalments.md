@@ -55,7 +55,8 @@ $$
 With $e = 1$ in arrears and 0 in advance, $u = 1 + i$ and
 $s_k(u) = 1 + u + \dots + u^{k-1}$, the balance after $k$ instalments is
 $r_k(A, u) = P\,u^{k-1+e} - A\,s_k(u) = b_k - A$. The instalment written is known to one unit
-of its last significant digit, $e_A$ (trailing zeros ignored: "131.570" is 131.57, with the
+of its last nonzero decimal place, the units for a whole number, $e_A$ (trailing zeros ignored:
+"131.570" is 131.57, with the
 unit 0.01; half a unit more when its digits fill a decimal, which the reading may have
 rounded), and a
 converted rate to the roundings of its conversion, $u_{lo} \le u \le u_{hi}$ (for a rate given
@@ -140,19 +141,19 @@ A balloon amount is not accepted by this method version.
 | Rate form | (a) annual rate with compounding and payment frequency, or (b) periodic rate | exactly one, required |
 | Timing | `ordinary`, `due` | none: must be chosen |
 | Number of instalments | the one whole number in $[n_{lo}, n_{hi}]$; otherwise the first instalment whose amount owed, held exactly from the exact $b_1$, does not exceed $A$; no tolerance; the search starts at $\lceil n^* \rceil$ | fixed |
-| Uncertainty of the inputs | $e_A$, one unit of the last significant digit of the instalment (trailing zeros ignored), 1.5 units when its digits fill a decimal; $u_{lo}$ and $u_{hi}$ from the roundings of a converted rate; the steps "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" and "Slow corner, n_hi" show them | fixed, reported |
+| Uncertainty of the inputs | $e_A$, one unit of the last nonzero decimal place of the instalment, the units for a whole number (trailing zeros ignored: 1010 has $e_A = 1$), 1.5 units when its digits fill a decimal; $u_{lo}$ and $u_{hi}$ from the roundings of a converted rate; the steps "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" and "Slow corner, n_hi" show them | fixed, reported |
 | Final adjustment | when the interval holds one whole number, the final instalment is the exact amount owed at that number, above or below $A$; the step "Final adjustment (final instalment less the instalment)" shows it | fixed, reported |
 | Final instalment | amount owed on its payment date, balance exactly zero: with the final adjustment above or below $A$, otherwise at most $A$ | fixed |
 | Rate zero | $n^* = P / A$, shown as a separate step | applied when $i = 0$ |
 | Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 The final adjustment exists so that an instalment computed by
-[`loans.instalment`](loans-instalment.md) and rounded in any way to its last significant digit gives
-back its number of instalments, instead of one more instalment of a fraction of a cent: 10,000
+[`loans.instalment`](loans-instalment.md) and rounded in any way to its last nonzero decimal place
+gives back its number of instalments, instead of one more instalment of a fraction of a cent: 10,000
 at 8% compounded monthly repaid by the ECMA-376 instalment 1037.032089359152175652094829 takes
 10 instalments, the last of 1037.0320893591521756520948343; 1016 at 5% repaid by 131.57 takes
 10, the last of 131.65361990372115234375. It is not a tolerance: the interval comes from the
-significant digits of the instalment and the roundings of the rate. Trailing zeros change
+last nonzero decimal place of the instalment and the roundings of the rate. Trailing zeros change
 nothing: the ECMA-376 instalment written with one more zero, 1037.0320893591521756520948290,
 also takes 10 instalments, and 131.5700000000 is 131.57.
 
@@ -160,7 +161,7 @@ also takes 10 instalments, and 131.5700000000 is 131.57.
 
 | Code | When |
 | --- | --- |
-| `FM-W022` | The number of instalments depends on the last digit of the instalment: $n_{hi} > n_{lo}$ (for example 250,000.37 at 0.4% over 5000 periods with an instalment of 8 decimal places: $n_{lo} = 4999$, $n_{hi} = 5000$), or the slow corner does not repay the loan or needs more than 10000 instalments (an instalment given to its units, 2.21 at 100% repaid by 3, or one that barely exceeds the interest). The result is the first $k$ whose amount owed does not exceed the instalment, with no final adjustment, and stands for the instalment as given. To decide the number of instalments of the loan meant, give the instalment with more significant decimal places, or give the number of instalments to `loans.instalment` and use the instalment it returns |
+| `FM-W022` | The number of instalments depends on the last digit of the instalment: the interval holds more than one whole number, $n_{hi} > n_{lo}$ (for example 250,000.37 at 0.4% over 5000 periods with an instalment of 8 decimal places: $n_{lo} = 4999$, $n_{hi} = 5000$). Or the interval cannot decide it: the slow corner does not repay the loan or needs more than 10000 instalments (an instalment given to its units, 2.21 at 100% repaid by 3, or one that barely exceeds the interest). The result is the first $k$ whose amount owed does not exceed the instalment, with no final adjustment, and stands for the instalment as given. To decide the number of instalments of the loan meant, give the instalment with more significant decimal places, or give the number of instalments to `loans.instalment` and use the instalment it returns |
 
 ## Errors
 

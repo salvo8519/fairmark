@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: a6f9abda64bb
+source_hash: aab24bce4a2f
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -485,7 +485,7 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
 | `series.project` | 4 | il valore di ogni periodo, la crescita dichiarata di una regola lineare, una crescita convertita e la crescita annua effettiva |
 | `loans.instalment` | 5 | il totale pagato n × A + B |
 | `loans.number_of_instalments` | 4 | il numero esatto di periodi e la rata finale |
-| `loans.amortisation_schedule` | 5 | ogni debito residuo, P meno le quote capitale fin lì; i totali e l'aggiustamento finale |
+| `loans.amortisation_schedule` | 5 | ogni debito residuo, P meno le quote capitale fin lì; i totali e il conguaglio finale |
 | `coc.cost_of_equity` | 3 | il costo del capitale proprio, una sola somma esatta |
 | `coc.beta_relever`, `coc.beta_peers` | 3 | il fattore di leva, i beta levered e unlevered, la mediana e la somma dei beta |
 | `statements.reorganise` | 6 | ogni aggregato e subtotale; ciò che resta di una fonte dopo le rettifiche; ogni relazione e identità verificata su valori esatti, le somme esatte degli importi forniti |
@@ -521,18 +521,19 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   come quel numero e accettava un importo dovuto superiore alla rata fino a 10^-20 del
   capitale, il che con un tasso negativo e una rata minuscola fermava la ricerca troppo presto
   (1000 al −5% rimborsati con rate di 10^-28: 898 rate, l'ultima di 9,9 × 10^-18, ora 1334 con
-  `FM-W022`). La rata è nota a meno di un'unità della sua ultima cifra significativa e un tasso
-  convertito a meno degli arrotondamenti della sua conversione; quando il numero frazionario di
-  rate di quell'insieme contiene un solo numero intero, quel numero è il risultato e la rata
+  `FM-W022`). La rata è nota a meno di un'unità della sua ultima cifra decimale diversa da zero e un
+  tasso convertito a meno degli arrotondamenti della sua conversione; quando il numero frazionario
+  di rate di quell'insieme contiene un solo numero intero, quel numero è il risultato e la rata
   finale è l'importo dovuto esatto in quel punto, superiore o inferiore alla rata (1016 al 5%
   rimborsati con rate di 131.57: 10 rate, l'ultima di 131.65361990372115234375). Una rata di
-  `loans.instalment` arrotondata in qualsiasi modo alla sua ultima cifra significativa restituisce
-  il suo numero di rate, oppure il risultato riporta la nuova avvertenza `FM-W022`, che significa
-  che il numero delle rate dipende dall'ultima cifra della rata; il risultato vale allora per la
-  rata così come fornita. Un risultato può avere una rata in meno di quanto dava la versione 3
-  (150.000 al tasso 0.0034469485218691528261124614 rimborsati con rate di
+  `loans.instalment` arrotondata in qualsiasi modo alla sua ultima cifra decimale diversa da zero
+  restituisce il suo numero di rate, oppure il risultato riporta la nuova avvertenza `FM-W022`, che
+  significa che il numero delle rate dipende dall'ultima cifra della rata; il risultato vale allora
+  per la rata così come fornita. Un risultato può avere una rata in meno di quanto dava la versione
+  3 (150.000 al tasso 0.0034469485218691528261124614 rimborsati con rate di
   517.04227828037353247786336849: 9990, erano 9991). Gli zeri finali della rata non cambiano
-  nulla: la sua incertezza è un'unità della sua ultima cifra significativa.
+  nulla: la sua incertezza è un'unità della sua ultima cifra decimale diversa da zero (le unità
+  per un numero intero).
 - **`loans.amortisation_schedule`: i debiti residui, il conguaglio finale e l'intervallo.** Ogni
   debito residuo di fine periodo è il capitale meno le quote capitale fino a quel periodo, tenuto
   in modo esatto e arrotondato una sola volta; la versione 4 arrotondava ogni debito residuo dal

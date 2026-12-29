@@ -490,17 +490,18 @@ versions. Recomputing any step from what it writes now gives its value.
   number and accepted an amount owed above the instalment by up to 10^-20 of the principal,
   which with a negative rate and a tiny instalment stopped the search too early (1000 at −5%
   repaid by 10^-28: 898 instalments, the last of 9.9 × 10^-18, now 1334 with `FM-W022`). The
-  instalment is known to one unit of its last significant digit and a converted rate to the
+  instalment is known to one unit of its last nonzero decimal place and a converted rate to the
   roundings of its conversion; when the fractional number of instalments of that box holds one
   whole number, that number is the result and the final instalment is the exact amount owed
   there, above or below the instalment (1016 at 5% repaid by 131.57: 10 instalments, the last
   of 131.65361990372115234375). An instalment of `loans.instalment` rounded in any way to its
-  last significant digit gives back its number of instalments, or the result carries the new warning
-  `FM-W022`, which means the number of instalments depends on the last digit of the
+  last nonzero decimal place gives back its number of instalments, or the result carries the new
+  warning `FM-W022`, which means the number of instalments depends on the last digit of the
   instalment; the result then stands for the instalment as given. A result can have one
   instalment fewer than version 3 gave (150,000 at 0.0034469485218691528261124614 repaid by
   517.04227828037353247786336849: 9990, was 9991). Trailing zeros of the instalment change
-  nothing: its uncertainty is one unit of its last significant digit.
+  nothing: its uncertainty is one unit of its last nonzero decimal place (the units for a
+  whole number).
 - **`loans.amortisation_schedule`: the balances, the final adjustment and the range.** Each
   closing balance is the principal less the principal portions so far, held exactly and rounded
   once; version 4 rounded each balance from the one before it. The principal portions add up to
