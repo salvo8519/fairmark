@@ -53,13 +53,13 @@ T12 to T14 are ticked when their own done condition holds and `just lint` and
   amounts, sector measures, shared mean and median, nullable outputs with `not_applicable`;
   `uv run just generate`. Done when AC15 to AC20 pass and the version 1 to 3 snapshots are
   unchanged [R11, R15 to R18, R20]
-- [ ] T17 (core-engineer) Adapters and existing tests: Python helpers `fairmark.coc` (new
+- [x] T17 (core-engineer) Adapters and existing tests: Python helpers `fairmark.coc` (new
   keyword arguments), tool examples, `tests/contracts/coc.*.yaml`, the Rust tests and fixtures
   and Python tests listed under "Migration impact", including the inputs of `error_reports.rs`,
   `exact_values.rs`, `mutants_errors.rs` and `fixtures/resolved_checks.json` that R13a refuses
   (each reported to the orchestrator, never silently rewritten). Done when
   `cargo test --workspace` and `uv run pytest` pass with no expected number changed [R11, R15, R20]
-- [ ] T18 (docs-writer, then translator) Methodology pages of `coc.wacc`, `coc.beta_relever`,
+- [x] T18 (docs-writer, then translator) Methodology pages of `coc.wacc`, `coc.beta_relever`,
   `coc.beta_peers`, `coc.cost_of_equity` and `coc.cost_of_debt` with items 1 to 6 and 9 to 12
   of R21; `warnings.md` pointer row; migration guide section; release note fragment; glossary
   terms; Italian edition. Done when AC22 passes and `scripts/i18n.py check` is clean [R21, AC22]
