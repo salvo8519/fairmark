@@ -289,7 +289,7 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
   SHALL compute as with `market_value`, add warning `FM-W023` at `<set>/<basis field>` (R19)
   and echo the justification, trimmed, in `explain.conventions`. IF the basis is
   `market_value` and the justification is given (any text, blank included; `null` reads as
-  absent, ADR 0014 G3), THEN THE ENGINE SHALL return `FM-E001`, reason `conflict`, at
+  absent, ADR 0014 G3), THEN THE ENGINE SHALL return `FM-E001`, reason `requires`, at
   `<set>/<basis field>_justification`, with `pointers` that field and `<set>/<basis field>`,
   and the fix "remove the field, or change the declaration" (maintainer decision of 2026-12-29:
   no input is accepted without effect).
@@ -301,9 +301,25 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
   `<set>/capital_structure_reference`, and a fix that asks for the reference. WHEN given with
   `prescribed`, the reference, trimmed, is echoed in the conventions. IF it is given (any text,
   blank included) with another reference, THEN THE ENGINE SHALL return `FM-E001`, reason
-  `conflict`, at `<set>/prescribed_reference`, with `pointers` that field and
+  `requires`, at `<set>/prescribed_reference`, with `pointers` that field and
   `<set>/capital_structure_reference`, and the fix "remove the field, or change the
   declaration".
+- **R13a** (R1; maintainer decision of 2026-12-29, coherence review item 3) — The rule "no
+  input is accepted without effect" SHALL hold in the rest of `coc.cost_of_equity` version 4:
+  - IF `specific_risk_justification` is given (any text, blank included; `null` reads as
+    absent) and `specific_risk_premium` is absent or zero, THEN THE ENGINE SHALL return
+    `FM-E001`, reason `requires`, at `/specific_risk_justification`, with `pointers`
+    `[/specific_risk_justification, /specific_risk_premium]` and the fix "remove the field, or
+    give a specific risk premium other than zero". Version 3 recorded it in the conventions as
+    "given with a zero premium (recorded, not used)"; version 4 drops that convention;
+  - IF `country_exposure` is given and `country_risk_premium` is absent or zero, THEN THE
+    ENGINE SHALL return `FM-E001`, reason `requires`, at `/country_exposure`, with `pointers`
+    `[/country_exposure, /country_risk_premium]` and the fix "remove the field, or give a
+    country risk premium other than zero".
+
+  Both checks run with the others (ADR 0014 G5). A non-zero premium with its companion, and the
+  documented defaults (premia 0, exposure 1, applied when the fields are absent), are unchanged;
+  no number changes.
 - **R14** — THE ENGINE SHALL echo every declaration in `explain.conventions`, in these words,
   with the basis field named as in the input:
   - `<basis field>: <value>, declared (changes no number)`, followed with `book_value` by
@@ -342,27 +358,30 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
   D/E of the comparable. The amounts of all comparables are in one currency and unit; the
   methodology page states it and no field records it (decision Q9). Errors, each `FM-E001`:
   - both forms given: reason `conflict` at `/peers/i/debt_to_equity`, `pointers` the fields
-    given among `/peers/i/debt_to_equity`, `/peers/i/debt` and `/peers/i/equity`;
+    given among `/peers/i/debt_to_equity`, `/peers/i/debt` and `/peers/i/equity` (two forms of
+    one value, as `both-weights.yaml` of `coc.wacc`: a conflict, not a field the choice does not
+    use);
   - neither given: reason `missing` at `/peers/i/debt_to_equity`, `pointers`
     `[/peers/i/debt_to_equity, /peers/i/debt, /peers/i/equity]`;
   - one of the pair without the other: reason `missing` at the absent one, `pointers` both;
   - `debt` negative, or `equity` zero or negative: reason `sign` at the field;
   - `tax_rate` absent with `unlever_each_then_aggregate`: reason `missing` at
     `/peers/i/tax_rate`, `pointers` `[/peers/i/tax_rate, /procedure]`; given with
-    `aggregate_then_unlever`: reason `conflict`, same `pointers`.
+    `aggregate_then_unlever`: reason `requires`, same `pointers`.
 
   `debt` and `equity` are amount fields (`x-fairmark-unit: "amount"`), so `FM-W018` applies to
   them and its catalogue entry lists `coc.beta_peers` (SPEC-0014 R29).
 - **R17** — WHEN `procedure` is `aggregate_then_unlever`, THE ENGINE SHALL require
   `sector_tax_rate`, the tax rate the analyst gives to unlever the sector beta (decimal fraction
   from 0 to below 1; decision Q3), and `sector_debt_to_equity_measure`, one of `aggregate` (the
-  sum of the comparables' debt over the sum of their equity), `median` and `mean` (of the
-  comparables' D/E) (decision Q2), and compute, each value exactly and rounded once, from the
-  values the earlier steps show (the rule of R10):
+  sum of the comparables' debt over the sum of their equity) and `median` (of the comparables'
+  D/E) (decision Q2 as revised on 2026-12-29: no `mean`, since D-10Q question 5 advises against
+  a simple average of D/E), and compute, each value exactly and rounded once, from the values
+  the earlier steps show (the rule of R10):
   1. the D/E of each comparable given as amounts (R16);
   2. the sector D/E: `aggregate`, Σ debt / Σ equity, each sum with the totals rule, steps
-     `Sum of debt`, `Sum of equity`, `Sector debt-to-equity ratio`; `mean`, the sum of the D/E
-     with the totals rule divided by n; `median`, as the median of R10;
+     `Sum of debt`, `Sum of equity`, `Sector debt-to-equity ratio`; `median`, as the median of
+     R10, step `Sector debt-to-equity ratio`;
   3. the mean and the median of the levered betas (sum in sorted order with the totals rule;
      the median as in R10), steps `Sum of levered betas`, `Mean levered beta`,
      `Median levered beta`; `statistic` selects one;
@@ -376,10 +395,10 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
   `debt_to_equity` only is refused with `FM-E001`, reason `missing`, at `/peers/i/debt`, with
   `pointers` `[/peers/i/debt, /peers/i/equity, /sector_debt_to_equity_measure]`. WHEN
   `procedure` is `unlever_each_then_aggregate`, `sector_tax_rate` and
-  `sector_debt_to_equity_measure` SHALL be refused if given: `FM-E001`, reason `conflict`, at
+  `sector_debt_to_equity_measure` SHALL be refused if given: `FM-E001`, reason `requires`, at
   the field, `pointers` `[<field>, /procedure]` (decision Q4). The convention
   `sector D/E: <measure> of the comparables` names the measure (`aggregate (sum of debt / sum
-  of equity)`, `median of the D/E`, `mean of the D/E`), and `selected statistic: <mean or
+  of equity)`, `median of the D/E`), and `selected statistic: <mean or
   median> of the levered betas` replaces the statistic convention of version 3 in this
   procedure.
 - **R18** — The output of `coc.beta_peers` version 4 SHALL be:
@@ -446,7 +465,10 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
      or effective rate, and that the amounts of all comparables are in one currency and unit
      (D-CH8 pp. 23, 25 to 27; D-10Q question 5; K-7C; decision Q9);
   10. the PIV are cited as the exposure draft, with its paragraph numbers, until the 2026
-     volumes are read (decision Q11).
+     volumes are read (decision Q11);
+  11. on `coc.cost_of_equity`, the inputs table no longer says that a justification given with a
+     zero premium is "recorded in the conventions": it is refused, and so is a country exposure
+     without a country risk premium (R13a).
 
 ### Conventions and parameters (additions)
 | Convention | Options | Default | Source |
@@ -455,7 +477,7 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
 | Capital structure reference | six values; `prescribed` with a reference | required | R11, R13 |
 | Debt definition | `gross`, `net` | required | R11 |
 | Peer procedure | `unlever_each_then_aggregate`, `aggregate_then_unlever` | required | R15 |
-| Sector D/E | `aggregate`, `median`, `mean` | required | R17 |
+| Sector D/E | `aggregate`, `median` | required | R17 |
 | Sector tax rate | input | required | R17 |
 | Statistic, procedure 2 | `mean`, `median` of the levered betas | required | R17 |
 
@@ -521,16 +543,28 @@ and `debt_definition` `gross`, unless a criterion says otherwise.
   `expected` `[gross, net]`; all three missing: three errors; `fair_value`, `optimal` and
   `adjusted` for the three fields: `FM-E001` `enum` at each.
 - **AC13** (R12) — In each method, `market_value` with the justification `"checked against
-  market data"`, and with `""` and `"   "`: each `FM-E001`, reason `conflict`, at the
+  market data"`, and with `""` and `"   "`: each `FM-E001`, reason `requires`, at the
   justification field (`/weight_basis_justification`, `/debt_to_equity_basis_justification` or
   `/relever/debt_to_equity_basis_justification`), `pointers` that field and the basis field,
   fix "remove the field, or change the declaration"; with `null`, no error and the value of
   AC8. Given together with a missing `debt_definition`, the report has two errors (ADR 0014 G5).
 - **AC13a** (R13) — In each method, `current` (and each of the other four values that are not
   `prescribed`) with `prescribed_reference` `"art. 5"`, and with `""`: `FM-E001`, reason
-  `conflict`, at `<set>/prescribed_reference`, `pointers` that field and
+  `requires`, at `<set>/prescribed_reference`, `pointers` that field and
   `<set>/capital_structure_reference`, fix "remove the field, or change the declaration"; with
   `null`, no error.
+- **AC13b** (R13a) — `coc.cost_of_equity` version 4, from the input of `capm-basic.yaml`
+  (risk-free rate 0.03, levered beta 1.2, equity risk premium 0.05):
+  1. with `specific_risk_justification` `"customer concentration"` and no
+     `specific_risk_premium`, then with `specific_risk_premium` `"0"`, then with the
+     justification `""`: each `FM-E001`, reason `requires`, at `/specific_risk_justification`,
+     `pointers` `[/specific_risk_justification, /specific_risk_premium]`;
+  2. with `country_exposure` `"0.5"` and no `country_risk_premium`, then with
+     `country_risk_premium` `"0"`: each `FM-E001`, reason `requires`, at `/country_exposure`,
+     `pointers` `[/country_exposure, /country_risk_premium]`;
+  3. both of the above together: two errors, in canonical order `/country_exposure` first;
+  4. the input of `capm-with-premia.yaml` (both premia non-zero, with their companions) gives its
+     golden value 0.1355, and `capm-basic.yaml` gives 0.09: no error, no number changed.
 - **AC14** (R11, R14) — `coc.beta_relever` version 4: beta 0.8, `relever`, D/E 0.5, tax rate
   0.24, `hamada` and the declarations give 1.104 (0.8 × (1 + 0.76 × 0.5)); with `unlever` on
   the input of `damodaran-studio-unlever.yaml`, the golden value.
@@ -545,7 +579,8 @@ and `debt_definition` `gross`, unless a criterion says otherwise.
 - **AC16** (R16) — The input of AC15 with Peer A given as `debt` 40 and `equity` 100 instead
   of D/E 0.40 gives the same `value`, with a step `Debt-to-equity ratio, Peer A` of 0.4; Peer A
   with `equity` `"1.500"` raises `FM-W018` at `/peers/0/equity`.
-- **AC17** (R17, R18) — Four golden cases in `tests/golden/coc.beta_peers/`. Common input:
+- **AC17** (R17, R18) — Four golden cases in `tests/golden/coc.beta_peers/`, three computed
+  (A, B, D) and one error (C). Common input:
   `procedure` `aggregate_then_unlever`, `sector_tax_rate` 0.25, `target_debt_to_equity` 0.5,
   `target_tax_rate` 0.25, `debt_to_equity_basis` `market_value`,
   `capital_structure_reference` `target`, `debt_definition` `gross`, and three comparables:
@@ -557,7 +592,7 @@ and `debt_definition` `gross`, unless a criterion says otherwise.
   | Peer C | 1.8 | 150 | 250 | 0.6 |
 
   Common steps: sum of levered betas 3.9 (sorted 0.9, 1.2, 1.8); mean levered beta 1.3;
-  median levered beta 1.2. In every case `unlevered_betas`, `mean_unlevered_beta` and
+  median levered beta 1.2. In every computed case `unlevered_betas`, `mean_unlevered_beta` and
   `median_unlevered_beta` are `null` with `not_applicable` entries (R18).
 
   **Case A, `aggregate-hamada-mean.yaml`**: `hamada`, `statistic` `mean`, measure `aggregate`.
@@ -587,18 +622,9 @@ and `debt_definition` `gross`, unless a criterion says otherwise.
   form from the exact β_U, 33 / 26, would round to …7692: the case shows that the relevering
   starts from the value its step shows (R10).
 
-  **Case C, `mean-hamada-mean.yaml`**: `hamada`, `statistic` `mean`, measure `mean`.
-  1. Sum of the D/E 0.4 + 0.1 + 0.6 = 1.1; sector D/E 1.1 / 3, rounded once
-     0.3666666666666666666666666667.
-  2. k_s = 0.75 × 0.3666666666666666666666666667 = 0.275000000000000000000000000025, rounded
-     once 0.275.
-  3. β_U = 1.3 / 1.275 = 52 / 51 = 1.01960784313725490196078431372…, rounded once
-     1.0196078431372549019607843137.
-  4. β_L = 1.0196078431372549019607843137 × 1.375 = 1.4019607843137254901960784313375, rounded
-     once 1.4019607843137254901960784313.
-
-  Expected: `sector_debt_to_equity` 0.3666666666666666666666666667, `selected_unlevered_beta`
-  1.0196078431372549019607843137, `relevered_beta` 1.4019607843137254901960784313.
+  **Case C, `mean-measure-refused.yaml`** (error case): the input of Case A with measure
+  `mean`: `FM-E001`, reason `enum`, at `/sector_debt_to_equity_measure`, `expected`
+  `[aggregate, median]` (R17, decision Q2 as revised: `mean` is not a value of version 4).
 
   **Case D, `aggregate-harris-pringle-debt-beta-tie.yaml`**: `harris_pringle`, `debt_beta`
   0.1, `statistic` `mean`, measure `aggregate`.
@@ -617,9 +643,11 @@ and `debt_definition` `gross`, unless a criterion says otherwise.
   -1; a missing `tax_rate` in procedure 1; a `tax_rate` in procedure 2; `sector_tax_rate` and
   `sector_debt_to_equity_measure` given in procedure 1 (two errors); either missing in procedure
   2; `aggregate` with a comparable given as D/E only; `procedure` missing or `average_first`.
-- **AC19** (R18) — The four cases of AC17 list exactly three `not_computed` entries, at
-  `/value/unlevered_betas`, `/value/mean_unlevered_beta` and `/value/median_unlevered_beta`,
-  in that order of pointers; AC15 lists exactly one.
+  Reasons: `conflict` only for both D/E forms; `requires` for every field the procedure or
+  measure chosen does not use; `missing` and `sign` as R16 and R17 state.
+- **AC19** (R18) — The three computed cases of AC17 (A, B, D) list exactly three
+  `not_computed` entries, at `/value/unlevered_betas`, `/value/mean_unlevered_beta` and
+  `/value/median_unlevered_beta`, in that order of pointers; AC15 lists exactly one.
 - **AC20** (R20) — `scripts/schema_snapshots.py` finds versions 1 to 3 of the four methods
   unchanged and reports version 4 as a breaking input change for each and a breaking output
   change for `coc.beta_peers` (fields that become nullable); `coc.wacc`, `coc.beta_relever` and
@@ -628,7 +656,7 @@ and `debt_definition` `gross`, unless a criterion says otherwise.
   release of R19; `docs/en/reference/warnings.md` has its generated row and a pointer row naming
   the three basis fields; the catalogue tests find its emission site.
 - **AC22** (R21) — The Python examples of the five pages run under `uv run pytest` with version
-  4 inputs; the review of the documentation checks the ten items of R21 one by one, that each
+  4 inputs; the review of the documentation checks the eleven items of R21 one by one, that each
   statement cites only verified sources, and that items 7 and 8 are absent while their source
   is not verified.
 - **AC23** (R11, R13, R14) — `coc.cost_of_equity` version 4: the input of `relevered-beta.yaml`
@@ -699,7 +727,17 @@ an error, no count of `expect_counts` changes and no warning is added
 single condition it tests (a levered beta and `relever` together). If the test engineer finds
 that the cited source of `damodaran-tata-motors.yaml` states net debt, T12 stops and the
 orchestrator reports it to the maintainer: the authorisation names `gross`. The other five files
-of `coc.cost_of_equity` have no `relever` and do not change. No golden case of another method
+of `coc.cost_of_equity` have no `relever` and do not change.
+
+R13a (coherence review, decision 16 a) needs no golden change. The two files of
+`coc.cost_of_equity` on `main` that give a companion field give it with its premium non-zero:
+`capm-with-premia.yaml` (country risk premium 0.02 with `country_exposure` 0.5; specific
+premium 0.01 with its justification) and `negative-country-exposure.yaml` (country risk premium
+0.02 with `country_exposure` -3, whose expected error is unchanged). No golden file on `main`
+gives a justification without a non-zero premium or an exposure without a non-zero country
+premium, so no file is listed as not authorised. The Rust tests that build such inputs
+(`error_reports.rs`, `exact_values.rs`, `mutants_errors.rs`, `fixtures/resolved_checks.json`)
+are checked in T17; they are not golden files. No golden case of another method
 evaluates these methods.
 
 ### Migration impact
@@ -749,7 +787,9 @@ evaluates these methods.
   `coc.cost_of_equity`, unchanged with `levered_beta`, plus the set with `relever`.
 - Contract: the declarations are required declarations of ADR 0014 G1 and G2 as amended on
   2026-12-29 (decision Q1); no departure.
-- Errors: no new code; `FM-E001` with the reasons `missing`, `enum`, `conflict`, `sign` and
+- Errors: no new code; `FM-E001` with the reasons `missing`, `enum`, `requires` (a field the
+  choice made does not use, as `docs/en/reference/errors.md` defines it and `FM-E020` uses it),
+  `conflict` (only for two forms of one value: both D/E forms of a comparable), `sign` and
   `unknown_field`.
 - Warnings: `FM-W023` new (R19); `FM-W018` lists `coc.beta_peers` (R16). Number: on
   2026-12-29 `main` declares `FM-W001` to `FM-W022`; the maintainer assigned `FM-W023` to this
@@ -833,8 +873,9 @@ section replaces, and approve the amendment.
    declarations: a required input that records a methodological assumption, changes no number
    and is echoed in `explain.conventions` (ADR 0014, maintainer decision of 2026-12-29). The
    declarations of R11 are the first.
-2. **Q2, sector D/E.** A required choice among `aggregate` (sum of debt over sum of equity),
-   `median` and `mean` (R17).
+2. **Q2, sector D/E.** A required choice between `aggregate` (sum of debt over sum of equity)
+   and `median`; `mean` removed by the decision of 2026-12-29 (coherence review item 7), since
+   D-10Q question 5 advises against a simple average of D/E (R17).
 3. **Q3, sector tax rate.** Given by the analyst, `sector_tax_rate`, required in
    `aggregate_then_unlever` (R17).
 4. **Q4, fields of the other procedure.** Refused with `FM-E001`: no ignored inputs (R16, R17).
@@ -863,3 +904,10 @@ section replaces, and approve the amendment.
     `FM-E001` with the fix "remove the field, or change the declaration": no input is accepted
     without effect (AC13, AC13a).
 15. **Warning numbers.** `FM-W023` for this amendment, `FM-W024` for SPEC-0009 (#580) (R19).
+16. **Coherence review of 2026-12-29.** (a) "No input accepted without effect" also inside
+    `coc.cost_of_equity`: a specific risk justification without a non-zero premium and a country
+    exposure without a non-zero country premium are refused (R13a, AC13b); (b) one reason,
+    `requires`, for a field the choice made does not use, in this amendment and in ADR 0014;
+    `conflict` stays for two forms of one value; (c) `mean` removed from the sector D/E (item 2);
+    (d) ADR 0014 rule 2 reworded: a declaration changes no number and is echoed in the
+    conventions.

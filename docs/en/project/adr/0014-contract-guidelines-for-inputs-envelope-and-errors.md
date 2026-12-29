@@ -111,8 +111,11 @@ which a debt-to-equity ratio is measured. It follows these rules:
    declaration is refused with `FM-E001`, reason `missing`, at its pointer, with the accepted
    values in `expected` (G5).
 2. **Changes no number.** For the same other inputs, every output value and every step of
-   `explain` is the same whatever the declaration; a property test in the spec that introduces
-   it proves this. A field whose value changes a number is a choice (G2), not a declaration.
+   `explain.steps` is the same whatever the declaration; a property test in the spec that
+   introduces it proves this. The declaration is echoed in `explain.conventions` (rule 3), so
+   the conventions, any warning of rule 5 and `meta.input_hash` do differ: it changes what the
+   result says about its assumptions, never a number. A field whose value changes a number is a
+   choice (G2), not a declaration.
 3. **Echoed.** Its value is written in `explain.conventions` as
    `<name>: <value>, declared (changes no number)`, so that the assumption travels with the
    result (constitution II and IX).
@@ -120,8 +123,9 @@ which a debt-to-equity ratio is measured. It follows these rules:
    (G6). A value may require a companion text field (a justification, a reference to the rule
    that prescribes it); the companion is then required for that value, refused as missing when
    absent or blank, and echoed with the declaration. Given with any other value, the companion
-   is refused (`FM-E001`, reason `conflict`, fix "remove the field, or change the
-   declaration"): no input is accepted without effect.
+   is refused (`FM-E001`, reason `requires`, the reason of a field the choice made does not
+   use, fix "remove the field, or change the declaration"): no input is accepted without
+   effect.
 5. **Warning where practice departs.** A value that the sources of the methodology do not
    support as practice (for example a book-value basis where every source uses market values)
    is accepted with its companion text and a warning (G7.1, case 2).

@@ -34,24 +34,31 @@ the decisions recorded there.
   through serde names on the input types; the enum type is one. One function checks a
   declaration set into the `Found` of the method (the justification of R12, the
   `prescribed_reference` of R13: trimmed, blank as absent where required; any text refused with
-  `conflict` where the declaration does not use it), given the pointer prefix of the set
+  `requires` where the declaration does not use it), given the pointer prefix of the set
   (empty or `/relever`) and the name of its basis field; one function writes the conventions
   of R14 and raises `FM-W023` through the warning API of `diagnostics.rs`. The four methods call
   the same two functions; no copy per method. The justification check reuses the pattern of
   `specific_risk_justification`; if the two can share one helper without changing the existing
   messages, they do.
+- **Unused fields of `coc.cost_of_equity`.** `check_cost_of_equity` adds the two `requires`
+  checks of R13a to its `Found`; the convention "specific risk justification given with a zero
+  premium (recorded, not used)" is removed from version 4, since that input is now refused.
+- **One reason per condition.** `Reason::Requires` for every field the choice made does not use
+  (justification, `prescribed_reference`, the fields of the other procedure, the companions of
+  R13a); `Reason::Conflict` only for two forms of one value.
 - **Where the set lives.** At the input root of `coc.wacc`, `coc.beta_relever` and
   `coc.beta_peers` (ADR 0014 G6: flat); inside `Relever` in `coc.cost_of_equity`, required
   when `relever` is given.
 - **Declarations never reach the arithmetic.** The compute paths take the same arguments as
   in version 3; the declarations are read only by the check and the convention writer. AC9
   then holds by construction and its property test guards it.
-- **Peer procedure.** `PeerProcedure` (two values) and `SectorDebtToEquityMeasure` (three
-  values). `beta_peers` splits into one shared head (conventions, debt beta, the levered-beta
-  statistics, both procedures) and two arms; the relevering at the target is one shared tail.
-  The median of R10 becomes one private function over a sorted slice, used for the unlevered
-  betas, the levered betas and the D/E (today it is written inline once); the mean likewise
-  (`num::total` then `div`). The D/E of a comparable given as amounts is `quotient` of the two
+- **Peer procedure.** `PeerProcedure` (two values) and `SectorDebtToEquityMeasure` (two
+  values, `aggregate` and `median`). `beta_peers` splits into one shared head (conventions,
+  debt beta, the levered-beta statistics, both procedures) and two arms; the relevering at the
+  target is one shared tail. The median of R10 becomes one private function over a sorted
+  slice, used for the unlevered betas, the levered betas and the D/E (today it is written
+  inline once); the mean of the betas likewise (`num::total` then `div`). The D/E of a
+  comparable given as amounts is `quotient` of the two
   exact values, rounded once.
 - **Not computed.** The outputs of the other procedure are `Option` in the output type and are
   listed with `reason_code` `not_applicable` through `not_computed.rs`, as the existing methods
