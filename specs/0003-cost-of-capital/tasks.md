@@ -25,7 +25,7 @@ Approved by the maintainer on 2026-12-29. One commit per task; tests first acros
 T12 to T14 are ticked when their own done condition holds and `just lint` and
 `just check-generated` pass; the full `just check` is the condition of T19.
 
-- [ ] T11a ADR 0014 amended with required declarations (maintainer decision of 2026-12-29,
+- [x] T11a ADR 0014 amended with required declarations (maintainer decision of 2026-12-29,
   below G2; G1 and G2 reworded; status line). Done when the ADR text matches decision Q1 of
   the spec and `uv run just docs` builds [Q1]
 - [x] T12 Orchestrator only, never a subagent: add with git exactly the fields of the 20 rows
