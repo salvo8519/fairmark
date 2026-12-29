@@ -1,6 +1,6 @@
 ---
 source: methods/coc-cost-of-debt.md
-source_hash: ccf60e2063fd
+source_hash: f240cb69aaa9
 ---
 # Costo del debito (`coc.cost_of_debt`)
 
@@ -55,6 +55,14 @@ assert direct.after_tax_cost_of_debt == Decimal("0.0418")
 L'aliquota fiscale è quella che l'analista considera deducibile ai fini dello scudo fiscale; il
 motore non applica alcuna logica fiscale specifica (per le società italiane, l'inclusione
 dell'IRAP si decide nell'aliquota fornita). L'aliquota è riportata in `explain.conventions`.
+
+## Il tasso e l'aliquota fiscale
+
+Il costo del debito prima delle imposte è "the market rate at which the firm can borrow"
+(Damodaran, *Investment Valuation*, capitolo 8, p. 56 della numerazione a stampa), "the current
+cost to the firm of borrowing funds" (p. 39). L'aliquota fiscale dello scudo fiscale è l'aliquota
+marginale: "the right tax rate to use is the marginal tax rate" (p. 42). Il motore riceve
+entrambi come input e non li verifica rispetto a queste affermazioni.
 
 ## Il debito di cui misura il costo
 

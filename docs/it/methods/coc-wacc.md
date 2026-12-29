@@ -1,6 +1,6 @@
 ---
 source: methods/coc-wacc.md
-source_hash: 94a1f6110415
+source_hash: 2bce767c4cbb
 ---
 # Costo medio ponderato del capitale (`coc.wacc`)
 
@@ -180,6 +180,13 @@ passaggio all'equity value, dichiarata in `debt_definition`: `gross` (debiti fin
 prima della liquidità) o `net` (debiti finanziari al netto della liquidità). Damodaran considera
 il debito lordo la base più sicura e chiede coerenza quando si usano rapporti sul debito netto
 (*Investment Valuation*, capitolo 8, pp. 50-51 della numerazione a stampa).
+
+**Aliquota fiscale e costo del debito.** L'aliquota fiscale dello scudo fiscale è l'aliquota
+marginale: "the right tax rate to use is the marginal tax rate" (Damodaran, *Investment
+Valuation*, capitolo 8, p. 42 della numerazione a stampa). Il costo del debito prima delle
+imposte è "the market rate at which the firm can borrow" (lo stesso capitolo, p. 56 della
+numerazione a stampa), "the current cost to the firm of borrowing funds" (p. 39); vedi
+[`coc.cost_of_debt`](coc-cost-of-debt.md).
 
 I *Principi Italiani di Valutazione* sono citati dall'exposure draft del 20 marzo 2013, con i
 suoi numeri di paragrafo, che differiscono da quelli del testo finale.

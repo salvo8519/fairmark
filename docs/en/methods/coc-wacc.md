@@ -174,6 +174,12 @@ equity, declared in `debt_definition`: `gross` (financial debt before cash) or `
 (financial debt less cash). Damodaran calls gross debt the safer basis and asks for consistency
 when net debt ratios are used (*Investment Valuation*, chapter 8, printed pp. 50 to 51).
 
+**Tax rate and cost of debt.** The tax rate of the tax shield is the marginal rate: "the right
+tax rate to use is the marginal tax rate" (Damodaran, *Investment Valuation*, chapter 8, printed
+p. 42). The pre-tax cost of debt is "the market rate at which the firm can borrow" (the same
+chapter, printed p. 56), "the current cost to the firm of borrowing funds" (printed p. 39); see
+[`coc.cost_of_debt`](coc-cost-of-debt.md).
+
 The *Principi Italiani di Valutazione* are cited from the exposure draft of 20 March 2013, with
 its paragraph numbers, which differ from those of the final text.
 
