@@ -88,7 +88,8 @@ Snapshots of versions 1 to 3 untouched; `uv run just generate` writes `v4.json`,
   `FM-W024`. A rebase checks that `main` has not changed the catalogue meanwhile.
 - **Downstream clients.** A version 3 request is refused by version 4; the migration guide and
   the fix of each `FM-E001` must say exactly which field to add.
-- **Unsourced statements.** Items 7 and 8 of R21 stay off every page until T18a records their
-  source; the review checks their absence (AC22).
+- **Sourced statements only.** Items 7 and 8 of R21 are verified (D-CH8 printed pp. 42, 39,
+  56) and go on the pages through T18a in the source's words; procedure 1 is presented without
+  a source claim (R21 item 9); the review checks both (AC22).
 - **Promotion checker.** The four methods stay `available` during the work: the spec must not
   gain `- [ ]` items or an open-question section (`scripts/method_status.py`).

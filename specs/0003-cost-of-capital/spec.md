@@ -195,9 +195,10 @@ A methodology audit of `coc.wacc` and `coc.beta_peers` (literature review of 202
 below by the source ids of the Sources table) found three gaps.
 
 1. The inputs `debt_to_equity`, `debt_weight` and `target_debt_to_equity` do not say on which
-   basis debt and equity are measured. Every source read states market values (D-CH8 pp. 47 to
-   50; K-6 p. 149; PIV-ED 21.3; BI-04 p. 9); the field accepts a ratio of book values without a
-   word, nor does it say whether debt is gross or net of cash. This conflicts with constitution
+   basis debt and equity are measured. Every source read recommends market values (D-CH8 pp. 47
+   to 50; K-6 pp. 148 to 149; PIV-ED 21.3; BI-04 p. 9, "valore corrente"), although practice
+   varies (D-CH8 reports a survey in which 15% of firms used book weights); the field accepts a
+   ratio of book values without a word, nor does it say whether debt is gross or net of cash. This conflicts with constitution
    VIII (explicit units) and IX (one meaning).
 2. The word "target" names one of several legitimate structures. A valuation of the company as
    it is uses the current structure; a market value a normal or industry structure; an
@@ -233,7 +234,11 @@ and total beta.
   book values with my reason and the clause that prescribes them, so that the result shows the
   convention and warns the reader.
 - As an analyst following Damodaran's bottom-up beta, I want to average the comparables' betas
-  and unlever the average at the sector D/E, so that I can reproduce his procedure exactly.
+  and unlever the average at the median or aggregate sector D/E with a marginal tax rate, so
+  that I can reproduce the procedure of his "Ten Questions about Bottom-up Betas" (D-10Q
+  question 5). The worked example of his chapter 8 (Vans Shoes, D-CH8 printed pp. 26 to 28)
+  unlevers at a simple-average D/E with an effective rate, which version 4 does not offer
+  (decision Q2): it cannot be reproduced, and the page says so (R21 item 12).
 - As an AI agent, I want every declaration and the procedure as required enum fields, so that
   I never fill a silent default and can report the choice to the user.
 
@@ -419,7 +424,7 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
   evaluate them, with the pointer of the basis field (`/weight_basis`, `/debt_to_equity_basis`
   or `/relever/debt_to_equity_basis`), the meaning "The capital structure is declared at book
   values (`weight_basis` or `debt_to_equity_basis` `book_value`): the sources of the methodology
-  measure the weights and the D/E at market values, so the result rests on the convention that
+  recommend the weights and the D/E at market values, so the result rests on the convention that
   the justification states" and the fix "Give the ratios at market values and declare
   `market_value`; keep `book_value` only where a convention prescribes it, as the justification
   says". The warning changes no number and is echoed in `explain.conventions` through the
@@ -433,9 +438,11 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
   `coc.cost_of_equity` and `coc.cost_of_debt` (English source, Italian edition) SHALL state,
   each statement with the sources the Sources table marks verified, and nothing a source does
   not support:
-  1. the weights are proportions of the market values of equity and debt; a ratio of book values
-     is a different quantity, given only under a convention and declared (D-CH8 pp. 47 to 50;
-     K-6 p. 149; PIV-ED 21.3; BI-04 p. 9; IVS 200 para 130.13 for book debt as a proxy);
+  1. the weights are proportions of the market values of equity and debt, as the sources
+     recommend; a ratio of book values is a different quantity, given only under a convention and
+     declared (D-CH8 printed pp. 47 to 50; K-6 pp. 148 to 149; PIV-ED 21.3; BI-04 p. 9, which
+     says "valore corrente", current value; IVS 200 para 130.13 for book debt as a proxy, with a
+     rationale);
   2. which structure each basis of value is consistent with: the current structure for a value
      of the company as it is, a normal, target or industry structure for a market value, the
      structure the buyer plans for an investment value, the structure prescribed for a
@@ -447,28 +454,41 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
      the ratio either comes from outside (target, industry) or is iterated until the ratio given
      and the ratio implied agree (D-A13; F-914 section 2.2 and footnote 1);
   4. one WACC assumes a constant ratio; when the ratio changes, give a rate per period
-     (`wacc_per_period` of `dcf.fcff`) or value the tax shields apart (K-6 p. 149; F-914
-     section 2.3);
+     (`wacc_per_period` of `dcf.fcff`) or value the tax shields apart (K-6 pp. 148 to 149;
+     F-914 section 2.3);
   5. the WACC discounts flows to all capital providers; flows to equity are discounted at the
-     cost of equity (PIV-ED 16.8; IVS 200 paras 60.03 to 60.04; IVS 103 A20.30);
+     cost of equity (PIV-ED 21.2, p. 52, exposure draft of 20 March 2013; IVS 200 paras 60.03
+     to 60.04; IVS 103 A20.30);
   6. debt has the same definition as the debt subtracted in the bridge to equity, declared in
-     `debt_definition` (D-CH8 pp. 50 to 51; D-S11 slides 206 to 209);
-  7. the tax rate of the tax shield is the marginal rate, and
-  8. the cost of debt is the rate at which the company could borrow long term today: these two
-     statements SHALL appear on a page only after their source in Damodaran has been read and
-     recorded as verified in the Sources table (decision Q12); until then neither is on any
-     page, in either edition (task T18a);
-  9. on `coc.beta_peers`, a section "Two procedures": both orders, each with its argument (noise
-     of each regression beta against mixing different leverage), the source of each, that they
-     give different numbers, that no source read ties the order to the basis of value, that the
-     D/E of each comparable is at market value and its tax rate the analyst's choice of marginal
-     or effective rate, and that the amounts of all comparables are in one currency and unit
-     (D-CH8 pp. 23, 25 to 27; D-10Q question 5; K-7C; decision Q9);
+     `debt_definition` (D-CH8 printed pp. 50 to 51 only: gross debt is the safer basis, and net
+     debt ratios require consistency);
+  7. the tax rate of the tax shield is the marginal rate (D-CH8 printed p. 42, "the right tax
+     rate to use is the marginal tax rate"; verified by the source check of 2026-12-29);
+  8. the cost of debt is "the market rate at which the firm can borrow" (D-CH8 printed p. 56,
+     the source's words; p. 39, "the current cost to the firm of borrowing funds"). The page
+     uses these words and does not add "long term", which the source does not say;
+  9. on `coc.beta_peers`, a section "Two procedures": the procedure
+     `aggregate_then_unlever`, with its source and argument (Damodaran averages first because
+     "unlevering an erroneous regression beta is likely to compound the error", D-CH8 printed
+     p. 23; "I prefer to average first and then unlever", D-10Q question 5); the procedure
+     `unlever_each_then_aggregate`, presented as a procedure Fairmark offers, with no source
+     claim and no argument attributed to a source, until a source that states its order is read
+     and recorded as verified (K-7C does not state the order); that the two give different
+     numbers; that no source read ties the order to the basis of value; that the D/E of each
+     comparable is at market value and its tax rate the analyst's choice of marginal or
+     effective rate (D-10Q question 5: "to be safe, go with a marginal tax rate"); and that the
+     amounts of all comparables are in one currency and unit (decision Q9);
   10. the PIV are cited as the exposure draft, with its paragraph numbers, until the 2026
      volumes are read (decision Q11);
   11. on `coc.cost_of_equity`, the inputs table no longer says that a justification given with a
      zero premium is "recorded in the conventions": it is refused, and so is a country exposure
-     without a country risk premium (R13a).
+     without a country risk premium (R13a);
+  12. on `coc.beta_peers`, that the worked example of D-CH8 (Vans Shoes, printed pp. 26 to 28)
+     unlevers at the simple mean of the comparables' D/E (Table 8.2, "Average (Simple)") with an
+     effective tax rate, which Fairmark does not offer, because Damodaran's later advice on the
+     Ten Questions page is to use the median or the aggregate D/E, since outliers make simple
+     averages "go haywire" (D-10Q question 5); the example therefore cannot be reproduced with
+     version 4.
 
 ### Conventions and parameters (additions)
 | Convention | Options | Default | Source |
@@ -482,9 +502,10 @@ the set (empty at the root, `/relever` in `coc.cost_of_equity`).
 | Statistic, procedure 2 | `mean`, `median` of the levered betas | required | R17 |
 
 Sources of the rows: basis D-CH8, K-6, PIV-ED, BI-04, IVS-25; capital structure reference
-PIV-ED, IVS-25, D-25, F-914, D-A13, CFA-26; debt definition D-CH8, D-S11; peer procedure
-D-CH8, D-10Q, K-7C; sector D/E and sector tax rate D-10Q, D-CH8. The three declarations change
-no number; they are listed because they fix the meaning of a number the analyst gives
+PIV-ED, IVS-25, D-25, F-914, D-A13, CFA-26; debt definition D-CH8; peer procedure D-CH8 and
+D-10Q for `aggregate_then_unlever`, none verified for the order of
+`unlever_each_then_aggregate`; sector D/E and sector tax rate D-10Q, D-CH8. The three
+declarations change no number; they are listed because they fix the meaning of a number the analyst gives
 (constitution II and IX; ADR 0014, required declarations).
 
 ### Computability, defaults and checks (additions)
@@ -656,9 +677,9 @@ and `debt_definition` `gross`, unless a criterion says otherwise.
   release of R19; `docs/en/reference/warnings.md` has its generated row and a pointer row naming
   the three basis fields; the catalogue tests find its emission site.
 - **AC22** (R21) — The Python examples of the five pages run under `uv run pytest` with version
-  4 inputs; the review of the documentation checks the eleven items of R21 one by one, that each
-  statement cites only verified sources, and that items 7 and 8 are absent while their source
-  is not verified.
+  4 inputs; the review of the documentation checks the twelve items of R21 one by one, that each
+  statement cites only verified sources, that item 8 uses the source's words (no "long term"),
+  and that no source or argument is attributed to the order of `unlever_each_then_aggregate`.
 - **AC23** (R11, R13, R14) — `coc.cost_of_equity` version 4: the input of `relevered-beta.yaml`
   with the declarations inside `relever` gives `cost_of_equity` 0.0852 and `levered_beta`
   1.104, with the three conventions prefixed `relever: `; `relever` without them: three
@@ -684,7 +705,7 @@ The authorisation fixes each value:
 1. `debt_definition: gross` in all 18 files of `coc.wacc`, `coc.beta_relever` and
    `coc.beta_peers`. Reason: none of the synthetic files states a definition, the bridge to
    equity is not part of these methods, and gross debt is the basis Damodaran calls the safer
-   one (D-CH8 pp. 50 to 51; D-S11 slides 206 to 209); `damodaran-studio-unlever.yaml` states
+   one (D-CH8 printed pp. 50 to 51); `damodaran-studio-unlever.yaml` states
    "gross D/E" in its own description;
 2. `procedure: unlever_each_then_aggregate` in the 3 `coc.beta_peers` files;
 3. `capital_structure_reference: target` in `coc.wacc/target-debt-to-equity.yaml` and
@@ -805,65 +826,77 @@ evaluates these methods.
   (`docs(adr): ...`), in the same pull request.
 
 ### Sources (amendment)
-Every source below comes from the literature review of 2026-12-27 and was read there, unless
-its status says "to verify". Ids:
+Every source below comes from the literature review of 2026-12-27 and was read there, and was
+checked again by the source verification of 2026-12-29, unless its status says "to verify".
+Ids:
 
-- **D-CH8**: A. Damodaran, *Investment Valuation*, 2nd edition, chapter 8 "Estimating Risk
-  Parameters and Costs of Financing", author's web chapter; PDF pages.
+- **D-CH8**: A. Damodaran, *Investment Valuation*, chapter 8 "Estimating Risk Parameters and
+  Costs of Financing", author's web chapter; the file prints no edition ("2nd edition" rests on
+  the literature review); page numbers are the printed page headers.
 - **D-10Q**: A. Damodaran, "Ten Questions about Bottom-up Betas", NYU Stern web page.
 - **D-A13**: A. Damodaran, valuation questions, answer 13, NYU Stern web page.
 - **D-S11**: A. Damodaran, Corporate Finance, spring 2024, session 11 slides.
-- **D-25**: A. Damodaran, *Investment Valuation*, 2nd edition, chapter 25, Figure 25.4.
+- **D-25**: A. Damodaran, Figure 25.4 "Valuing an Acquisition" (file `valn2ed/ch25a.pdf`; the
+  file prints no book, edition or chapter).
 - **D-CTRL**: A. Damodaran, "The Value of Control", slides.
 - **K-6**: T. Koller, M. Goedhart, D. Wessels, *Valuation*, 6th edition, chapter 8.
 - **K-7C**: T. Koller, M. Goedhart, D. Wessels, *Valuation*, 7th edition (Wiley, 2020),
   Appendix C, opening preview.
 - **F-914**: P. Fernandez, "WACC: Definition, Misconceptions and Errors", IESE Business School
   working paper WP-914, March 2011.
-- **PIV-ED**: OIV, *Principi Italiani di Valutazione*, exposure draft (conceptual framework);
-  draft paragraph numbers. Cited as the draft until the 2026 volumes are read (decision Q11).
+- **PIV-ED**: OIV, *Principi Italiani di Valutazione*, Exposure Draft, Parte Prima, Conceptual
+  Framework, Milano, 20 March 2013; draft paragraph numbers. Cited as the draft until the 2026
+  volumes are read (decision Q11). It speaks of a "normal" structure only.
 - **IVS-25**: IVSC, *International Valuation Standards*, effective 31 January 2025.
-- **BI-04**: Borsa Italiana, *Guida alla Valutazione*, April 2004.
+- **BI-04**: Borsa Italiana, *Guida alla Valutazione* (April 2004 is the date of its working
+  group).
 - **CFA-26**: CFA Institute, 2026 curriculum refresher readings, public summaries.
 
 | Id | Location | Supports | Status |
 | --- | --- | --- | --- |
-| D-CH8 | PDF pp. 47 to 50, 56 | market, not book, weights (R11, R21.1) | verified |
-| D-CH8 | PDF pp. 50 to 51 | market value of debt; gross debt (R11, R21.6) | verified |
-| D-CH8 | PDF p. 23 | average the betas, unlever at the average D/E (R15) | verified |
-| D-CH8 | PDF pp. 25 to 27 | simple average; effective rate in the example (R17) | verified |
+| D-CH8 | pp. 47 to 50, 56 | recommends market, not book, weights (R11, R21.1) | verified |
+| D-CH8 | before p. 55 | survey: 15% of firms use book weights (Problem 1) | verified |
+| D-CH8 | pp. 50 to 51 | gross debt safer; net debt needs consistency (R11, R21.6) | verified |
+| D-CH8 | p. 23 | average the betas, unlever at the average D/E (R15, R21.9) | verified |
+| D-CH8 | p. 26 | simple average of the betas (R17) | verified |
+| D-CH8 | pp. 26 to 28 | Vans: simple-average D/E, effective rate (R21.12) | verified |
+| D-CH8 | p. 42 | marginal tax rate of the tax shield (R21.7) | verified |
+| D-CH8 | pp. 39, 56 | cost of debt: market rate the firm can borrow at (R21.8) | verified |
 | D-10Q | question 5 | average first; sector D/E median or aggregate (R15, R17) | verified |
 | D-10Q | question 5 | marginal tax rate for unlevering (R21.9) | verified |
 | D-A13 | answer 13 | circularity; iterate for a private company (R21.3) | verified |
-| D-S11 | slides 205 to 209 | market weights; market value of debt (R21.1, R21.6) | verified |
-| D-25 | Figure 25.4 | status quo and acquisition financing (R21.2) | verified |
+| D-S11 | slides 205 to 209 | market weights; market value of debt (R21.1) | verified |
+| D-25 | Figure 25.4 | status quo, optimal structure, synergy (R21.2) | verified |
 | D-CTRL | slides 3, 21, 29, 33 | control value and optimal financing (R21.2) | verified |
 | K-6 | printed pp. 148 to 149 | market weights; constant ratio; APV (R21.1, R21.4) | verified |
-| K-7C | Appendix C preview | unlevered betas for an industry beta (R15) | verified |
+| K-7C | Appendix C preview | unlevered betas for an industry beta; no order | verified |
 | F-914 | sections 1, 2.2, 2.3, fn. 1 | weights from the valuation; WACC per year (R21) | verified |
 | PIV-ED | 5.3 to 5.7, 6.1 to 6.2 | bases of value; standpoint (R11, R21.2) | verified, draft |
-| PIV-ED | 16.8, pp. 37 to 38 | flows consistent with the rate; APV (R21.5) | verified, draft |
-| PIV-ED | 21.2, 21.3, pp. 52 to 54 | normal structure at market values (R21.1) | verified, draft |
+| PIV-ED | 16.8, pp. 37 to 38 | flows consistent with the rate; APV (B section) | verified, draft |
+| PIV-ED | 21.2, p. 52 | flows to equity at the cost of equity (R21.5) | verified, draft |
+| PIV-ED | 21.3, pp. 53 to 54 | normal structure at market values (R21.1) | verified, draft |
 | IVS-25 | IVS 102 30.01, 30.03 | entity-specific factors (R21.2) | verified |
 | IVS-25 | IVS 102 A10, A40 | market value; investment value (R21.2) | verified |
 | IVS-25 | IVS 103 A20.13, A20.30 | forecasts by basis; rate per flow (R21.2, R21.5) | verified |
 | IVS-25 | IVS 200 60.03, 60.04 | rate consistent with the flow (R21.5) | verified |
 | IVS-25 | IVS 200 130.13 | book debt as a proxy, with a reason (R12, R21.1) | verified |
-| BI-04 | p. 9 | current values or a target optimal ratio (R11, R21.1) | verified |
+| BI-04 | p. 9 | "valore corrente" or a target optimal ratio (R11, R21.1) | verified |
 | BI-04 | p. 10 | beta as the mean of comparables (R15) | verified |
 | CFA-26 | Advanced Topics summary | target structure may differ from current (R11) | verified |
 | Damodaran, *Investment Valuation*, 3rd ed. | pp. 197, 219 | as D-CH8 | to verify |
-| Koller et al., cost of capital chapter | to verify | unlever each, then median (R15) | to verify |
+| Koller et al., chapter 15 | to verify | order of procedure 1 (R21.9) | to verify |
 | CFA curriculum, Level I and II | to verify | pure-play beta; target weights | to verify |
-| Damodaran, location to find | to verify | marginal rate of the tax shield (R21.7) | to verify |
-| Damodaran, location to find | to verify | cost of debt: long-term rate today (R21.8) | to verify |
 | PIV 2015 final text; PIV 2026 | to verify | numbering of the draft paragraphs | to verify |
 
 "verified, draft": read in the exposure draft only; the final paragraph numbers differ and are
-not mapped. The page of `coc.beta_peers` cites only the "verified" rows; procedure 1 keeps
-K-7C until the Koller chapter is read. The worked example of D-CH8 p. 23, if it prints the
-numbers of a sector, is a candidate golden source for `aggregate_then_unlever`: the test
-engineer reads it before using it, and nothing is taken from it unread.
+not mapped. "B section": the row supports the literature review, not a page statement of this
+amendment. The page of `coc.beta_peers` cites only the "verified" rows; procedure 1 is
+presented without a source claim until a source that states its order is read (R21.9).
+The worked example of D-CH8 (Vans Shoes, printed pp. 26 to 28, not p. 23) is **not** a golden
+source for `aggregate_then_unlever`: it unlevers at a simple-average D/E (Table 8.2,
+"Average (Simple)", 75.04%) with an effective tax rate (25.95%), and version 4 offers only
+`aggregate` and `median`, so the example cannot be reproduced (R21 item 12). The golden cases
+of AC17 are derived by hand in this spec and re-derived by the reference script.
 
 ### Decisions of the maintainer of 2026-12-29
 Relayed by the orchestrator. They answer the twelve open questions of the draft, which this
@@ -893,7 +926,9 @@ section replaces, and approve the amendment.
 11. **Q11, PIV.** Cited as the exposure draft until the 2026 volumes are read (R21, Sources).
 12. **Q12, unsourced statements.** The marginal tax rate of the tax shield and the cost of debt
     as the long-term borrowing rate today appear on a page only after their source is verified
-    in Damodaran; a task verifies the source first (R21, task T18a).
+    in Damodaran; a task verifies the source first (R21, task T18a). Closed by the source
+    verification of 2026-12-29 (decision 17): both are now verified, the second in the source's
+    own words.
 13. **Golden migration.** Inputs only of the 20 files listed above, with exactly the fields of
     their rows (authorised 2026-12-29): `gross` in all 18 files of three methods, `procedure`
     in the 3 `coc.beta_peers` files, `target` in the two `coc.wacc` `target-*` files and
@@ -911,3 +946,14 @@ section replaces, and approve the amendment.
     `conflict` stays for two forms of one value; (c) `mean` removed from the sector D/E (item 2);
     (d) ADR 0014 rule 2 reworded: a declaration changes no number and is echoed in the
     conventions.
+17. **Source verification of 2026-12-29.** (a) Decision Q2 stands (`aggregate` and `median`
+    only, after D-10Q); the user story names the D-10Q procedure, and the page states that the
+    book example (Vans Shoes, D-CH8 printed pp. 26 to 28) uses the simple mean of D/E, which
+    Fairmark does not offer, and why (R21 item 12); the example is not a golden source, the
+    golden cases are derived by hand; (b) procedure 1 has no verified source for its order or
+    its argument: no attribution on the page (R21 item 9); (c) D-S11 is not cited for the debt
+    definition, D-CH8 only (R21 item 6); (d) flows to equity at the cost of equity: PIV-ED 21.2,
+    exposure draft of 20 March 2013 (R21 item 5); (e) ADR 0014 rule 5 says "recommends", not
+    "uses"; (f) R21 items 7 and 8 verified in D-CH8 (pp. 42 and 56), item 8 in the source's
+    words, without "long term"; (g) K-6 pp. 148 to 149; D-CH8 pages are printed pages; BI-04
+    says "valore corrente".

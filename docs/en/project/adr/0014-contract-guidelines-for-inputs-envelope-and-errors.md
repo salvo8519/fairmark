@@ -127,8 +127,9 @@ which a debt-to-equity ratio is measured. It follows these rules:
    use, fix "remove the field, or change the declaration"): no input is accepted without
    effect.
 5. **Warning where practice departs.** A value that the sources of the methodology do not
-   support as practice (for example a book-value basis where every source uses market values)
-   is accepted with its companion text and a warning (G7.1, case 2).
+   recommend (for example a book-value basis where every source read recommends market values,
+   although some firms use book weights) is accepted with its companion text and a warning
+   (G7.1, case 2).
 6. **Listed.** The spec lists each declaration in its conventions table, with its options and
    sources, and marks it "changes no number".
 

@@ -60,16 +60,15 @@ T12 to T14 are ticked when their own done condition holds and `just lint` and
   (each reported to the orchestrator, never silently rewritten). Done when
   `cargo test --workspace` and `uv run pytest` pass with no expected number changed [R11, R15, R20]
 - [ ] T18 (docs-writer, then translator) Methodology pages of `coc.wacc`, `coc.beta_relever`,
-  `coc.beta_peers`, `coc.cost_of_equity` and `coc.cost_of_debt` with items 1 to 6, 9 and 10 of
-  R21; `warnings.md` pointer row; migration guide section; release note fragment; glossary
+  `coc.beta_peers`, `coc.cost_of_equity` and `coc.cost_of_debt` with items 1 to 6 and 9 to 12
+  of R21; `warnings.md` pointer row; migration guide section; release note fragment; glossary
   terms; Italian edition. Done when AC22 passes and `scripts/i18n.py check` is clean [R21, AC22]
-- [ ] T18a Verify the source first: find in Damodaran (a text that can be read and cited with
-  edition and location) the statements of R21 items 7 (marginal tax rate of the tax shield) and
-  8 (cost of debt as the rate at which the company could borrow long term today); record each
-  in the Sources table as verified; only then add them to the pages, in both editions. If no
-  source is found, the statement stays off the pages and the result is reported to the
-  maintainer. Done when each item is either verified and on the page, or reported [R21.7,
-  R21.8, Q12]
+- [ ] T18a Verify the source first: the source verification of 2026-12-29 found both sources
+  (D-CH8 printed p. 42 for item 7; printed pp. 39 and 56 for item 8, in the source's words,
+  without "long term"). The docs-writer re-reads the two passages, then adds items 7 and 8 to
+  the pages of `coc.wacc` and `coc.cost_of_debt`, in both editions, with exactly those
+  citations. Done when both statements are on the pages with their citations and match the
+  source's words [R21.7, R21.8, Q12]
 - [ ] T19 Review by tier: `code-reviewer` and `numerical-auditor` (independent recomputation of
   AC17 and of the no-number property), every finding fixed; full `uv run just check` green.
   Done when both reports are closed in the pull request [all]
