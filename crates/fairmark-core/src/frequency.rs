@@ -125,7 +125,6 @@ impl PeriodLength {
     /// when defined, the periods a year.
     pub fn describe(self) -> String {
         let m = self.months();
-        let unit = if m == 1 { "month" } else { "months" };
         let per_year = match self.per_year() {
             Some(p) => format!(", {p} periods a year"),
             None => match self.years() {
@@ -134,9 +133,19 @@ impl PeriodLength {
             },
         };
         format!(
-            "period length: {m} {unit} per period, {}{per_year}",
+            "period length: {} per period, {}{per_year}",
+            months_text(m),
             self.source()
         )
+    }
+}
+
+/// A number of months in words, the unit in the singular for one: "1 month", "3 months".
+pub(crate) fn months_text(m: u32) -> String {
+    if m == 1 {
+        "1 month".to_owned()
+    } else {
+        format!("{m} months")
     }
 }
 

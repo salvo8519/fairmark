@@ -563,29 +563,40 @@ pub(crate) fn build_schedule(input: &ScheduleInput, prefix: &str) -> Result<Buil
     dates.push(start);
     for k in 1..=i64::from(n) {
         let date = add_months(start, k * p, month_end_start).map_err(|out| {
-            let fix = if k == 1 {
-                format!(
-                    "no period of {p} months fits from {start}: give a shorter period length or \
-                     an earlier start date"
+            // The message says why; the fix, which it ends with, what to give; `expected` the
+            // number of periods that fits, or that none does (R7, R24).
+            let (why, fix, expected) = if k == 1 {
+                (
+                    format!(
+                        "no period of {} fits from {start}",
+                        frequency::months_text(length.months())
+                    ),
+                    "give a shorter period length or an earlier start date".to_owned(),
+                    "a number of periods whose periods end on or before 2199-12-31; none fits \
+                     with this period length and start date"
+                        .to_owned(),
                 )
             } else {
-                format!(
-                    "the last period within the range is period {} (ending {}): give at most {} \
-                     periods, or a shorter period length",
-                    k - 1,
-                    dates[dates.len() - 1],
-                    k - 1
+                (
+                    format!(
+                        "the last period within the range is period {} (ending {})",
+                        k - 1,
+                        dates[dates.len() - 1]
+                    ),
+                    format!("give at most {} periods, or a shorter period length", k - 1),
+                    format!("a whole number from 1 to {}", k - 1),
                 )
             };
             FairmarkError::InvalidDateAt {
                 pointer: format!("{prefix}/number_of_periods"),
                 detail: format!(
                     "period {k} would end on {out}, after 2199-12-31, the last supported date; \
-                     {fix}"
+                     {why}: {fix}"
                 ),
             }
             .because(crate::error::Reason::Range)
-            .fix(fix.clone())
+            .expected([expected])
+            .fix(fix)
         })?;
         dates.push(date);
     }
@@ -632,9 +643,10 @@ pub(crate) fn schedule_explain(s: &BuiltSchedule, ex: &mut Explain) -> Result<()
          period is the start date of the next one and is not part of the period",
     );
     ex.convention(format!(
-        "date generation: every date from the start date, d_k = {} + k × {p} months, k = 1..{n} \
+        "date generation: every date from the start date, d_k = {} + k × {months}, k = 1..{n} \
          (forward, no drift)",
-        s.start_date
+        s.start_date,
+        months = frequency::months_text(p)
     ));
     ex.convention(s.length.describe());
     let effect = match s.days_changed {
@@ -1089,7 +1101,7 @@ mod tests {
         let conventions = ex.conventions.join("\n");
         for item in [
             "from and including its start date to but excluding its end date, [start, end)",
-            "d_k = 2024-01-31 + k × 1 months",
+            "d_k = 2024-01-31 + k × 1 month,",
             "period length: 1 month per period, given as `frequency` `monthly`, 12 periods a year",
             "end-of-month rule: the start date 2024-01-31 is the last day of its month",
             "2 of 4 end dates fall on a day other than 31 (first: 2024-02-29)",

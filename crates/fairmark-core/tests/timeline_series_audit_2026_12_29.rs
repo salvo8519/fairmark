@@ -290,3 +290,46 @@ fn a_simple_conversion_to_minus_one_suggests_the_compound_basis() {
     let out = run("series.project", &compound.to_string()).unwrap();
     assert_eq!(out["value"]["periods"][0]["growth_per_period"], "-0.84");
 }
+
+// ------------------------------------------- finding 4: FM-E009 at the number of periods
+
+/// A schedule whose first period ends after 2199-12-31: no number of periods fits, and the
+/// report says so in words that describe a number of periods, never a date (R7).
+#[test]
+fn no_period_fits_describes_a_number_of_periods() {
+    let input = json!({"start_date": "2199-12-15", "frequency": "monthly", "number_of_periods": 1});
+    let r = report("dates.schedule", &input);
+    let entry = at(&r, "/number_of_periods");
+    assert_eq!(entry["code"], "FM-E009");
+    let message = entry["message"].as_str().unwrap();
+    assert!(message.contains("no period of 1 month fits"), "{message}");
+    assert!(!message.contains("1 months"), "{message}");
+    let expected = entry["expected"][0].as_str().unwrap();
+    assert!(expected.contains("number of periods"), "{expected}");
+    assert!(!expected.contains("YYYY-MM-DD"), "{expected}");
+    fix_as_in_message(entry);
+}
+
+/// A schedule whose period 3 ends after 2199-12-31: at most 2 periods fit (R7).
+#[test]
+fn some_periods_fit_states_their_number() {
+    let input = json!({"start_date": "2199-06-30", "frequency": "quarterly", "number_of_periods": 3});
+    let r = report("dates.schedule", &input);
+    let entry = at(&r, "/number_of_periods");
+    assert_eq!(entry["code"], "FM-E009");
+    assert_eq!(entry["expected"], json!(["a whole number from 1 to 2"]));
+    fix_as_in_message(entry);
+}
+
+/// The explain of a monthly schedule writes the unit in the singular.
+#[test]
+fn a_one_month_tenor_is_written_in_the_singular() {
+    let out = run(
+        "dates.schedule",
+        &json!({"start_date": "2025-01-31", "period_months": 1, "number_of_periods": 2})
+            .to_string(),
+    )
+    .unwrap();
+    let text = out["explain"].to_string();
+    assert!(!text.contains(" 1 months"), "{text}");
+}
