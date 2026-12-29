@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: f540c52c6435
+source_hash: 74dc9f6a33b8
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -68,7 +68,7 @@ Con $p$ mesi per periodo, i tassi della regola sono letti secondo `growth_basis`
 | `growth_basis` | $p$ divide 12 ($m = 12 / p$ periodi all'anno) | $p$ multiplo di 12 ($k = p / 12$ anni) |
 | --- | --- | --- |
 | `per_period` | il tasso per periodo, come indicato | come indicato |
-| `annual_compound` | $(1 + g)^{1/m} - 1$, il tasso equivalente in capitalizzazione composta: capitalizza a $g$ in un anno (il tasso per periodo di [`rates.convert`](rates-convert.md), dalla base esatta $1 + g$, arrotondato una sola volta) | $(1 + g)^{k} - 1$, una potenza intera esatta |
+| `annual_compound` | $(1 + g)^{1/m} - 1$, il tasso equivalente in capitalizzazione composta: capitalizza a $g$ in un anno, la radice della base esatta $1 + g$ calcolata direttamente e arrotondata una sola volta | $(1 + g)^{k} - 1$, una potenza intera esatta |
 | `annual_simple` | $g / m$, il tasso equivalente in regime di interesse semplice: $m$ periodi capitalizzati in regime composto arrivano a $(1 + g/m)^m - 1$, più di $g$ | $g \times k$ |
 
 Dodici periodi mensili al 12% annuo, da 1.000:
@@ -195,8 +195,11 @@ Un base value negativo viene proiettato, con l'avvertenza `FM-W002` a `/base_val
 `diagnostics.warnings`: una crescita positiva rende i valori
 più negativi. `explain` riporta la ricorrenza, il base value e il base period, la growth rule
 con i suoi parametri, la base e la crescita annua effettiva che ne deriva, la
-conversione del primo tasso con i numeri sostituiti, il primo e l'ultimo valore e, con uno
-`schedule`, le convenzioni dello schedule di [`dates.schedule`](dates-schedule.md). I
+conversione del primo tasso con i numeri sostituiti, il valore del periodo 1, il primo valore
+cresciuto e l'ultimo valore, ciascuno con i numeri sostituiti, e, con uno `schedule`, le
+convenzioni dello schedule di [`dates.schedule`](dates-schedule.md). Con `period_0` il valore del
+periodo 1 è il primo valore cresciuto; con `period_1` è il base value, e il primo valore
+cresciuto è quello del periodo 2 (con due periodi, anche l'ultimo). I
 valori di ogni periodo sono nelle righe, quindi il numero di passaggi non cresce con il numero
 di periodi.
 
@@ -204,9 +207,12 @@ di periodi.
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Un tasso di crescita pari a −1 o inferiore, come indicato o dopo la conversione, indicato con il suo pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); una lista `per_period` senza esattamente $s$ tassi, con il numero atteso ed effettivo e il base period; `growth_basis` mancante con periodi diversi da 12 mesi, una base annua senza lunghezza del periodo o con una durata che non divide 12 e non è multipla di 12; `timing` indicato con una `timeline` di tipo `periods` o mancante con uno `schedule`; sia `frequency` sia `period_months`; `number_of_periods` fuori dall'intervallo da 1 a 10000 |
-| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: su `/base_value`, con la crescita indicata e `/timeline` in `pointers`; una crescita per periodo di un periodo più lungo di un anno alla crescita indicata, con `/growth_basis` e `/timeline`; con `annual_compound` e periodi che dividono l'anno, una crescita indicata $g$ il cui $1 + g$ è oltre l'intervallo, alla crescita indicata, con `/growth_basis` e `/timeline`; un passo lineare su `/growth/linear` |
+| `FM-E001` | Un tasso di crescita pari a −1 o inferiore, come indicato o dopo la conversione, indicato con il suo pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); una lista `per_period` senza esattamente $s$ tassi, con il numero atteso ed effettivo e il base period; `growth_basis` mancante con periodi diversi da 12 mesi, una base annua senza lunghezza del periodo o con una durata che non divide 12 e non è multipla di 12; `timing` indicato con una `timeline` di tipo `periods` o mancante con uno `schedule`; sia `frequency` sia `period_months`; `period_months` pari a 0 o inferiore; `number_of_periods` fuori dall'intervallo da 1 a 10000. Una crescita convertita in −1 o meno riceve una correzione valida per la sua base: con `annual_simple` una crescita più alta oppure `annual_compound`; con `annual_compound`, dove il tasso per periodo si arrotonda a −1, una crescita più alta |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: su `/base_value`, con la crescita indicata e `/timeline` in `pointers`; una crescita per periodo di un periodo più lungo di un anno alla crescita indicata, con `/growth_basis` e `/timeline`; con `annual_compound` e periodi che dividono l'anno, una crescita indicata $g$ il cui $1 + g$ è oltre l'intervallo, alla crescita indicata, con `/growth_basis` e `/timeline`. Una crescita dichiarata della regola lineare non è mai oltre l'intervallo: si trova tra `from_growth` e `to_growth` |
 | `FM-E009` | Una data della `timeline` di tipo `schedule` fuori intervallo, indicata in `/timeline/schedule/...` come in [`dates.schedule`](dates-schedule.md) |
+
+Ogni errore riporta il suo `fix`, il testo con cui termina il messaggio, e un numero intero fuori
+intervallo indica l'intervallo del suo campo, come in [`dates.schedule`](dates-schedule.md#errori).
 
 ## Precisione
 
@@ -214,10 +220,11 @@ Ogni valore della ricorrenza, V × (1 + g), è calcolato in modo esatto dal valo
 mostra la sua riga e arrotondato una sola volta. La crescita dichiarata della regola lineare è
 calcolata in modo esatto e arrotondata una sola volta. `annual_simple` è una divisione o una
 moltiplicazione. `annual_compound` con periodi di anni interi è $(1 + g)^k - 1$, la potenza meno 1
-calcolata in modo esatto e arrotondata una sola volta; con $m$ periodi all'anno è il tasso per
-periodo di [`rates.convert`](rates-convert.md), $(1 + g)^{1/m} - 1$, una radice della base esatta
-calcolata a 256 bit e arrotondata una sola volta, entro un'unità della sua ultima cifra, mai il
-tasso equivalente diviso per $m$ (issue #561). La
+calcolata in modo esatto e arrotondata una sola volta; con $m$ periodi all'anno è
+$(1 + g)^{1/m} - 1$, una radice della base esatta calcolata a 256 bit e arrotondata una sola
+volta, entro un'unità della sua ultima cifra, dalla funzione che dà anche il tasso per periodo di
+[`rates.convert`](rates-convert.md) e di `loans.*`, mai il tasso equivalente di `rates.convert`
+diviso per $m$ (issue #561). La
 crescita annua effettiva $(1 + g)^m - 1$ è la potenza meno 1 calcolata in modo esatto e arrotondata
 una sola volta ([precisione dei valori
 calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Dodici periodi mensili al

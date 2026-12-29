@@ -1,6 +1,6 @@
 ---
 source: reference/errors.md
-source_hash: 33d137cf7bfd
+source_hash: 6635c839b4da
 ---
 # Codici di errore
 
@@ -310,6 +310,13 @@ In `tv.limited_horizon` il messaggio di `FM-E018` inizia con "terminal value inp
 domain:". Il limite superiore, 10000, è l'unico massimo di ogni numero di periodi: gli schemi di
 input lo riportano come `maximum`.
 
+Un numero intero che il suo campo non può contenere, sotto 0 o sopra 4294967295, o un valore di
+altro tipo in un campo a numero intero, è rifiutato con `expected` e `fix` del controllo del
+metodo stesso su quel campo, così un campo indica un solo intervallo: `-1` per `/periods` di
+`tvm.annuity` riceve `a whole number from 1 to 10000`, come 0. Quando il metodo accetta ogni
+valore che il campo contiene da quel lato, viene indicato l'intervallo dello schema di input, per
+esempio `a whole number from 1 to 4294967295` per un `period_months` di 4294967296.
+
 **Un tasso che un decimale non può contenere (`FM-E008` sul tasso).** Un tasso all'interno del
 suo dominio può comunque essere troppo vicino al suo limite per un decimale, che contiene 28 cifre
 decimali, oppure così grande che la sua crescita su un anno supera il decimale più grande.
@@ -471,8 +478,9 @@ patrimoniali dei due esercizi (`/years/<i>/statutory/balance_sheet` o
   denominatore in `inputs_to_change_pointers`.
 - `series.project`: un valore indica `/base_value`, la crescita indicata e `/timeline`; una
   crescita per periodo di un periodo più lungo di un anno indica la crescita indicata,
-  `/growth_basis` e `/timeline`; un passo lineare indica `/growth/linear`; una crescita annua
-  effettiva oltre l'intervallo è `null` (`/value/periods/k/effective_annual_growth`).
+  `/growth_basis` e `/timeline`; una crescita annua effettiva oltre l'intervallo è `null`
+  (`/value/periods/k/effective_annual_growth`). Una crescita dichiarata della sua regola lineare
+  si trova tra i due estremi e non è mai oltre l'intervallo.
 - `rates.real_nominal` localizza la relazione di Fisher esatta su `/rate`, con `/inflation`.
 
 Gli altri metodi restituiscono un `FM-E008` senza pointer per un valore oltre l'intervallo, una
