@@ -827,15 +827,37 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::GrowthRisesInLinearDecline)
     },
     CodeEntry {
-        fix: "The result stands for the instalment as given: its number of instalments is the \
-            first whose amount owed does not exceed the instalment, with no final adjustment. To \
-            decide the number of instalments of the loan meant, give `instalment` with more \
-            significant decimal places, or give the number of instalments to `loans.instalment` \
-            and use the instalment it returns",
+        fix: "The count given is the mathematical one and stands for the instalment as given. \
+            Declare how the instalment was rounded: `regime` `contractual` with its \
+            `rounding.decimal_places` and `rounding.mode`",
         methods: methods!(analyses, "loans.number_of_instalments"),
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::NumberOfInstalmentsDependsOnLastDigit)
+    },
+    CodeEntry {
+        fix: "Nothing to correct when the rate is meant to be negative: the closing at zero, the \
+            row identities and the sum of the principal portions hold at every rate; read the \
+            interest and the present value with the sign of the rate (methodology page of the \
+            method, guarantees at a negative rate)",
+        methods: methods!(
+            analyses,
+            "loans.amortisation_schedule",
+            "loans.instalment",
+            "loans.number_of_instalments"
+        ),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::NegativeLoanRate)
+    },
+    CodeEntry {
+        fix: "Read the number of instalments of the contract in the message, or compute the plan \
+            of the contract with `loans.amortisation_schedule`; the count returned answers how \
+            many instalments of the amount given repay the loan",
+        methods: methods!(analyses, "loans.number_of_instalments"),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::LastInstalmentIsRoundingResidual)
     },
 ];
 
@@ -1246,9 +1268,9 @@ mod tests {
             ])
         );
         // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), 50 with FM-W021 (SPEC-0001
-        // Decision 28) and 51 with FM-W022 (SPEC-0009 R36 item 8), in the same unreleased
-        // version.
-        assert_eq!(CATALOGUE.len(), 51);
+        // Decision 28) and 51 with FM-W022 (SPEC-0009 R36 item 8), 53 with FM-W024 and FM-W025
+        // (SPEC-0009 R51), in the same unreleased version.
+        assert_eq!(CATALOGUE.len(), 53);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]
@@ -1256,6 +1278,48 @@ mod tests {
             .unwrap()
             .iter()
             .any(|c| c == "FM-W020"));
+    }
+
+    /// SPEC-0009 R51 (Amendment B): `FM-W024`, a negative periodic rate, is declared for the
+    /// three loan methods and `FM-W025`, the contractual reading of the number of instalments,
+    /// for `loans.number_of_instalments` only; both ship in 0.1.0 with an input pointer. The
+    /// number 23 is left to issue #577. The meaning and the fix of `FM-W022` name the
+    /// declaration and never ask to change the instalment (R45).
+    #[test]
+    fn the_loan_regime_warnings_are_fm_w024_and_fm_w025() {
+        let negative = entry("FM-W024").unwrap();
+        assert_eq!(negative.added_in, "0.1.0");
+        assert_eq!(negative.pointer_root, Some(PointerRoot::Input));
+        let Methods::Listed(ids) = negative.methods else {
+            panic!("FM-W024 is declared for listed methods");
+        };
+        for id in [
+            "loans.amortisation_schedule",
+            "loans.instalment",
+            "loans.number_of_instalments",
+        ] {
+            assert!(ids.contains(&id), "{id}");
+        }
+        for word in ["fail", "does not close", "not exact"] {
+            assert!(!negative.meaning.contains(word), "{}", negative.meaning);
+        }
+        let notice = entry("FM-W025").unwrap();
+        assert_eq!(notice.added_in, "0.1.0");
+        let Methods::Listed(ids) = notice.methods else {
+            panic!("FM-W025 is declared for listed methods");
+        };
+        assert!(ids.contains(&"loans.number_of_instalments"));
+        assert!(!ids.contains(&"loans.instalment"));
+        assert!(notice.meaning.contains("`loans.amortisation_schedule`"));
+        assert!(entry("FM-W023").is_none());
+        let interval = entry("FM-W022").unwrap();
+        for text in [interval.meaning, interval.fix] {
+            assert!(
+                text.contains("`rounding.decimal_places` and `rounding.mode`"),
+                "{text}"
+            );
+        }
+        assert!(!interval.fix.contains("more significant decimal places"));
     }
 
     /// ADR 0022 (maintainer decision of 2026-12-23): `FM-E029`, an MCP transport that does not

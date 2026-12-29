@@ -256,13 +256,25 @@ warning_codes! {
     /// A `linear_decline` stage has a growth that rises (`to_growth` above `from_growth`): it is
     /// computed as given
     GrowthRisesInLinearDecline = "FM-W021",
-    /// The number of instalments of `loans.number_of_instalments` depends on the last digit of
-    /// the instalment: the instalments within one unit of its last nonzero decimal place and
-    /// the rates the rate given allows repay the loan in a fractional number of instalments
-    /// whose interval holds more than one whole number (n_hi above n_lo). Or the interval cannot
+    /// The number of instalments of `loans.number_of_instalments` is the mathematical one, the
+    /// first whose amount owed does not exceed the instalment, but the declaration does not
+    /// determine it: the instalments within e_A of the one given (half a unit of the places
+    /// declared with `rounding.decimal_places` and `rounding.mode`, or of the analytical scale)
+    /// and the rates the rate given allows repay the loan in a fractional number of instalments
+    /// whose interval holds more than one whole number (n_hi above n_lo), or the interval cannot
     /// decide it: its slow corner does not repay the loan, or needs more than the instalments
-    /// allowed. No final adjustment is made
+    /// allowed
     NumberOfInstalmentsDependsOnLastDigit = "FM-W022",
+    /// The periodic rate of a loan method is below zero: the interest is negative, so the total
+    /// interest is below zero and a principal portion can exceed its instalment, and a present
+    /// value at that rate weighs later amounts more than earlier ones; the result is computed as
+    /// given
+    NegativeLoanRate = "FM-W024",
+    /// The last instalment of `loans.number_of_instalments` is only the residual of the declared
+    /// rounding of the instalment: with the final adjustment the contract has one instalment
+    /// less, whose last instalment the message gives; the count returned is the mathematical
+    /// one; see `loans.amortisation_schedule` for the plan of the contract
+    LastInstalmentIsRoundingResidual = "FM-W025",
 }
 
 impl WarningCode {
@@ -526,11 +538,31 @@ impl Check {
 mod tests {
     use super::*;
 
+    /// The numbers taken by work not yet merged, each with the issue that takes it: SPEC-0009
+    /// Amendment B gave `FM-W024` the number after the one of issue #577 (decision B12). A
+    /// reservation is removed when its code is declared.
+    const RESERVED: [(&str, &str); 1] = [("FM-W023", "issue #577")];
+
     #[test]
     fn codes_are_unique_and_in_order() {
-        for (i, code) in WarningCode::ALL.iter().enumerate() {
-            assert_eq!(code.code(), format!("FM-W{:03}", i + 1));
+        let mut expected = 1;
+        for code in WarningCode::ALL {
+            while RESERVED
+                .iter()
+                .any(|(reserved, _)| *reserved == format!("FM-W{expected:03}"))
+            {
+                expected += 1;
+            }
+            assert_eq!(code.code(), format!("FM-W{expected:03}"));
             assert_eq!(WarningCode::from_code(code.code()), Some(*code));
+            expected += 1;
+        }
+        for (reserved, _) in RESERVED {
+            assert_eq!(
+                WarningCode::from_code(reserved),
+                None,
+                "{reserved} is declared"
+            );
         }
         assert_eq!(WarningCode::from_code("FM-W999"), None);
     }

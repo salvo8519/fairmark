@@ -190,7 +190,7 @@ One task per commit, scope `loans`.
   [R52]
 
 ### Implementation
-- [ ] T43 `FM-W024` in `diagnostics.rs`, declared for the three loan methods, and `FM-W025`,
+- [x] T43 `FM-W024` in `diagnostics.rs`, declared for the three loan methods, and `FM-W025`,
   declared for `loans.number_of_instalments`, with their catalogue entries and tests in
   `codes.rs`, the rewritten meaning of `FM-W022`, `docs/en/reference/errors.md` and the Italian
   edition. Done when the code tests pass and `just check-generated` is clean [R45, R51]
