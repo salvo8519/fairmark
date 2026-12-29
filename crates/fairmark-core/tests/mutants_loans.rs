@@ -751,3 +751,80 @@ fn the_uncertainty_of_the_instalment_is_shown() {
         );
     }
 }
+
+/// Maintainer decision of 2026-12-29 (SPEC-0009 R36 item 7): an instalment is the amount it
+/// states, and zeros before the decimal point are significant. 424002 at 0.717% in arrears
+/// repaid by 20900: e_A = 1, the interval holds no whole number (n_lo = 23, n_hi = 22), so the
+/// plan of that exact amount: 23 instalments, the last of 40.147121276861403264287323931, no
+/// FM-W022 (`scripts/reference_loans.py`).
+#[test]
+fn an_instalment_rounded_to_hundreds_is_the_amount_it_states() {
+    let input = json!({"principal": "424002", "periodic_rate": "0.00717", "timing": "ordinary",
+                       "instalment": "20900"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["number_of_instalments"], 23);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "40.147121276861403264287323931"
+    );
+    assert!(warning_codes(&out).is_empty());
+    assert_eq!(
+        step(&out, "Uncertainty of the instalment, e_A")["value"],
+        "1"
+    );
+}
+
+/// SPEC-0009 R36 item 6: the interval decides before the limit of 10000 instalments.
+/// 150000 at 0.01% in arrears repaid by 23.730341: the first k whose amount owed does not
+/// exceed the instalment is 10001, but n_lo = n_hi = 10000, so 10000 instalments with the
+/// final adjustment, the last of 23.732051547395352725505443541; repaid by 23.73 the interval
+/// does not decide (the slow corner needs more than 10000 instalments) and the first such k is
+/// 10001: FM-E001 (`scripts/reference_loans.py`).
+#[test]
+fn the_interval_decides_before_the_limit_of_instalments() {
+    let loan = |instalment: &str| {
+        let input = json!({"principal": "150000", "periodic_rate": "0.0001",
+                           "timing": "ordinary", "instalment": instalment});
+        run("loans.number_of_instalments", &input.to_string())
+    };
+    let out = loan("23.730341").unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 10000);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "23.732051547395352725505443541"
+    );
+    assert!(warning_codes(&out).is_empty());
+    assert_eq!(loan("23.73").unwrap_err().code(), "FM-E001");
+}
+
+/// F-E1 of the second audit of d17f72f: e_A, u_lo and u_hi are written exactly in the formulas
+/// of their steps, where a decimal cannot hold them. 1000 at −5% repaid by 10^-28 has
+/// e_A = 1.5 × 10^-28; 6% compounded monthly with monthly payments has i = 0.005 exactly and
+/// u_lo = 1.005 − 5 × 10^-29, u_hi = 1.005 + 5 × 10^-29 (by hand).
+#[test]
+fn the_uncertainty_and_the_rate_interval_are_written_exactly() {
+    let input = json!({"principal": "1000", "periodic_rate": "-0.05", "timing": "ordinary",
+                       "instalment": "0.0000000000000000000000000001"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    let e_a = step(&out, "Uncertainty of the instalment, e_A")["formula"]
+        .as_str()
+        .unwrap();
+    assert!(e_a.ends_with(": 0.00000000000000000000000000015"), "{e_a}");
+    let input = json!({"principal": "10000", "rate": "0.06", "compounding": "monthly",
+                       "payment_frequency": "monthly", "timing": "ordinary",
+                       "instalment": "608.44"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    for (label, exact) in [
+        (
+            "Lowest gross periodic rate, u_lo",
+            "1.00499999999999999999999999995",
+        ),
+        (
+            "Highest gross periodic rate, u_hi",
+            "1.00500000000000000000000000005",
+        ),
+    ] {
+        let formula = step(&out, label)["formula"].as_str().unwrap();
+        assert!(formula.ends_with(&format!(": {exact}")), "{formula}");
+    }
+}

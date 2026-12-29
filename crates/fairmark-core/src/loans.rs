@@ -1079,10 +1079,12 @@ pub fn number_of_instalments(
     let (i, conversion, interval) = periodic_rate_bounded(&form, &mut ex)?;
     ex.convention("rounding: none (the instalment is used as given)");
     ex.convention(
-        "number of instalments (maintainer decisions of 2026-12-28): every instalment within e_A \
-         of the one given, e_A one unit of its last nonzero decimal place (the units for a \
-         whole number), and every rate \
-         the rate given allows, from u_lo to u_hi, repays the loan in a fractional number of \
+        "number of instalments (maintainer decisions of 2026-12-28 and 2026-12-29): the \
+         instalment is the amount it states; every instalment within e_A of it, e_A one unit \
+         of its last nonzero decimal place (the units for a whole number: 20900 has e_A = 1), \
+         plus half a unit when its digits fill a decimal, since the reading may then have \
+         rounded it, and every rate the rate given allows, from u_lo to u_hi, repays the loan \
+         in a fractional number of \
          instalments that lies between its values at the fast corner (A + e_A, u_lo) and the \
          slow corner (A − e_A, u_hi); n_lo is the first k whose balance at the fast corner is \
          at most zero and n_hi the last k whose balance at the slow corner is at least zero, \
@@ -1090,7 +1092,10 @@ pub fn number_of_instalments(
          number of instalments and the final instalment carries the final adjustment, above or \
          below the instalment; when n_hi < n_lo, and with warning FM-W022 when n_hi > n_lo or \
          the slow corner does not repay the loan within the instalments allowed, the number of \
-         instalments is the first k whose amount owed does not exceed the instalment",
+         instalments is the first k whose amount owed does not exceed the instalment; the \
+         interval decides first, and more than 10000 instalments is FM-E001 only when it does \
+         not decide; e_A, u_lo and u_hi are written exactly in the formulas of their steps, and \
+         their values are rounded once",
     );
     ex.convention(num::formulas_convention(
         "the first amount owed b_1, held exactly in the recurrence, the balances at the corners \
@@ -1405,10 +1410,16 @@ pub fn number_of_instalments(
         let condition = match &slow_reason {
             Some(reason) => format!("{reason}."),
             None => format!(
-                "The instalments within one unit of its last nonzero decimal place and the rates \
-                 the rate given allows repay the loan in a fractional number of instalments \
-                 whose interval holds more than one whole number: n_lo = {lo_text} and n_hi = \
-                 {hi_text}."
+                "The instalments within e_A of it, one unit of its last nonzero decimal place{} \
+                 ({}), and the rates the rate given allows repay the loan in a fractional number \
+                 of instalments whose interval holds more than one whole number: n_lo = \
+                 {lo_text} and n_hi = {hi_text}.",
+                if fills_a_decimal(a) {
+                    " plus half a unit, since its digits fill a decimal"
+                } else {
+                    ""
+                },
+                at_text(&e_a)?
             ),
         };
         let reason = match &slow_reason {
