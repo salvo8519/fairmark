@@ -776,8 +776,8 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     let mut v = input.base_value;
     let mut not_computed = Vec::new();
     let mut first_value_formula = None;
-    // The formula of the first grown value: that of period 1 under `period_0`, of period 2
-    // under `period_1` (R19 as amended on 2026-12-29).
+    // Under `period_1` the formula of the first grown value, of period 2; under `period_0` it is
+    // that of period 1, `first_value_formula` (R19 as amended on 2026-12-29).
     let mut first_grown_formula = None;
     let mut last_value_formula = String::new();
     let offset = n - steps; // 0 under period_0, 1 under period_1
@@ -797,11 +797,10 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                     previous = text(previous),
                     g = operand(g)
                 );
-                if first_grown_formula.is_none() {
-                    first_grown_formula = Some(last_value_formula.clone());
-                }
                 if first_value_formula.is_none() {
                     first_value_formula = Some(last_value_formula.clone());
+                } else if k == 2 && offset == 1 {
+                    first_grown_formula = Some(last_value_formula.clone());
                 }
                 // Beyond the decimal range the effective growth is `null` and listed with the
                 // inputs that set it, while the value fits (decision D27).
@@ -1020,7 +1019,6 @@ impl Method for Project {
 mod tests {
     use super::*;
     // Independent checks of exact powers in the tests, not a calculation path.
-    use crate::rates::ConvertInput;
     use rust_decimal::MathematicalOps;
     use serde_json::{json, Value};
     use std::str::FromStr;
@@ -1050,9 +1048,14 @@ mod tests {
         json!({"periods": t})
     }
 
-    /// AC9: the rate per period of `annual_compound` is `rates.convert` to the compounding of
-    /// the period, divided by m; `annual_simple` is g / m; `period_months` equals the named
-    /// frequency of its tenor bit for bit.
+    /// AC9 (as amended on 2026-12-29): the rate per period of `annual_compound` is
+    /// (1 + g)^(1/m) − 1 by the one function of the rate per period of the core
+    /// (`rates::periodic_equivalent_rate`), never `rates.convert` divided by m. For 12% a year and
+    /// the five sub-annual frequencies it is the correctly rounded value: the decimal of 28
+    /// places nearest to the 80-digit value of Python `decimal`, `exp(ln(1.12) / m) − 1`, none
+    /// within 0.47 units of a tie. In general the root is within one unit of its last digit
+    /// (`rates::root_rate`). `annual_simple` is g / m; `period_months` equals the named frequency
+    /// of its tenor bit for bit.
     #[test]
     fn annual_bases_convert_as_stated_and_named_equals_months() {
         let g = d("0.12");
@@ -1082,20 +1085,21 @@ mod tests {
                 );
                 let applied = named.periods[0].growth_per_period.unwrap();
                 if basis == "annual_compound" {
-                    let (c, _) = rates::convert(&ConvertInput {
-                        rate: g,
-                        from: Compounding::Annual,
-                        to: Compounding::of(f),
-                    })
-                    .unwrap();
-                    // The rate per period is its own exact expression rounded once, within one
-                    // unit of the nominal rate divided by m (issue #561, defect D-R).
+                    // The one function of the rate per period (issue #561, defect D-R).
                     let periodic =
                         rates::periodic_equivalent_rate(g, Compounding::Annual, Compounding::of(f))
                             .unwrap();
                     assert_eq!(applied, periodic.value, "{f:?}");
-                    let unit = d("0.0000000000000000000000000001");
-                    assert!((applied - c.rate / Decimal::from(m)).abs() <= unit, "{f:?}");
+                    // Python `decimal` at 80 digits, rounded to 28 places, half to even.
+                    let reference = match m {
+                        12 => "0.0094887929345829741263550692",
+                        6 => "0.0190676230605213400226082039",
+                        4 => "0.0287373447220802804254213844",
+                        3 => "0.0384988203702208052388910497",
+                        2 => "0.0583005244258362362006463015",
+                        _ => unreachable!("a sub-annual frequency"),
+                    };
+                    assert_eq!(applied, d(reference), "{f:?}");
                     let last = named.values[(m - 1) as usize];
                     let error = ((last - d("1120")) / d("1120")).abs();
                     assert!(error < d("1e-20"), "{f:?}: {last}");
@@ -1289,7 +1293,7 @@ mod tests {
                 "FM-E009",
                 "invalid date at `/timeline/schedule/number_of_periods`: period 1 would end on \
                  2200-06-30",
-                "give a shorter period length",
+                "give a period length of at most 6 months",
             ),
         ];
         for (json, code, start, fix) in cases {

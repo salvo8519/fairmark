@@ -72,8 +72,11 @@ pub(crate) fn grown(value: Decimal, g: Decimal) -> Result<Decimal> {
 /// `to`, computed exactly and rounded once ([`once`]): the one implementation of the
 /// `linear_decline` stage of the DCF and of the linear rule of `series.project`, so that the
 /// two agree to the last digit. `m` is not zero. The exact value lies between `from` and `to`,
-/// both decimals, and rounding to the nearest decimal keeps it there, so it is never beyond the
-/// decimal range: no `FM-E008` comes from a linear step.
+/// and it is never beyond the decimal range: this relies on the rounding of [`once`] being to
+/// the nearest decimal ([`crate::wide::Exact::round`], half to even). `from` and `to` are
+/// decimals themselves, so no decimal outside them is nearer to a value between them than the
+/// nearer end: the rounded step stays between them, and no `FM-E008` comes from a linear step.
+/// A directed rounding (up, or away from zero) would not keep this.
 pub(crate) fn linear_step(from: Decimal, to: Decimal, j: u32, m: u32) -> Result<Decimal> {
     use crate::wide::Exact;
     let (from_exact, to_exact) = (Exact::of(from), Exact::of(to));
@@ -230,6 +233,47 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A linear step between any two decimals, for any step of any path, lies between them and
+    /// is never beyond the range (code review of pull request #601). Fixed seed, no failure
+    /// persistence.
+    #[test]
+    fn any_linear_step_stays_between_its_ends() {
+        let config = Config {
+            cases: 4096,
+            rng_algorithm: RngAlgorithm::ChaCha,
+            rng_seed: RngSeed::Fixed(601),
+            failure_persistence: None,
+            ..Config::default()
+        };
+        let decimals = (
+            any::<u32>(),
+            any::<u32>(),
+            any::<u32>(),
+            any::<bool>(),
+            0u32..=28,
+        )
+            .prop_map(|(lo, mid, hi, negative, scale)| {
+                Decimal::from_parts(lo, mid, hi, negative, scale)
+            });
+        let strategy = (decimals.clone(), decimals, 1u32..=10_000, any::<u32>());
+        TestRunner::new(config)
+            .run(&strategy, |(from, to, m, j)| {
+                let j = j % m + 1;
+                let g = linear_step(from, to, j, m);
+                prop_assert!(g.is_ok(), "{from} {to} {j}/{m}: {g:?}");
+                let g = g.unwrap();
+                prop_assert!(
+                    g >= from.min(to) && g <= from.max(to),
+                    "{from} {to} {j}/{m}: {g}"
+                );
+                if j == m {
+                    prop_assert_eq!(g, to);
+                }
+                Ok(())
+            })
+            .unwrap();
     }
 
     /// The unit of the last representable digit: the most decimal places whose digits fit
