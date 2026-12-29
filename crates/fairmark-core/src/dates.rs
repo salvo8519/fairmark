@@ -551,6 +551,27 @@ pub(crate) fn check_schedule(input: &ScheduleInput, prefix: &str) -> Result<()> 
     found.finish()
 }
 
+/// The fix of a schedule whose first period ends after 2199-12-31: the longest period that fits
+/// from `start`, the whole months from its month to December 2199 (a date in December 2199 is
+/// never after 2199-12-31, whatever its day), and an earlier start date when there is one, a start
+/// date after 1900-01-01 (R7; code review of pull request #601, finding S1).
+fn no_period_fits_fix(start: Date) -> String {
+    let months =
+        (i64::from(MAX_YEAR) * 12 + 11) - (i64::from(start.year) * 12 + i64::from(start.month) - 1);
+    let earlier = start > Date::new(MIN_YEAR, 1, 1).unwrap_or(start);
+    match (u32::try_from(months).ok().filter(|m| *m > 0), earlier) {
+        (Some(m), true) => format!(
+            "give a period length of at most {}, or an earlier start date",
+            frequency::months_text(m)
+        ),
+        (Some(m), false) => format!(
+            "give a period length of at most {}",
+            frequency::months_text(m)
+        ),
+        (None, _) => "give an earlier start date".to_owned(),
+    }
+}
+
 pub(crate) fn build_schedule(input: &ScheduleInput, prefix: &str) -> Result<BuiltSchedule> {
     check_schedule(input, prefix)?;
     let length = frequency::period_length(input.frequency, input.period_months, prefix, true)?
@@ -571,7 +592,7 @@ pub(crate) fn build_schedule(input: &ScheduleInput, prefix: &str) -> Result<Buil
                         "no period of {} fits from {start}",
                         frequency::months_text(length.months())
                     ),
-                    "give a shorter period length or an earlier start date".to_owned(),
+                    no_period_fits_fix(start),
                     "a number of periods whose periods end on or before 2199-12-31; none fits \
                      with this period length and start date"
                         .to_owned(),
@@ -587,7 +608,7 @@ pub(crate) fn build_schedule(input: &ScheduleInput, prefix: &str) -> Result<Buil
                     format!("a whole number from 1 to {}", k - 1),
                 )
             };
-            FairmarkError::InvalidDateAt {
+            let error = FairmarkError::InvalidDateAt {
                 pointer: format!("{prefix}/number_of_periods"),
                 detail: format!(
                     "period {k} would end on {out}, after 2199-12-31, the last supported date; \
@@ -596,7 +617,23 @@ pub(crate) fn build_schedule(input: &ScheduleInput, prefix: &str) -> Result<Buil
             }
             .because(crate::error::Reason::Range)
             .expected([expected])
-            .fix(fix)
+            .fix(fix);
+            // No period fits: the period length and the start date decide it, with the number of
+            // periods (code review of pull request #601, finding S1).
+            if k == 1 {
+                let length_at = if input.frequency.is_some() {
+                    "frequency"
+                } else {
+                    "period_months"
+                };
+                error.between([
+                    format!("{prefix}/number_of_periods"),
+                    format!("{prefix}/{length_at}"),
+                    format!("{prefix}/start_date"),
+                ])
+            } else {
+                error
+            }
         })?;
         dates.push(date);
     }
@@ -991,7 +1028,10 @@ mod tests {
         let m = late.to_string();
         assert!(m.starts_with("invalid date at `/number_of_periods`"), "{m}");
         assert!(m.contains("2200-06-30"), "{m}");
-        assert!(m.contains("give a shorter period length"), "{m}");
+        assert!(
+            m.contains("give a period length of at most 6 months"),
+            "{m}"
+        );
         let m = err(json!({"start_date": "2190-01-01", "period_months": 120,
                            "number_of_periods": 1}))
         .to_string();
