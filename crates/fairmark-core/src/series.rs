@@ -561,22 +561,39 @@ fn rule_convention(rule: &GrowthRule, steps: u32) -> String {
     }
 }
 
-/// A growth per period of −1 or lower after the conversion of `how` (R17); a growth as given
-/// is checked by the shared rule (`input_checks::check_growth`).
-fn check_converted_growth(g: Decimal, pointer: &str, how: &str) -> Result<()> {
+/// A growth per period of −1 or lower after the conversion of `basis` (R17); a growth as given
+/// is checked by the shared rule (`input_checks::check_growth`). The fix is one that applies
+/// (audit of 2026-12-29, finding 2): `annual_compound` keeps every growth above −1 above −1 per
+/// period, except where the rate per period rounds to −1, so it is suggested only under
+/// `annual_simple`, whose g / m or g × k can reach −1 for any growth.
+fn check_converted_growth(g: Decimal, pointer: &str, basis: Option<GrowthBasis>) -> Result<()> {
     if g > -Decimal::ONE {
         return Ok(());
     }
+    let basis = basis.unwrap_or(GrowthBasis::PerPeriod);
+    let fix = match basis {
+        GrowthBasis::AnnualSimple => {
+            "give a higher growth, or `annual_compound`, whose rate per period stays above -1 \
+             (-100%)"
+        }
+        // Reached only where (1 + g)^k rounds to 0: the stated growth is within the decimal
+        // precision of -1.
+        GrowthBasis::AnnualCompound | GrowthBasis::PerPeriod => {
+            "give a higher growth, further above -1 (-100%)"
+        }
+    };
     Err(FairmarkError::InvalidInputAt {
         pointer: pointer.to_owned(),
         detail: format!(
-            "converted with {how} to {g} per period, which is -100% or lower; a growth rate per \
-             period must be greater than -1 (-100%): give a higher rate, or `annual_compound`",
+            "converted with `{how}` to {g} per period, which is -100% or lower; a growth rate per \
+             period must be greater than -1 (-100%): {fix}",
+            how = basis_name(basis),
             g = text(g)
         ),
     }
     .because(Reason::Range)
-    .expected([GROWTH_EXPECTED]))
+    .expected([GROWTH_EXPECTED])
+    .fix(fix))
 }
 
 /// What the projection needs, once every input check has passed.
@@ -722,7 +739,6 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         conversion,
         basis_convention,
     } = prepare(input)?;
-    let how = input.growth_basis.map(basis_name).unwrap_or("per_period");
     // A value beyond the decimal range names the stated growth and the inputs that convert or
     // apply it (SPEC-0015 decision D27): the basis when given, the timeline.
     let basis: &[&str] = if input.growth_basis.is_some() {
@@ -749,7 +765,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
             .map_err(error::locate_overflow(&s.pointer, &converted_with))
             // Any other limit of the conversion names the stated growth too.
             .map_err(error::rate_field(&s.pointer, None))?;
-        check_converted_growth(rate.value, &s.pointer, &format!("`{how}`"))?;
+        check_converted_growth(rate.value, &s.pointer, input.growth_basis)?;
         applied.push(rate);
     }
     let per_year = length.and_then(PeriodLength::per_year);
@@ -1212,7 +1228,7 @@ mod tests {
                 "FM-E001",
                 "invalid input at `/growth/constant/growth`: converted with `annual_simple` to \
                  -1.2 per period",
-                "give a higher rate, or `annual_compound`",
+                "give a higher growth, or `annual_compound`",
             ),
             (
                 json!({"base_value": "1", "base_period": "period_0",

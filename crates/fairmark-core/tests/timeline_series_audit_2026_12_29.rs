@@ -247,3 +247,46 @@ fn every_method_states_the_range_of_its_own_whole_number_fields() {
     assert_eq!(entry["expected"], json!(["a whole number from 0 to 6"]), "{entry:#}");
     assert_eq!(entry["reason"], "range");
 }
+
+// ------------------------------------------------- finding 2: a fix that applies to the basis
+
+/// Under `annual_compound` with 24-month periods, a stated growth of −1 + 10^-28 has
+/// (1 + g)^2 = 10^-56, which rounds to 0: the rate per period is −1 (R17). The basis is already
+/// `annual_compound`, so the fix asks for a higher growth and never suggests that basis.
+#[test]
+fn a_compound_conversion_to_minus_one_asks_for_a_higher_growth() {
+    let input = series(
+        json!({"constant": {"growth": "-0.9999999999999999999999999999"}}),
+        Some("annual_compound"),
+        json!({"periods": {"number_of_periods": 2, "period_months": 24}}),
+    );
+    let r = report("series.project", &input);
+    let entry = at(&r, "/growth/constant/growth");
+    assert_eq!(entry["code"], "FM-E001");
+    fix_as_in_message(entry);
+    let fix = entry["fix"].as_str().unwrap();
+    assert!(!fix.contains("annual_compound"), "{fix}");
+    assert!(fix.contains("higher"), "{fix}");
+}
+
+/// Under `annual_simple` with 24-month periods a growth of −0.6 becomes −0.6 × 2 = −1.2 per
+/// period; `annual_compound` gives 0.4^2 − 1 = −0.84, so it is a fix that applies.
+#[test]
+fn a_simple_conversion_to_minus_one_suggests_the_compound_basis() {
+    let input = series(
+        json!({"constant": {"growth": "-0.6"}}),
+        Some("annual_simple"),
+        json!({"periods": {"number_of_periods": 2, "period_months": 24}}),
+    );
+    let r = report("series.project", &input);
+    let entry = at(&r, "/growth/constant/growth");
+    fix_as_in_message(entry);
+    assert!(
+        entry["fix"].as_str().unwrap().contains("`annual_compound`"),
+        "{entry:#}"
+    );
+    let mut compound = input.clone();
+    compound["growth_basis"] = json!("annual_compound");
+    let out = run("series.project", &compound.to_string()).unwrap();
+    assert_eq!(out["value"]["periods"][0]["growth_per_period"], "-0.84");
+}
