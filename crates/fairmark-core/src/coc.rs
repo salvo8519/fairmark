@@ -784,17 +784,20 @@ fn check_peer_leverage(
         }
         (None, Some(debt), Some(equity)) => Some(PeerLeverage::Amounts { debt, equity }),
         (Some(_), debt, equity) => {
+            // The fields given are named; whether the error is raised, and which fields it
+            // names, depends on all three (as the form error of `coc.cost_of_debt`).
             let mut fields = vec![de_at.clone()];
             if debt.is_some() {
-                fields.push(debt_at);
+                fields.push(debt_at.clone());
             }
             if equity.is_some() {
-                fields.push(equity_at);
+                fields.push(equity_at.clone());
             }
             found.push(
                 FairmarkError::invalid(format!("peers[{i}]: {form}, not both"))
-                    .at(de_at, Reason::Conflict)
-                    .between(fields),
+                    .at(de_at.clone(), Reason::Conflict)
+                    .between(fields)
+                    .reads([de_at, debt_at, equity_at]),
             );
             None
         }
