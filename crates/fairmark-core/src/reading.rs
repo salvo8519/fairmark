@@ -1390,8 +1390,7 @@ enum Beyond {
 }
 
 /// The range of a whole-number field of the schema: its `minimum`, its `maximum` when the
-/// schema states one, and the largest value of its type (`format`). `None` for a type whose
-/// largest value depends on the platform (`uint`, `usize`), which no input has.
+/// schema states one, and the largest value of its type (`format`).
 struct WholeNumberField {
     minimum: u64,
     maximum: Option<u64>,
@@ -1399,6 +1398,8 @@ struct WholeNumberField {
 }
 
 impl WholeNumberField {
+    /// The range of the field of `schema`; `None` for a type whose largest value depends on the
+    /// platform (`uint`, `usize`), which no input has.
     fn of(schema: &Value) -> Option<Self> {
         let type_maximum = match schema.get("format").and_then(Value::as_str)? {
             "uint8" => u64::from(u8::MAX),
@@ -1477,8 +1478,10 @@ fn whole_number_range(
     walk: &UnknownKeys<'_>,
     reading: &Reading<'_>,
 ) -> FairmarkError {
+    // Only the reading of a whole-number field gives this `expected` (`plain`), with the reason
+    // `range` or `type` (`classify`).
     let d = error.details();
-    if d.expected != [UNSIGNED] || !matches!(d.reason, Some(Reason::Range | Reason::Type)) {
+    if d.expected != [UNSIGNED] {
         return error;
     }
     let Some(at) = d.pointer else {
@@ -1499,35 +1502,49 @@ fn whole_number_range(
     else {
         return error;
     };
-    let beyond = value.pointer(&at).and_then(|node| field.beyond(node));
-    let substitutes: &[u64] = match beyond {
-        Some(Beyond::Below) => &[0, field.type_maximum],
-        Some(Beyond::Above) => &[field.type_maximum],
-        None => &[0, field.type_maximum],
-    };
-    let method = as_read.and_then(|r| {
-        let input = repaired(value, r.repairs, r.replaced, walk)?;
-        substitutes.iter().find_map(|&substitute| {
-            let mut input = input.clone();
-            *input.pointer_mut(&at)? = Value::from(substitute);
-            (reading.check)(&input)?.into_iter().find_map(|e| {
-                let d = e.details();
-                let own = d.pointer.as_deref() == Some(at.as_str())
-                    && d.reason == Some(Reason::Range)
-                    && d.expected.len() == 1;
-                own.then(|| {
-                    let expected = d.expected[0].clone();
-                    let fix = d.fix.unwrap_or_else(|| format!("give {expected}"));
-                    (expected, fix)
-                })
-            })
+    let node = value.pointer(&at);
+    let beyond = node.and_then(|node| field.beyond(node));
+    // The accepted values and the fix of the method's own check of the field set to
+    // `substitute`, when it refuses it for its range.
+    let input = as_read.and_then(|r| repaired(value, r.repairs, r.replaced, walk));
+    let check_at = |substitute: u64| -> Option<(String, Option<String>)> {
+        let mut input = input.clone()?;
+        *input.pointer_mut(&at)? = Value::from(substitute);
+        (reading.check)(&input)?.into_iter().find_map(|e| {
+            let d = e.details();
+            let own = d.pointer.as_deref() == Some(at.as_str())
+                && d.reason == Some(Reason::Range)
+                && d.expected.len() == 1;
+            own.then(|| (d.expected[0].clone(), d.fix))
         })
-    });
-    let (expected, fix) = method.unwrap_or_else(|| {
-        let words = field.words(beyond);
-        let fix = format!("give {words}");
-        (words, fix)
-    });
+    };
+    let substitutes: &[u64] = match beyond {
+        Some(Beyond::Below) | None => &[0, field.type_maximum],
+        Some(Beyond::Above) => &[field.type_maximum],
+    };
+    let (expected, fix) = match substitutes.iter().find_map(|&s| check_at(s)) {
+        Some((expected, fix)) => {
+            let fix = fix.unwrap_or_else(|| format!("give {expected}"));
+            (expected, fix)
+        }
+        None => {
+            let words = field.words(beyond);
+            // Above the type, a method that accepts every value up to it keeps the fix of its
+            // own check of the field, for 0 (code review of pull request #601, finding S2).
+            let fix = match beyond {
+                Some(Beyond::Above) => check_at(0).and_then(|(_, fix)| fix),
+                _ => None,
+            };
+            let fix = fix.unwrap_or_else(|| format!("give {words}"));
+            (words, fix)
+        }
+    };
+    // A whole number beyond its type is quoted as written: `serde` writes a number beyond 64
+    // bits as a floating-point number (`1e+32`), which is not what was given (finding S3).
+    let given = match (beyond, node) {
+        (Some(_), Some(Value::Number(n))) => format!("invalid value: integer `{n}`"),
+        _ => given.to_owned(),
+    };
     let reason = if beyond.is_some() {
         Reason::Range
     } else {
@@ -3224,6 +3241,62 @@ mod tests {
         );
         assert!(expected(at("x", Reason::Type), serde_json::json!({"x": 5})).is_empty());
         assert!(expected(at("y", Reason::Missing), serde_json::json!({})).is_empty());
+    }
+
+    /// The range of a whole-number field and where a JSON number lies against its type
+    /// (code review of pull request #601, findings S3 and S4).
+    #[test]
+    fn a_whole_number_field_knows_its_range() {
+        let field = |schema: serde_json::Value| WholeNumberField::of(&schema).unwrap();
+        let n = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+        let u32_field = field(serde_json::json!({"format": "uint32", "minimum": 1}));
+        assert_eq!(u32_field.minimum, 1);
+        assert_eq!(u32_field.type_maximum, u64::from(u32::MAX));
+        for (text, side) in [
+            ("-0", None),
+            ("0", None),
+            ("-1", Some(Beyond::Below)),
+            ("-18446744073709551617", Some(Beyond::Below)),
+            ("4294967295", None),
+            ("4294967296", Some(Beyond::Above)),
+            ("100000000000000000000000000000000", Some(Beyond::Above)),
+            ("1.5", None),
+            ("-1.5", None),
+        ] {
+            assert!(u32_field.beyond(&n(text)) == side, "{text}");
+        }
+        assert!(u32_field.beyond(&serde_json::json!("3")).is_none());
+        for (format, max) in [
+            ("uint8", u64::from(u8::MAX)),
+            ("uint16", u64::from(u16::MAX)),
+            ("uint64", u64::MAX),
+        ] {
+            assert_eq!(
+                field(serde_json::json!({"format": format})).type_maximum,
+                max
+            );
+        }
+        assert!(WholeNumberField::of(&serde_json::json!({"format": "uint"})).is_none());
+        assert!(WholeNumberField::of(&serde_json::json!({"type": "integer"})).is_none());
+        // The schema's maximum wins over the type's, on either side.
+        let bounded =
+            field(serde_json::json!({"format": "uint32", "minimum": 1, "maximum": 10000}));
+        for side in [None, Some(Beyond::Below), Some(Beyond::Above)] {
+            assert_eq!(bounded.words(side), "a whole number from 1 to 10000");
+        }
+        assert_eq!(
+            u32_field.words(Some(Beyond::Above)),
+            "a whole number from 1 to 4294967295"
+        );
+        assert_eq!(
+            u32_field.words(Some(Beyond::Below)),
+            "a whole number of 1 or more"
+        );
+        assert_eq!(u32_field.words(None), "a whole number of 1 or more");
+        assert_eq!(
+            field(serde_json::json!({"format": "uint32"})).words(None),
+            "a whole number of 0 or more"
+        );
     }
 
     /// `plain` names every integer form of `serde` in words, never as a Rust type (ADR 0014

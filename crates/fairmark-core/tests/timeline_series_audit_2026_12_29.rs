@@ -200,9 +200,12 @@ fn a_negative_period_months_states_the_range_of_the_method() {
 }
 
 /// A `period_months` above the largest whole number the reader holds: the method accepts every
-/// positive number up to it (R3, R7), so the range is from 1 to 4294967295, never "0 or more".
+/// positive number up to it (R3, R7), so `expected` is the range of the schema, from 1 to
+/// 4294967295, never "0 or more"; the fix is that of the method's own check of the field, a
+/// tenor such as 3 or 18 months (code review of pull request #601, finding S2).
 #[test]
 fn a_period_months_above_the_reader_states_its_upper_limit() {
+    let zero = report("dates.schedule", &schedule("period_months", json!(0)));
     let r = report(
         "dates.schedule",
         &schedule("period_months", json!(4_294_967_296_u64)),
@@ -211,8 +214,31 @@ fn a_period_months_above_the_reader_states_its_upper_limit() {
         at(&r, "/period_months"),
         "range",
         "a whole number from 1 to 4294967295",
-        "give a whole number from 1 to 4294967295",
+        at(&zero, "/period_months")["fix"].as_str().unwrap(),
     );
+}
+
+/// A whole number beyond 64 bits is quoted as written, never as the floating-point text of the
+/// reader (code review of pull request #601, finding S3).
+#[test]
+fn a_whole_number_beyond_64_bits_is_quoted_as_written() {
+    for raw in ["100000000000000000000000000000000", "-18446744073709551617"] {
+        let text = format!(
+            r#"{{"start_date": "2025-01-31", "frequency": "monthly", "number_of_periods": {raw}}}"#
+        );
+        let err = run("dates.schedule", &text).unwrap_err();
+        let r = serde_json::to_value(err.to_report()).unwrap();
+        let entry = at(&r, "/number_of_periods");
+        assert_eq!(
+            entry["message"],
+            format!(
+                "invalid input at `/number_of_periods`: invalid value: integer `{raw}`, expected \
+                 a whole number from 1 to 10000"
+            ),
+            "{entry:#}"
+        );
+        assert_eq!(entry["reason"], "range");
+    }
 }
 
 /// A number written as text at a bounded whole-number field is a wrong type, with the range of
@@ -226,11 +252,11 @@ fn a_whole_number_as_text_states_the_range_of_the_method() {
     assert_eq!(entry["fix"], "give a whole number from 1 to 10000");
 }
 
-/// The other methods with a whole-number field state their own range too, never one their
-/// checks contradict: periods of an annuity from 1 to 10000, decimal places of a loan from 0 to
-/// 6, the iterations of a goal seek from 1 to its limit.
+/// Other methods with a whole-number field state the range of their own check of it: periods of
+/// an annuity from 1 to 10000, decimal places of a loan from 0 to 6. Every field of the golden
+/// inputs is covered by `whole_number_ranges.rs`.
 #[test]
-fn every_method_states_the_range_of_its_own_whole_number_fields() {
+fn other_methods_state_the_range_of_their_whole_number_fields() {
     let annuity = json!({"payment": "1", "rate": "0.1", "periods": -1, "timing": "ordinary"});
     let r = report("tvm.annuity", &annuity);
     states_range(
@@ -249,6 +275,52 @@ fn every_method_states_the_range_of_its_own_whole_number_fields() {
         "{entry:#}"
     );
     assert_eq!(entry["reason"], "range");
+}
+
+/// The iterations of a goal seek: from 1 to 1000, the limit of SPEC-0008, for 0, 1001, −1 and
+/// 2^32 alike (code review of pull request #601, finding B1).
+#[test]
+fn the_iterations_of_a_goal_seek_state_their_range() {
+    let base = json!({"method": "dcf.fcff",
+        "base_input": {"stages": [{"periods": 3, "projection": "given", "flows": [100, 110, 120]}],
+            "cash_flow_terms": "nominal", "discount_rate_terms": "nominal", "wacc": "0.10",
+            "timing": "end_of_period",
+            "terminal": {"tv.gordon": {"growth": "0.02", "first_flow": "last_flow_grown"}},
+            "net_financial_position": {"gross_debt": 200, "cash": 0}},
+        "variable_pointer": "/wacc", "output_pointer": "/enterprise_value", "target": "1300",
+        "bracket": ["0.05", "0.5"]});
+    for n in [json!(0), json!(1001), json!(-1), json!(4_294_967_296_u64)] {
+        let mut input = base.clone();
+        input["max_iterations"] = n.clone();
+        let r = report("analysis.goal_seek", &input);
+        let entry = at(&r, "/max_iterations");
+        assert_eq!(entry["reason"], "range", "{n}: {entry:#}");
+        assert_eq!(
+            entry["expected"],
+            json!(["a whole number from 1 to 1000"]),
+            "{n}"
+        );
+        assert_eq!(entry["fix"], "give a whole number from 1 to 1000", "{n}");
+    }
+}
+
+/// The grace periods of a loan of 10 instalments: from 0 to 9, for 10, −1 and 2^32 alike.
+#[test]
+fn the_grace_periods_of_a_loan_state_their_range() {
+    let base = json!({"principal": "1000", "periodic_rate": "0.01", "number_of_instalments": 10,
+        "timing": "ordinary", "amortisation_type": "french"});
+    for g in [json!(10), json!(-1), json!(4_294_967_296_u64)] {
+        let mut input = base.clone();
+        input["principal_grace_periods"] = g.clone();
+        let r = report("loans.amortisation_schedule", &input);
+        let entry = at(&r, "/principal_grace_periods");
+        assert_eq!(
+            entry["expected"],
+            json!(["a whole number from 0 to 9"]),
+            "{g}: {entry:#}"
+        );
+        assert_eq!(entry["fix"], "give a whole number from 0 to 9", "{g}");
+    }
 }
 
 // ------------------------------------------------- finding 2: a fix that applies to the basis
@@ -311,6 +383,68 @@ fn no_period_fits_describes_a_number_of_periods() {
     assert!(expected.contains("number of periods"), "{expected}");
     assert!(!expected.contains("YYYY-MM-DD"), "{expected}");
     fix_as_in_message(entry);
+}
+
+/// When no period fits, the report names the three fields that decide it, and the fix gives the
+/// longest period that fits from the start date, whole months to 2199-12-31, and an earlier start
+/// date when there is one (code review of pull request #601, finding S1).
+#[test]
+fn no_period_fits_names_its_fields_and_the_longest_period() {
+    let cases = [
+        (
+            json!({"start_date": "2199-06-30", "frequency": "annual", "number_of_periods": 1}),
+            "/frequency",
+            "give a period length of at most 6 months, or an earlier start date",
+        ),
+        (
+            json!({"start_date": "2190-01-01", "period_months": 120, "number_of_periods": 1}),
+            "/period_months",
+            "give a period length of at most 119 months, or an earlier start date",
+        ),
+        (
+            json!({"start_date": "2199-12-15", "frequency": "monthly", "number_of_periods": 1}),
+            "/frequency",
+            "give an earlier start date",
+        ),
+        (
+            json!({"start_date": "2199-11-30", "frequency": "bimonthly", "number_of_periods": 1}),
+            "/frequency",
+            "give a period length of at most 1 month, or an earlier start date",
+        ),
+        (
+            json!({"start_date": "1900-01-01", "period_months": 4_294_967_295_u32,
+                "number_of_periods": 1}),
+            "/period_months",
+            "give a period length of at most 3599 months",
+        ),
+    ];
+    for (input, length, fix) in cases {
+        let r = report("dates.schedule", &input);
+        let entry = at(&r, "/number_of_periods");
+        assert_eq!(entry["code"], "FM-E009", "{entry:#}");
+        assert_eq!(
+            entry["pointers"],
+            json!(["/number_of_periods", length, "/start_date"]),
+            "{entry:#}"
+        );
+        assert_eq!(entry["fix"], fix, "{entry:#}");
+        fix_as_in_message(entry);
+    }
+    // Within `series.project`, under the schedule timeline.
+    let input = json!({"base_value": "1", "base_period": "period_0",
+        "growth": {"constant": {"growth": "0.1"}}, "timing": "end_of_period",
+        "timeline": {"schedule": {"start_date": "2199-06-30", "frequency": "annual",
+                                  "number_of_periods": 1}}});
+    let r = report("series.project", &input);
+    let entry = at(&r, "/timeline/schedule/number_of_periods");
+    assert_eq!(
+        entry["pointers"],
+        json!([
+            "/timeline/schedule/number_of_periods",
+            "/timeline/schedule/frequency",
+            "/timeline/schedule/start_date"
+        ])
+    );
 }
 
 /// A schedule whose period 3 ends after 2199-12-31: at most 2 periods fit (R7).
@@ -443,4 +577,41 @@ fn period_one_shows_the_first_grown_value() {
 
 fn steps_of(input: &Value) -> Vec<(String, String, String)> {
     steps(&run("series.project", &input.to_string()).unwrap())
+}
+
+// ------------------------------------------- mutation run of the review round (finding S4)
+
+/// The range of a field comes from the method's check of that field only, never from an error
+/// the same check reports at another field first (`period_months` 0 is checked before the
+/// number of periods), and the method's checks still run when another value of the input is
+/// replaced to read it (a decimal outside the number grammar).
+#[test]
+fn the_range_comes_from_the_check_of_the_same_field() {
+    let input = json!({"start_date": "2025-01-31", "period_months": 0, "number_of_periods": -1});
+    let r = report("dates.schedule", &input);
+    assert_eq!(
+        at(&r, "/number_of_periods")["expected"],
+        json!(["a whole number from 1 to 10000"]),
+        "{r:#}"
+    );
+    assert_eq!(
+        at(&r, "/period_months")["expected"],
+        json!(["a whole number of months, 1 or more"])
+    );
+    let input = json!({"base_value": "1,5", "base_period": "period_0",
+        "growth": {"constant": {"growth": "0.1"}},
+        "timeline": {"periods": {"number_of_periods": -1, "period_months": 0}}});
+    let r = report("series.project", &input);
+    assert_eq!(at(&r, "/base_value")["reason"], "type", "{r:#}");
+    // A method error on a field that was read, beside the replaced decimal.
+    assert_eq!(
+        at(&r, "/timeline/periods/period_months")["expected"],
+        json!(["a whole number of months, 1 or more"]),
+        "{r:#}"
+    );
+    assert_eq!(
+        at(&r, "/timeline/periods/number_of_periods")["expected"],
+        json!(["a whole number from 1 to 10000"]),
+        "{r:#}"
+    );
 }
