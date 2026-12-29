@@ -344,7 +344,7 @@ milestones:
           - { issue: 577, title: "Cost of capital declares its weight basis and capital structure, and offers both peer beta procedures", status: open }
           - { issue: 580, title: "Loan schedules in two named regimes, contractual and analytical, with exact identities", spec: "0009", status: open }
           - { issue: 582, title: "One sign notation in every explain step: a negative operand in parentheses", status: open }
-          - { issue: 600, title: "Timeline and series methods pass their audit and review: error reports and spec wording", spec: "0010", status: open }
+          - { issue: 600, title: "Timeline and series methods pass their audit and review: error reports and spec wording", spec: "0010", status: done }
       - title: "Release readiness for v0.1"
         labels: []
         tasks:
