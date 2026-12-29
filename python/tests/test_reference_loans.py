@@ -1458,19 +1458,27 @@ def _round_trip(regime: str, count: int) -> dict[str, Any]:
         figures["FM-W025"] += want.notice
         figures["FM-W022"] += want.depends_on_last_digit
         shift = want.count - n
-        figures["shift"][shift] = figures["shift"].get(shift, 0) + 1
+        if shift not in (0, 1):
+            # A count other than n or n + 1 only where the declaration does not decide it.
+            assert want.depends_on_last_digit, (principal, rate, n, timing, want)
+        key = shift if shift in (0, 1) else "other"
+        figures["shift"][key] = figures["shift"].get(key, 0) + 1
     return figures
 
 
 def _figures_table(analytical: dict[str, Any], contractual: dict[str, Any]) -> str:
     def row(name: str, f: dict[str, Any]) -> str:
-        shifts = ", ".join(f"{k:+d}: {v}" for k, v in sorted(f["shift"].items()))
-        return f"| {name} | {f['loans']} | {f['FM-W025']} | {f['FM-W022']} | {shifts} |"
+        s = f["shift"]
+        return (
+            f"| {name} | {f['loans']} | {f['FM-W025']} | {f['FM-W022']} | {s.get(0, 0)} | "
+            f"{s.get(1, 0)} | {s.get('other', 0)} |"
+        )
 
     return "\n".join(
         [
-            "| Regime | Loans | FM-W025 | FM-W022 | N0 \u2212 n: loans |",
-            "| --- | --- | --- | --- | --- |",
+            "| Regime | Loans | FM-W025 | FM-W022 | N0 = n | N0 = n + 1 "
+            "| Other, all with FM-W022 |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
             row("analytical", analytical),
             row("contractual, 2 places, half_even", contractual),
         ]

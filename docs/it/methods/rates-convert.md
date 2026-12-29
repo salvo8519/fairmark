@@ -1,6 +1,6 @@
 ---
 source: methods/rates-convert.md
-source_hash: 3a71b699f64d
+source_hash: b39cfde16aec
 ---
 # Conversione di tassi (`rates.convert`)
 
@@ -182,9 +182,14 @@ volta, e la sua garanzia dipende dalla coppia di capitalizzazioni
 | Coppia | Calcolato come | Garanzia |
 | --- | --- | --- |
 | Frequenza di origine multiplo intero di quella di destinazione, destinazione annuale compresa | $m' ((1 + r/m)^{k} - 1)$, in modo esatto, dal tasso fornito | Il valore correttamente arrotondato: al massimo mezza unità della sua ultima cifra |
-| Ogni altra coppia di capitalizzazioni periodiche | $m' ((1 + r/m)^{m/m'} - 1)$, la potenza della base esatta a 256 bit | Entro un'unità della sua ultima cifra |
-| Da capitalizzazione continua | $m' (e^{r/m'} - 1)$, l'esponenziale del quoziente esatto a 256 bit | Entro un'unità della sua ultima cifra |
-| Verso capitalizzazione continua | $m \ln(1 + r/m)$, il logaritmo della base esatta a 256 bit | Entro un'unità della sua ultima cifra |
+| Ogni altra coppia di capitalizzazioni periodiche | $m' ((1 + r/m)^{m/m'} - 1)$, la potenza della base esatta a 256 bit | Uno dei due decimali adiacenti al tasso esatto: entro un'unità della sua ultima cifra sotto una grandezza di 7, al massimo dieci unità sopra |
+| Da capitalizzazione continua | $m' (e^{r/m'} - 1)$, l'esponenziale del quoziente esatto a 256 bit | Uno dei due decimali adiacenti al tasso esatto: entro un'unità della sua ultima cifra sotto una grandezza di 7, al massimo dieci unità sopra |
+| Verso capitalizzazione continua | $m \ln(1 + r/m)$, il logaritmo della base esatta a 256 bit | Uno dei due decimali adiacenti al tasso esatto: entro un'unità della sua ultima cifra sotto una grandezza di 7, al massimo dieci unità sopra |
+
+Sotto una grandezza di 7 ogni decimale ha 28 cifre decimali, quindi i due decimali adiacenti al
+tasso esatto distano un'unità dell'ultima cifra; sopra, due decimali adiacenti possono avere un
+numero di cifre decimali che differisce di uno, quindi lo scarto è al massimo di dieci unità
+dell'ultima cifra del tasso restituito (SPEC-0015 D34, riformulata il 2026-12-29).
 
 La stessa regola dà il tasso per periodo di pagamento della forma (a) dei metodi `loans.*`:
 $(1 + r/m)^{k} - 1$ arrotondato una sola volta per un rapporto intero, il tasso fornito diviso

@@ -95,7 +95,7 @@ FM-E008:
     oltre l''intervallo di un decimale è localizzato sul tasso comune `/rate` quando la tecnica lo usa
     (`reason` `range`), con in `pointers` i campi che la tecnica indica, sotto `/techniques/k/<id>`, oppure
     la tecnica stessa; un importo di `loans.instalment`, `loans.amortisation_schedule` o `loans.number_of_instalments`
-    è localizzato su `/principal` (su `/rounding` quando lo stesso piano senza arrotondamento rientra
+    è localizzato su `/principal` (su `/rounding` quando lo stesso piano nel regime analitico rientra
     nell''intervallo); un valore di `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.xmirr`,
     `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, `tvm.perpetuity`, `rates.real_nominal`,
     `ratios.capital_structure`, `ratios.liquidity`, `ratios.debt_service` (un margine, una somma, una
@@ -111,7 +111,7 @@ FM-E008:
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
     sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
     su un tasso, modifica quel tasso come indicano `expected` e `fix`'
-  source: 1d49ccd8c87c
+  source: c173229ab8c7
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;

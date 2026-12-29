@@ -220,7 +220,7 @@ One task per commit, scope `loans`.
   kept, `decimal_places` and `rounding_mode` in the number of instalments helper,
   `timing="due"` with every type in the schedule helper; nothing removed. Done when the helper
   tests and the docs snippets pass [R38, R39, R46]
-- [ ] T49 [P] Methodology pages: regimes and the two contractual modes (`constant_amount` does
+- [x] T49 [P] Methodology pages: regimes and the two contractual modes (`constant_amount` does
   not close at exactly zero, `every_amount` does), the scale and its limits, schedules in
   advance with interest in advance as a Fairmark convention and the two textbook readings, the
   maturity row (B v and i × B v), the financial equivalence, the question the number of

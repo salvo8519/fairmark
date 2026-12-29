@@ -36,9 +36,9 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule); 6 with [the IRR of the totals rule](#the-irr-of-the-totals-rule); 7 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.fcff` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 7 with the [exact net financial position and the totals rule](#the-totals-rule); 8 with [the IRR of the totals rule](#the-irr-of-the-totals-rule); 9 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | changed (`discount_factor` of a period nullable) |
 | `dcf.free_cash_flows` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule)) | changed | unchanged |
-| `loans.amortisation_schedule` | 1 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged (descriptions corrected) |
-| `loans.instalment` | 1 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
-| `loans.number_of_instalments` | 1 | 3 (4 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
+| `loans.amortisation_schedule` | 1 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once); 6 with [loan regimes](#loan-regimes-contractual-and-analytical)) | changed | unchanged (descriptions corrected) |
+| `loans.instalment` | 1 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once); 6 with [loan regimes](#loan-regimes-contractual-and-analytical)) | changed | unchanged |
+| `loans.number_of_instalments` | 1 | 3 (4 with [every value exact](#every-shown-value-exact-and-rounded-once); 5 with [loan regimes](#loan-regimes-contractual-and-analytical)) | changed | unchanged |
 | `rates.convert` | 1 | 3 (4 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | changed (`annual_growth_factor` nullable) |
 | `rates.real_nominal` | 1 | 2 (3 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 after 0.1.0-alpha.2, [below](#ratio-methods-ready-for-promotion)) | changed | unchanged |
@@ -652,6 +652,78 @@ half: 1.0099999999999999999999999999 over 2 instalments at a rate of zero, round
 cent, gives 0.50, where version 3 gave 0.51. `loans.instalment` moves to version 4 for it;
 `loans.amortisation_schedule` version 4 includes it. What to change: nothing; results saved with
 version 3 that change do not pass `fairmark verify`.
+
+## Loan regimes, contractual and analytical
+
+`loans.instalment` version 6, `loans.amortisation_schedule` version 6 and
+`loans.number_of_instalments` version 5 take a required field `regime`, with no default
+(SPEC-0009, Amendment B). `contractual` rounds every amount to the `decimal_places` and `mode` of
+`rounding`, as the contract does; `analytical` refuses `rounding` and rounds every amount, half
+even, to one common scale of s decimal places derived from the loan
+([methodology](../methods/loans-instalment.md#regimes)). An input without `regime` is refused with
+`FM-E001` at `/regime`, whose fix names both values: nothing changes silently, but every client,
+notebook and tool call adds the field.
+
+- **Mapping of the earlier inputs.** An input that gave `rounding` becomes `contractual`, with
+  the same `rounding`; in the schedule `rounding.applies_to` is now required, so write
+  `constant_amount` where the earlier version applied its default. The values are identical. An
+  input without `rounding` becomes `analytical`, and its values change: every amount is rounded
+  to s places, with s = max(0, 28 − q) and q the number of digits of the integer part of
+  X = n × P × max(1 + max(i, 0), |w|), w = i / (1 + i), raised to the places of the principal,
+  the balloon and the instalment when they have more. A long loan has fewer places than the
+  earlier version gave its smaller values: 150000 at 0.5% over 360 periods has s = 20 and the
+  instalment 899.32578772912859188719. The row identities, the sum of the principal portions
+  and the totals become exact; the final adjustment becomes a multiple of one unit of the scale
+  and can be larger than before on long loans at high rates.
+- **Contractual without `rounding`, analytical with `rounding`.** Both are refused with
+  `FM-E001`: the first at `/rounding`, which the contractual regime needs, the second at
+  `/rounding`, naming `/regime`, because the analytical regime fixes its own scale.
+- **Payments in advance in the schedule.** `timing: due`, refused with `FM-E001` before, is
+  accepted: instalment k falls at time k − 1, the first amortising row pays no interest, an
+  interest-only row (grace, bullet) pays w × D in advance, and the maturity row of a balloon or
+  bullet loan is period n + 1 at time n
+  ([methodology](../methods/loans-amortisation-schedule.md#payments-in-advance)).
+- **Negative rates.** A negative periodic rate adds the warning `FM-W024` in the three methods,
+  also on inputs that the earlier versions returned without a warning.
+- **Result.** The output gains `regime` and `scale`: the decimal places of every amount, d under
+  `contractual` and s under `analytical`; in the schedule `scale` is `null` under
+  `constant_amount`, whose interest portions are not rounded. `meta.method_version`, the
+  conventions and `meta.input_hash` change, since the input gains `regime`.
+
+### The count of `loans.number_of_instalments` version 5
+
+Version 5 takes `regime` and, under `contractual`, the `rounding` of the instalment
+(`decimal_places` and `mode`); an `instalment` with more places than `decimal_places` is
+refused with `FM-E001` at `/instalment`. It always returns the mathematical count N0, the first
+k whose amount owed does not exceed the instalment, and the exact amount owed there, at most
+the instalment ([methodology](../methods/loans-number-of-instalments.md)). Three consequences:
+
+- **The count can grow by one, with `FM-W025`.** When version 4 returned n instalments and a
+  final instalment b_n above the instalment (the final adjustment), version 5 returns n + 1, a
+  final instalment of (b_n − A) × (1 + i) (in advance, b_n − A), and `FM-W025`, which states
+  that with the final adjustment the contract has n instalments, the last of b_n. This is the
+  case of every instalment of `loans.instalment` rounded down: 1000 at 10% over 3 periods has
+  the instalment 402.11 rounded half up to the cent, and version 5 gives back 4 instalments,
+  the last of 0.01749, with `FM-W025`. A client that reads `number_of_instalments` as the number of payments of the
+  contract reads `FM-W025`, or uses `loans.amortisation_schedule`.
+- **`FM-W022` with the uncertainty of the declaration.** The warning keeps its trigger, the
+  interval of the instalment does not determine the count, with e_A = 10^−d / 2 under
+  `contractual` and 10^−s / 2 under `analytical`. Version 4 took e_A from the last digit
+  written (131.50 had e_A = 0.1); version 5 takes it from the declaration (0.005 with 2
+  places), so some loans gain the warning and others lose it.
+- **The limit of 10000 instalments applies to N0.** A loan that version 4 answered with 10000
+  instalments and a final adjustment has N0 = 10001 and is refused with `FM-E001` at
+  `/instalment`: 150000 at 0.01% repaid by 23.730341, whose message names the 10000
+  instalments of the contractual reading, the last of 23.732051547395352725505443541.
+
+A final instalment below the precision of a decimal is 0, with an explain step, as in version 4
+(1000 at −5% repaid by 10^−28: 1334 instalments in both versions); the final instalment is
+rounded once to a decimal, not to the grid.
+
+What to change: add `regime` to every input of the three methods (and `applies_to` to the
+`rounding` of the schedule), add `rounding` to the contractual inputs of the number of
+instalments, and read `FM-W024` and `FM-W025`. Results saved with the earlier versions do not
+pass `fairmark verify` against the new ones: verify them with the release that produced them.
 
 ## `statements.reorganise` version 3
 

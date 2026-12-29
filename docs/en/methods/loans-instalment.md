@@ -1,11 +1,17 @@
 # Loan instalment (`loans.instalment`)
 
 Returns the constant instalment of a loan from its principal, its rate, the number of
-instalments and the payment timing, with an optional balloon amount repaid with the last
-instalment and an optional rounding of the instalment. Use it to put new bank debt into a
-business plan or to check the instalment quoted by a lender.
+instalments and the payment timing, with an optional balloon amount repaid at the end of the
+last period, in one of two named regimes: `contractual`, the instalment rounded to the currency
+unit you give, or `analytical`, the instalment at one common scale derived from the principal.
+Use it to put new bank debt into a business plan or to check the instalment quoted by a lender.
 
-Method version: 5. Version 5 computes the total paid n × A + B, from the instalment as returned,
+Method version: 6. Version 6 (SPEC-0009 Amendment B) requires `regime`, with no default, and
+returns it with `scale`, the decimal places of every amount of the result; see
+[Regimes](#regimes). An input of version 5 with `rounding` gives the same values under
+`contractual`; one without `rounding` is `analytical`, its instalment rounded once to the scale
+instead of 28 significant digits. A negative periodic rate adds the warning `FM-W024`. See the
+[migration guide](../reference/migration.md#loan-regimes-contractual-and-analytical). Version 5 computes the total paid n × A + B, from the instalment as returned,
 each exactly and rounded once (issue #561; see the [migration
 guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 4 computes the
 instalment as one exact rational, $(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$ (divided by $1 + i$ when
@@ -45,6 +51,58 @@ The engine computes $A$ as $(P - B\,(1 + i)^{-n})$ divided by the annuity factor
 each value with its numbers: the present value of the balloon `B / (1 + i)^n`, the amount
 financed, the annuity factor and the instalment as the division of the two values shown.
 
+## Regimes
+
+The three loan methods offer two regimes, named in the input and in the result, so that the
+amounts a borrower pays are never confused with the amounts of a model:
+
+- **`contractual`**: every amount is rounded to the currency unit given in `rounding`, its
+  `decimal_places` $d$ (0 to 6) and its `mode` (`half_up` or `half_even`). The instalment is the
+  exact instalment rounded once to $d$ places. In the texts read for this method (Directive
+  2014/17/EU, Directive 2008/48/EC Annex I, IFRS 9, OIC 15, OIC 19) no rule prescribes how the
+  amounts of a schedule are rounded; the places and the mode are an input, as the ISO 4217 minor
+  unit of each currency suggests, and are reported. Aligned with the loan conventions of the
+  Working Group on Sterling Risk-Free Reference Rates (amounts rounded to two decimal places).
+- **`analytical`**: no currency unit. Every amount is rounded once, `half_even`, to one scale
+  $s$ derived from the principal, the rate and the number of instalments before any amount is
+  computed, so that every row identity and the sum of the principal portions of a schedule
+  hold exactly. Aligned with the ICAEW Financial Modelling Code (08/2024), which recommends
+  keeping calculations unrounded and rounding only final outputs; it is the regime to compare
+  with a spreadsheet model.
+
+The scale of the analytical regime (SPEC-0009 R40), with $w = i/(1 + i)$ the discount rate of a
+period:
+
+$$
+X = n \, P \, \max\big(1 + \max(i, 0),\ |w|\big), \qquad
+q = \text{digits of the integer part of } X \ (0 \text{ below } 1), \qquad
+s_0 = \max(0,\ 28 - q), \qquad
+s = \max\big(s_0,\ \text{places}(P),\ \text{places}(B)\big)
+$$
+
+$X$ bounds every amount of the result, so that every amount, totals included, is held exactly
+at the one scale $s$. 1000 at 10% over 3 periods gives $X = 3300$, $q = 4$, $s = 24$; 150,000 at
+0.5% over 360 periods $X = 54{,}270{,}000$, $s = 20$; 1000 at −60% over 3 periods, where
+$|w| = 1.5$, $X = 4500$, $s = 24$. Limits: when $X$ reaches $10^{27}$ the scale is 0, so the
+analytical regime rounds every amount to whole units, more coarsely than a currency unit of
+cents, and its name then describes the method of computation, not the precision; when the
+principal or the balloon amount has more decimal places than $s_0$ they raise $s$, the bound is
+not guaranteed, and an amount beyond the decimal range is `FM-E008`, whose fix names that amount
+and its places.
+
+The result reports, in `explain.conventions`, the regime in words, the scale and how it was
+derived ($X$, $q$, $s_0$ and the places that raised it, also as the step "Scale of the analytical
+regime, s"), and the order of computation of a schedule: interest of each period on its opening
+balance first, rounded once; principal portion by difference; closing balance by difference;
+the last principal portion repays the opening balance (the order the Corte di Cassazione,
+Sezioni Unite, n. 15130 of 29.5.2024, paragraph 9, describes for the French plan, as quoted by
+Carlomagno in Giustizia Insieme). No text of the result claims that a regime conforms to a law,
+a standard or the practice of a bank.
+
+At a negative periodic rate the result is computed as given, with the warning `FM-W024`. The
+instalment and the totals keep their definitions; the total interest is below zero; a present
+value at that rate weighs later amounts more than earlier ones.
+
 ### The periodic rate
 
 The rate is given in exactly one of two forms:
@@ -82,23 +140,25 @@ from decimal import Decimal
 import fairmark as fm
 
 monthly = {"rate": "0.08", "compounding": "monthly", "payment_frequency": "monthly"}
-arrears = fm.loans.instalment(10000, 10, timing="ordinary", **monthly)
-advance = fm.loans.instalment(10000, 10, timing="due", **monthly)
-assert round(arrears.instalment, 2) == Decimal("1037.03")
+arrears = fm.loans.instalment(10000, 10, timing="ordinary", regime="analytical", **monthly)
+advance = fm.loans.instalment(10000, 10, timing="due", regime="analytical", **monthly)
+assert arrears.value["scale"] == 22  # X = 10 x 10000 x (1 + 0.08 / 12), q = 6
+assert arrears.instalment == Decimal("1037.0320893591521756520948")
 assert round(advance.instalment, 2) == Decimal("1030.16")
 
 balloon = fm.loans.instalment(
     250000, 120, rate="0.054", compounding="monthly", payment_frequency="monthly",
-    timing="ordinary", balloon_amount=50000, decimal_places=2, rounding_mode="half_up",
+    timing="ordinary", balloon_amount=50000, regime="contractual",
+    decimal_places=2, rounding_mode="half_up",
 )
 assert balloon.instalment == Decimal("2385.63")
 assert balloon.total_paid == Decimal("336275.60")  # 120 x 2385.63 + 50000
-print(balloon.conventions[-2])  # rounding: 2 decimal places, half_up, applied to the instalment
+assert any(c.startswith("contractual: every amount rounded to 2") for c in balloon.conventions)
 
 # The same loan with the periodic rate given directly (form b).
-same = fm.loans.instalment(20000, 36, periodic_rate="0.005", timing="ordinary")
+same = fm.loans.instalment(20000, 36, periodic_rate="0.005", timing="ordinary", regime="analytical")
 again = fm.loans.instalment(20000, 36, rate="0.06", compounding="monthly",
-                            payment_frequency="monthly", timing="ordinary")
+                            payment_frequency="monthly", timing="ordinary", regime="analytical")
 assert same.instalment == again.instalment
 ```
 
@@ -113,17 +173,20 @@ assert same.instalment == again.instalment
 | `periodic_rate` | Rate per payment period, decimal fraction, greater than −1 (form b) | one rate form required |
 | `number_of_instalments` | From 1 to 10000 | required |
 | `timing` | `ordinary` (in arrears) or `due` (in advance) | required |
-| `balloon_amount` | Repaid at the end of the last period on top of the last instalment, $0 \le B < P$ | `0` |
-| `rounding` | `decimal_places` (0 to 6) and `mode` (`half_up` or `half_even`), both required | none |
+| `balloon_amount` | Repaid at the end of the last period, $t = n$, on top of the instalments, in both timings, $0 \le B < P$ | `0` |
+| `regime` | `contractual` or `analytical` ([Regimes](#regimes)) | required, no default |
+| `rounding` | `decimal_places` (0 to 6) and `mode` (`half_up` or `half_even`), both required | required under `contractual`, refused under `analytical` |
 
 ## Outputs
 
 | Field | Meaning |
 | --- | --- |
-| `instalment` | Constant instalment (rounded when `rounding` is given) |
+| `instalment` | Constant instalment, rounded once to the grid of the regime |
 | `periodic_rate` | Rate per payment period used |
 | `total_paid` | $n \times A + B$, with the instalment as returned |
 | `total_interest` | Total paid less the principal |
+| `regime` | The regime used |
+| `scale` | The decimal places of every amount: $d$ under `contractual`, $s$ under `analytical` |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -133,7 +196,8 @@ assert same.instalment == again.instalment
 | Periodic rate (form a) | rate per payment period of the equivalent rate with compounding equal to the payment frequency, one exact expression of the rate given rounded once: $(1 + r/m)^{k} - 1$, `rate` / $p$, $(1 + r/m)^{m/p} - 1$ or $e^{r/p} - 1$ | fixed |
 | Timing | `ordinary`: instalment $k$ at the end of period $k$; `due`: at the beginning | none: must be chosen |
 | Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, reported as default |
-| Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit), applied once to the exact instalment | none |
+| Regime | `contractual`: 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit); `analytical`: the scale $s$, `half_even`; applied once to the exact instalment | required |
+| Scale | $X$, $q$, $s_0$ and the places that raised $s$, also as a step | derived, reported |
 | Rate zero | limit form $(P - B) / n$, shown as a separate step | applied when $i = 0$ |
 | Arithmetic | the instalment is one exact rational rounded once; the annuity factor and the present value of the balloon amount shown (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
 | Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
@@ -142,11 +206,17 @@ With rounding, the last instalment of a real schedule differs from the others by
 accumulated rounding: [`loans.amortisation_schedule`](loans-amortisation-schedule.md) computes
 that final adjustment. `total_paid` here uses the rounded instalment for every period.
 
+## Warnings
+
+| Code | When |
+| --- | --- |
+| `FM-W024` | The periodic rate is below zero: the interest is negative, so the total interest is below zero, and a present value at that rate weighs later amounts more than earlier ones; the result is computed as given |
+
 ## Errors
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Principal 0 or negative, `number_of_instalments` 0 or above 10000, both rate forms, neither, form (a) incomplete, `decimal_places` above 6, rounding without a mode, or a field missing or unknown |
+| `FM-E001` | Principal 0 or negative, `number_of_instalments` 0 or above 10000, both rate forms, neither, form (a) incomplete, `regime` missing or unknown, `rounding` missing under `contractual` or given under `analytical`, `decimal_places` above 6, rounding without a mode, or a field missing or unknown |
 | `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
 | `FM-E020` | The balloon amount is negative or not lower than the principal |
 | `FM-E008` | With `reason` `range`, a field to change and a `fix` that names every field, in four cases. (1) The level instalment cannot be held: the periodic rate is so close to −100% that the annuity factor exceeds the decimal range, about $7.9 \times 10^{28}$ (for example a continuous rate of −65 in form (a), whose periodic rate is −0.9999999999999999999999999999). The error is at the rate field given (`/rate` or `/periodic_rate`), with `/compounding` and `/payment_frequency` in form (a) and `/number_of_instalments` in `pointers`, and `expected` "a periodic rate whose annuity factor is at most about 7.9 × 10^28". (2) The present value of the balloon amount exceeds the decimal range: the same report with `/balloon_amount` last in `pointers`. (3) In form (a), the rate given cannot be converted: its base $1 + r/m$ or its growth over one year is below the decimal precision or beyond the range, as in [`rates.convert`](rates-convert.md#errors) (a continuous rate of −66 or −100). (4) An instalment or a total beyond the range, at `/principal`, with the rate fields, `/number_of_instalments` and `/balloon_amount` when given. The instalment is never returned as 0 |
@@ -156,7 +226,7 @@ import fairmark as fm
 
 try:
     fm.loans.instalment(1000, 5, rate="-65", compounding="continuous",
-                        payment_frequency="annual", timing="ordinary")
+                        payment_frequency="annual", timing="ordinary", regime="analytical")
 except fm.FairmarkError as error:
     print(error.code, error.pointer)  # FM-E008 /rate
     print(error.pointers)  # ['/rate', '/compounding', '/payment_frequency', '/number_of_instalments']
@@ -195,6 +265,9 @@ is computed from the exact power.
 
 ## Verified against
 
+- Golden cases of Amendment B: the analytical instalment of 1000 at 10% over 3 periods in both
+  timings and the contractual instalment in advance with a balloon amount at $t = n$, from the
+  exact-rational reference of `scripts/reference_loans.py` and the hand derivations of the spec.
 - Golden cases in `tests/golden/loans.instalment/`: the ECMA-376 worked example of the loan
   instalment (in arrears and in advance) and an independent 50-digit reference
   (`scripts/reference_loans.py`), including payments every two months in form (a), equal to the

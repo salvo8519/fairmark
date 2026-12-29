@@ -29,9 +29,9 @@ method, the conventions and the inputs, and verifying the result, belong to the 
 | [`tvm.payback`](tvm-payback.md) | Payback and discounted payback period, linear or whole-period counting |
 | [`tvm.profitability_index`](tvm-profitability-index.md) | Present value of the future flows over the initial investment |
 | [`tvm.equivalent_annual_annuity`](tvm-equivalent-annual-annuity.md) | Level payment per period whose present value is the NPV, to compare different lives |
-| [`loans.instalment`](loans-instalment.md) | Constant instalment of a loan, with an optional balloon amount and rounding |
+| [`loans.instalment`](loans-instalment.md) | Constant instalment of a loan, with an optional balloon amount, in a contractual or analytical regime |
 | [`loans.number_of_instalments`](loans-number-of-instalments.md) | Number of instalments that repays a loan and the final instalment |
-| [`loans.amortisation_schedule`](loans-amortisation-schedule.md) | Amortisation schedule: French, constant principal or bullet, with grace period, balloon and rounding |
+| [`loans.amortisation_schedule`](loans-amortisation-schedule.md) | Amortisation schedule: French, constant principal or bullet, in arrears or in advance, with grace period and balloon, in a contractual or analytical regime |
 | [`coc.cost_of_equity`](coc-cost-of-equity.md) | Cost of equity by CAPM with explicit country, size and specific premia |
 | [`coc.beta_relever`](coc-beta-relever.md) | Levered beta from an unlevered beta, or the reverse (Hamada, Harris-Pringle) |
 | [`coc.beta_peers`](coc-beta-peers.md) | Mean and median unlevered beta of comparables, relevered to a target structure |

@@ -310,7 +310,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
             `/techniques/k/<id>`, or else the technique itself in `pointers`; an amount of \
             `loans.instalment`, \
             `loans.amortisation_schedule` or `loans.number_of_instalments` is located at \
-            `/principal` (at `/rounding` when the same schedule without rounding fits); a value \
+            `/principal` (at `/rounding` when the same schedule in the analytical regime fits); a value \
             of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.xmirr`, \
             `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, \
             `tvm.perpetuity`, `rates.real_nominal`, `ratios.capital_structure`, \
