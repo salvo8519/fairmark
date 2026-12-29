@@ -58,7 +58,7 @@ With $p$ months per period, the rates of the rule are read according to `growth_
 | `growth_basis` | $p$ divides 12 ($m = 12 / p$ periods a year) | $p$ a multiple of 12 ($k = p / 12$ years) |
 | --- | --- | --- |
 | `per_period` | the rate per period, as given | as given |
-| `annual_compound` | $(1 + g)^{1/m} - 1$: compounds to $g$ over a year (the equivalent rate of [`rates.convert`](rates-convert.md), divided by $m$) | $(1 + g)^{k} - 1$, an exact integer power |
+| `annual_compound` | $(1 + g)^{1/m} - 1$: compounds to $g$ over a year (the rate per period of [`rates.convert`](rates-convert.md), from the exact base $1 + g$, rounded once) | $(1 + g)^{k} - 1$, an exact integer power |
 | `annual_simple` | $g / m$: $m$ periods compound to $(1 + g/m)^m - 1$, more than $g$ | $g \times k$ |
 
 Twelve monthly periods at 12% a year, from 1,000:
@@ -200,8 +200,9 @@ Each value of the recurrence, V × (1 + g), is computed exactly from the value b
 shows it and rounded once. The stated growth of the linear rule is computed exactly and rounded
 once. `annual_simple` is one division or multiplication. `annual_compound` with periods of whole
 years is $(1 + g)^k - 1$, the power less 1 computed exactly and rounded once; with $m$ periods a
-year it is the equivalent rate of [`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, a
-root computed at 256 bits and rounded once, within one unit of its last digit, divided by $m$. The
+year it is the rate per period of [`rates.convert`](rates-convert.md), $(1 + g)^{1/m} - 1$, a
+root of the exact base computed at 256 bits and rounded once, within one unit of its last digit,
+never the equivalent rate divided by $m$ (issue #561). The
 effective annual growth $(1 + g)^m - 1$ is the power less 1 computed exactly and rounded once
 ([precision of computed values](../concepts/determinism.md#precision-of-computed-values)). Twelve
 monthly periods at 12% reach 1,120 within $10^{-20}$ relative.

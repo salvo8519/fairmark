@@ -1,6 +1,6 @@
 ---
 source: methods/rates-convert.md
-source_hash: 0a8e873cb5d2
+source_hash: 3a71b699f64d
 ---
 # Conversione di tassi (`rates.convert`)
 
@@ -11,12 +11,18 @@ finanziamento a capitalizzazione mensile con un costo del capitale espresso come
 effettivo, oppure per passare da tassi periodali a tassi a capitalizzazione continua prima
 dell'attualizzazione.
 
-Versione del metodo: 3. La versione 3 calcola la crescita su un anno in modo esatto e la arrotonda
-una sola volta, e il tasso equivalente una sola volta: quando la frequenza di origine è un
-multiplo intero di quella di destinazione, come razionale esatto
-$m' \left((1 + r/m)^{m/m'} - 1\right)$ arrotondato una sola volta, altrimenti da quella crescita
-con una radice o un logaritmo calcolati a 256 bit e arrotondati una sola volta; i risultati
-possono variare nelle ultime cifre. Un tasso
+Versione del metodo: 4. La versione 4 calcola il tasso equivalente dal tasso fornito, mai dalla
+crescita su un anno così come arrotondata: per le coppie la cui frequenza di origine non è un
+multiplo intero di quella di destinazione, la versione 3 prendeva la radice o il logaritmo di
+quella crescita arrotondata, che per una crescita minuscola è lontana da quella esatta (−64,5 a
+capitalizzazione continua convertito in mensile dava −11.944300933996646653291079084, il tasso
+esatto è −11.944428975197601046887750884). I risultati di queste coppie possono variare nelle
+ultime cifre, e da una cifra precedente quando la crescita su un anno è piccola: il suo
+arrotondamento, fino a mezza unità della ventottesima cifra decimale, pesa di più su una crescita
+minore. La versione 3 calcola la crescita su un anno in modo esatto e la arrotonda una sola volta, e
+il tasso equivalente una sola volta: quando la frequenza di origine è un multiplo intero di quella
+di destinazione, come razionale esatto $m' \left((1 + r/m)^{m/m'} - 1\right)$ arrotondato una
+sola volta. Un tasso
 la cui crescita su un anno è 0 come decimale (un tasso continuo di −66 o −100), o supera
 l'intervallo dei decimali, è rifiutato con `FM-E008` su `/rate` invece di restituire un tasso al
 limite del suo dominio. Con la stessa capitalizzazione dai due lati il tasso è restituito
@@ -35,15 +41,20 @@ G = \left(1 + \frac{r}{m}\right)^{m}
 G = e^{r}\ \text{(continuous compounding)}
 $$
 
-Il tasso equivalente con capitalizzazione di destinazione $m'$ è
+Il tasso equivalente con capitalizzazione di destinazione $m'$ è il tasso la cui crescita su un
+anno è $G$. Il motore lo calcola dal tasso fornito, che definisce $G$ in modo esatto:
 
 $$
-r' = m' \left(G^{1/m'} - 1\right)
-\qquad\text{or}\qquad
-r' = \ln G\ \text{(continuous compounding)}
+r' = m' \left(\left(1 + \frac{r}{m}\right)^{m/m'} - 1\right),
+\qquad
+r' = m' \left(e^{r/m'} - 1\right)\ \text{(from continuous compounding)},
+\qquad
+r' = m \ln\left(1 + \frac{r}{m}\right)\ \text{(to continuous compounding)}
 $$
 
-Per una destinazione annuale ($m' = 1$) si ha semplicemente $r' = G - 1$.
+Per una destinazione annuale ($m' = 1$) il fattore $m'$ è 1: $r' = e^{r} - 1$ dalla
+capitalizzazione continua. La crescita su un anno è un passaggio a sé e il valore di
+`annual_growth_factor`; nulla è calcolato dal suo valore arrotondato (issue #561).
 
 Quando la frequenza di origine è un multiplo intero di quella di destinazione ($k = m / m'$
 intero: da mensile a trimestrale, semestrale o quadrimestrale, da bimestrale a quadrimestrale,
@@ -56,7 +67,9 @@ $$
 
 un'espressione razionale del tasso fornito. Il motore la calcola in questa forma, e il passaggio
 "Equivalent rate" dell'explain la mostra con i numeri sostituiti, per esempio
-`2 × ((1 + 0.177156 / 12)^6 − 1)`.
+`2 × ((1 + 0.177156 / 12)^6 − 1)`. Per le altre coppie il passaggio mostra l'espressione sopra,
+per esempio `12 × ((1 + 0.12 / 4)^(4/12) − 1)`, `12 × (e^((-64.5) / 12) − 1)` o
+`ln(1 + 0.12)`; un tasso negativo dopo un operatore è scritto tra parentesi.
 
 Il tasso equivalente di un tasso diverso da zero non scende mai sotto la precisione dei
 decimali: vicino a zero è all'incirca il tasso stesso (verificato per $\pm 10^{-28}$ tra ogni
@@ -169,19 +182,21 @@ volta, e la sua garanzia dipende dalla coppia di capitalizzazioni
 | Coppia | Calcolato come | Garanzia |
 | --- | --- | --- |
 | Frequenza di origine multiplo intero di quella di destinazione, destinazione annuale compresa | $m' ((1 + r/m)^{k} - 1)$, in modo esatto, dal tasso fornito | Il valore correttamente arrotondato: al massimo mezza unità della sua ultima cifra |
-| Ogni altra coppia di capitalizzazioni periodiche | $m' (G^{1/m'} - 1)$ da $G$ come mostrato in `annual_growth_factor`, a 256 bit | Entro un'unità della sua ultima cifra |
-| Da capitalizzazione continua a destinazione annuale | $G - 1$ da $G$ come mostrato | Esatto rispetto a $G$, che è entro un'unità di $e^r$ |
-| Verso capitalizzazione continua | $\ln G$ da $G$ come mostrato, a 256 bit | Entro un'unità della sua ultima cifra |
+| Ogni altra coppia di capitalizzazioni periodiche | $m' ((1 + r/m)^{m/m'} - 1)$, la potenza della base esatta a 256 bit | Entro un'unità della sua ultima cifra |
+| Da capitalizzazione continua | $m' (e^{r/m'} - 1)$, l'esponenziale del quoziente esatto a 256 bit | Entro un'unità della sua ultima cifra |
+| Verso capitalizzazione continua | $m \ln(1 + r/m)$, il logaritmo della base esatta a 256 bit | Entro un'unità della sua ultima cifra |
 
 La stessa regola dà il tasso per periodo di pagamento della forma (a) dei metodi `loans.*`:
-$(1 + r/m)^{k} - 1$ arrotondato una sola volta per un rapporto intero, altrimenti il tasso
-equivalente diviso per il numero di rate all'anno. La radice $m' (G^{1/m'} - 1)$ è l'unica radice
-del motore: la stessa funzione dà il tasso di [`tvm.mirr`](tvm-mirr.md) su periodi interi e di
-[`tvm.xmirr`](tvm-xmirr.md) sulla frazione d'anno esatta di una convenzione di calcolo dei giorni,
-con la stessa garanzia. Per questi due metodi $G$ è il quoziente di due somme tenute prima del
-loro arrotondamento (`tvm.mirr` versione 4), entro $2^{-196}$ del quoziente esatto, un errore che
-la garanzia ammette; il loro tasso sotto la precisione dei decimali è 0, dichiarato nel loro
-explain, mai un errore.
+$(1 + r/m)^{k} - 1$ arrotondato una sola volta per un rapporto intero, il tasso fornito diviso
+per il numero di rate all'anno per la stessa capitalizzazione, altrimenti $(1 + r/m)^{m/m'} - 1$
+o $e^{r/m'} - 1$ arrotondati una sola volta, mai il tasso equivalente diviso per il numero di
+rate all'anno. La radice di una crescita è l'unica radice del motore: la stessa funzione dà il
+tasso di [`tvm.mirr`](tvm-mirr.md) su periodi interi e di [`tvm.xmirr`](tvm-xmirr.md) sulla
+frazione d'anno esatta di una convenzione di calcolo dei giorni, con la stessa garanzia. Per
+questi due metodi $G$ è il quoziente di due somme tenute prima del loro arrotondamento
+(`tvm.mirr` versione 4), entro $2^{-196}$ del quoziente esatto, un errore che la garanzia
+ammette; il loro tasso sotto la precisione dei decimali è 0, dichiarato nel loro explain, mai un
+errore.
 Una conversione seguita dalla sua inversa restituisce il tasso originale entro $10^{-20}$. I casi
 di riferimento sono verificati entro $10^{-19}$.
 

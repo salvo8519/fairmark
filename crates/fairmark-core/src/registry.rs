@@ -4154,6 +4154,9 @@ mod tests {
             ("series.project", "4"),
             ("tvm.perpetuity", "3"),
             ("rates.real_nominal", "3"),
+            // Issue #561, defect D-R of the final audit of ade1d08: a rate converted from the
+            // exact quantities of the rate given, never from the rounded growth, 3 → 4.
+            ("rates.convert", "4"),
             // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
             ("ratios.debt_service", "6"),
             // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.

@@ -39,7 +39,7 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `loans.amortisation_schedule` | 1 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged (descriptions corrected) |
 | `loans.instalment` | 1 | 4 (5 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | `loans.number_of_instalments` | 1 | 3 (4 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
-| `rates.convert` | 1 | 3 | changed | changed (`annual_growth_factor` nullable) |
+| `rates.convert` | 1 | 3 (4 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | changed (`annual_growth_factor` nullable) |
 | `rates.real_nominal` | 1 | 2 (3 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 after 0.1.0-alpha.2, [below](#ratio-methods-ready-for-promotion)) | changed | unchanged |
 | `ratios.debt_service` | 3 | 5 (6 after 0.1.0-alpha.2, [below](#ratio-methods-ready-for-promotion)) | changed | unchanged |
@@ -452,10 +452,11 @@ versions. Recomputing any step from what it writes now gives its value.
 | `dcf.fcff`, `dcf.fcfe` | 9, 7 | the nested terminal value, the growth of a `linear_decline` period, a flow grown from the one before it, the implied growth of the last given period, the flow at t = 0 of an acquisition |
 | `tvm.perpetuity` | 3 | P / (r − g) and PV × (1 + r) |
 | `rates.real_nominal` | 3 | (1 + r) / (1 + i) − 1 and (1 + r) × (1 + i) − 1 |
+| `rates.convert` | 4 | the equivalent rate of a pair without a whole ratio, from the rate given, never from the rounded growth over one year |
 | `series.project` | 4 | the value of each period, the stated growth of a linear rule, a converted growth and the effective annual growth |
-| `loans.instalment` | 5 | the total paid n × A + B |
-| `loans.number_of_instalments` | 4 | the exact number of periods and the final instalment |
-| `loans.amortisation_schedule` | 5 | each closing balance, P less the principal portions so far; the totals and the final adjustment |
+| `loans.instalment` | 5 | the total paid n × A + B; the periodic rate of rate form (a), from the rate given |
+| `loans.number_of_instalments` | 4 | the exact number of periods and the final instalment; the periodic rate of rate form (a), from the rate given |
+| `loans.amortisation_schedule` | 5 | each closing balance, P less the principal portions so far; the totals and the final adjustment; the periodic rate of rate form (a), from the rate given |
 | `coc.cost_of_equity` | 3 | the cost of equity, one exact sum |
 | `coc.beta_relever`, `coc.beta_peers` | 3 | the leverage factor, the levered and unlevered betas, the median and the sum of the betas |
 | `statements.reorganise` | 6 | every aggregate and subtotal; what remains of a source after the adjustments; every relation and identity checked on exact values, the exact sums of the amounts given |
@@ -467,7 +468,7 @@ versions. Recomputing any step from what it writes now gives its value.
   growth of 0.198 has the effective annual growth 7.7394040104568885961612677274, where version 3
   gave 7.739404010456888596161267727. A partial result beyond the decimal range no longer raises
   `FM-E008` when the value fits. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`,
-  `tv.limited_horizon`, `rates.convert` and `dcf.free_cash_flows` do not change. One golden case
+  `tv.limited_horizon` and `dcf.free_cash_flows` do not change. One golden case
   pins a version and moves with it; no expected value changes. The contracts are unchanged,
   except for two output fields added to `statements.reorganise`. The
   loans and the statements change more than that, as follows.
@@ -509,6 +510,22 @@ versions. Recomputing any step from what it writes now gives its value.
   before the limit of 10000 instalments: 150,000 at 0.01% repaid by 23.730341 takes 10000
   instalments with the final adjustment, and `FM-E001` applies only when the interval does not
   decide (repaid by 23.73).
+- **A converted rate from the rate given (defect D-R of the final audit, SPEC-0015 decision
+  D34).** For a pair of compoundings whose source frequency is not a whole multiple of the
+  target, `rates.convert` version 3 took the root or the logarithm of the growth over one year
+  as rounded to 28 places, and the rate form (a) of `loans.*` divided that nominal rate by the
+  payments a year. When the growth is tiny its rounding is far from the exact growth: −64.5
+  compounded continuously to monthly gave −11.944300933996646653291079084, the exact rate is
+  −11.944428975197601046887750884, and every continuous rate from −64.2 to −64.5 gave the same
+  monthly rate. The rate is now computed from the rate given and rounded once:
+  $m' ((1 + r/m)^{m/m'} - 1)$, $m' (e^{r/m'} - 1)$ or $m \ln(1 + r/m)$, and the rate per
+  payment period of `loans.*` and of `series.project` without the factor $m'$. 1000 at −64.5
+  compounded continuously with monthly instalments has the periodic rate
+  −0.9953690812664667539073125737, where version 3 of `loans.number_of_instalments` gave
+  −0.9953584111663872211075899237. Ordinary rates move at most in their last digit, where the
+  nominal rate divided by the payments a year was rounded twice. The growth over one year is
+  still shown and still refused when it is 0 as a decimal or beyond the range. No golden case
+  changes. The release 0.1.0-alpha.2 has the same defect.
 - **`loans.amortisation_schedule`: the balances, the final adjustment and the range.** Each
   closing balance is the principal less the principal portions so far, held exactly and rounded
   once; version 4 rounded each balance from the one before it. The principal portions add up to

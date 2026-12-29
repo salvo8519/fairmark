@@ -50,15 +50,21 @@ financed, the annuity factor and the instalment as the division of the two value
 The rate is given in exactly one of two forms:
 
 - **Form (a)**: an annual borrowing rate `rate` with its `compounding` and the
-  `payment_frequency` of the instalments ($p$ a year). The periodic rate is the equivalent rate
-  with compounding equal to the payment frequency (as [`rates.convert`](rates-convert.md)
-  computes it), divided by $p$. When the compounding equals the payment frequency this is
-  simply `rate` / $p$: 6% compounded monthly with monthly instalments gives 0.5% a month. When
-  the compounding frequency $m$ is a whole multiple of the payment frequency ($k = m / p$
+  `payment_frequency` of the instalments ($p$ a year). The periodic rate is the rate per
+  payment period of the equivalent rate with compounding equal to the payment frequency (as
+  [`rates.convert`](rates-convert.md) computes it), one exact expression of the rate given
+  rounded once. When the compounding equals the payment frequency this is simply
+  `rate` / $p$: 6% compounded monthly with monthly instalments gives 0.5% a month. When the
+  compounding frequency $m$ is a whole multiple of the payment frequency ($k = m / p$
   compounding periods in one payment period), the periodic rate is $(1 + r/m)^{k} - 1$,
   computed in that form: 5% compounded quarterly with semi-annual instalments gives
-  $(1 + 0.05/4)^2 - 1 = 0.02515625$. A periodic rate below the decimal precision, for a
-  rate within about $p \times 10^{-28} / 2$ of zero, is 0, its limit, and its step says so:
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$. Otherwise it is $(1 + r/m)^{m/p} - 1$, or
+  $e^{r/p} - 1$ for continuous compounding, never the equivalent annual rate divided by $p$
+  and never a rate derived from the growth over one year as rounded (issue #561): 1000 at
+  −64.5 compounded continuously with monthly instalments has the periodic rate
+  $e^{-64.5/12} - 1 = -0.9953690812664667539073125737$. A periodic rate below the decimal
+  precision, for a rate within about $p \times 10^{-28} / 2$ of zero, is 0, its limit, and its
+  step says so:
   `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. The loan is then computed with the limit form of a zero rate.
 - **Form (b)**: a `periodic_rate`, the rate per payment period, as
   [`tvm.annuity`](tvm-annuity.md) takes it.
@@ -124,7 +130,7 @@ assert same.instalment == again.instalment
 | Convention | Options | Default |
 | --- | --- | --- |
 | Rate form | (a) annual rate with compounding and payment frequency, or (b) periodic rate | exactly one, required |
-| Periodic rate (form a) | equivalent rate with compounding equal to the payment frequency, divided by the instalments per year | fixed |
+| Periodic rate (form a) | rate per payment period of the equivalent rate with compounding equal to the payment frequency, one exact expression of the rate given rounded once: $(1 + r/m)^{k} - 1$, `rate` / $p$, $(1 + r/m)^{m/p} - 1$ or $e^{r/p} - 1$ | fixed |
 | Timing | `ordinary`: instalment $k$ at the end of period $k$; `due`: at the beginning | none: must be chosen |
 | Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, reported as default |
 | Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit), applied once to the exact instalment | none |
@@ -180,12 +186,12 @@ The cost applies to every evaluation, so it is multiplied by the evaluations of
 In form (a), when the
 compounding frequency is a whole multiple of the payment frequency, the periodic rate
 $(1 + r/m)^{k} - 1$ is computed exactly from the given rate and rounded once: the correctly
-rounded value. When the compounding differs from the payment frequency otherwise, the
-equivalent rate is a root computed at 256 bits and rounded once, within one unit of its last
-digit, and the periodic rate is that rate divided by the payments per year. The golden cases are checked to $10^{-20}$ against an
-independent 50-digit reference. When $(1 + i)^{-n}$ in the annuity factor falls below the
-decimal precision, its step shows 0 and says so, and the factor is computed from the exact
-power.
+rounded value. When the compounding differs from the payment frequency otherwise, the periodic
+rate $(1 + r/m)^{m/p} - 1$ or $e^{r/p} - 1$ is a power or an exponential of the exact base
+computed at 256 bits and rounded once, within one unit of its last digit. The golden cases
+are checked to $10^{-20}$ against an independent 50-digit reference. When $(1 + i)^{-n}$ in the
+annuity factor falls below the decimal precision, its step shows 0 and says so, and the factor
+is computed from the exact power.
 
 ## Verified against
 

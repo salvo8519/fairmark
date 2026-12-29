@@ -90,11 +90,12 @@ carries `FM-W022`. An instalment rounded more coarsely, to tens, hundreds or tho
 treated as the exact amount it states (maintainer decision of 2026-12-29): the result is the
 exact plan for that amount, whose last instalment is shorter or carries the final adjustment,
 as in a bank's plan built on a stated instalment. 424,002 at 0.717% a month in arrears repaid
-by 20,900 takes 23 instalments, the last of 40.147121276861403264287323931, with no warning. For a
-converted rate, $u_{lo}$ and $u_{hi}$ bound each rounding of the conversion in its direction:
-half a unit of the last place of a periodic rate that is one exact expression of the rate
-given; otherwise the growth over one year within its rounding, its root at both ends, each
-within one unit of its last place and widened by it (R36 item 7).
+by 20,900 takes 23 instalments, the last of 40.147121276861403264287323931, with no warning.
+For a converted rate, $u_{lo}$ and $u_{hi}$ bound the one rounding of the periodic rate, which
+is one exact expression of the rate given rounded once: half a unit of its last place for a
+whole power or a division, correctly rounded; otherwise, for a power or an exponential within
+one unit of the exact rate, the gap between two neighbouring decimals, one unit of its last
+place when the periodic rate is below 7 in absolute value, ten units above (R36 item 7).
 
 The periodic rate is derived as in [`loans.instalment`](loans-instalment.md): an annual
 borrowing rate with its compounding and payment frequency, or a periodic rate.

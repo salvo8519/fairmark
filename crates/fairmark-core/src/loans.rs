@@ -395,131 +395,65 @@ struct RateInterval {
     rule: String,
 }
 
-/// The interval of the gross periodic rate of form (a), from every rounding the conversion
-/// performs, each bounded in its direction (SPEC-0009 R36 item 7):
-/// - one exact expression of the rate given rounded once, a whole ratio of the compoundings
-///   (m a multiple of m') or the rate given divided by m': i within half a unit of its last
+/// The interval of the gross periodic rate of form (a), from the one rounding of the periodic
+/// rate, bounded in its direction (SPEC-0009 R36 item 7). The periodic rate i is one exact
+/// expression of the rate given rounded once (`rates::periodic_equivalent_rate`, issue #561,
+/// defect D-R), never a rate derived from a rounded intermediate:
+/// - a whole ratio of the compoundings (m a multiple of m') or the rate given divided by m'
+///   (the same compounding): i is the correctly rounded value, within half a unit of its last
 ///   place of the exact rate;
-/// - otherwise the exact growth over one year g* bounds the rate: (1 + r / m)^m, exact, for a
-///   periodic compounding; e^r for continuous compounding, held by `wide::exp` within 2^-220 of
-///   itself in relative terms (2^-219 with the reading of r at the working width), so in
-///   [e (1 − 2^-218), e (1 + 2^-218)], above zero. The rate per payment period
-///   g^(1/m') − 1 is increasing in g, so the exact rate lies between its values at the two
-///   ends of g*; each is the root of `rates::rate_from_growth`, within one unit of its last
-///   place, widened by that unit and divided by m' (for m' = 1 the end is g − 1, exact).
+/// - otherwise (1 + r / m)^(m/m') − 1 or e^(r / m') − 1, a power or an exponential of
+///   `wide.rs` rounded once: i is one of the two decimals next to the exact rate
+///   (`rates::Direct`), so the exact rate lies within the gap between two decimals next to each
+///   other. That gap is one unit of the last place of i when |i| is below 7, where every
+///   decimal has 28 places, and at most ten units of it otherwise, where the places of two
+///   neighbours can differ by one: the interval is i widened by that margin.
 ///
-/// The rate the engine uses is added to the interval, and each end is rounded outwards to
-/// [`INTERVAL_PLACES`]. `None` when an end of the gross rate is not above zero, or the growth
-/// cannot be held: no interval bounds the rate.
+/// Each end is rounded outwards to [`INTERVAL_PLACES`]. `None` when the lower end of the gross
+/// rate is not above zero: no interval bounds the rate.
 fn rate_interval(
-    rate: Decimal,
     compounding: Compounding,
     target: Compounding,
-    per_year: u32,
     i: Decimal,
 ) -> Result<Option<RateInterval>> {
     let u = Exact::one().add(&Exact::of(i));
-    let outwards = |lo: Exact, hi: Exact, rule: String| -> Option<RateInterval> {
-        let lo = if lo.compare(&u).is_gt() {
-            u.clone()
-        } else {
-            lo
-        };
-        let hi = if hi.compare(&u).is_lt() {
-            u.clone()
-        } else {
-            hi
-        };
-        let lo = lo.rounded_to(INTERVAL_PLACES, false)?;
-        // A gross rate of zero or below has no balance recurrence: no interval.
-        if lo.is_negative() || lo.is_zero() {
-            return None;
-        }
-        Some(RateInterval {
-            lo,
-            hi: hi.rounded_to(INTERVAL_PLACES, true)?,
-            rule,
-        })
-    };
     let unit = num::unit_in_the_last_place(i);
-    if rates::WholeRatio::of(compounding, target).is_some() || compounding == target {
-        let half = Exact::of(unit)
-            .mul(&Exact::unit_of_place(1))
-            .mul(&Exact::of(Decimal::from(5)));
-        return Ok(outwards(
-            u.sub(&half),
-            u.add(&half),
-            format!(
-                "1 + {i} ± {} / 2: one exact expression of the rate given, rounded once",
-                text(unit),
-                i = operand(i)
-            ),
-        ));
-    }
-    let (g_lo, g_hi, growth_rule) = match compounding.per_year() {
-        Some(m) => {
-            let m_exact = Exact::of(Decimal::from(m));
-            let base = Exact::one().add(&Exact::of(rate).div(&m_exact).ok_or(
-                FairmarkError::Internal("loans: a division by the periods a year"),
-            )?);
-            let g = Rational::powi(&base, m);
+    let (margin, rule) =
+        if rates::WholeRatio::of(compounding, target).is_some() || compounding == target {
             (
-                g.clone(),
-                g,
+                Exact::of(unit)
+                    .mul(&Exact::unit_of_place(1))
+                    .mul(&Exact::of(Decimal::from(5))),
                 format!(
-                    "the exact growth over one year (1 + {} / {m})^{m}",
-                    operand(rate)
+                    "1 + {i} ± {} / 2: one exact expression of the rate given, rounded once to \
+                 the nearest decimal",
+                    text(unit),
+                    i = operand(i)
                 ),
             )
-        }
-        None => {
-            let held = wide::exp(&wide::Series::of(&Exact::of(rate))).to_exact();
-            let Some(held) = held else {
-                return Ok(None);
-            };
-            let margin = Exact::one()
-                .div(&Rational::powi(&Exact::of(Decimal::TWO), 218))
-                .ok_or(FairmarkError::Internal("loans: a power of two"))?;
+        } else {
+            let units = if i.abs() < Decimal::from(7) { 1 } else { 10 };
+            let margin = num::mul(unit, Decimal::from(units))?;
             (
-                held.mul(&Exact::one().sub(&margin)),
-                held.mul(&Exact::one().add(&margin)),
+                Exact::of(margin),
                 format!(
-                    "the growth over one year e^{}, within 2^-218 of itself",
-                    operand(rate)
+                    "1 + {i} ± {}: one exact expression of the rate given, a power or an \
+                 exponential rounded once, one of the two decimals next to the exact rate",
+                    text(margin),
+                    i = operand(i)
                 ),
             )
-        }
+        };
+    let lo = u.sub(&margin).rounded_to(INTERVAL_PLACES, false);
+    let hi = u.add(&margin).rounded_to(INTERVAL_PLACES, true);
+    let (Some(lo), Some(hi)) = (lo, hi) else {
+        return Ok(None);
     };
-    if g_lo.is_negative() || g_lo.is_zero() {
+    // A gross rate of zero or below has no balance recurrence: no interval.
+    if lo.is_negative() || lo.is_zero() {
         return Ok(None);
     }
-    let m = Exact::of(Decimal::from(per_year));
-    // The rate per payment period at a growth: g − 1 for m' = 1, exact; otherwise the root of
-    // `rates::rate_from_growth`, the nominal rate within one unit of its last place, widened
-    // by that unit in the direction `up` and divided by m'.
-    let at = |growth: &Exact, up: bool| -> Result<Exact> {
-        if per_year == 1 {
-            return Ok(growth.sub(&Exact::one()));
-        }
-        let nominal = rates::rate_from_growth(growth, per_year, per_year)?;
-        let widened = if up {
-            Exact::of(nominal).add(&Exact::of(num::unit_in_the_last_place(nominal)))
-        } else {
-            Exact::of(nominal).sub(&Exact::of(num::unit_in_the_last_place(nominal)))
-        };
-        widened.div(&m).ok_or(FairmarkError::Internal(
-            "loans: a division by the payments a year",
-        ))
-    };
-    let (lo, hi) = (at(&g_lo, false)?, at(&g_hi, true)?);
-    Ok(outwards(
-        Exact::one().add(&lo),
-        Exact::one().add(&hi),
-        format!(
-            "1 + (g^(1/{per_year}) − 1) at the ends of {growth_rule}, each root widened by one \
-             unit of its last place"
-        ),
-    ))
+    Ok(Some(RateInterval { lo, hi, rule }))
 }
 
 /// [`periodic_rate`] with the interval of the gross periodic rate the rate given allows
@@ -549,7 +483,7 @@ fn periodic_rate_bounded(
     let target = frequency.compounding();
     // The rule is that of the given compounding: the conversion raises the rate's error.
     let at_rate = rate_field("/rate", compounding.per_year());
-    let (converted, conversion) = rates::convert(&ConvertInput {
+    let (_, conversion) = rates::convert(&ConvertInput {
         rate,
         from: compounding,
         to: target,
@@ -563,7 +497,7 @@ fn periodic_rate_bounded(
         );
     }
     let per_year = frequency.per_year();
-    let periodic = rates::periodic_equivalent_rate(rate, compounding, target, converted.rate)?;
+    let periodic = rates::periodic_equivalent_rate(rate, compounding, target)?;
     let i = periodic.value;
     if i <= -Decimal::ONE {
         // Not reached: a rate that passed the conversion has a periodic rate above -1, so
@@ -579,17 +513,14 @@ fn periodic_rate_bounded(
     ));
     ex.convention(format!("source compounding: {}", compounding.label()));
     ex.convention(format!(
-        "payment frequency: {} ({per_year} instalments a year); periodic rate = equivalent rate \
-         with {} / {per_year}{}",
+        "payment frequency: {} ({per_year} instalments a year); periodic rate = rate per \
+         period of the equivalent rate with {}, computed as one exact expression of the given \
+         rate rounded once, never from the rounded growth over one year",
         frequency.name(),
         target.label(),
-        match rates::WholeRatio::of(compounding, target) {
-            Some(_) => ", computed as one exact expression of the given rate rounded once",
-            None => "",
-        }
     ));
     ex.convention(format!("periodic rate: {i}", i = text(i)));
-    let interval = rate_interval(rate, compounding, target, per_year, i)?;
+    let interval = rate_interval(compounding, target, i)?;
     Ok((i, rates::conversion_blocks(compounding, target), interval))
 }
 

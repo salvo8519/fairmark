@@ -1084,6 +1084,33 @@ themselves.
   decimal precision; no further declaration is added, because 0 is then the correctly rounded
   value and not a limit taken in place of one.
 
+- **D34 — A converted rate comes from the rate given, never from the rounded growth**
+  (2026-12-29, issue #561, defect D-R of the final audit of ade1d08; decision of the
+  orchestrator under the maintainer rule of 2026-12-26 that every value is exact and rounded
+  once). Finding: for the pairs without a whole ratio, D32 kept the root
+  $m' (G^{1/m'} - 1)$ and the logarithm $\ln G$ of the growth $G$ as shown, rounded to 28
+  places. When that growth is tiny its rounding is far from the exact growth in relative
+  terms: −64.5 compounded continuously to monthly gave −11.944300933996646653291079084, the
+  exact rate is −11.944428975197601046887750884, wrong from the fifth decimal, and every
+  continuous rate from −64.2 to −64.5 gave the same monthly rate, the one of the growth
+  10^-28. Decision: the rate is computed from the exact quantities of the rate given and
+  rounded once (`rates::Direct`): $m' ((1 + r/m)^{m/m'} - 1)$ from the exact base for two
+  periodic compoundings, $m \ln(1 + r/m)$ to continuous compounding, $m' (e^{r/m'} - 1)$ from
+  continuous compounding, and the rate per period without the factor $m'$
+  (`rates::periodic_equivalent_rate`, never the nominal rate divided by $m'$). Each is within
+  one unit of its last place, by the proof of `rates::root_rate`. The growth over one year is
+  still computed first, reported in `annual_growth_factor` and checked as before (R4, D19);
+  nothing is computed from its rounded value. The step "Equivalent rate" writes the exact
+  expression, for example `12 × (e^((-64.5) / 12) − 1)` or `ln(1 + 0.12)`, and a negative
+  rate after an operator is written between parentheses. Callers: `rates.convert` (3 → 4),
+  the rate form (a) of `loans.*` and the rate per period of `series.project` (versions already
+  moved by issue #561), the solver grid of `tvm.xirr` (effective annual rates of two places
+  converted from annual compounding, whose base 1 + r is exact either way: no value moves).
+  Golden impact: none; every golden case gives the same values. The release 0.1.0-alpha.2 has
+  the same defect (`rates.convert` version 3 and the rate form (a) of `loans.*`). Tests,
+  failing before the change: `crates/fairmark-core/tests/rate_conversion_exact.rs`, expected
+  values from Python `decimal` at 90 digits.
+
 ## Open questions
 Q7 and Q8 were answered on 2026-12-16 by decisions D22 and D23; they are kept below as the
 record of the options.

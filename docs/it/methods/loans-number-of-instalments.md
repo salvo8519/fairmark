@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 28d7b024e70e
+source_hash: 72e2f2dfa188
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -100,11 +100,12 @@ come l'importo esatto che indica (decisione del maintainer del 2026-12-29): il r
 piano esatto per quell'importo, la cui ultima rata è più breve o porta il conguaglio finale,
 come nel piano di una banca costruito su una rata indicata. 424.002 allo 0,717% al mese con
 rata posticipata di 20.900 richiedono 23 rate, l'ultima di 40,147121276861403264287323931,
-senza avvertenze. Per un tasso convertito, $u_{lo}$ e $u_{hi}$
-limitano ogni arrotondamento della conversione nella sua direzione: metà di un'unità
-dell'ultima cifra di un tasso periodico che è un'unica espressione esatta del tasso fornito;
-altrimenti il fattore di crescita su un anno entro il suo arrotondamento, la sua radice ai due
-estremi, ciascuna entro un'unità della sua ultima cifra e allargata di essa (R36 punto 7).
+senza avvertenze. Per un tasso convertito, $u_{lo}$ e $u_{hi}$ limitano l'unico arrotondamento
+del tasso periodico, che è un'espressione esatta del tasso fornito arrotondata una sola volta:
+mezza unità della sua ultima cifra per una potenza intera o una divisione, correttamente
+arrotondate; altrimenti, per una potenza o un esponenziale entro un'unità del tasso esatto, la
+distanza tra due decimali vicini, un'unità della sua ultima cifra quando il tasso periodico è
+inferiore a 7 in valore assoluto, dieci unità sopra (R36 punto 7).
 
 Il tasso periodico si ricava come in [`loans.instalment`](loans-instalment.md): un tasso annuo
 nominale con capitalizzazione e periodicità della rata, oppure un tasso periodico.

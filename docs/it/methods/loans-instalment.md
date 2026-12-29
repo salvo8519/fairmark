@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: a198f642a0a4
+source_hash: edd5893a3b29
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -57,16 +57,22 @@ Il tasso si indica in una sola di due forme:
 
 - **Forma (a)**: un tasso annuo nominale (TAN) `rate` con la sua capitalizzazione
   `compounding` e la periodicità della rata `payment_frequency` ($p$ rate all'anno). Il tasso
-  periodico è il tasso equivalente con capitalizzazione pari alla periodicità della rata (come
-  lo calcola [`rates.convert`](rates-convert.md)), diviso $p$. Quando la capitalizzazione
+  periodico è il tasso per periodo di pagamento del tasso equivalente con capitalizzazione pari
+  alla periodicità della rata (come lo calcola [`rates.convert`](rates-convert.md)),
+  un'espressione esatta del tasso fornito arrotondata una sola volta. Quando la capitalizzazione
   coincide con la periodicità della rata è semplicemente `rate` / $p$: il 6% con
   capitalizzazione mensile e rate mensili dà lo 0,5% al mese. Quando la frequenza di
   capitalizzazione $m$ è un multiplo intero della periodicità della rata ($k = m / p$ periodi di
   capitalizzazione in un periodo di pagamento), il tasso periodico è $(1 + r/m)^{k} - 1$,
   calcolato in questa forma: il 5% con capitalizzazione trimestrale e rate semestrali dà
-  $(1 + 0.05/4)^2 - 1 = 0.02515625$. Un tasso periodico sotto la precisione dei decimali, per
-  un tasso entro circa $p \times 10^{-28} / 2$ da zero, vale 0, il suo limite, e il suo
-  passaggio lo dichiara: `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. Il
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$. Altrimenti è $(1 + r/m)^{m/p} - 1$, o $e^{r/p} - 1$ per la
+  capitalizzazione continua, mai il tasso annuo equivalente diviso $p$ e mai un tasso ricavato
+  dalla crescita su un anno così come arrotondata (issue #561): 1000 al −64,5 a
+  capitalizzazione continua con rate mensili hanno il tasso periodico
+  $e^{-64.5/12} - 1 = -0.9953690812664667539073125737$. Un tasso periodico sotto la precisione dei
+  decimali, per un tasso entro circa $p \times 10^{-28} / 2$ da zero, vale 0, il suo limite, e il
+  suo passaggio lo dichiara:
+  `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. Il
   finanziamento si calcola allora con la forma limite del tasso zero.
 - **Forma (b)**: un `periodic_rate`, il tasso per periodo di pagamento, come lo accetta
   [`tvm.annuity`](tvm-annuity.md).
@@ -134,7 +140,7 @@ assert same.instalment == again.instalment
 | Convenzione | Opzioni | Default |
 | --- | --- | --- |
 | Forma del tasso | (a) tasso annuo con capitalizzazione e periodicità della rata, oppure (b) tasso periodico | esattamente una, obbligatoria |
-| Tasso periodico (forma a) | tasso equivalente con capitalizzazione pari alla periodicità della rata, diviso il numero di rate all'anno | fissa |
+| Tasso periodico (forma a) | tasso per periodo di pagamento del tasso equivalente con capitalizzazione pari alla periodicità della rata, un'espressione esatta del tasso fornito arrotondata una sola volta: $(1 + r/m)^{k} - 1$, `rate` / $p$, $(1 + r/m)^{m/p} - 1$ o $e^{r/p} - 1$ | fissa |
 | Momento di pagamento | `ordinary`: rata $k$ alla fine del periodo $k$; `due`: all'inizio | nessuno: va scelto |
 | Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, riportato come default |
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari), applicato una sola volta alla rata esatta | nessuno |
@@ -192,9 +198,9 @@ Nella forma (a), quando la
 frequenza di capitalizzazione è un multiplo intero della periodicità della rata, il tasso
 periodico $(1 + r/m)^{k} - 1$ è calcolato in modo esatto dal tasso fornito e arrotondato una sola
 volta: il valore correttamente arrotondato. Quando altrimenti la capitalizzazione è diversa
-dalla periodicità della rata, il tasso equivalente è una radice calcolata a 256 bit e
-arrotondata una sola volta, entro un'unità della sua ultima cifra, e il tasso periodico è quel
-tasso diviso per il numero di rate all'anno. I casi di riferimento sono
+dalla periodicità della rata, il tasso periodico $(1 + r/m)^{m/p} - 1$ o $e^{r/p} - 1$ è una
+potenza o un esponenziale della base esatta calcolati a 256 bit e arrotondati una sola volta,
+entro un'unità della sua ultima cifra. I casi di riferimento sono
 verificati a $10^{-20}$ rispetto a un riferimento indipendente a 50 cifre. Quando
 $(1 + i)^{-n}$ nel fattore di rendita scende sotto la precisione dei decimali, il suo passaggio
 mostra 0 e lo dichiara, e il fattore è calcolato dalla potenza esatta.

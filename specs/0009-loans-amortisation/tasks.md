@@ -112,3 +112,9 @@ Test first: T24 to T26 were written before the engine change and failed on it.
   AC3 (60 loans, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`); the final adjustment of a fixed schedule
   by its definition (AC19); the pages, the migration guide and the release notes [R36, AC3, AC19,
   AC31]
+- [x] T37 Final audit of ade1d08, defect D-R: the periodic rate of rate form (a) and the
+  equivalent rate of `rates.convert` from the exact quantities of the rate given, rounded once
+  (`rates::Direct`); the interval of the gross periodic rate from that one rounding;
+  `rates.convert` 3 → 4; tests failing on ade1d08 in
+  `crates/fairmark-core/tests/rate_conversion_exact.rs`; SPEC-0015 decision D34, the pages, the
+  migration guide and the release notes [R37, AC32]

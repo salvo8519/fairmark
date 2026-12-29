@@ -306,10 +306,12 @@ fn r4_rates_convert_refuses_a_periodic_rate_whose_growth_is_zero() {
 }
 
 /// SPEC-0015 R4, AC5: e^-65 is about 6.0 × 10^-29, which is 10^-28 as a decimal: the rate is
-/// valid and is converted. Source of the expected rate, independent of the engine: the
-/// closed form 12 × (10^(-28/12) − 1) of a growth of exactly 10^-28, evaluated with Python
-/// `decimal` at 60 digits: -11.944300933996646653291079083788966641081383810498... The
-/// logarithm and the exponential of the conversion are series, hence the tolerance.
+/// valid and is converted. Since decision D34 (issue #561) the rate comes from the rate given,
+/// 12 (e^(−65 / 12) − 1), never from the growth as shown; version 3 gave the rate of a growth
+/// of exactly 10^-28, −11.944300933996646653291079084. Source of the expected rate,
+/// independent of the engine: Python `decimal` at 90 digits,
+/// −11.946696858888788494905680025731160404184747615897... The exponential of the conversion
+/// is a series, hence the tolerance.
 #[test]
 fn ac5_rates_convert_converts_a_growth_of_one_unit_of_the_last_place() {
     let out = run(
@@ -326,7 +328,7 @@ fn ac5_rates_convert_converts_a_growth_of_one_unit_of_the_last_place() {
             .parse()
             .unwrap()
     };
-    let expected: rust_decimal::Decimal = "-11.944300933996646653291079084".parse().unwrap();
+    let expected: rust_decimal::Decimal = "-11.946696858888788494905680026".parse().unwrap();
     let tolerance = rust_decimal::Decimal::new(1, 24);
     let rate = decimal("/value/rate");
     assert!((rate - expected).abs() <= tolerance, "{rate}");

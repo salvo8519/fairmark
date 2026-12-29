@@ -5,11 +5,17 @@ quoted with another. Two rates are equivalent when they give the same growth of 
 one year. Use it to reconcile a monthly-compounded loan rate with an effective annual cost of
 capital, or to move between periodic and continuously compounded rates before discounting.
 
-Method version: 3. Version 3 computes the growth over one year exactly and rounds it once, and
-the equivalent rate once: when the source frequency is a whole multiple of the target, as the
-exact rational $m' \left((1 + r/m)^{m/m'} - 1\right)$ rounded once, otherwise from that growth
-with a root or a logarithm computed at 256 bits and rounded once; results can move in their last
-digits. A rate whose growth over one year is 0 as a decimal
+Method version: 4. Version 4 computes the equivalent rate from the rate given, never from the
+growth over one year as rounded: for the pairs whose source frequency is not a whole multiple of
+the target, version 3 took the root or the logarithm of that rounded growth, which for a tiny
+growth is far from the exact one (−64.5 compounded continuously to monthly gave
+−11.944300933996646653291079084, the exact rate is −11.944428975197601046887750884). Results of
+those pairs can move in their last digits, and from an earlier digit when the growth over one
+year is small: its rounding, up to half a unit of the 28th decimal place, is a larger share of
+a smaller growth. Version 3 computes the growth over one year exactly and rounds it once, and the
+equivalent rate once: when the source frequency is a whole multiple of the target, as the exact
+rational $m' \left((1 + r/m)^{m/m'} - 1\right)$ rounded once. A rate whose growth over one year
+is 0 as a decimal
 (a continuous rate of −66 or −100), or exceeds the decimal range, is refused with `FM-E008` at
 `/rate` instead of returning a rate at the bound of its domain. With the same compounding on
 both sides the rate is returned exactly as given, and `annual_growth_factor` can be `null` (see
@@ -28,15 +34,20 @@ G = \left(1 + \frac{r}{m}\right)^{m}
 G = e^{r}\ \text{(continuous compounding)}
 $$
 
-The equivalent rate with target compounding $m'$ is
+The equivalent rate with target compounding $m'$ is the rate whose growth over one year is
+$G$. The engine computes it from the rate given, which defines $G$ exactly:
 
 $$
-r' = m' \left(G^{1/m'} - 1\right)
-\qquad\text{or}\qquad
-r' = \ln G\ \text{(continuous compounding)}
+r' = m' \left(\left(1 + \frac{r}{m}\right)^{m/m'} - 1\right),
+\qquad
+r' = m' \left(e^{r/m'} - 1\right)\ \text{(from continuous compounding)},
+\qquad
+r' = m \ln\left(1 + \frac{r}{m}\right)\ \text{(to continuous compounding)}
 $$
 
-For an annual target ($m' = 1$) this is simply $r' = G - 1$.
+For an annual target ($m' = 1$) the factor $m'$ is 1: $r' = e^{r} - 1$ from continuous
+compounding. The growth over one year is a step of its own and the value of
+`annual_growth_factor`; nothing is computed from its rounded value (issue #561).
 
 When the source frequency is a whole multiple of the target ($k = m / m'$ a whole number:
 monthly to quarterly, semi-annual or four-monthly, bimonthly to four-monthly, any periodic
@@ -48,7 +59,9 @@ $$
 
 a rational expression of the given rate. The engine computes it in that form, and the explain
 step "Equivalent rate" shows it with the numbers substituted, for example
-`2 × ((1 + 0.177156 / 12)^6 − 1)`.
+`2 × ((1 + 0.177156 / 12)^6 − 1)`. For the other pairs the step shows the expression above, for
+example `12 × ((1 + 0.12 / 4)^(4/12) − 1)`, `12 × (e^((-64.5) / 12) − 1)` or `ln(1 + 0.12)`;
+a negative rate after an operator is written between parentheses.
 
 The equivalent rate of a nonzero rate is never below the decimal precision: it is about the
 rate itself when the rate is near zero (tested for $\pm 10^{-28}$ between every pair of
@@ -157,14 +170,15 @@ pair of compoundings
 | Pair | Computed as | Guarantee |
 | --- | --- | --- |
 | Source frequency a whole multiple of the target, annual target included | $m' ((1 + r/m)^{k} - 1)$, exactly, from the given rate | The correctly rounded value: at most half a unit of its last digit |
-| Any other pair of periodic compoundings | $m' (G^{1/m'} - 1)$ from $G$ as shown in `annual_growth_factor`, at 256 bits | Within one unit of its last digit |
-| From continuous compounding to an annual target | $G - 1$ from $G$ as shown | Exact from $G$, which is within one unit of $e^r$ |
-| To continuous compounding | $\ln G$ from $G$ as shown, at 256 bits | Within one unit of its last digit |
+| Any other pair of periodic compoundings | $m' ((1 + r/m)^{m/m'} - 1)$, the power of the exact base at 256 bits | Within one unit of its last digit |
+| From continuous compounding | $m' (e^{r/m'} - 1)$, the exponential of the exact quotient at 256 bits | Within one unit of its last digit |
+| To continuous compounding | $m \ln(1 + r/m)$, the logarithm of the exact base at 256 bits | Within one unit of its last digit |
 
 The same rule gives the rate per payment period of the rate form (a) of the `loans.*` methods:
-$(1 + r/m)^{k} - 1$ rounded once for a whole ratio, the equivalent rate divided by the number of
-payments a year otherwise. The root $m' (G^{1/m'} - 1)$ is the one root of the engine: the same
-function gives the rate of [`tvm.mirr`](tvm-mirr.md) over whole periods and of
+$(1 + r/m)^{k} - 1$ rounded once for a whole ratio, the rate given divided by the payments a year
+for the same compounding, otherwise $(1 + r/m)^{m/m'} - 1$ or $e^{r/m'} - 1$ rounded once, never
+the equivalent rate divided by the payments a year. The root of a growth is the one root of the
+engine: the same function gives the rate of [`tvm.mirr`](tvm-mirr.md) over whole periods and of
 [`tvm.xmirr`](tvm-xmirr.md) over the exact year fraction of a day count, with the same
 guarantee. For those two methods $G$ is the quotient of two sums held before their rounding
 (`tvm.mirr` version 4), within $2^{-196}$ of the exact quotient, an error the guarantee admits;

@@ -230,9 +230,9 @@ pub struct ProjectOutput {
 enum Conversion {
     /// The rates are per period: used as given.
     None,
-    /// m periods a year: the equivalent rate of `rates.convert` with compounding m, divided by
-    /// m.
-    CompoundRoot { m: u32, compounding: Compounding },
+    /// Periods of the frequency of `compounding`, m a year: the rate per period
+    /// (1 + g)^(1/m) − 1, the power of the exact base rounded once.
+    CompoundRoot { compounding: Compounding },
     /// m periods a year: g / m.
     SimpleShare { m: u32 },
     /// Periods of k years: (1 + g)^k − 1.
@@ -309,11 +309,12 @@ fn resolve_basis(
         );
         return Ok(if compound {
             (
-                Conversion::CompoundRoot { m, compounding },
+                Conversion::CompoundRoot { compounding },
                 format!(
                     "growth basis: `annual_compound` (given); each annual rate g becomes the rate \
                      per {p}-month period that compounds to g over a year, (1 + g)^(1/{m}) − 1, \
-                     computed as the equivalent rate with {} (rates.convert) divided by {m}",
+                     the power of the exact base 1 + g rounded once, as the rate per period of \
+                     `rates.convert` to {} computes it",
                     compounding.label()
                 ),
             )
@@ -378,22 +379,13 @@ fn given_or_absent(b: Option<GrowthBasis>) -> String {
 fn convert(g: Decimal, c: Conversion) -> Result<Reported> {
     let (value, formula) = match c {
         Conversion::None => (g, format!("{g}", g = text(g))),
-        Conversion::CompoundRoot { m, compounding } => {
-            let nominal = rates::equivalent_rate(g, Compounding::Annual, compounding)?;
-            // The rate per period by the one function of `rates` (from annual compounding the
-            // ratio is never whole, so it is `nominal / m`, the step written below); its report
-            // below the precision is the one of `converted`, applied below to every branch.
-            let per_period =
-                rates::periodic_equivalent_rate(g, Compounding::Annual, compounding, nominal)?
-                    .value;
-            (
-                per_period,
-                format!(
-                    "{nominal} / {m}, with {nominal} = {m} × ((1 + {g})^(1/{m}) − 1)",
-                    nominal = text(nominal),
-                    g = operand(g)
-                ),
-            )
+        Conversion::CompoundRoot { compounding } => {
+            // The rate per period by the one function of `rates`: from annual compounding the
+            // ratio is never whole, so it is (1 + g)^(1/m) − 1, the power of the exact base
+            // rounded once (issue #561, defect D-R); its report below the precision is the one
+            // of `converted`, applied below to every branch.
+            let per_period = rates::periodic_equivalent_rate(g, Compounding::Annual, compounding)?;
+            (per_period.value, per_period.formula)
         }
         Conversion::SimpleShare { m } => (
             num::div(g, Decimal::from(m))?,
@@ -1053,7 +1045,14 @@ mod tests {
                         to: Compounding::of(f),
                     })
                     .unwrap();
-                    assert_eq!(applied, c.rate / Decimal::from(m), "{f:?}");
+                    // The rate per period is its own exact expression rounded once, within one
+                    // unit of the nominal rate divided by m (issue #561, defect D-R).
+                    let periodic =
+                        rates::periodic_equivalent_rate(g, Compounding::Annual, Compounding::of(f))
+                            .unwrap();
+                    assert_eq!(applied, periodic.value, "{f:?}");
+                    let unit = d("0.0000000000000000000000000001");
+                    assert!((applied - c.rate / Decimal::from(m)).abs() <= unit, "{f:?}");
                     let last = named.values[(m - 1) as usize];
                     let error = ((last - d("1120")) / d("1120")).abs();
                     assert!(error < d("1e-20"), "{f:?}: {last}");
@@ -1480,7 +1479,10 @@ mod tests {
     /// SPEC-0015 D33: a nonzero growth whose growth per period is below the decimal precision
     /// is 0, its limit, and the explain says so with the one wording of that condition, for
     /// both annual bases (the root of `rates`, the division g / m) and both signs. A growth of
-    /// zero and a growth above the precision carry no note.
+    /// zero and a growth above the precision carry no note. One root is not below it: −10^-28
+    /// compounded half-yearly is (1 − 10^-28)^(1/2) − 1 = −5.000000000000000000000000000125
+    /// × 10^-29 (Python `decimal` at 90 digits), beyond half a unit, so the one rounding of the
+    /// exact value gives −10^-28; the nominal rate halved and rounded again gave 0.
     #[test]
     fn d33_a_growth_per_period_below_the_precision_is_reported() {
         let label = format!(
@@ -1496,6 +1498,10 @@ mod tests {
                     ("0.12", false),
                 ] {
                     let case = format!("{basis} {frequency} {growth}");
+                    let above_half = basis == "annual_compound"
+                        && frequency == "semi_annual"
+                        && growth.starts_with('-');
+                    let below = below && !above_half;
                     let (out, ex) = run(input(
                         json!({"constant": {"growth": growth}}),
                         Some(basis),
@@ -1518,6 +1524,9 @@ mod tests {
                             "{case}: {convention}"
                         );
                     } else {
+                        if above_half {
+                            assert_eq!(applied, -d("0.0000000000000000000000000001"), "{case}");
+                        }
                         assert_eq!(step.label, "Growth per period, first step", "{case}");
                         assert!(below_precision_convention(&ex).is_none(), "{case}");
                     }

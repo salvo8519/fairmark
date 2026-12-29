@@ -503,9 +503,11 @@ fn future_value_shows_one_expression_of_the_inputs() {
 // ------------------------------------------------------------- rates.convert (SPEC-0002 R3)
 
 /// SPEC-0002 R3: the conversion shows the growth over one year with the given rate and its
-/// compounding substituted, then the equivalent rate written from that growth factor or, when
-/// the source frequency is a whole multiple of the target, as the one exact expression of the
-/// given rate that the engine rounds once (SPEC-0015 decision D32).
+/// compounding substituted, then the equivalent rate written as the one exact expression of
+/// the given rate that the engine rounds once: a whole power when the source frequency is a
+/// whole multiple of the target (SPEC-0015 decision D32), otherwise a power, a logarithm or an
+/// exponential of the exact base, never a function of the rounded growth (issue #561, defect
+/// D-R).
 #[test]
 fn rates_convert_explain_writes_out_both_conversions() {
     for (from, to, growth, inverse) in [
@@ -525,23 +527,23 @@ fn rates_convert_explain_writes_out_both_conversions() {
             "quarterly",
             "monthly",
             "(1 + 0.12 / 4)^4",
-            "12 × ({g}^(1/12) − 1)",
+            "12 × ((1 + 0.12 / 4)^(4/12) − 1)",
         ),
-        ("annual", "quarterly", "1 + 0.12", "4 × ({g}^(1/4) − 1)"),
-        ("annual", "continuous", "1 + 0.12", "ln({g})"),
-        ("continuous", "annual", "e^0.12", "{g} − 1"),
+        (
+            "annual",
+            "quarterly",
+            "1 + 0.12",
+            "4 × ((1 + 0.12)^(1/4) − 1)",
+        ),
+        ("annual", "continuous", "1 + 0.12", "ln(1 + 0.12)"),
+        ("continuous", "annual", "e^0.12", "e^0.12 − 1"),
     ] {
         let out = ok(
             "rates.convert",
             &json!({"rate": "0.12", "from": from, "to": to}),
         );
-        let g = out["value"]["annual_growth_factor"].as_str().unwrap();
         assert_eq!(formula(&out, "Growth over one year"), growth, "{from}");
-        assert_eq!(
-            formula(&out, "Equivalent rate"),
-            inverse.replace("{g}", g),
-            "{from} to {to}"
-        );
+        assert_eq!(formula(&out, "Equivalent rate"), inverse, "{from} to {to}");
     }
 }
 

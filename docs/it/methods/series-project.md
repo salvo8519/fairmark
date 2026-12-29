@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: b39554f79f28
+source_hash: f540c52c6435
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -68,7 +68,7 @@ Con $p$ mesi per periodo, i tassi della regola sono letti secondo `growth_basis`
 | `growth_basis` | $p$ divide 12 ($m = 12 / p$ periodi all'anno) | $p$ multiplo di 12 ($k = p / 12$ anni) |
 | --- | --- | --- |
 | `per_period` | il tasso per periodo, come indicato | come indicato |
-| `annual_compound` | $(1 + g)^{1/m} - 1$, il tasso equivalente in capitalizzazione composta: capitalizza a $g$ in un anno (il tasso equivalente di [`rates.convert`](rates-convert.md), diviso per $m$) | $(1 + g)^{k} - 1$, una potenza intera esatta |
+| `annual_compound` | $(1 + g)^{1/m} - 1$, il tasso equivalente in capitalizzazione composta: capitalizza a $g$ in un anno (il tasso per periodo di [`rates.convert`](rates-convert.md), dalla base esatta $1 + g$, arrotondato una sola volta) | $(1 + g)^{k} - 1$, una potenza intera esatta |
 | `annual_simple` | $g / m$, il tasso equivalente in regime di interesse semplice: $m$ periodi capitalizzati in regime composto arrivano a $(1 + g/m)^m - 1$, più di $g$ | $g \times k$ |
 
 Dodici periodi mensili al 12% annuo, da 1.000:
@@ -214,9 +214,10 @@ Ogni valore della ricorrenza, V × (1 + g), è calcolato in modo esatto dal valo
 mostra la sua riga e arrotondato una sola volta. La crescita dichiarata della regola lineare è
 calcolata in modo esatto e arrotondata una sola volta. `annual_simple` è una divisione o una
 moltiplicazione. `annual_compound` con periodi di anni interi è $(1 + g)^k - 1$, la potenza meno 1
-calcolata in modo esatto e arrotondata una sola volta; con $m$ periodi all'anno è il tasso
-equivalente di [`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, una radice calcolata a
-256 bit e arrotondata una sola volta, entro un'unità della sua ultima cifra, divisa per $m$. La
+calcolata in modo esatto e arrotondata una sola volta; con $m$ periodi all'anno è il tasso per
+periodo di [`rates.convert`](rates-convert.md), $(1 + g)^{1/m} - 1$, una radice della base esatta
+calcolata a 256 bit e arrotondata una sola volta, entro un'unità della sua ultima cifra, mai il
+tasso equivalente diviso per $m$ (issue #561). La
 crescita annua effettiva $(1 + g)^m - 1$ è la potenza meno 1 calcolata in modo esatto e arrotondata
 una sola volta ([precisione dei valori
 calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Dodici periodi mensili al

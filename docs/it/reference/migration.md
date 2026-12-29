@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: f83b62c7af73
+source_hash: 7e24184d2eb2
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -45,7 +45,7 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `loans.amortisation_schedule` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato (descrizioni corrette) |
 | `loans.instalment` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `loans.number_of_instalments` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
-| `rates.convert` | 1 | 3 | modificato | modificato (`annual_growth_factor` può essere `null`) |
+| `rates.convert` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`annual_growth_factor` può essere `null`) |
 | `rates.real_nominal` | 1 | 2 (3 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
 | `ratios.debt_service` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
@@ -482,10 +482,11 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
 | `dcf.fcff`, `dcf.fcfe` | 9, 7 | il valore terminale della tecnica annidata, la crescita di un periodo `linear_decline`, un flusso fatto crescere dal precedente, la crescita implicita dell'ultimo periodo fornito, il flusso a t = 0 di un'acquisizione |
 | `tvm.perpetuity` | 3 | P / (r − g) e PV × (1 + r) |
 | `rates.real_nominal` | 3 | (1 + r) / (1 + i) − 1 e (1 + r) × (1 + i) − 1 |
+| `rates.convert` | 4 | il tasso equivalente di una coppia senza rapporto intero, dal tasso fornito, mai dalla crescita su un anno arrotondata |
 | `series.project` | 4 | il valore di ogni periodo, la crescita dichiarata di una regola lineare, una crescita convertita e la crescita annua effettiva |
-| `loans.instalment` | 5 | il totale pagato n × A + B |
-| `loans.number_of_instalments` | 4 | il numero esatto di periodi e la rata finale |
-| `loans.amortisation_schedule` | 5 | ogni debito residuo, P meno le quote capitale fin lì; i totali e il conguaglio finale |
+| `loans.instalment` | 5 | il totale pagato n × A + B; il tasso periodico della forma (a), dal tasso fornito |
+| `loans.number_of_instalments` | 4 | il numero esatto di periodi e la rata finale; il tasso periodico della forma (a), dal tasso fornito |
+| `loans.amortisation_schedule` | 5 | ogni debito residuo, P meno le quote capitale fin lì; i totali e il conguaglio finale; il tasso periodico della forma (a), dal tasso fornito |
 | `coc.cost_of_equity` | 3 | il costo del capitale proprio, una sola somma esatta |
 | `coc.beta_relever`, `coc.beta_peers` | 3 | il fattore di leva, i beta levered e unlevered, la mediana e la somma dei beta |
 | `statements.reorganise` | 6 | ogni aggregato e subtotale; ciò che resta di una fonte dopo le rettifiche; ogni relazione e identità verificata su valori esatti, le somme esatte degli importi forniti |
@@ -497,8 +498,8 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   7752.528407944444444444444446; una crescita mensile di 0.198 ha la crescita annua effettiva
   7.7394040104568885961612677274, dove la versione 3 dava 7.739404010456888596161267727. Un
   risultato parziale oltre l'intervallo dei decimali non solleva più `FM-E008` quando il valore vi
-  rientra. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon`,
-  `rates.convert` e `dcf.free_cash_flows` non cambiano. Un caso golden fissa una versione e cambia
+  rientra. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon` e
+  `dcf.free_cash_flows` non cambiano. Un caso golden fissa una versione e cambia
   con essa; nessun valore atteso cambia. I contratti sono invariati, salvo due campi di output
   aggiunti a `statements.reorganise`. I finanziamenti e i prospetti
   cambiano di più, come segue.
@@ -541,6 +542,23 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   le sue cifre riempiono un decimale. L'intervallo decide prima del limite di 10000 rate: 150.000
   allo 0,01% rimborsati con rate di 23,730341 richiedono 10000 rate con il conguaglio finale, e
   `FM-E001` si applica solo quando l'intervallo non decide (rate di 23,73).
+- **Un tasso convertito dal tasso fornito (difetto D-R dell'audit finale, decisione D34 di
+  SPEC-0015).** Per una coppia di capitalizzazioni la cui frequenza di origine non è un multiplo
+  intero di quella di destinazione, `rates.convert` versione 3 prendeva la radice o il logaritmo
+  della crescita su un anno arrotondata a 28 decimali, e la forma (a) dei metodi `loans.*`
+  divideva quel tasso nominale per il numero di rate all'anno. Quando la crescita è minuscola il
+  suo arrotondamento è lontano dalla crescita esatta: −64,5 a capitalizzazione continua
+  convertito in mensile dava −11.944300933996646653291079084, il tasso esatto è
+  −11.944428975197601046887750884, e ogni tasso continuo da −64,2 a −64,5 dava lo stesso tasso
+  mensile. Il tasso è ora calcolato dal tasso fornito e arrotondato una sola volta:
+  $m' ((1 + r/m)^{m/m'} - 1)$, $m' (e^{r/m'} - 1)$ o $m \ln(1 + r/m)$, e il tasso per periodo di
+  pagamento di `loans.*` e di `series.project` senza il fattore $m'$. 1000 al −64,5 a
+  capitalizzazione continua con rate mensili hanno il tasso periodico
+  −0.9953690812664667539073125737, dove la versione 3 di `loans.number_of_instalments` dava
+  −0.9953584111663872211075899237. I tassi ordinari variano al massimo nell'ultima cifra, dove
+  il tasso nominale diviso per il numero di rate all'anno era arrotondato due volte. La crescita
+  su un anno è ancora mostrata e ancora rifiutata quando è 0 come decimale o oltre l'intervallo.
+  Nessun caso golden cambia. La release 0.1.0-alpha.2 ha lo stesso difetto.
 - **`loans.amortisation_schedule`: i debiti residui, il conguaglio finale e l'intervallo.** Ogni
   debito residuo di fine periodo è il capitale meno le quote capitale fino a quel periodo, tenuto
   in modo esatto e arrotondato una sola volta; la versione 4 arrotondava ogni debito residuo dal

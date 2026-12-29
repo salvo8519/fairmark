@@ -259,9 +259,11 @@ def rate_interval(
     7): half a unit of the last place of the periodic rate when it is one exact expression of
     the rate given (a whole ratio of the compoundings, or equal ones); otherwise the root
     g^(1/m') - 1 at the two ends of the exact growth over one year g, (1 + r / m)^m exactly or
-    e^r within 10^-100 of itself (at 120 digits), each root bounded in its direction. The
-    rate used, `i`, is in the interval. This interval is a little tighter than the engine's,
-    which widens each root by one unit of its last place."""
+    e^r within 10^-100 of itself (at 120 digits), each root bounded in its direction: the
+    exact rate per payment period (1 + r / m)^(m/m') - 1 or e^(r / m') - 1 lies between them.
+    The rate used, `i`, is in the interval. This interval is a little tighter than the
+    engine's, which widens the rate used by the gap between two decimals next to each other
+    (one unit of its last place below 7, ten units above)."""
     u = 1 + i
     source = PER_YEAR.get(compounding)
     target = PER_YEAR[payment_frequency]

@@ -1035,26 +1035,46 @@ the product first.
        once, a whole ratio of the compoundings (m a multiple of m') or the rate given divided
        by m' (equal compoundings), the exact rate is within half a unit of the last place of
        i: [u − h, u + h] with h = ulp(i) / 2;
-     - otherwise the exact growth over one year g* bounds the rate: (1 + r / m)^m, exact, for
-       a periodic compounding; e^r for continuous compounding, which `wide::exp` holds within
-       2^-220 of itself in relative terms from the value of r it holds, itself within 2^-254 ×
-       |r| of r, so g* lies in [e (1 − 2^-218), e (1 + 2^-218)], above zero, with e the value
-       held (second review of d17f72f, finding 1: the growth shown, less its rounding, could
-       be zero, and no interval existed; 1000 at −6447% compounded continuously with monthly
-       payments, repaid by 1000, is one instalment); the rate per payment period g^(1/m') − 1
-       is increasing in g, so the exact rate lies between its values at the two ends of g*;
-       the engine evaluates each end with `rates::rate_from_growth`, a nominal rate within
-       one unit of its last place, widens it by that unit outwards and divides it by m' (for
-       m' = 1 the end is g − 1, exact).
-     The rate used is added to the interval, and each end is rounded outwards to 40 decimal
-     places, so it stays a bound; an end of the gross rate at or below zero leaves no interval. This
-     covers the rates from a small growth over one year (auditor D1 of the review of c7a10ca:
-     −2.84507 compounded four-monthly with quarterly payments has a periodic rate 78 times half a
-     unit of its last place from the exact one).
+     - otherwise the periodic rate is the exact rate per payment period of the rate given,
+       (1 + r / m)^(m/m') − 1 for a periodic compounding or e^(r / m') − 1 for continuous
+       compounding, a power or an exponential of `wide.rs` rounded once (`rates::Direct`),
+       never a rate derived from the growth over one year as rounded (defect D-R of the final
+       audit of ade1d08: at −64.5 compounded continuously with monthly payments the growth
+       e^−64.5 shows as 10^-28, and its root −0.9953584111663872211075899237 was wrong from the
+       fifth decimal; the exact rate is −0.9953690812664667539073125737). Its guarantee, the
+       proof of `rates::root_rate` applied to the power or the exponential of the exact base,
+       is that i is one of the two decimals next to the exact rate, so the exact rate lies
+       within the gap between two neighbouring decimals: one unit of the last place of i when
+       |i| < 7, where every decimal has 28 places, and at most ten units of it otherwise, where
+       the places of two neighbours differ by at most one. The interval is
+       [u − d, u + d], d that gap.
+     Each end is rounded outwards to 40 decimal places, so it stays a bound; an end of the gross
+     rate at or below zero leaves no interval. This covers the rates from a small growth over
+     one year (auditor D1 of the review of c7a10ca: −2.84507 compounded four-monthly with
+     quarterly payments; second review of d17f72f, finding 1: 1000 at −6447% compounded
+     continuously with monthly payments, repaid by 1000, is one instalment).
   8. Every corner is evaluated exactly, by the closed form of item 2b with `left` = A' u' −
      (u' − 1) P u'^e, on the fixed width with the exact fallback; the corner rates are held
      apart from 1 + i so that a rate near zero keeps its digits.
 
+- **R37** (amends R1; defect D-R of the final audit of ade1d08, decision of the orchestrator
+  under the maintainer rule of 2026-12-26 that every value is exact and rounded once) — IN
+  rate form (a) THE ENGINE SHALL compute the periodic rate from the exact quantities of the
+  rate given and round it once: (1 + r / m)^k − 1 for a whole ratio k = m / m' (SPEC-0015
+  decision D32), the rate given divided by m' for the same compounding, otherwise
+  (1 + r / m)^(m/m') − 1 or e^(r / m') − 1, never the nominal equivalent rate divided by m'
+  and never a rate derived from the growth over one year as rounded. The growth over one year
+  stays a step of the explain and the conversion still refuses a growth that is 0 as a
+  decimal or beyond the range (SPEC-0015 R4, D19). `rates.convert` follows the same rule for
+  the nominal equivalent rate, version 3 → 4.
+- **AC32** (R37) — `crates/fairmark-core/tests/rate_conversion_exact.rs`, expected values from
+  Python `decimal` at 90 digits: 1000 at −64.5 compounded continuously with monthly payments
+  has the periodic rate −0.9953690812664667539073125737 (the engine gave
+  −0.9953584111663872211075899237) and, repaid by 1000, one instalment of
+  4.6309187335332460926874263; at −64.47 the periodic rate is
+  −0.9953574894859446532259289815 and the instalment 4.6425105140553467740710185.
+
 ### Interfaces (changes)
 `loans.instalment` 4 → 5, `loans.amortisation_schedule` 4 → 5, `loans.number_of_instalments`
-3 → 4. No input or output field changes. No golden case changes.
+3 → 4; `rates.convert` 3 → 4 (R37). No input or output field changes. No golden case
+changes.

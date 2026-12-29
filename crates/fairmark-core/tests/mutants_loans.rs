@@ -698,11 +698,13 @@ fn trailing_zeros_of_the_instalment_change_nothing() {
 /// smallest decimal still has an interval. 1000 at −6447% compounded continuously with monthly
 /// payments, repaid by 1000: the growth e^−64.47 shows as 10^-28, its rounding is as large as
 /// itself, and the engine bounded it from zero, so no interval existed and FM-W022 was raised,
-/// although one instalment repays the loan at any rate. The interval now comes from e^r held
-/// within 2^-218 of itself, above zero: n_lo = 1, n_hi = 0, one instalment of
-/// 4.6415888336127788924100763 = 1000 × (1 + i), no warning (`scripts/reference_loans.py`
-/// agrees). The steps show e_A = 1 (an instalment written to its units) and the instalment of
-/// each corner as a number.
+/// although one instalment repays the loan at any rate. Since defect D-R of the final audit of
+/// ade1d08 the periodic rate is e^(−64.47 / 12) − 1 = −0.9953574894859446532259289815, from
+/// the rate given (Python `decimal` at 90 digits), where the root of the rounded growth gave
+/// −0.9953584111663872211075899237, and its interval is that rate within one unit of its last
+/// place, above zero: n_lo = 1, n_hi = 0, one instalment of 4.6425105140553467740710185 =
+/// 1000 × (1 + i), no warning (`scripts/reference_loans.py` agrees). The steps show e_A = 1
+/// (an instalment written to its units) and the instalment of each corner as a number.
 #[test]
 fn a_rate_from_a_growth_at_the_precision_has_an_interval() {
     let input = json!({"principal": "1000", "instalment": "1000", "timing": "ordinary",
@@ -713,7 +715,7 @@ fn a_rate_from_a_growth_at_the_precision_has_an_interval() {
     assert_eq!(out["value"]["number_of_instalments"], 1);
     assert_eq!(
         out["value"]["final_instalment"],
-        "4.6415888336127788924100763"
+        "4.6425105140553467740710185"
     );
     assert!(warning_codes(&out).is_empty(), "{:?}", warning_codes(&out));
     assert_eq!(
