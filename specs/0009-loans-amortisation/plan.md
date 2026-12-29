@@ -192,3 +192,135 @@ code; explicit, machine-readable conventions; error messages that name the field
    Confirmed.
 6. **Timing in the Python helpers.** `timing` is required in every helper, including
    `amortisation_schedule`, where only `ordinary` is accepted: no adapter default. Confirmed.
+
+## Amendment B: contractual and analytical regimes, schedules in advance (issue #580)
+
+Status: active (SPEC-0009 Amendment B approved on 2026-12-29, decisions B1 to B14). Tier:
+numerical change (`code-reviewer` and `numerical-auditor` before merge). One point of the
+amendment, the balloon amount in advance (R44, R47 item 4), was derived by the spec writer and
+awaits the maintainer's confirmation (decision 9 of the amendment): the parts of tasks T39,
+T40, T44 and T45 that touch it start only after that confirmation, and the spec is amended
+first if the maintainer chooses the alternative.
+
+### Design
+One code path for `every_amount` and the analytical regime: the regime only chooses the places
+and the mode passed to the path that `every_amount` already uses. `constant_amount` keeps its
+own path (`InterestRule::Unrounded` with a rounded regular amount), unchanged (decision B2).
+Nothing is duplicated.
+
+New, in `crates/fairmark-core/src/loans.rs` unless stated:
+- `Regime` (`contractual`, `analytical`) and its checks (R38), in `check_instalment`,
+  `check_number_of_instalments` and `check_amortisation_schedule`; `rounding` (places and mode)
+  in the input of `loans.number_of_instalments`.
+- `fn analytical_scale(p, b, i, n, a) -> u32` (R40): one function for the three methods;
+  X = n × P × (1 + max(i, 0)) with `wide::Exact`, the digit count on its integer part.
+- `Grid { places, tie }`: the places and the mode of a result, built from `rounding`
+  (contractual) or from the scale and `Tie::HalfEven` (analytical).
+- The discount rate w = i / (1 + i) of R47 as an exact rational, beside `ExactRate` (the exact
+  quotient r / m in form (a) when the compounding equals the payment frequency gives
+  w = r / (m + r)).
+- Rows in advance (R46, R47): the amortising rows with the interest of the previous period, the
+  interest-only rows with w × D, the last amortising row with the interest in advance on the
+  balloon amount, and the maturity row at t = n.
+- The level instalment in advance with a balloon amount (R44):
+  (P (1 + i)^(m−1) − B) × i / ((1 + i)^m − 1), a new variant of `Amount::Level`, one exact
+  rational rounded once, shared by `loans.instalment` and the schedule.
+- Output fields `regime` and `scale` (nullable) in the three output types (R43).
+- `FM-W024` (R50, R51) in `diagnostics.rs` and `codes.rs`; the catalogue test counts one code
+  more than `main` at the time (the number before it comes with issue #577).
+
+Reused, unchanged in their arithmetic:
+- the regular amount rounded once (R19): `Quotient::rounded`, `round_regular`, with `Grid`;
+- the interest rounded once from the exact product (R27): `InterestRule::EveryAmount`,
+  `ExactRate`;
+- amounts in integer units and the refusal beyond the range (R26, F6): `Amounts::Exact`,
+  `check_places`, with `places = s` under `analytical`;
+- closing balances (R35) and the net rounding of interest (R29): `wide::RunningSum`,
+  `Openings`;
+- the level instalment in advance without a balloon amount: `level_instalment` with
+  `AnnuityTiming::Due` (`Amount::Level { due }`);
+- the final instalment of the number of instalments (R45): `Owed` and `round_once`, rounded to
+  the grid instead of to a decimal; the decision of R36 untouched.
+
+Removed: the refusal of `due` in `check_amortisation_schedule` and its message. The unrounded
+path (`rounding` absent, 28 significant digits) is replaced by the analytical regime in the new
+versions and removed from the code when no current version uses it (maintainer decision of
+2026-12-16 on internal code that a shared implementation replaces); no public field goes.
+
+### Schema changes
+- `loans.instalment` 5 → 6. Input breaking: required `regime`; `rounding` required or refused
+  by the regime. Output additive: `regime`, `scale`. Numerical: the analytical instalment; in
+  advance with a balloon amount, R44.
+- `loans.amortisation_schedule` 5 → 6. Input breaking: required `regime`; `rounding.applies_to`
+  kept. Input additive: `timing` `due` with every type, grace period and balloon amount.
+  Output additive: `regime`, `scale` (null under `constant_amount`); in advance up to n + 1
+  rows, with the descriptions of `period` and `time` stating it.
+- `loans.number_of_instalments` 4 → 5. Input breaking: required `regime`. Input additive:
+  `rounding` under `contractual`. Output additive: `regime`, `scale`.
+
+Earlier snapshots are not touched (CI). Each `history.json` gains one version,
+`introduced_in: unreleased`.
+
+### Numerical approach
+1. **Scale (R40).** X = n × P × (1 + max(i, 0)) as `wide::Exact`, exact; the digit count q of
+   its integer part from the exact value (never from a rounded decimal, so 9999.9999… below
+   10^4 counts 4 digits); s = max(0, 28 − q), raised to the places of P, B (and A) read after
+   `normalize()`. In the number of instalments, n is N as decided by R36, computed first. One
+   step in the explain with X, q, s0 and s.
+2. **Schedule.** The `every_amount` loop with `places = s` (analytical) or d (contractual,
+   `every_amount`). In advance: rows at time k − 1; the first amortising row with interest 0;
+   interest-only rows with round(w × D); the last amortising row with round(i × D_(n−1)) +
+   round(w × B) and principal D_(n−1) − B; the maturity row at t = n. Every amount is an
+   integer of units, totals included: the identities are exact by construction (R42 (a), (b))
+   and everything fits at s0 in the cases of R42 (c), so the totals need no separate rule.
+3. **Number of instalments.** The decision of R36 unchanged in both regimes (decision B8); the
+   final instalment b_N rounded once to the grid.
+4. **Financial equivalence (R48).** Not computed by the engine: a property of the construction,
+   tested on exact fractions (AC48).
+5. **Warning (R50).** Raised once per result of the three methods, at the rate field, when the
+   periodic rate as used is below zero.
+
+### Test strategy
+- **Reference first.** `scripts/reference_loans.py` gains exact-rational functions written from
+  R39 to R53 without reading the Rust code: the scale, the schedule on a grid (both regimes,
+  both timings, every type, grace periods, balloon amounts, interest in advance, maturity row),
+  the present value of R48, the analytical instalment and final instalment. They reproduce the
+  eight hand derivations of the amendment exactly before any golden case is written.
+- **Golden cases.** New files only for AC33 to AC36, AC40 and AC44 to AC47, tolerance 0.
+  Existing files change only through the two lists of task T38 and the maintainer's yes for the
+  named files, made by the orchestrator (AGENTS.md).
+- **Properties** in `crates/fairmark-core/tests/loans_regimes.rs` (AC37, AC38, AC48, AC50,
+  AC52), exact values in `tests/exact_values.rs` (AC42), the seeded comparison in
+  `python/tests/test_reference_loans.py` (AC34, AC43, AC48, both regimes).
+- **Contract cases** for the conventions, the output fields and the absence of conformity claims
+  (AC41); the text of `FM-W024` (AC36).
+- **Accuracy measurement**: the final adjustment of the analytical regime on the seeded grid,
+  against the bound u × Σ (1 + i)^m, recorded on the methodology page (AC9 restated).
+
+### Documentation
+- The three methodology pages: the two regimes (and the two modes of the contractual schedule)
+  with a worked example each (the derivations of the amendment), the scale and its rule,
+  schedules in advance with interest in advance and the maturity row, the financial equivalence,
+  the list of guarantees at a negative rate (R50), the sources in one line each (ADR 0018), only
+  verified ones (decision B14); no conformity claim.
+- `docs/en/reference/migration.md`: one section per new method version, with the mapping of
+  version 5 inputs to the regimes, the change of R44 and the golden cases that changed.
+- `docs/en/reference/errors.md`: `FM-W024`; `FM-E001` no longer lists timing `due` for the
+  schedule. Release note fragments `changes/580.*.md` and their Italian translations; the
+  Italian edition of every page; `i18n/glossary.yaml` (regime terms, interest in advance).
+
+### Risks
+- **Every existing input refused** (decision B1): agents and notebooks break loudly. The
+  migration guide and the `FM-E001` fix carry the one-line remedy.
+- **Balloon amount in advance** (R44): a numerical change of `loans.instalment` derived by the
+  spec writer; implemented only once the maintainer confirms it.
+- **Final adjustment larger than in version 5** under `analytical` on long loans at high rates:
+  s now also loses the digits of n (decision B4), and rounding every interest to s places adds
+  up to u per period, compounded. Measured and documented, not hidden.
+- **Interest in advance below −50% a period**: |w| > 1, outside proof (c) of R42; an amount
+  that does not fit is `FM-E008`. Rare, documented, tested at the boundary.
+- **Maturity row**: a schedule in advance with a principal left at t = n − 1 has n + 1 rows; a
+  consumer that assumes n rows must read `period` and `time`. Stated in the schema and the
+  migration guide.
+- **Scale at the top of the range**: q ≥ 28 gives s = 0, and amounts above 2^96 − 1 units are
+  `FM-E008`, as today.
