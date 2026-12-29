@@ -216,7 +216,7 @@ One task per commit, scope `loans`.
   when AC51 holds and CI's immutability check of earlier snapshots passes [R52, AC51]
 
 ### Adapters and docs
-- [ ] T48 [P] Python helpers: required `regime` in the three helpers, `rounding_applies_to`
+- [x] T48 [P] Python helpers: required `regime` in the three helpers, `rounding_applies_to`
   kept, `decimal_places` and `rounding_mode` in the number of instalments helper,
   `timing="due"` with every type in the schedule helper; nothing removed. Done when the helper
   tests and the docs snippets pass [R38, R39, R46]

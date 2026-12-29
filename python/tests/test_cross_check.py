@@ -205,7 +205,12 @@ def test_loan_instalments_agree_with_numpy_financial() -> None:
         balloon = principal * Decimal(LOANS_RNG.randrange(0, 50)) / 100
         for timing, when in (("ordinary", "end"), ("due", "begin")):
             ours = fm.loans.instalment(
-                principal, n, periodic_rate=i, balloon_amount=balloon, timing=timing
+                principal,
+                n,
+                periodic_rate=i,
+                balloon_amount=balloon,
+                timing=timing,
+                regime="analytical",
             ).instalment  # type: ignore[arg-type]
             theirs = -npf.pmt(float(i), n, float(principal), -float(balloon), when)
             assert close(ours, theirs), f"{principal} {i} {n} {balloon} {timing}"
@@ -215,11 +220,13 @@ def test_number_of_instalments_agrees_with_numpy_financial() -> None:
     """SPEC-0009 AC3: numpy_financial.nper on ten random loans, both timings."""
     for _ in range(10):
         principal, i, n = random_loan()
-        instalment = fm.loans.instalment(principal, n, periodic_rate=i, timing="ordinary")
+        instalment = fm.loans.instalment(
+            principal, n, periodic_rate=i, timing="ordinary", regime="analytical"
+        )
         payment = instalment.instalment * Decimal("1.05")
         for timing, when in (("ordinary", "end"), ("due", "begin")):
             ours = fm.loans.number_of_instalments(
-                principal, payment, periodic_rate=i, timing=timing
+                principal, payment, periodic_rate=i, timing=timing, regime="analytical"
             ).exact_number_of_periods  # type: ignore[arg-type]
             theirs = float(npf.nper(float(i), -float(payment), float(principal), 0, when))
             assert close(ours, theirs), f"{principal} {i} {payment} {timing}"
@@ -245,7 +252,12 @@ def test_french_schedule_agrees_with_numpy_financial() -> None:
     for _ in range(50):
         principal, i, n = random_loan()
         schedule = fm.loans.amortisation_schedule(
-            principal, n, periodic_rate=i, amortisation_type="french", timing="ordinary"
+            principal,
+            n,
+            periodic_rate=i,
+            amortisation_type="french",
+            timing="ordinary",
+            regime="analytical",
         )
         for row in schedule.rows:
             k = row["period"]

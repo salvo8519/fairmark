@@ -29,6 +29,25 @@ ref = importlib.util.module_from_spec(_spec)
 sys.modules["ref_loans"] = ref  # dataclasses resolve annotations through sys.modules
 _spec.loader.exec_module(ref)
 
+
+def run_loan(method: str, payload: dict[str, Any]) -> Any:
+    """`fm.run` with the regime of SPEC-0009 Amendment B (R38) and the mapping of its migration
+    for the inputs of these tests written before it: `rounding` given is the contractual
+    regime, with `applies_to` `constant_amount` in a schedule where versions 4 and 5 applied it
+    by default; no `rounding` is the analytical regime. A regime given is kept."""
+    if method.startswith("loans.") and "regime" not in payload:
+        payload = dict(payload)
+        rounding = payload.get("rounding")
+        payload["regime"] = "contractual" if rounding is not None else "analytical"
+        if (
+            rounding is not None
+            and method == "loans.amortisation_schedule"
+            and "applies_to" not in rounding
+        ):
+            payload["rounding"] = {**rounding, "applies_to": "constant_amount"}
+    return fm.run(method, payload)
+
+
 RNG = random.Random(20261108)
 TOL = D("1e-18")
 # Schedule rows: the engine carries 28 significant digits and an error in the instalment grows
@@ -60,7 +79,7 @@ def test_instalments_and_terms_match_the_reference() -> None:
         n = RNG.randrange(1, longest + 1)
         balloon = principal * D(RNG.randrange(0, 60)) / 100
         timing = RNG.choice(["ordinary", "due"])
-        got = fm.run(
+        got = run_loan(
             "loans.instalment",
             {
                 "principal": str(principal),
@@ -75,7 +94,7 @@ def test_instalments_and_terms_match_the_reference() -> None:
         assert abs(got.instalment - want) < TOL, (form, principal, n, balloon, timing)
         if balloon == 0 and i > 0:
             payment = (want * D("1.03")).quantize(D("0.01"))
-            term = fm.run(
+            term = run_loan(
                 "loans.number_of_instalments",
                 {
                     "principal": str(principal),
@@ -118,7 +137,7 @@ def test_schedules_match_the_reference_row_by_row(kind: str) -> None:
             payload["rounding"] = {"decimal_places": rounding[0], "mode": rounding[1]}
         want = ref.schedule(principal, i, n, kind, grace, balloon, rounding)
         try:
-            got = fm.run("loans.amortisation_schedule", payload)
+            got = run_loan("loans.amortisation_schedule", payload)
         except fm.FairmarkError as err:
             assert err.code == "FM-E023" and want.error == "FM-E023", payload
             continue
@@ -179,7 +198,7 @@ def test_every_amount_schedules_equal_the_exact_reference(kind: str) -> None:
             Fraction(principal), i, n, kind, places, mode, grace, balloon
         )
         try:
-            got = fm.run("loans.amortisation_schedule", payload)
+            got = run_loan("loans.amortisation_schedule", payload)
         except fm.FairmarkError as err:
             assert err.code == want.error, (payload, err.code, want.error)
             refused += 1
@@ -242,7 +261,7 @@ def test_f6_amounts_beyond_a_decimal_are_refused(
         "rounding": {"decimal_places": places, "mode": "half_up", "applies_to": "every_amount"},
     }
     with pytest.raises(fm.FairmarkError) as refused:
-        fm.run("loans.amortisation_schedule", payload)
+        run_loan("loans.amortisation_schedule", payload)
     report = refused.value.report
     assert refused.value.code == "FM-E008"
     assert report["pointer"] == "/principal"
@@ -258,7 +277,7 @@ def test_f6_large_amounts_within_a_decimal_are_exact() -> None:
     equals the exact reference."""
     principal, rate, n = "90000000000000000000", "0.0001", 300
     want = ref.schedule_every_amount(Fraction(principal), Fraction(rate), n, "french", 6, "half_up")
-    got = fm.run(
+    got = run_loan(
         "loans.amortisation_schedule",
         {
             "principal": principal,
@@ -326,7 +345,7 @@ class Bound:
 
 
 def engine(method: str, payload: dict[str, Any]) -> dict[str, Any]:
-    value: dict[str, Any] = fm.run(method, payload).raw["value"]
+    value: dict[str, Any] = run_loan(method, payload).raw["value"]
     return value
 
 
@@ -453,7 +472,7 @@ EIGHTY = Context(prec=80)
 
 def schedule_rows(payload: dict[str, Any]) -> Any:
     """A schedule in arrears; French unless `payload` names the type."""
-    return fm.run(
+    return run_loan(
         "loans.amortisation_schedule",
         {"timing": "ordinary", "amortisation_type": "french", **payload},
     )
@@ -484,58 +503,70 @@ def test_s4_principal_portions_of_the_360_period_case() -> None:
 
 
 @pytest.mark.parametrize(
-    ("rate", "periods", "stated"),
-    [("0.005", 360, "3E-23"), ("0.001", 10000, "5E-20"), ("0.25", 100, "6.8E-15")],
+    ("rate", "periods", "expected"),
+    [
+        ("0.005", 360, "0.00000000000000000177"),
+        ("0.001", 10000, "0.000000000007716797"),
+        ("0.25", 100, "0.00000000002624622067"),
+        ("0.019", 1200, "-0.0000000051367690377"),
+        ("0.05", 470, "-0.00000000038358458914"),
+    ],
 )
-def test_s4_final_adjustment_without_rounding(rate: str, periods: int, stated: str) -> None:
-    """The final adjustment of a French schedule of 150,000 without rounding, as stated: since
-    version 5 (issue #561) the figures of a simulation in Python `fractions` of the rows, each
-    amount rounded once and each closing balance P less the principal portions so far
-    (2.77E-23, 5.424031E-20, 6.847544973E-15); version 4 gave 3E-22, 8E-19 and 1.3E-14."""
-    out = schedule_rows(
-        {"principal": "150000", "periodic_rate": rate, "number_of_instalments": periods}
-    )
-    digits = len(stated.split("E")[0].replace(".", "")) - 1
-    assert f"{abs(out.final_adjustment):.{digits}E}" == stated, out.final_adjustment
-
-
-@pytest.mark.parametrize(("rate", "periods"), [("0.019", 1200), ("0.05", 470)])
-def test_s4_final_adjustment_below_1e_18_while_the_growth_is_at_most_1e10(
-    rate: str, periods: int
+def test_s4_final_adjustment_of_the_analytical_regime(
+    rate: str, periods: int, expected: str
 ) -> None:
-    principal = D(150_000)
-    with localcontext(EIGHTY):
-        assert (1 + D(rate)) ** periods <= D("1e10")
+    """AC9 restated for version 6 (SPEC-0009 Amendment B, Migration impact): the final
+    adjustment of a French schedule of 150,000 without rounding, now analytical, is a whole
+    multiple of the unit of its scale, from the exact reference (`schedule_exact`), and at most
+    u x the sum of (1 + i)^m over the periods (plus one unit for the rounding of the
+    instalment). Version 5, at 28 significant digits, gave 2.77E-23, 5.424031E-20 and
+    6.847544973E-15 for the first three and below 10^-18 of the principal for the next two;
+    the analytical regime keeps the identities exact at the cost of a larger final adjustment
+    on long loans."""
+    want = ref.schedule_exact(F(150000), F(rate), periods, "french")
+    assert ref.decimal_text(want.final_adjustment) == expected
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": rate, "number_of_instalments": periods}
     )
-    assert abs(out.final_adjustment) < D("1e-18") * principal, out.final_adjustment
+    assert Fraction(out.final_adjustment) == want.final_adjustment
+    assert want.scale is not None
+    unit = Fraction(1, 10**want.scale.s)
+    growth = sum((1 + F(rate)) ** m for m in range(periods))
+    assert abs(want.final_adjustment) <= unit * (growth + 1)
 
 
-def test_s4_final_adjustment_beyond_the_range() -> None:
-    """About -11 at 5% over 1,200 periods, where (1 + i)^n is about 2.7 x 10^25: since version 5
-    (issue #561) -11.2829732488066003778435622, the simulation in Python `fractions` of the rows
-    (version 4, which rounded each balance from the one before it: about 397)."""
+def test_s4_principal_portions_of_zero_at_a_long_horizon() -> None:
+    """150,000 at 5% over 1,200 periods, analytical: the exact level instalment exceeds 7,500
+    by about 3 x 10^-22, below one unit of the scale (10^-19), so the instalment is 7,500, every
+    principal portion before the last is 0 and the last row repays 150,000: the final
+    adjustment is 150000 and a convention names the periods of zero principal (R41; version 5,
+    at 28 significant digits: -11.2829732488066003778435622; exact reference)."""
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": "0.05", "number_of_instalments": 1200}
     )
-    assert out.final_adjustment == D("-11.2829732488066003778435622"), out.final_adjustment
+    assert out.final_adjustment == D("150000"), out.final_adjustment
+    assert any("principal portions of zero: 1199 periods" in c for c in out.conventions)
 
 
 SCHEDULE_SEED = 20261219
 SCHEDULES = 200
 # The bounds stated by the page, by class of the periodic rate i and of (1 + i)^-n.
-PV_AT_NON_NEGATIVE_RATES = D("5e-26")
-PV_AT_NEGATIVE_RATES = D("1e-19")
+# Version 6 (SPEC-0009 Amendment B): the schedules without rounding are analytical, each
+# amount rounded once to the scale, and the present value of the rows differs from the
+# principal by the discounted net rounding of interest (R48): measured 3.9 x 10^-23 and
+# 6.3 x 10^-15 on this seed (version 5, at 28 significant digits: 5 x 10^-26 and 10^-19).
+PV_AT_NON_NEGATIVE_RATES = D("4e-23")
+PV_AT_NEGATIVE_RATES = D("7e-15")
 
 
 def test_s4_present_value_of_the_rows_equals_the_principal() -> None:
     """On 200 seeded schedules without rounding (the three types, grace periods and balloon
     amounts, 1 to 3,000 periods, periodic rates from -4.99% to 4.99% and of +-10^-9 to
     +-10^-7), the present value of the instalments at the periodic rate, recomputed at 80
-    digits from the rows as returned, against the principal: within 5 x 10^-26 of the
-    principal at a rate of zero or above; within 10^-19 at a negative rate while
-    (1 + i)^-n <= 10^10. Beyond that no bound is asserted (the pinned case below)."""
+    digits from the rows as returned, against the principal: within 4 x 10^-23 of the
+    principal at a rate of zero or above; within 7 x 10^-15 at a negative rate while
+    (1 + i)^-n <= 10^10, the analytical regime of version 6 (R48: the discounted net rounding
+    of interest). Beyond that no bound is asserted (the pinned case below)."""
     rng = random.Random(SCHEDULE_SEED)
     worst = {"non-negative": D(0), "negative, inside": D(0)}
     counts = {"non-negative": 0, "negative, inside": 0, "negative, beyond": 0, "refused": 0}
@@ -565,8 +596,10 @@ def test_s4_present_value_of_the_rows_equals_the_principal() -> None:
         try:
             out = schedule_rows(payload)
         except fm.FairmarkError as error:
-            # A negative rate whose values exceed the decimal range: FM-E008, not a guess.
-            assert error.code == "FM-E008" and i < 0, (payload, error.code)
+            # A negative rate whose values exceed the decimal range (FM-E008), or whose
+            # instalment at the analytical scale overshoots the balance (FM-E023, R21, R41):
+            # refused, never a guess.
+            assert error.code in ("FM-E008", "FM-E023") and i < 0, (payload, error.code)
             counts["refused"] += 1
             continue
         total, factor = present_value_of_instalments(out.rows, i)
@@ -590,7 +623,9 @@ def test_s4_present_value_of_the_rows_equals_the_principal() -> None:
 def test_s4_present_value_of_the_rows_beyond_the_range() -> None:
     """Fixed amortisation of 150,000 at -4.83% over 2,017 periods: (1 + i)^-n is about
     2.3 x 10^43 and the present value of the rows differs from the principal by about
-    9.3 x 10^10 times the principal (1.3 x 10^13 in version 4, issue #561)."""
+    3.1 x 10^18 times the principal in the analytical regime of version 6, the rounding of each
+    amount to the scale 19 amplified by those factors (R48, R50; version 5 at 28 significant
+    digits: 9.3 x 10^10, version 4: 1.3 x 10^13)."""
     principal, i = D(150_000), D("-0.0483")
     out = schedule_rows(
         {
@@ -604,7 +639,7 @@ def test_s4_present_value_of_the_rows_beyond_the_range() -> None:
     with localcontext(EIGHTY):
         assert f"{factor:.1E}" == "2.3E+43", factor
         relative = abs(total - principal) / principal
-        assert f"{relative:.1E}" == "9.3E+10", relative
+        assert f"{relative:.1E}" == "3.1E+18", relative
 
 
 TERM_SEED = 20261217
@@ -650,7 +685,7 @@ def test_s4_exact_number_of_periods_against_80_digits() -> None:
                 if timing == "due":
                     a /= 1 + i
             a = a.quantize(D("0.000001"), rounding=ROUND_CEILING)
-        out = fm.run(
+        out = run_loan(
             "loans.number_of_instalments",
             {
                 "principal": str(principal),
@@ -677,7 +712,7 @@ def test_s4_exact_number_of_periods_when_the_instalment_barely_covers_the_intere
     instalment left after the interest (SPEC-0009 R36), so it is within one unit of its last
     digit, 10^-25; the form with the quotient P' / A rounded first differed by 3.3 x 10^-19."""
     principal, i, a = D("829357.22"), D("0.0069"), D("5683.35")
-    out = fm.run(
+    out = run_loan(
         "loans.number_of_instalments",
         {
             "principal": str(principal),
@@ -732,7 +767,7 @@ def test_s3_final_instalment_against_the_exact_recurrence() -> None:
             if rng.random() < 0.5:
                 a = a.quantize(D("0.000001"), rounding=ROUND_CEILING)
         a = Context(prec=28).plus(a)
-        out = fm.run(
+        out = run_loan(
             "loans.number_of_instalments",
             {
                 "principal": str(principal),
@@ -766,7 +801,7 @@ def test_s3_final_instalment_of_10000_periods_at_a_small_negative_rate() -> None
     holds the recurrence exactly and rounds once: 9.999999500050008328333749611, the exact
     recurrence of Python `fractions` rounded once (issue #561)."""
     principal, i, a = D("100000"), D("-0.00000000001"), D("9.999999500050008328333750125")
-    out = fm.run(
+    out = run_loan(
         "loans.number_of_instalments",
         {
             "principal": str(principal),
@@ -848,7 +883,7 @@ def test_ac3_an_instalment_rounded_to_its_last_digit_gives_back_its_number_of_in
                 "payment_frequency": rng.choice(FREQUENCIES),
             }
         try:
-            given = fm.run(
+            given = run_loan(
                 "loans.instalment",
                 {
                     "principal": str(principal),
@@ -878,7 +913,7 @@ def test_ac3_an_instalment_rounded_to_its_last_digit_gives_back_its_number_of_in
             **form,
         }
         try:
-            out = fm.run("loans.number_of_instalments", payload)
+            out = run_loan("loans.number_of_instalments", payload)
         except fm.FairmarkError as error:
             assert error.code in ("FM-E021", "FM-E001"), (payload, error)
             i = given.value["periodic_rate"]
@@ -1270,8 +1305,8 @@ def test_ac34_the_analytical_instalment_is_the_regular_instalment_of_its_schedul
             "balloon_amount": balloon,
             "regime": "analytical",
         }
-        level = fm.run("loans.instalment", common)
-        plan = fm.run("loans.amortisation_schedule", {**common, "amortisation_type": "french"})
+        level = run_loan("loans.instalment", common)
+        plan = run_loan("loans.amortisation_schedule", {**common, "amortisation_type": "french"})
         assert level.value["scale"] == plan.value["scale"], common
         # The first row is the regular instalment, but the only row of one period in arrears
         # also repays the balloon amount.
@@ -1328,7 +1363,7 @@ def test_ac48_the_schedules_returned_are_equivalent_up_to_their_rounding() -> No
         exact = ref.schedule_exact(principal, i, n, kind, **kw, exact_plan=True)
         assert ref.present_value_exact(exact.rows, i) == principal, payload
         try:
-            got = fm.run("loans.amortisation_schedule", payload)
+            got = run_loan("loans.amortisation_schedule", payload)
         except fm.FairmarkError as err:
             assert err.code == want.error, (payload, err.code, want.error)
             continue
@@ -1374,7 +1409,7 @@ def _round_trip(regime: str, count: int) -> dict[str, Any]:
         if regime == "contractual":
             extra["rounding"] = rounding
         try:
-            given = fm.run(
+            given = run_loan(
                 "loans.instalment",
                 {
                     "principal": principal,
@@ -1390,7 +1425,7 @@ def _round_trip(regime: str, count: int) -> dict[str, Any]:
         if a <= 0:
             continue
         try:
-            out = fm.run(
+            out = run_loan(
                 "loans.number_of_instalments",
                 {
                     "principal": principal,

@@ -18,6 +18,7 @@ BAD_LOAN = {
     "number_of_instalments": 0,
     "timing": "ordinary",
     "periodic_rate": "0.01",
+    "regime": "analytical",
 }
 
 
