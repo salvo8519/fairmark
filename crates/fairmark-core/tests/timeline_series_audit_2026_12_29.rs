@@ -127,3 +127,123 @@ fn every_growth_basis_and_count_error_carries_its_fix() {
     fix_as_in_message(entry);
     assert_eq!(entry["fix"], "give 2 rates");
 }
+/// An error entry states `expected` and its `fix`, and its message names no Rust type and
+/// ends with the same range.
+fn states_range(entry: &Value, reason: &str, expected: &str, fix: &str) {
+    assert_eq!(entry["code"], "FM-E001", "{entry:#}");
+    assert_eq!(entry["reason"], reason, "{entry:#}");
+    assert_eq!(entry["expected"], json!([expected]), "{entry:#}");
+    assert_eq!(entry["fix"], fix, "{entry:#}");
+    let message = entry["message"].as_str().unwrap();
+    assert!(
+        message.ends_with(&format!(", expected {expected}")),
+        "{message}"
+    );
+    for rust in ["u32", "u64", "0 or more"] {
+        assert!(!message.contains(rust), "{message}");
+    }
+}
+
+// ------------------------------------------------------------- finding 1: integers beyond u32
+
+/// `number_of_periods` beyond a whole number of the reader (−1, 2^32) states the range of the
+/// method, from 1 to 10000, as its check does for 0 and 10001 (R7, R14).
+#[test]
+fn a_number_of_periods_beyond_the_reader_states_the_range_of_the_method() {
+    for n in [json!(-1), json!(4_294_967_296_u64)] {
+        let r = report("dates.schedule", &schedule("number_of_periods", n.clone()));
+        states_range(
+            at(&r, "/number_of_periods"),
+            "range",
+            "a whole number from 1 to 10000",
+            "give a whole number from 1 to 10000",
+        );
+        let input = json!({"base_value": "1", "base_period": "period_0",
+            "growth": {"constant": {"growth": "0.1"}},
+            "timeline": {"periods": {"number_of_periods": n}}});
+        let r = report("series.project", &input);
+        states_range(
+            at(&r, "/timeline/periods/number_of_periods"),
+            "range",
+            "a whole number from 1 to 10000",
+            "give a whole number from 1 to 10000",
+        );
+    }
+}
+
+/// A negative `period_months` states the range of the method's own check of 0, a positive
+/// whole number of months (R3).
+#[test]
+fn a_negative_period_months_states_the_range_of_the_method() {
+    let zero = report("dates.schedule", &schedule("period_months", json!(0)));
+    let zero = at(&zero, "/period_months");
+    for p in [json!(-3), json!(-1)] {
+        let r = report("dates.schedule", &schedule("period_months", p));
+        let entry = at(&r, "/period_months");
+        states_range(
+            entry,
+            "range",
+            "a whole number of months, 1 or more",
+            zero["fix"].as_str().unwrap(),
+        );
+        assert_eq!(entry["expected"], zero["expected"]);
+    }
+    let input = json!({"base_value": "1", "base_period": "period_0",
+        "growth": {"constant": {"growth": "0.1"}}, "growth_basis": "per_period",
+        "timeline": {"schedule": {"start_date": "2025-01-31", "period_months": -3,
+                                  "number_of_periods": 2}},
+        "timing": "end_of_period"});
+    let r = report("series.project", &input);
+    assert_eq!(
+        at(&r, "/timeline/schedule/period_months")["expected"],
+        json!(["a whole number of months, 1 or more"])
+    );
+}
+
+/// A `period_months` above the largest whole number the reader holds: the method accepts every
+/// positive number up to it (R3, R7), so the range is from 1 to 4294967295, never "0 or more".
+#[test]
+fn a_period_months_above_the_reader_states_its_upper_limit() {
+    let r = report(
+        "dates.schedule",
+        &schedule("period_months", json!(4_294_967_296_u64)),
+    );
+    states_range(
+        at(&r, "/period_months"),
+        "range",
+        "a whole number from 1 to 4294967295",
+        "give a whole number from 1 to 4294967295",
+    );
+}
+
+/// A number written as text at a bounded whole-number field is a wrong type, with the range of
+/// the method.
+#[test]
+fn a_whole_number_as_text_states_the_range_of_the_method() {
+    let r = report("dates.schedule", &schedule("number_of_periods", json!("3")));
+    let entry = at(&r, "/number_of_periods");
+    assert_eq!(entry["reason"], "type", "{entry:#}");
+    assert_eq!(entry["expected"], json!(["a whole number from 1 to 10000"]));
+    assert_eq!(entry["fix"], "give a whole number from 1 to 10000");
+}
+
+/// The other methods with a whole-number field state their own range too, never one their
+/// checks contradict: periods of an annuity from 1 to 10000, decimal places of a loan from 0 to
+/// 6, the iterations of a goal seek from 1 to its limit.
+#[test]
+fn every_method_states_the_range_of_its_own_whole_number_fields() {
+    let annuity = json!({"payment": "1", "rate": "0.1", "periods": -1, "timing": "ordinary"});
+    let r = report("tvm.annuity", &annuity);
+    states_range(
+        at(&r, "/periods"),
+        "range",
+        "a whole number from 1 to 10000",
+        "give a whole number from 1 to 10000",
+    );
+    let loan = json!({"principal": "1000", "periodic_rate": "0.01", "number_of_instalments": 12,
+        "timing": "ordinary", "rounding": {"decimal_places": -1, "mode": "half_up"}});
+    let r = report("loans.instalment", &loan);
+    let entry = at(&r, "/rounding/decimal_places");
+    assert_eq!(entry["expected"], json!(["a whole number from 0 to 6"]), "{entry:#}");
+    assert_eq!(entry["reason"], "range");
+}

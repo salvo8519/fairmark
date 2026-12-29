@@ -1226,6 +1226,8 @@ fn reading_errors(
     refused.extend(replaced.iter().filter_map(|t| pointer(t)));
     for error in errors {
         let error = with_enumeration_values(renamed(error, &renames), &value, &walk);
+        let as_read = reads.then_some((repairs.as_slice(), replaced.as_slice()));
+        let error = whole_number_range(error, &value, as_read, &walk, reading);
         let d = error.details();
         // An error met before the reading found that its object is refused as a whole (a
         // choice given two keys, read in the order of the keys) is dropped like those met after:
@@ -1331,18 +1333,8 @@ fn method_errors(
     walk: &UnknownKeys<'_>,
     reading: &Reading<'_>,
 ) -> Vec<FairmarkError> {
-    let mut v = value.clone();
-    for (tokens, reason) in repairs {
-        if !repair(&mut v, tokens, *reason, walk) {
-            return Vec::new();
-        }
-    }
-    for tokens in replaced {
-        if !repair(&mut v, tokens, Some(Reason::Type), walk) {
-            return Vec::new();
-        }
-    }
-    let Some(errors) = (reading.check)(&v) else {
+    let Some(errors) = repaired(value, repairs, replaced, walk).and_then(|v| (reading.check)(&v))
+    else {
         return Vec::new();
     };
     errors
@@ -1361,6 +1353,176 @@ fn method_errors(
                     .any(|p| refused.iter().any(|r| related(p, r)))
         })
         .collect()
+}
+
+/// The input with every refused value replaced by one its schema accepts, as the method's own
+/// checks read it; `None` when a value cannot be replaced.
+fn repaired(
+    value: &Value,
+    repairs: &[(Vec<String>, Option<Reason>)],
+    replaced: &[Vec<String>],
+    walk: &UnknownKeys<'_>,
+) -> Option<Value> {
+    let mut v = value.clone();
+    for (tokens, reason) in repairs {
+        if !repair(&mut v, tokens, *reason, walk) {
+            return None;
+        }
+    }
+    for tokens in replaced {
+        if !repair(&mut v, tokens, Some(Reason::Type), walk) {
+            return None;
+        }
+    }
+    Some(v)
+}
+
+/// Where a whole number given at a whole-number field lies against the range of its type.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Beyond {
+    /// Below 0.
+    Below,
+    /// Above the largest value of the type.
+    Above,
+}
+
+/// The range of a whole-number field of the schema: its `minimum`, its `maximum` when the
+/// schema states one, and the largest value of its type (`format`). `None` for a type whose
+/// largest value depends on the platform (`uint`, `usize`), which no input has.
+struct WholeNumberField {
+    minimum: u64,
+    maximum: Option<u64>,
+    type_maximum: u64,
+}
+
+impl WholeNumberField {
+    fn of(schema: &Value) -> Option<Self> {
+        let type_maximum = match schema.get("format").and_then(Value::as_str)? {
+            "uint8" => u64::from(u8::MAX),
+            "uint16" => u64::from(u16::MAX),
+            "uint32" => u64::from(u32::MAX),
+            "uint64" => u64::MAX,
+            _ => return None,
+        };
+        Some(Self {
+            minimum: schema.get("minimum").and_then(Value::as_u64).unwrap_or(0),
+            maximum: schema.get("maximum").and_then(Value::as_u64),
+            type_maximum,
+        })
+    }
+
+    /// Where the JSON number `node` lies, when it is a whole number beyond the type.
+    fn beyond(&self, node: &Value) -> Option<Beyond> {
+        let Value::Number(n) = node else {
+            return None;
+        };
+        let text = n.to_string();
+        let (negative, digits) = match text.strip_prefix('-') {
+            Some(digits) => (true, digits),
+            None => (false, text.as_str()),
+        };
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        if negative {
+            return digits.bytes().any(|b| b != b'0').then_some(Beyond::Below);
+        }
+        match digits.parse::<u128>() {
+            Ok(v) if v <= u128::from(self.type_maximum) => None,
+            _ => Some(Beyond::Above),
+        }
+    }
+
+    /// The range the schema states, in words: the largest value of the type is named only for
+    /// a number above it, when the schema states no maximum.
+    fn words(&self, beyond: Option<Beyond>) -> String {
+        match (self.maximum, beyond) {
+            (Some(max), _) => format!("a whole number from {} to {max}", self.minimum),
+            (None, Some(Beyond::Above)) => {
+                format!("a whole number from {} to {}", self.minimum, self.type_maximum)
+            }
+            (None, _) => format!("a whole number of {} or more", self.minimum),
+        }
+    }
+}
+
+/// A whole number refused by `serde` at a whole-number field, below 0 or above the largest
+/// value of its type, or a value of another kind there, states the range of the method, not the
+/// range of the Rust type (SPEC-0010 R3, R7, R24; audit of 2026-12-29, issue #600): the
+/// accepted values and the fix of the method's own check of the field, which states one range
+/// per field (maintainer decision of 2026-12-21). That check is run on the input as the method
+/// reads it ([`repaired`], given by `as_read`), with the field set to the nearest value its type holds on the same
+/// side: 0 for a negative number, the largest value for a larger number; for a value of another
+/// kind, 0 and then the largest value. When the check accepts that value, or the input cannot be
+/// read, the range of the schema is stated. The condition and its code are those of the
+/// reading; a whole number is refused for its range (`range`), any other kind for its type.
+fn whole_number_range(
+    error: FairmarkError,
+    value: &Value,
+    as_read: Option<(&[(Vec<String>, Option<Reason>)], &[Vec<String>])>,
+    walk: &UnknownKeys<'_>,
+    reading: &Reading<'_>,
+) -> FairmarkError {
+    let d = error.details();
+    if d.expected != [UNSIGNED] || !matches!(d.reason, Some(Reason::Range | Reason::Type)) {
+        return error;
+    }
+    let Some(at) = d.pointer else {
+        return error;
+    };
+    // The text of `serde` after the pointer: "invalid value: integer `-3`, expected u32".
+    let message = error.to_string();
+    let Some((given, _)) = message
+        .strip_prefix(&format!("invalid input at `{at}`: "))
+        .and_then(|detail| detail.rsplit_once(", expected "))
+    else {
+        return error;
+    };
+    let tokens = tokens_of(&at);
+    let Some(field) = walk
+        .schema_at(&tokens, value)
+        .and_then(|schema| WholeNumberField::of(&schema))
+    else {
+        return error;
+    };
+    let beyond = value.pointer(&at).and_then(|node| field.beyond(node));
+    let substitutes: &[u64] = match beyond {
+        Some(Beyond::Below) => &[0, field.type_maximum],
+        Some(Beyond::Above) => &[field.type_maximum],
+        None => &[0, field.type_maximum],
+    };
+    let method = as_read.and_then(|(repairs, replaced)| {
+        let input = repaired(value, repairs, replaced, walk)?;
+        substitutes.iter().find_map(|&substitute| {
+            let mut input = input.clone();
+            *input.pointer_mut(&at)? = Value::from(substitute);
+            (reading.check)(&input)?.into_iter().find_map(|e| {
+                let d = e.details();
+                let own = d.pointer.as_deref() == Some(at.as_str())
+                    && d.reason == Some(Reason::Range)
+                    && d.expected.len() == 1;
+                own.then(|| {
+                    let expected = d.expected[0].clone();
+                    let fix = d.fix.unwrap_or_else(|| format!("give {expected}"));
+                    (expected, fix)
+                })
+            })
+        })
+    });
+    let (expected, fix) = method.unwrap_or_else(|| {
+        let words = field.words(beyond);
+        let fix = format!("give {words}");
+        (words, fix)
+    });
+    let reason = if beyond.is_some() {
+        Reason::Range
+    } else {
+        d.reason.unwrap_or(Reason::Type)
+    };
+    at_error(&tokens, format!("{given}, expected {expected}"))
+        .because(reason)
+        .expected([expected])
+        .fix(fix)
 }
 
 /// True when one pointer names the other or a value within it.

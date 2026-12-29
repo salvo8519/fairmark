@@ -303,12 +303,13 @@ fn type_errors_describe_the_form_in_plain_words() {
     input["periods"] = json!(-1);
     let r = report("tvm.annuity", &input);
     assert_eq!(r["reason"], "range", "{r:#}");
-    assert_eq!(r["expected"], json!(["a whole number of 0 or more"]));
+    // The range of the method's own check of the field (audit of 2026-12-29, issue #600).
+    assert_eq!(r["expected"], json!(["a whole number from 1 to 10000"]));
     let mut input = annuity();
     input["periods"] = json!("2");
     let r = report("tvm.annuity", &input);
     assert_eq!(r["reason"], "type");
-    assert_eq!(r["expected"], json!(["a whole number of 0 or more"]));
+    assert_eq!(r["expected"], json!(["a whole number from 1 to 10000"]));
     let r = report("tvm.npv", &json!({"rate": "0.1", "cash_flows": "1"}));
     assert_eq!(r["expected"], json!(["a list"]), "{r:#}");
     for e in [&r["expected"][0], &r["fix"]] {
