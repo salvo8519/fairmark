@@ -186,7 +186,7 @@ able to state which one applies and see it in the audit trail.
 ## Conventions and parameters
 | Convention | Options | Default | Source |
 | --- | --- | --- | --- |
-| Rate form | (a) annual borrowing rate with compounding and payment frequency, or (b) periodic rate | exactly one, required | Directive (EU) 2023/2225 Art. 3(8): rate "applied on an annual basis"; `tvm.annuity` |
+| Rate form | (a) annual borrowing rate with compounding and payment frequency, or (b) periodic rate | exactly one, required | `tvm.annuity`; Fairmark convention |
 | Source compounding of the rate (form a) | annual, semi_annual, quarterly, monthly, continuous | required, no default | SPEC-0002 R3; constitution III |
 | Payment frequency (form a) | annual, semi_annual, quarterly, monthly | required | Regulation (EU) 2016/867, "payment frequency" |
 | Periodic rate (form a) | equivalent rate with compounding = payment frequency, divided by payments per year | fixed | SPEC-0002 `rates.convert` |
@@ -197,7 +197,7 @@ able to state which one applies and see it in the audit trail.
 | Rounding | none, or decimal places 0 to 6 with an explicit mode half_up or half_even; applies to the amount the schedule type keeps constant (instalment, or principal portion for a fixed amortisation schedule) | none | practice varies: an explicit input |
 | Final adjustment | last principal portion = opening balance of the last period | always applied, reported | this spec (R20) |
 | Future value sign convention | same sign accumulates, negative is a withdrawal | fixed | this spec (R10); differs from the spreadsheet cash-flow sign convention |
-| Interest of a period | i × opening balance (compound interest regime) | fixed | Corte di Cassazione 2024 (see sources) |
+| Interest of a period | i × opening balance (compound interest regime) | fixed | Cass. SU 15130/2024 par. 9, as quoted by Carlomagno (Amendment B, Sources) |
 
 ## Acceptance criteria
 - **AC1** (R6, R1) — ECMA-376 worked example: principal 10000, rate 0.08 with monthly
@@ -205,7 +205,8 @@ able to state which one applies and see it in the audit trail.
   in advance (published to two decimals).
 - **AC2** (R6, R7) — Instalments with a balloon amount match the 50-digit reference within
   1e-19; B < 0 and B ≥ P return `FM-E020`.
-- **AC3** (R8, R9; maintainer decisions of 2026-12-28, R36 items 6 to 8) — The number of
+- **AC3** (R8, R9; maintainer decisions of 2026-12-28, R36 items 6 to 8; the criterion of
+  version 4, kept as history: version 5 follows AC43 and R45 of Amendment B) — The number of
   instalments recomputes the instalment of AC1 within 1e-15 (n* = 10); a non-integer case gives
   ⌈n*⌉ and a final instalment that matches the reference schedule; an instalment equal to i P'
   returns `FM-E021`; a `balloon_amount` field returns `FM-E001`; agreement with
@@ -326,35 +327,30 @@ practice, verified on the sources below. Spreadsheet function names are not used
 
 | English term (as used in Fairmark) | Italian equivalent | Source (verified 2026-11-08) |
 | --- | --- | --- |
-| instalment | rata | Directive 2014/17/EU, Annex II Part B, ESIS Section 6 "Amount of each instalment" and Section 7 "amount of the instalment": https://www.legislation.gov.uk/eudr/2014/17/annex/II/part/B ; Banca d'Italia, guide "Comprare una casa: il mutuo ipotecario in parole semplici" (glossary, "Rata"): https://www.bancaditalia.it/PUBBLICAZIONI/GUIDE-BI/GUIDA-MUTUO/INDEX.HTML |
-| interest portion | quota interessi | ESIS Section 7, "interest to be paid per instalment" (link above); Banca d'Italia guide (link above): "quota interessi, cioè l'interesse maturato" |
-| principal portion | quota capitale | ESIS Section 7, "capital repaid per instalment"; Banca d'Italia guide: "quota capitale, cioè l'importo del finanziamento restituito" |
-| outstanding balance | debito residuo | ESIS Section 7, "outstanding capital after each instalment"; Delegated Regulation (EU) 2020/1224 RREL30 "Current Principal Balance": https://www.legislation.gov.uk/eur/2020/1224/pdfs/eur_20201224_adopted_en.pdf ; Corte di Cassazione, abstract 31 January 2023, "la quota interessi è calcolata sul debito residuo": https://www.cortedicassazione.it/resources/cms/documents/Abstract_Intervento_31_gennaio_2023.pdf |
-| amortisation schedule | piano di ammortamento | ESIS Section 7, "amortisation table"; Banca d'Italia guide: "Il piano di ammortamento è il progetto di restituzione del debito" |
+| instalment | rata | Directive 2014/17/EU, Annex II Part B, ESIS Section 6 "Amount of each instalment" and Section 7 "amount of the instalment": https://www.legislation.gov.uk/eudr/2014/17/annex/II/part/B |
+| interest portion | quota interessi | ESIS Section 7, "interest to be paid per instalment" (link above) |
+| principal portion | quota capitale | ESIS Section 7, "capital repaid per instalment" |
+| outstanding balance | debito residuo | ESIS Section 7, "outstanding capital after each instalment"; Delegated Regulation (EU) 2020/1224 RREL30 "Current Principal Balance": https://www.legislation.gov.uk/eur/2020/1224/pdfs/eur_20201224_adopted_en.pdf |
+| amortisation schedule | piano di ammortamento | ESIS Section 7, "amortisation table" |
 | amortisation type | tipo di ammortamento | Regulation (EU) 2016/867 (AnaCredit), Annex IV, "Amortisation type": https://www.legislation.gov.uk/eur/2016/867/adopted/data.htm |
-| French (constant instalment) | ammortamento alla francese (a rata costante) | Regulation (EU) 2016/867 Annex IV: "the total amount — principal plus interest — repaid in each instalment is the same"; Corte di Cassazione, convegno 31 January 2024, "rata costante": https://www.cortedicassazione.it/resources/cms/documents/2024_01_31_Convegno_31_gennaio_2024_Brochure.pdf |
-| fixed amortisation schedule (constant principal portion) | ammortamento all'italiana (a quota capitale costante) | Regulation (EU) 2016/867 Annex IV: "the principal amount repaid in each instalment is the same"; World Bank, "Level Repayment: The principal is repaid in equal installments": https://thedocs.worldbank.org/en/doc/b2536913e9f6e0104c4ecab5e42ca96e-0340012021/original/Instructions-IFL-Loan-Choice-Worksheet-EN.pdf ; Corte di Cassazione abstract 2023, "all'italiana con quote capitali costanti" (link above) |
+| French (constant instalment) | ammortamento alla francese (a rata costante) | Regulation (EU) 2016/867 Annex IV: "the total amount — principal plus interest — repaid in each instalment is the same" |
+| fixed amortisation schedule (constant principal portion) | ammortamento all'italiana (a quota capitale costante) | Regulation (EU) 2016/867 Annex IV: "the principal amount repaid in each instalment is the same"; World Bank, "Level Repayment: The principal is repaid in equal installments": https://thedocs.worldbank.org/en/doc/b2536913e9f6e0104c4ecab5e42ca96e-0340012021/original/Instructions-IFL-Loan-Choice-Worksheet-EN.pdf |
 | bullet | bullet (rimborso integrale del capitale con l'ultima rata) | Regulation (EU) 2016/867 Annex IV: "the full principal amount is repaid in the last instalment"; CFA Institute, refresher reading "Fixed-Income Cash Flows and Types": https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/fixed-income-cash-flows-and-types |
-| principal grace period | preammortamento | Delegated Regulation (EU) 2020/1224 RREL36 "Principal Grace Period End Date" (link above); World Bank: grace period "in which the borrower pays interest on the loan, but makes no principal repayment" (link above); Corte di Cassazione abstract 2023, "interessi di ammortamento e preammortamento" (link above) |
+| principal grace period | preammortamento | Delegated Regulation (EU) 2020/1224 RREL36 "Principal Grace Period End Date" (link above); World Bank: grace period "in which the borrower pays interest on the loan, but makes no principal repayment" (link above) |
 | balloon amount | balloon (capitale rimborsato alla scadenza oltre la rata) | Delegated Regulation (EU) 2020/1224 RREL41 "Balloon Amount": "principal repayment to be paid at the maturity date" (link above) |
-| borrowing rate | tasso annuo nominale (TAN) | Directive (EU) 2023/2225 Art. 3(8), "the interest rate expressed as a fixed or variable percentage applied on an annual basis" (official text: https://eur-lex.europa.eu/eli/dir/2023/2225/oj); Banca d'Italia, "I tassi di interesse bancari. Guida ai dati pubblicati dalla Banca d'Italia" (Metodi e fonti, 3 March 2023), TAN: "il tasso effettivamente concordato tra creditore e debitore, al netto degli oneri aggiuntivi" |
-| annual percentage rate of charge (APRC), not computed here | tasso annuo effettivo globale (TAEG) | Directive (EU) 2023/2225 Art. 3(7); Testo unico bancario (Legislative Decree No. 385 of 1 September 1993) art. 121(1)(m), official text: https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1993-09-01;385~art121 |
-| payment frequency | periodicità della rata | Regulation (EU) 2016/867 Annex IV, "Payment frequency"; Banca d'Italia guide: "la periodicità delle singole rate (mese, trimestre, semestre)" |
+| borrowing rate | tasso annuo nominale (TAN) | Fairmark term: the annual rate of rate form (a), before fees and charges (R1); no verified source |
+| annual percentage rate of charge (APRC), not computed here | tasso annuo effettivo globale (TAEG) | Directive 2008/48/EC Annex I (the APRC equation, retained text on legislation.gov.uk; Amendment B, Sources) |
+| payment frequency | periodicità della rata | Regulation (EU) 2016/867 Annex IV, "Payment frequency" |
 | payment in arrears / in advance | rata posticipata / anticipata | SPEC-0002 annuity timing (`ordinary` / `due`) and `i18n/glossary.yaml` (rendita posticipata / anticipata) |
 | number of instalments | numero delle rate | Directive 2008/48/EC Art. 5(1)(h), "the amount, number and frequency of payments": https://www.legislation.gov.uk/eudr/2008/48/chapter/II/data.pdf |
 | future value | valore futuro (montante) | CFA Institute curriculum, time value of money (term in common use; accepted by the maintainer, decision 6) |
 
-Notes on the sources: the quotations from Directive (EU) 2023/2225 and from the Testo unico
-bancario were read on 2026-11-08 in third-party copies of the two texts; the citations point to
-the official publications (EUR-Lex and Normattiva), which are the texts that count. The Banca
-d'Italia mortgage guide was read in a copy of its text
-(https://www.fpcgil.it/wp-content/uploads/2021/06/COMPRARE-UNA-CASA-IL-MUTUO-IPOTECARIO-IN-PAROLE-SEMPLICI.pdf)
-because the official PDF could not be retrieved in this session; the Banca d'Italia rate guide
-was read in a copy at
-https://www.dirittobancario.it/wp-content/uploads/2023/03/I-tassi-di-interesse-Guida-Banca-dItalia.pdf.
-Requirement: before the methodology pages and the Italian edition are published, every
-quotation from Banca d'Italia texts SHALL be checked on the official files published at
-bancaditalia.it, and the citations SHALL point to those files, not to copies.
+Notes on the sources: by the maintainer instruction of 2026-12-29, SPEC-0009 cites only
+verified sources. The citations of this table whose official text was not read (Directive (EU)
+2023/2225, the Testo unico bancario, the Banca d'Italia mortgage and rate guides, the Corte di
+Cassazione abstract of 2023 and brochure of 2024, all read on 2026-11-08 in copies or not at
+all) were removed on that date; each term keeps its other verified sources, or is a Fairmark
+term (borrowing rate). No page cites the removed texts.
 
 ## Decisions (maintainer, 2026-11-08)
 1. **Constant principal type value**: the AnaCredit term `fixed_amortisation_schedule` is kept.
@@ -402,7 +398,8 @@ SPEC-0015 review finding S4 replaced them.
 Further instructions recorded with the approval: error codes renumbered from `FM-E020`
 (provisional, because SPEC-0006 takes `FM-E018` and `FM-E019`); at least one textbook or
 regulatory worked example is required among the golden cases (AC15); Banca d'Italia texts are
-checked on the official files.
+checked on the official files (superseded on 2026-12-29: the Banca d'Italia citations, never
+checked on the official files, were removed; see the notes on the sources above).
 
 ### Questions as asked
 - [x] 1. Amortisation type values: the proposal uses the AnaCredit names `french`,
@@ -597,7 +594,7 @@ day counts (out of scope of SPEC-0009).
 ### Conventions and parameters (additions)
 | Convention | Options | Default | Source |
 | --- | --- | --- | --- |
-| Rounding applies to | `constant_amount` (instalment of `french`, principal portion of `fixed_amortisation_schedule`); `every_amount` (also the interest portion of each period, and the amounts derived from it) | `constant_amount` when `rounding` is given, listed in `meta.defaults_applied`; nothing when `rounding` is absent | R19 and decision 9 (default); issue #498, Italian bank practice (to verify, Sources) |
+| Rounding applies to | `constant_amount` (instalment of `french`, principal portion of `fixed_amortisation_schedule`); `every_amount` (also the interest portion of each period, and the amounts derived from it) | `constant_amount` when `rounding` is given, listed in `meta.defaults_applied`; nothing when `rounding` is absent | R19 and decision 9 (default); issue #498; a Fairmark convention, attributed to no practice |
 | Places and mode of the interest rounding | those of `rounding` | fixed, shared | R23 |
 | Residual of the roundings | absorbed by the last instalment, reported in `final_adjustment` | fixed | R20; issue #498 |
 | Interest before rounding | exact product of the balance and the periodic rate (exact quotient r / m in form (a) when compounding equals payment frequency), rounded once | fixed, reported | R27 |
@@ -753,9 +750,13 @@ multiple of u.
 | Source | Edition, section | Supports | Status |
 | --- | --- | --- | --- |
 | Valerie Watts, *Business and Financial Mathematics*, Fanshawe College Pressbooks | section 6.1, worked example of the 50,000 business loan, printed pages 543 to 545 | AC16 input and regular payment | verified 2026-11-08 (golden case `textbook-watts-business-loan.yaml`) |
-| Italian bank practice: interest of each period rounded to the cent, residual in the last instalment | statement of issue #498 | R24, R25, convention "Rounding applies to" | to verify: no published text read; a published bank amortisation table (AC17) or a Banca d'Italia or ABI text is needed before the methodology page states it as practice (Interfaces, "Public page") |
-| Published Italian bank amortisation table | to be selected (AC17) | AC17 structure | to verify |
-| Council Regulation (EC) No 1103/97, Article 5 | rounding of monetary amounts to the nearest cent after conversion into the euro, a half rounded up | context for `half_up` as the euro cent rule (conversion amounts only; not a rule on interest) | to verify |
+
+Restated on 2026-12-29 (maintainer instruction: SPEC-0009 cites only verified sources): the
+three rows that were "to verify" (an Italian bank practice described by issue #498, a published
+Italian bank amortisation table for AC17, Council Regulation (EC) No 1103/97 Article 5) are
+removed. `every_amount` is a Fairmark convention offered as a choice of the analyst, attributed
+to no bank or law; AC17 uses the synthetic ESIS-style schedule of decision A6; `half_up` is one
+of the two modes the analyst chooses, with no source for it as the euro cent rule.
 
 ### Decisions (maintainer, 2026-12-21, relayed by the orchestrator)
 1. **A1**: `rounding.applies_to` with `constant_amount` and `every_amount`, sharing places and
@@ -774,7 +775,9 @@ multiple of u.
    version 3 stays unchanged (R32, AC26, AC27). The condition is the one of R21, rounding too
    coarse for the loan, so `FM-E023` is reused.
 8. The public page states the Italian bank practice only after a verified source; until then
-   the practice stays a source to verify (Interfaces, "Public page"; Sources).
+   the practice stays a source to verify (Interfaces, "Public page"; Sources). (Restated on
+   2026-12-29: the "to verify" row is removed; the page attributes `every_amount` to no
+   practice, Sources (amendment).)
 9. **2026-12-22, numerical audits of #516** (maintainer decisions): F5, the rounded regular
    amount is its exact value rounded once; F8, the level instalment is one exact rational
    rounded once (R19), in `loans.amortisation_schedule` version 4 and in `loans.instalment`
@@ -883,7 +886,8 @@ the product first.
   2.6 × 10^-21, outside AC14); the property grid of AC14 passes
   (`loans::tests::schedule_properties_hold_on_a_grid`).
 
-- **AC31** (R36) — `crates/fairmark-core/tests/mutants_loans.rs`, expected values from Python
+- **AC31** (R36; the values of version 4, kept as history: version 5 restates them in AC56 of
+  Amendment B) — `crates/fairmark-core/tests/mutants_loans.rs`, expected values from Python
   `fractions` (the recurrence iterated exactly, or its closed form bisected) and `decimal` at 90
   digits (n*). In advance: 10^27 at 0.02563 repaid by 24989518637325351247525910.904 has n*
   within one unit of the last digit of 2614.6700112713238806960143486, 2615 instalments and a
@@ -964,7 +968,9 @@ the product first.
      `every_amount` is not below zero.
   5. In the methods of this amendment a negative value written after an operator is written
      between parentheses (`num::operand`).
-  6. (maintainer decisions of 2026-12-28, replacing the bound of their first wording) THE
+  6. (Version 4, kept as history. In version 5 the count is always N0 and the interval below
+     decides only the notice `FM-W025` and the warning `FM-W022`: Amendment B R45.)
+     (maintainer decisions of 2026-12-28, replacing the bound of their first wording) THE
      ENGINE SHALL decide the number of instalments on exact values, with no tolerance, from
      the interval of the fractional number of instalments that the inputs allow. The
      tolerances of 10^-20 on n* and of 10^-20 × P on the amount owed are removed (with a
@@ -1103,10 +1109,11 @@ amendment). Written against `main` at c22cad4 (pull request #570 merged: the int
 `loans.number_of_instalments`, exact values everywhere), that is `loans.instalment` version 5,
 `loans.amortisation_schedule` version 5 and `loans.number_of_instalments` version 4. The text
 above stays Approved; this amendment adds requirements R38 to R54 and acceptance criteria AC33
-to AC55, and amends R2, R12, R18, R23 (no default of `applies_to` under `contractual`), AC3,
-AC8 and, for version 5 of `loans.number_of_instalments`, item 7 of R36 (e_A), where it says so.
-R6 is unchanged. Tier: numerical change. Commit scope of the implementation: `loans`
-(existing).
+to AC57, and amends R2, R12, R18, R23 (no default of `applies_to` under `contractual`), AC3,
+AC8 and, for version 5 of `loans.number_of_instalments`, items 6 to 8 of R36 (the count is
+always N0; e_A from the declaration; the interval decides only diagnostics) and AC31, where it
+says so; the version 4 texts are kept as history. R6 is unchanged. Tier: numerical change.
+Commit scope of the implementation: `loans` (existing).
 
 ### Problem
 The loan methods compute in two ways that an analyst cannot tell apart from the result. Without
@@ -1114,12 +1121,18 @@ The loan methods compute in two ways that an analyst cannot tell apart from the 
 places; the row identities and the sum of the principal portions hold only within 10^-26 of the
 principal (AC14), and the residual of the closing is an error bound, not a number. With
 `rounding` the schedule either rounds only the constant amount (`constant_amount`) or every
-amount (`every_amount`), and the result does not say which practice the numbers follow. The
-methodology review of 2026-12-27 (`Sources (Amendment B)`) found no law, accounting standard or
-supervisory text that prescribes how the amounts of a schedule are rounded: market documentation
-rounds amounts payable to the minor unit after an unrounded calculation, and modelling practice
-keeps calculations unrounded and rounds only for presentation. Both uses are legitimate. They
-must be named, reported, and each must close exactly. In addition,
+amount (`every_amount`), and the result does not say which convention the numbers follow. In
+the texts read and verified (`Sources (Amendment B)`: Directive 2014/17/EU, Directive
+2008/48/EC Annex I, IFRS 9, OIC 15, OIC 19) no rule prescribes how the amounts of a schedule are
+rounded; this is a statement about those texts only, not about the law at large. Two documents
+give the two uses: the loan conventions of
+the Working Group on Sterling Risk-Free Reference Rates recommend an unrounded daily
+calculation with the total interest rounded to two decimals at the end of the period, and the
+ICAEW Financial Modelling Code (August 2024) recommends keeping calculations unrounded and
+rounding only final outputs. (The ISDA 2006 Definitions, by contrast, round percentages during
+the calculation, Section 8.1(a), and currency amounts at the places of Sections 8.1(c) and
+8.2.) Both uses are legitimate. They must be named, reported, and each must close exactly. In
+addition,
 `loans.amortisation_schedule` refuses `timing` `due`, which `loans.instalment` and
 `loans.number_of_instalments` accept, and its refusal message and the schema description of
 `timing` still say "version 1".
@@ -1324,8 +1337,10 @@ regime; the regime and the scale in the result; warning `FM-W024`.
   residual of the closing is reported in the conventions only.
   No text of the result, of the schema or of the methodology pages SHALL state that a regime
   conforms to, complies with or is required by a law, a standard or the practice of a bank;
-  a reference to market documentation is written as "aligned with" and names the document
-  (ADR 0018).
+  a reference to a document (a code of good practice, the conventions of a working group, a set
+  of definitions) is written "aligned with" and names that document, and a statement of
+  practice that rests on one document names it instead of saying "practice" (ADR 0018; the
+  source verification of 2026-12-29).
 - **R44** (R6 unchanged; decision (a)) — `loans.instalment` SHALL return, under `contractual`,
   the instalment rounded once to d places (R19, unchanged), and under `analytical` the
   instalment rounded once to s places in `half_even`. The instalment is that of R6 and R19 in
@@ -1335,14 +1350,43 @@ regime; the regime and the scale in the result; warning `FM-W024`.
   `loans.instalment` equals the regular instalment of the `french` schedule of the same loan
   with no grace period and the same timing (AC34). No golden case of `loans.instalment` changes
   its expected value for the balloon amount.
-- **R45** (interval rule of R36; decisions B8 and C2) — `loans.number_of_instalments` version 5
-  SHALL decide the number of instalments, in both regimes, as R36 items 6 to 8 decide it, on
-  exact values, from the interval [n_lo, n_hi] of the fractional number of instalments, the
-  interval of the rate [u_lo, u_hi] unchanged, with one change: the uncertainty e_A of the
-  instalment comes from the analyst's declaration, never from the digits of the instalment
-  (constitution IX). The rule of R36 item 7 that infers e_A from the value (one unit of its last
-  nonzero decimal place, the units for a whole number, half a unit more when the digits fill a
-  decimal) is not used by version 5; it stays the rule of version 4.
+- **R45** (decisions B8, C2 and D1; amends R36 items 6 to 8 and AC3 for version 5) — The
+  question `loans.number_of_instalments` version 5 answers is: with this instalment, how many
+  instalments repay the loan? THE ENGINE SHALL return, in both regimes, the mathematical count,
+  which no interpretation changes:
+  - `number_of_instalments` = N0, the first k ≥ 1 whose exact amount owed b_k(A, u) does not
+    exceed the instalment A (r_k(A, u) ≤ 0 in the notation of R36 item 6), the smallest whole
+    number not below the exact number of periods n*, as a spreadsheet NPER rounded up or a
+    payoff simulator gives it; FM-E001 when N0 exceeds 10000 (R3), `FM-E021` when the loan is
+    never repaid (R36);
+  - `final_instalment` = b_N0(A, u), the exact amount owed at N0, at most A and above zero,
+    rounded once to a decimal (not to the grid of the regime: a final instalment is the exact
+    residual, R54);
+  - `exact_number_of_periods` = n* (R36 item 1), unchanged.
+  There is no final adjustment in version 5: the absorption of the residual of R36 item 6
+  (n_lo = n_hi = n, final instalment b_n above A) is the rule of version 4, kept as history. The
+  interval of R36 items 6 to 8, at the two corners (A + e_A, u_lo) and (A − e_A, u_hi), with
+  the rigorous u_lo, u_hi of R36 item 7, now decides only diagnostics, never the count:
+  1. a notice `FM-W025` WHEN n_lo = n_hi = N0 − 1: the last instalment N0 is only the residual
+     of the declared rounding of the instalment. Its message states the contractual reading,
+     "with the final adjustment the contract has N0 − 1 instalments, the last of X", with X the
+     exact amount owed b_(N0−1)(A, u) rounded once to a decimal, and points to
+     `loans.amortisation_schedule` for the plan of the contract; the conventions repeat it;
+  2. the warning `FM-W022` WHEN the interval does not determine the count: it holds more than
+     one whole number (n_hi > n_lo), or its slow corner does not repay the loan (A − e_A ≤ 0, or
+     not above the interest of the first period at u_hi, or more than 10000 instalments); it
+     stands on the same mathematical result and its fix suggests the declaration (below);
+  3. nothing WHEN n_lo = n_hi = N0, or n_hi < n_lo.
+  Proof that these cases are exhaustive. By R36 item 6, r_k is decreasing in A and in k and
+  increasing in u, so r_k(A + e_A, u_lo) ≤ r_k(A, u) ≤ r_k(A − e_A, u_hi) for every k. So
+  r_(N0)(A, u) ≤ 0 gives r_(N0)(A + e_A, u_lo) ≤ 0, hence n_lo ≤ N0; and, n_hi being the last k
+  with r_k(A − e_A, u_hi) ≥ 0, r_(n_hi + 1)(A − e_A, u_hi) < 0 gives r_(n_hi + 1)(A, u) < 0,
+  hence N0 ≤ n_hi + 1. With n_lo = n_hi = n, N0 is n or n + 1: no diagnostic, or the notice
+  naming n.
+  The uncertainty e_A of the instalment comes from the analyst's declaration, never from the
+  digits of the instalment (constitution IX). The rule of R36 item 7 that infers e_A from the
+  value (one unit of its last nonzero decimal place, the units for a whole number, half a unit
+  more when the digits fill a decimal) is not used by version 5; it stays the rule of version 4.
   1. Under `contractual`, the declaration is `rounding`: the instalment is an amount at d
      decimal places obtained by the mode given. Both modes the engine offers, `half_up` and
      `half_even`, round to the nearest multiple of u = 10^−d, so an instalment so rounded is
@@ -1355,47 +1399,62 @@ regime; the regime and the scale in the result; warning `FM-W024`.
      analytical regime, at most s decimal places, rounded `half_even` to s places, as
      `loans.instalment` returns it, with s the scale of R40 for this method (n = 10000, and the
      places of the instalment, decision B9). So e_A = 10^−s / 2.
-  The decision of the number of instalments, the final adjustment and `FM-W022` then follow R36
-  items 6 and 8 with this e_A, and the proof of R36 holds unchanged (it uses only
-  |A' − A| ≤ e_A). The final instalment is the exact amount owed b_N(A, u) rounded once to s
-  places in `half_even` (analytical), or to d places in the mode given (contractual), and R54
-  applies when it rounds to 0. Under `contractual` the final instalment can differ by a few
-  units of 10^−d from the last instalment of an `every_amount` schedule built on the same
-  instalment, whose interest is rounded each period; the methodology page says so.
+  The regime enters only through e_A and through `scale` (R43), the places of the declaration;
+  the count, the final instalment and n* are the same in both regimes for the same instalment.
+  Under `contractual` the final instalment, an exact residual, is not an amount at d places, and
+  neither is X in the notice, which is exact as decided; the amounts of the contract at d places
+  are those of `loans.amortisation_schedule`, to which the notice points, and the methodology
+  page says so.
   `FM-W022` (its meaning rewritten in `diagnostics.rs`, and its entry in
   `docs/en/reference/errors.md` and the Italian edition): its meaning and message SHALL state
-  the interval [n_lo, n_hi] for every instalment within e_A of the one given, with e_A from
-  the declaration (half a unit of the declared decimal places, or of the analytical scale), and
-  the rates the rate given
-  allows, or the reason the interval does not decide; and its fix SHALL suggest the declaration,
-  never a change of the amount: "declare how the instalment was rounded: `regime` `contractual`
-  with its `rounding.decimal_places` and `rounding.mode`"; the count returned is the first
-  instalment whose amount owed does not exceed the instalment, with no final adjustment.
-  Round trip, with its exact conditions (decision C5; restates the round trip of AC3 for version
-  5): let `loans.instalment` return A for a principal P, a rate form, a timing and n
-  instalments, without a balloon amount (`loans.number_of_instalments` accepts none, R8), in a
-  regime and, under `contractual`, with d places and a mode. Given A with the same principal,
-  rate inputs, timing and regime (and the same d and mode), `loans.number_of_instalments`
-  returns either n, with the final adjustment b_n − A, or `FM-W022`; with `FM-W022` it returns
-  N0, the first k whose amount owed does not exceed A, which lies in [n_lo, n_hi] and can be
-  n + 1 (an instalment rounded down that leaves a remainder after n instalments), with no final
-  adjustment. Proof: A is the exact instalment A* rounded to nearest at u (R19), so
-  |A − A*| ≤ u / 2 ≤ e_A, by item 1 (u = 10^−d) or item 2 (the scale of
+  that the count given is the mathematical one and that the interval [n_lo, n_hi], for every
+  instalment within e_A of the one given (e_A from the declaration: half a unit of the declared
+  decimal places, or of the analytical scale) and the rates the rate given allows, holds more
+  than one whole number, or the reason it does not decide; its fix SHALL suggest the
+  declaration, never a change of the amount: "declare how the instalment was rounded: `regime`
+  `contractual` with its `rounding.decimal_places` and `rounding.mode`".
+  `FM-W025` (new, R51): the notice of item 1, a warning code because the envelope has no other
+  kind of diagnostic (`codes.rs`: `CodeKind` is `error` or `warning`; `diagnostics.warnings` is
+  the only list of a result); the next free number after `FM-W024`, checked on `main`, on the
+  branch of issue #577 (which takes the number before `FM-W024`) and on the branch of issue
+  #600 (none).
+  Round trip, with its exact conditions (decisions C5 and D1; restates the round trip of AC3 for
+  version 5; in this paragraph u is the gross rate 1 + i of R36, and the unit of the places is
+  written out): let `loans.instalment` return A, the exact instalment A* rounded to nearest to
+  its places, d or s (R19), for a principal P, a rate form, a timing and n instalments, without
+  a balloon amount (`loans.number_of_instalments` accepts none, R8), in a regime and, under
+  `contractual`, with d
+  places and a mode. Given A with the same principal, rate inputs, timing and regime (and the
+  same d and mode), `loans.number_of_instalments` returns:
+  - n, with no diagnostic, when A ≥ A* (the rounding happens to repay the loan within n
+    instalments; the final instalment b_n ≤ A); or
+  - n + 1, when A < A*, with a final instalment b_(n+1) that is the tiny residual of the
+    rounding, exactly (A* − A) × s_n(u) × u in arrears (s_n of R36 item 6), so for i ≥ 0 at most
+    half a unit of the places times n × (1 + i)^n, and the notice `FM-W025` naming n and the
+    contractual last instalment b_n; or
+  - either of these with `FM-W022`, when the interval holds more than one whole number.
+  Proof: |A − A*| is at most half a unit of the places, which is e_A, by item 1 below (10^−d / 2)
+  or item 2 (10^−s / 2, the scale of
   `loans.instalment`, at least that of this method, R42 (d)); the rate of the instalment lies in
-  [u_lo, u_hi]; item 6 of R36 then gives n_lo ≤ n ≤ n_hi. The share of the seeded loans that
-  carry `FM-W022` is measured (AC55) and published on the methodology page with the counts
-  different from n.
-- **R54** (decision C9: a final instalment of 0) — A payment of 0 is not a payment, so a row of
-  zero payment is not a row. WHEN the final instalment of `loans.number_of_instalments`, the
-  exact amount owed at the count N decided by R45 rounded once to the places of the regime, is
-  0, THE ENGINE SHALL not count it: the number of instalments is N − 1 and the final instalment
-  is the exact amount owed at N − 1, b_(N−1) = A + b_N / (1 + i), rounded once, so that it also
-  pays the residual b_N, discounted one period; a convention states the residual, its rounding
-  to 0 and the count N it replaces. The loan is repaid, so the result is not refused: `FM-E021`
-  keeps its meaning (an instalment that never repays the loan). IF N = 1 and its amount owed
-  rounds to 0 (a principal below half a unit of the regime's places, only possible under
-  `contractual` or at a rate close to −100% in arrears), THEN THE ENGINE SHALL return `FM-E001`
-  at `/principal`, reason `range`, with a fix naming more decimal places. In
+  [u_lo, u_hi]; R36 item 6 then gives n_lo ≤ n ≤ n_hi, so when n_lo = n_hi the interval is {n}
+  and N0 ∈ {n, n + 1} by the proof above; r_n(A, u) ≤ 0 exactly when A ≥ A*, since r_n is
+  decreasing in A and r_n(A*, u) = 0. The shares of the seeded loans that carry `FM-W025` and
+  `FM-W022`, and the counts different from n, are measured (AC55) and published on the
+  methodology page.
+- **R54** (decisions C9 and D1: a final instalment of 0) — Under the definition of N0 (R45) the
+  exact final instalment cannot be 0: N0 is the first k with r_k(A, u) ≤ 0, so
+  r_(N0−1)(A, u) > 0 (with r_0 = P > 0), and b_N0(A, u) = u × r_(N0−1)(A, u) > 0 in arrears,
+  r_(N0−1)(A, u) > 0 in advance (R36 item 6). The count is never changed to avoid a small last
+  instalment: the number never changes by interpretation, so the rule of the first text of this
+  requirement (count N − 1, residual absorbed) is withdrawn. The value returned is the exact
+  amount rounded once to a decimal, not to the grid of the regime (R45), so it is 0 only when
+  the exact amount is below half a unit of the 28th decimal place, the limit of the decimal: as
+  for every value below the decimal precision (SPEC-0015, "Value below the decimal precision"),
+  THE ENGINE SHALL then return 0 with an explain step that writes the exact amount as its
+  formula and states that it is above zero and below the precision of a decimal, and a
+  convention naming it; the count stays N0 (1000 at −5% repaid by 10^−28: N0 = 1334, exact
+  final instalment about 1.99 × 10^−29, AC54). `FM-E021` keeps its meaning (an instalment that
+  never repays the loan). In
   `loans.amortisation_schedule` the number of rows is the input, so no row is dropped: a last
   instalment that rounds to 0 or below is `FM-E023`, as R21 refuses a negative one (rounding too
   coarse for the loan); rows that the input itself defines with a payment of 0 (the grace
@@ -1464,8 +1523,9 @@ regime; the regime and the scale in the result; warning `FM-W024`.
   with the other readings named: the amortising rows pay interest in arrears, so that the
   schedule, `loans.instalment` (R6) and `loans.number_of_instalments` (R36: b_1 = P) share one
   level instalment and one round trip; the interest-only rows pay it in advance, so that no
-  interest-only row at time 0 is a payment of 0 (R54: a row of zero payment is not a row), and
-  the present value is the same either way (R48). No source read calls this mixture practice.
+  interest-only row at time 0 is a payment of 0 (a row of zero payment is not a row, decision
+  C9), and the present value is the same either way (R48). No source read calls this mixture
+  practice.
   The conventions state the interest in advance in words, with w and the readings (R43).
 - **R48** (decision B11: financial equivalence) — THE ENGINE SHALL build every schedule, in both
   timings, every type, with or without grace period and balloon amount, so that its exact plan,
@@ -1535,7 +1595,12 @@ regime; the regime and the scale in the result; warning `FM-W024`.
   value at that rate weighs later amounts more than earlier ones; the result is computed as
   given"), with its entry in the catalogue of `codes.rs` (`added_in` the release that ships it,
   declared for the three loan methods), in `docs/en/reference/errors.md` and in its Italian
-  edition. No error code is added.
+  edition. THE ENGINE SHALL declare `FM-W025` the same way, for `loans.number_of_instalments`
+  only (meaning: "The last instalment of `loans.number_of_instalments` is only the residual of
+  the declared rounding of the instalment: with the final adjustment the contract has one
+  instalment less, whose last instalment the message gives; the count returned is the
+  mathematical one; see `loans.amortisation_schedule` for the plan of the contract"), pointer
+  `/instalment`. No error code is added.
 
 #### Versions and explain
 - **R52** (decision 4) — THE ENGINE SHALL publish this amendment as `loans.instalment` version 6,
@@ -1612,11 +1677,17 @@ A_r = 365.558912386706948640483384.
 2 places, `half_up`: A_r = 402.11. Row 1: I = 100, C = 302.11,
 D = 697.89. Row 2: 69.789 rounds to 69.79, C = 332.32, D = 365.57. Row 3: 36.557 rounds to 36.56,
 C = 365.57, last instalment 402.13, `final_adjustment` 0.02. Number of instalments for the
-instalment 402.11 (e_A = 0.01): r_3(402.12) = 1331 − 3.31 × 402.12 = −0.0172 ≤ 0 and
-r_2(402.12) = 1210 − 2.1 × 402.12 > 0, so n_lo = 3; r_3(402.10) = 0.049 ≥ 0 and r_4(402.10)
-= 1464.1 − 4.641 × 402.10 < 0, so n_hi = 3: N = 3 (decided on exact values, decision B8). The
-exact amount owed at 3 is 402.11 + (1331 − 3.31 × 402.11) = 402.1259, rounded once to the cent
-`half_up`: 402.13, here equal to the last instalment of the `every_amount` schedule.
+instalment 402.11, `contractual`, 2 places, `half_up` (version 5, R45: e_A = 0.01 / 2 = 0.005,
+from the declaration). The count: r_3(402.11) = 1331 − 3.31 × 402.11 = 0.0159 > 0, so three
+instalments of 402.11 leave 0.0159 owed, and r_4 < 0: N0 = 4, with the final instalment
+b_4 = 1.1 × 0.0159 = 0.01749 (at most A and above zero). The interval: r_3(402.115) = 1331 −
+1331.00065 = −0.00065 ≤ 0 and r_2(402.115) = 1210 − 844.4415 > 0, so n_lo = 3;
+r_3(402.105) = 0.03245 ≥ 0 and r_4(402.105) = 1464.1 − 1866.169… < 0, so n_hi = 3. Since
+n_lo = n_hi = 3 = N0 − 1, the result carries `FM-W025`: "with the final adjustment the
+contract has 3 instalments, the last of 402.1259" (b_3 = 402.11 + 0.0159, exact). The
+`every_amount` schedule of the same loan, the plan of the contract, has 3 rows and a last
+instalment of 402.13 (its interest rounded each period). Version 4 returned 3 instalments and a
+final instalment of 402.1259 for this instalment (e_A = 0.01, the final adjustment of R36).
 
 **Analytical number of instalments, round trip (AC43).** P = 1000, `periodic_rate` 0.1, timing
 `ordinary`, instalment 402.114803625377643504531722 (the instalment of AC34 in arrears), regime
@@ -1625,9 +1696,13 @@ s0 = 20, raised to places(A) = 24, so s = 24 and, by the declaration of the regi
 e_A = 10^−24 / 2 = 5 × 10^−25. The exact A* = 133100 / 331 exceeds the instalment by
 δ = (18 / 331) × 10^−24 ≈ 5.44 × 10^−26 < e_A (the remainder of the long division after the
 24th decimal). r_3(A, 1.1) = 1331 − 3.31 × A = 3.31 × δ = 1.8 × 10^−25 > 0 and r_3(A + e_A) < 0,
-r_2 > 0 at both corners and r_4(A − e_A) < 0, so n_lo = n_hi = 3. Final instalment: the exact
-amount owed b_3 = A + 1.8 × 10^−25 = 402.11480362537764350453172218, rounded once to 24 places:
-402.114803625377643504531722.
+r_2 > 0 at both corners and r_4(A − e_A) < 0, so n_lo = n_hi = 3. The count (version 5, R45):
+r_3(A, 1.1) > 0, so three instalments of A leave 1.8 × 10^−25 owed and N0 = 4, with the final
+instalment b_4 = 1.1 × 1.8 × 10^−25 = 1.98 × 10^−25 (0.000000000000000000000000198, a decimal
+of 27 places). Since n_lo = n_hi = 3 = N0 − 1, the result carries `FM-W025`: "with the final
+adjustment the contract has 3 instalments, the last of 402.11480362537764350453172218"
+(b_3 = A + 1.8 × 10^−25, exact). This is the case A < A* of the round trip: the instalment of
+`loans.instalment` was rounded down, by δ.
 
 **`french` in advance with one grace period, 3 periods, both regimes (AC45).** g = 1, timing
 `due`. Row 1 (time 0) is interest only, paid in advance: w × 1000 = 1000 / 11. The amortising
@@ -1700,12 +1775,15 @@ A = (111000 / 121) × (11 / 21) = 111000 / 231 = 480.519480519…
 | Amortising rows in advance | interest since the last payment | convention | R46 |
 | Interest-only periods in advance | w × D at the start, w = i / (1 + i) | convention | R47 |
 | Balloon amount in advance | payment B at t = n (principal B v) | fixed, R6 | R47 |
-| Final instalment of 0 | not counted: N − 1 | fixed, reported | R54 |
+| Number of instalments (v5) | N0, the mathematical count | fixed, never reinterpreted | R45 |
+| Contractual reading (v5) | `FM-W025` when n_lo = n_hi = N0 − 1 | a notice | R45 |
+| Final instalment below precision | 0 with an explain step; N0 kept | fixed, reported | R54 |
 | Time of payment k | k (`ordinary`), k − 1 (`due`) | by `timing` | R2, R46 |
 
-"convention" is a Fairmark convention (R47, decision C6). "Cassazione SU" is the Corte di
-Cassazione, Sezioni Unite civili, n. 15130 of 29.5.2024 (Sources below); "ISDA 8.1" is Section
-8.1 of the ISDA 2006 Definitions.
+"convention" is a Fairmark convention (R47, decision C6). "Cassazione SU" is paragraph 9 of
+Corte di Cassazione, Sezioni Unite civili, n. 15130 of 29.5.2024, as quoted by Carlomagno in
+Giustizia Insieme, the text read (Sources below); "ISDA 8.1" is Section 8.1 of the ISDA 2006
+Definitions.
 
 ### Computability, defaults and checks (Amendment B)
 | Output | Inputs it needs | When an input is missing | Checks it takes part in |
@@ -1787,21 +1865,24 @@ reading the Rust code) and agree with the hand derivations above; comparison is 
 - **AC42** (R45) — `crates/fairmark-core/tests/exact_values.rs`: the loan of AC29 (48310.1 at
   0.001739192908556241331787973 repaid by 212.2480531; n = 10000, X = 10000 × 48394.12… =
   483941206.…, q = 9, s0 = 19, places(A) = 7, so s = 19 and e_A = 5 × 10^−20) under
-  `analytical` has 291 instalments, as in version 4, and the final instalment
-  2.6896843895113554988, the exact amount owed of AC29 rounded once to 19 places. On the seeded
-  sample of AC3 both regimes give the N, n_lo, n_hi, `FM-W022` and final instalment of the
-  exact reference with the e_A of R45 (not those of version 4, whose e_A came from the digits).
-- **AC43** (R45) — The round trip of the derivation above (N = 3, final instalment
-  402.114803625377643504531722); and the round trip of R45 per regime, with its exact
-  conditions, on the 60 seeded loans (520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`), without a balloon
-  amount: the instalment of `loans.instalment` given to `loans.number_of_instalments` with the
-  same inputs gives n with the final adjustment, or `FM-W022` with N0 in [n_lo, n_hi] and no
-  final adjustment; the test records every case where N0 ≠ n.
+  `analytical` has N0 = 291 instalments, as in version 4, and the final instalment
+  2.6896843895113554987789211189, the exact amount owed of AC29 rounded once to a decimal (R45:
+  not to the grid), below the instalment, with neither `FM-W025` nor `FM-W022`. On the seeded
+  sample of AC3 both regimes give the N0, n_lo, n_hi, `FM-W025`, `FM-W022` and final instalment
+  of the exact reference with the e_A of R45.
+- **AC43** (R45) — The round trip of the derivation above (N0 = 4, final instalment
+  1.98 × 10^−25, `FM-W025` naming 3 instalments, the last of 402.11480362537764350453172218);
+  and the round trip of R45 per regime, with its exact conditions, on the 60 seeded loans (520
+  with `FAIRMARK_FULL_LOAN_SAMPLE=1`), without a balloon amount: the instalment A of
+  `loans.instalment` given to `loans.number_of_instalments` with the same inputs gives n with no
+  diagnostic when A ≥ A*, or n + 1 with a final instalment below half a unit of the places times
+  n × (1 + i)^n and `FM-W025` naming n when A < A*, either possibly with `FM-W022`; never a
+  count other than n or n + 1 when n_lo = n_hi; the test records every case.
 - **AC44** (R39, R45) — Golden `contractual-french-3-periods.yaml` (the schedule above, last
   instalment 402.13, `final_adjustment` 0.02) and
-  `loans.number_of_instalments/contractual-round-trip.yaml` (402.11: N = 3, final instalment
-  402.13); an instalment of 402.115 under `contractual` with 2 decimal places is `FM-E001` at
-  `/instalment`.
+  `loans.number_of_instalments/contractual-round-trip.yaml` (402.11: N0 = 4, final instalment
+  0.01749, `FM-W025` "3 instalments, the last of 402.1259"); an instalment of 402.115 under
+  `contractual` with 2 decimal places is `FM-E001` at `/instalment`.
 - **AC45** (R46, R47 item 1, R48) — Golden `contractual-french-due-grace.yaml` and
   `analytical-french-due-grace.yaml`: the derivation above (one grace period in advance), every
   row with its `time`, the totals and `final_adjustment` 0; the convention of interest in
@@ -1848,18 +1929,37 @@ reading the Rust code) and agree with the hand derivations above; comparison is 
   of `FM-W022` contain the declaration ("`rounding.decimal_places` and `rounding.mode`") and do
   not ask to change the instalment (contract case).
 - **AC54** (R54) — `loans.number_of_instalments`, 1000 at `periodic_rate` −0.05, instalment
-  10^−28, timing `ordinary`, `analytical`: the count decided by R45 and its amount owed come from
-  the exact reference; when that amount owed rounds to 0 at the scale (as 1.99 × 10^−29 does at
-  28 places, AC31), the result is the count less one, the final instalment the amount owed at it
-  (A + b_N / 0.95, rounded once), and a convention names the residual; never a final instalment
-  of 0. A loan whose first amount owed rounds to 0 under `contractual` is `FM-E001` at
-  `/principal`. `loans.amortisation_schedule`: a last instalment that rounds to 0 is `FM-E023`;
-  grace rows at a rate of zero are kept, named by a convention.
+  10^−28, timing `ordinary`, `analytical`: N0 = 1334, as the exact reference gives it; the exact
+  final instalment, about 1.99 × 10^−29, is above zero and below the precision of a decimal, so
+  `final_instalment` is 0 with the explain step and the convention of R54, and the count is not
+  changed. Property on the seeded sample: the exact final instalment is above zero in every
+  case. `loans.amortisation_schedule`: a last instalment that rounds to 0 is `FM-E023`; grace
+  rows at a rate of zero are kept, named by a convention.
 - **AC55** (R45, decision C5) — `python/tests/test_reference_loans.py` measures, on the 520
-  seeded loans of AC3 (`FAIRMARK_FULL_LOAN_SAMPLE=1`) and per regime, the share that carry
-  `FM-W022` and the distribution of N0 − n among them; the test writes the figures it measured
-  and fails if they differ from those published on the methodology page of
+  seeded loans of AC3 (`FAIRMARK_FULL_LOAN_SAMPLE=1`) and per regime, the shares that carry
+  `FM-W025` and `FM-W022` and the distribution of N0 − n; the test writes the figures it
+  measured and fails if they differ from those published on the methodology page of
   `loans.number_of_instalments`, which states them with the date and the seed.
+- **AC56** (R45; restates AC31 for version 5) — `crates/fairmark-core/tests/mutants_loans.rs`,
+  expected values from the exact reference. The loans of AC31 whose version 4 result carried a
+  final adjustment above the instalment now return N0 = that count + 1, a final instalment equal
+  to the residual times (1 + i), and `FM-W025` when n_lo = n_hi = N0 − 1 under the e_A of R45:
+  1016 at 5% in arrears repaid by 131.57: N0 = 11, final instalment
+  0.08361990372115234375 × 1.05 = 0.0878008989072099609375 (version 4: 10, the last of
+  131.65361990372115234375); repaid by 131.5766481649: N0 = 11, final instalment
+  0.0000000000528618534919042995 (version 4: 10, the last of 131.57664816495034462237324219);
+  150,000 at 0.0034469485218691528261124614 repaid by 517.04227828037353247786336849: N0 =
+  9991, final instalment about 7.694 × 10^−11 (version 4: 9990, the last of
+  517.04227828045020955612703709). The loans of AC31 whose last amount owed was at most the
+  instalment keep their count and final instalment (1016 at 5% repaid by 131.58: 10, the last
+  of 131.5378409783656640625; 2.21 at 100% repaid by 3: 2, the last of 2.84; 481.87 at 150% in
+  advance by 289.2: 9; 313.24 at 110% in advance by 165: 7; 0.9 at 500% in advance by 1: 1);
+  their `FM-W022` follows the e_A of the declaration. The boundary loans of `FM-E021` are
+  unchanged.
+- **AC57** (R45, R51) — Unit tests: the count equals N0 in every result, whatever diagnostic it
+  carries; `FM-W025` and `FM-W022` are never given together; `FM-W025` is given exactly when
+  n_lo = n_hi = N0 − 1, and its message contains N0 − 1, X and `loans.amortisation_schedule`;
+  `FM-W022` is given exactly when the interval does not determine the count.
 
 ### Golden-case sources (Amendment B)
 - **Reference script**: the exact-rational functions of `scripts/reference_loans.py` extended in
@@ -1875,10 +1975,6 @@ reading the Rust code) and agree with the hand derivations above; comparison is 
   w = i / (1 + i) of interest in advance and the balloon payment at t = n one period after the
   last instalment in advance; they do not describe the mixture of R46 and R47, which is a
   Fairmark convention, and no golden case cites them as the source of its values.
-- **Cross-check, implementations**: `numpy_financial` `ipmt` and `ppmt` with `when="begin"` for
-  `french` schedules in advance without grace period and without rounding (to verify: their
-  convention for the interest of the first period has not been read in this session; if it
-  differs from decision B10, the test states the difference instead of comparing).
 
 ### Interfaces (Amendment B)
 - Methods: `loans.instalment` 5 → 6, `loans.amortisation_schedule` 5 → 6,
@@ -1887,10 +1983,11 @@ reading the Rust code) and agree with the hand derivations above; comparison is 
   `rounding` in the number of instalments under `contractual`. `rounding.applies_to` is kept
   and required under `contractual` (C1). Output changes: additive (`regime`, `scale`, B13); in
   advance the schedule can have n + 1 rows (R47), described in the v6 schema (R52). Numerical:
-  the analytical regime; e_A of the number of instalments from the declaration (R45); a final
-  instalment of 0 not counted (R54). R6 and its golden cases are unchanged.
-- Errors: none new; `FM-E001` (R38, R39, R45, R54), `FM-E003`, `FM-E008`, `FM-E023` reused.
-  Warnings: `FM-W024` (R50, R51); `FM-W022` with its meaning and fix rewritten (R45).
+  the analytical regime; the number of instalments always N0, with e_A from the declaration
+  deciding only diagnostics (R45). R6 and its golden cases are unchanged.
+- Errors: none new; `FM-E001` (R38, R39, R45), `FM-E003`, `FM-E008`, `FM-E023` reused.
+  Warnings: `FM-W024` (R50, R51); `FM-W025`, the contractual reading of the number of
+  instalments (R45, R51); `FM-W022` with its meaning and fix rewritten (R45).
 - Python helpers: a required `regime` argument in `fm.loans.instalment`,
   `fm.loans.number_of_instalments` and `fm.loans.amortisation_schedule` (no adapter default);
   `rounding_applies_to` kept; `decimal_places` and `rounding_mode` in the number of instalments
@@ -1918,82 +2015,139 @@ reading the Rust code) and agree with the hand derivations above; comparison is 
   about 28 significant digits, with s from X = n × P × max(1 + max(i, 0), |w|), so a long loan
   has fewer places than version 5 gave its smaller values (150000 at 0.5% over 360 periods:
   s = 20); the row identities, the sum of the principal portions and the totals become exact;
-  the final adjustment becomes a multiple of u and can be larger than in version 5 on long loans at high
-  rates (version 5 had a residual below 10^−18 × P while (1 + i)^n ≤ 10^10, AC9; under
+  the final adjustment becomes a multiple of u and can be larger than in version 5 on long
+  loans at high rates (version 5 had a residual below 10^−18 × P while (1 + i)^n ≤ 10^10, AC9; under
   `analytical` its bound is u × Σ_(m=0)^(n−g−1) (1 + i)^m for i ≥ 0, AC22 with u in place of
   u / 2 since the instalment is rounded too; AC9 is restated for the analytical regime in task
-  T41 with the measured value). `loans.number_of_instalments`: e_A now comes from the declared
-  regime (R45), so the decision and `FM-W022` can differ from version 4 where the digits of the
-  instalment gave another e_A (131.50 had e_A = 0.1 in version 4, 0.005 under `contractual`
-  with 2 places); the final instalment is rounded to the grid, and a final instalment of 0 is
-  not counted (R54). Timing `due` in the schedule,
-  refused before, is accepted. A negative periodic rate adds `FM-W024` in the three methods,
-  also on inputs that version 5 returned without a warning.
+  T41 with the measured value). Timing `due` in the schedule, refused before, is accepted. A
+  negative periodic rate adds `FM-W024` in the three methods, also on inputs that version 5
+  returned without a warning.
+- **`loans.number_of_instalments` 4 → 5 changes results** (decision D1). Version 4 decided the
+  count on the interval and absorbed the residual: when n_lo = n_hi = n it returned n and a
+  final instalment b_n above the instalment (the final adjustment). Version 5 always returns the
+  mathematical count N0, the first k whose amount owed does not exceed the instalment, and the
+  exact amount owed there, at most the instalment. Behaviour, case by case:
+  - the last amount owed is at most the instalment (A at least the exact instalment of its
+    count): the same count and final instalment as version 4, no diagnostic;
+  - version 4 returned n with a final instalment above A: version 5 returns n + 1, a final
+    instalment equal to (b_n − A) × (1 + i) (in advance, b_n − A), and `FM-W025` stating that
+    with the final adjustment the contract has n instalments, the last of b_n; this is the case
+    of every instalment of `loans.instalment` that was rounded down (the round trip, R45);
+  - `FM-W022` keeps its trigger (the interval does not determine the count), on the same
+    mathematical result, with e_A from the declaration: 131.50 had e_A = 0.1 in version 4 and
+    has 0.005 under `contractual` with 2 places, so some loans gain or lose it;
+  - a final instalment below the precision of a decimal is 0 with an explain step (R54), as in
+    version 4 (1000 at −5% repaid by 10^−28: 1334 instalments in both versions);
+  - the final instalment is rounded once to a decimal, as in version 4, not to the grid;
+  - the limit of 10000 instalments (R3) applies to N0: a loan that version 4 answered with 10000
+    instalments and a final adjustment because the interval decided first (R36 item 6: 150000
+    at 0.01% repaid by 23.730341, the last of 23.732051547395352725505443541) has N0 = 10001 and
+    is `FM-E001` in version 5, its message naming the 10000 instalments of the contractual
+    reading; the methodology page says so.
+  Callers that read `number_of_instalments` as the number of payments of the contract must read
+  `FM-W025`, or use `loans.amortisation_schedule`, for the contractual count.
 - **Golden cases.** 82 golden files exist for the three methods (38 for the schedule, 29 for
   the instalment, 15 for the number of instalments). The input of every one changes (the
   required field), so every one is a golden change that the maintainer approves by name.
   Expected values change for the cases without `rounding` beyond their tolerance (they become
-  `analytical`), for the cases of `loans.number_of_instalments` whose decision moves with the
-  e_A of R45 or whose final instalment rounds to 0 (R54), and for `error-timing-due.yaml`, whose
+  `analytical`), for the cases of `loans.number_of_instalments` whose version 4 result carried
+  the final adjustment (decision D1, listed below), and for `error-timing-due.yaml`, whose
   input becomes valid; the cases with `rounding` keep their values (AC39, AC49). Before any
-  golden file is touched, task T38 produces two exact lists, the
-  files whose inputs change and, separately, the files whose expected values change with the old
-  and the new value of each, and the orchestrator asks the maintainer (decision B1); nothing is
-  edited without the maintainer's yes for the named files (AGENTS.md).
+  golden file is touched, task T38 produces two exact lists, the files whose inputs change and,
+  separately, the files whose expected values change with the old and the new value of each,
+  and the orchestrator asks the maintainer (decision B1); nothing is edited without the
+  maintainer's yes for the named files (AGENTS.md).
+- **Golden cases of `loans.number_of_instalments` on `main` whose expected values change for
+  version 5** (decision D1; read on `main`, not edited; the new values come from the exact
+  reference of T39, the figures below are from the files and by hand):
+  - `recompute-ecma-376.yaml`: `number_of_instalments` 10 → 11; `final_instalment`
+    1037.032089359152175652094832 → (b_10 − A) × (1 + 0.08 / 12), about 3.02 × 10^−24 (b_10
+    exceeds the instalment 1037.032089359152175652094829 by about 3 × 10^−24);
+    `exact_number_of_periods` stays within its tolerance of 10^−15 of 10; new `FM-W025` "10
+    instalments, the last of 1037.032089359152175652094832";
+  - `small-negative-rate-minus-1e-9-1200-due.yaml`: `number_of_instalments` 1200 → 1201;
+    `final_instalment` 83.333283375009950034737176 → b_1200 − A, about 4.0 × 10^−24 (in
+    advance; b_1200 exceeds the instalment 83.33328337500995003473717201 by about
+    4 × 10^−24); new `FM-W025` "1200 instalments, the last of 83.333283375009950034737176";
+  - to be decided by the reference, since the printed final instalment does not show whether it
+    exceeds the instalment at the 24th decimal and beyond:
+    `small-negative-rate-minus-1e-9-1200-ordinary.yaml` (final 83.33328329167666665972722,
+    instalment 83.33328329167666665972722198) and
+    `small-negative-rate-minus-1e-11-10000-due.yaml` (final 9.99999950005000832833375,
+    instalment 9.999999500050008328333750125): unchanged if the exact final instalment is at
+    most the instalment, otherwise count + 1 as above;
+  - unchanged in value: `rate-zero.yaml` (4, the last of 100), `non-integer-arrears.yaml`
+    (4, the last of 750.01008), `non-integer-advance.yaml` (33, the last of
+    382.129833686207456997729139), `small-negative-rate-minus-1e-11-10000-ordinary.yaml`
+    (10000, the last of 9.999999499950008333333247, below the instalment), and the seven error
+    cases (`error-*.yaml`), whose codes do not change.
 - **Other surfaces.** Tool examples (`tests/tool_examples/loans.*.yaml`), contract cases, the
   examples of the methodology pages, the migration guide (a section per method version), the
   release notes, the analysis methods that evaluate loan methods (their inputs carry the field).
 
 ### Sources (Amendment B)
 Read through the methodology review of 2026-12-27 (private research note of the maintainer);
-locations as reported there, wording paraphrased. Only sources read there are used (decision
-B14): the LMA facility agreements (read only through a secondary guide) and Regulation (EC)
-No 1103/97 (read only in the EUR-Lex summary) are not used by this amendment. The two textbooks
-on schedules in advance were read and verified by the independent coherence review of
-2026-12-29 (its sources S2 and S3, locations as reported there).
+locations as reported there, wording paraphrased. This amendment cites only sources that were
+verified (maintainer instruction of 2026-12-29): the source verification of 2026-12-29
+(read-only, its report in the session) verified those below, or the copy named where only a
+copy was read; the two textbooks on schedules in advance were verified by the independent
+coherence review of 2026-12-29 (its sources S2 and S3, locations as reported there). No other
+source is cited, and none is kept as "to verify".
 
 | Source | Location | Supports | Status |
 | --- | --- | --- | --- |
-| Corte di Cassazione, SU civili, n. 15130, 29.5.2024 | par. 9, par. 13 | order | read |
-| ICAEW Financial Modelling Code, 2024 | "Avoid Unnecessary Rounding"; P. 17 | analytical | read |
-| Microsoft support, PMT, IPMT, CUMPRINC | Remarks, examples | analytical | read |
-| ISDA, 2006 Definitions | Section 8.1(a) to (c), Section 8.2 | contractual places, mode | read |
-| Sterling RFR Working Group, loan conventions, 2020/2021 | pages 21 to 22 | contractual | read |
-| Directive 2014/17/EU | Annex II, Part B, Section 7 | columns of a table | read |
-| Directive (EU) 2023/2225 | Article 21(1)(i), 21(2) | fixed rate scope | read |
-| Directive 2008/48/EC, consolidated 30.12.2023 | Annex I, Part I | no rule on amounts | read |
-| Banca d'Italia, Trasparenza, text of 26.3.2025 | Sez. II par. 7; Sez. VII 6.2 | no rule | read |
-| IFRS 9 (2024 HTML); OIC 15, OIC 19 (March 2024) | App. A, B5.4.1 to B5.4.7 | no rule | read |
-| ABF, Collegio di Napoli, n. 3262, 28.4.2015 | decision | rounding as stated | read |
+| Carlomagno, Giustizia Insieme, on Cass. SU 15130/2024 | quotation of par. 9 | order | verified |
+| ICAEW Financial Modelling Code 08/2024 | Avoid Unnecessary Rounding; P17 | analytical | verified |
+| Microsoft support, PMT, IPMT, CUMPRINC | examples | analytical | partly |
+| ISDA 2006 Definitions (blackline) | Sections 8.1(a) to (c), 8.2 | places, mode | verified |
+| Sterling RFR WG, Detailed Loans Conventions | section 7, pp. 21 to 22 | contractual | verified |
+| Directive 2014/17/EU | Annex II, Part B, Section 7 | columns of a table | verified |
+| Directive 2008/48/EC, retained text | Annex I, remark (d) | no rule on amounts | verified |
+| Delegated Reg. (EU) 2020/1224 | Annex II, RREL41 | balloon amount | verified |
+| IFRS 9 (2024 HTML); OIC 15, OIC 19 (March 2024) | App. A, B5.4.1 to B5.4.7 | no rule | verified |
 | Palestini, Dispense di Matematica Finanziaria | sec. 4.3, 4.5.1, pp. 68-69, 74 | R47 | verified |
 | Pratelli, Univ. Pisa, lecture 12 (leasing) | riscatto at t = n | R47 item 3 | verified |
 | ISO 4217 (iso.org page) | description of ISO 4217:2015 | places are an input | page only |
 
 What each supports, in one line:
-- Cassazione SU 15130/2024: in the French plan the interest is computed on the residual capital
-  and the principal portion by difference, not the reverse (R43, order of computation); nothing
-  on rounding.
+- Carlomagno, commentary in Giustizia Insieme on Corte di Cassazione, Sezioni Unite civili,
+  n. 15130 of 29.5.2024, in its quotation of paragraph 9 (the commentary is the text read; the
+  ruling itself was not): in the French plan the interest is computed on the capital lent and
+  then on the residual capital, and the principal portion is the difference between the
+  constant instalment and the interest (R43, order of computation); nothing on rounding. Only
+  this quotation is cited; a page that cites it names the commentary.
 - ICAEW Financial Modelling Code (August 2024), "Avoid Unnecessary Rounding" and Principle 17
-  "Include Checks": keep calculations unrounded and round only for presentation; build checks
-  with a stated tolerance (the analytical regime; its tolerance here is zero).
-- Microsoft PMT, IPMT, CUMPRINC: spreadsheet loan functions return unrounded values, show two
-  decimals by format and adjust no last period: the analyst's model that the analytical regime
-  is compared with.
-- ISDA 2006 Section 8.1: currency amounts to two decimal places, a half up, with listed
-  currencies at other places and the yen rounded down: places and mode stay inputs of the
-  contractual regime (R39).
-- Sterling working group, pages 21 to 22: daily interest unrounded, total interest rounded to two
-  decimals at the end of the period: market practice for amounts payable (contractual).
+  "Include Checks": leave figures in calculations unrounded and round only final outputs; build
+  checks with a tolerance. One code of good practice: the page writes "aligned with the ICAEW
+  Financial Modelling Code (08/2024)", not "modelling practice".
+- Microsoft PMT, IPMT, CUMPRINC: the examples show an unrounded result (CUMPRINC) and two-decimal
+  displays (PMT, IPMT); the pages state no rounding and no adjustment of a last period. That
+  the two decimals come from the format, and that no last period is adjusted, are inferences
+  from what the pages do not say, and the page says so: the analyst's model that the analytical
+  regime is compared with.
+- ISDA 2006 Definitions, read in ISDA's blackline of 2000 against 2006 (paraphrased; the wording
+  is checked against the 2006 booklet before a page quotes it): Section 8.1(a) rounds
+  percentages, during the calculation, to the nearest one hundred-thousandth of a percentage
+  point; Section 8.1(c) rounds currency amounts to two decimal places, .005 up; Section 8.2
+  rounds the yen down to the whole yen. So ISDA does not keep the calculation unrounded; it
+  supports only that places and mode are inputs of the contractual regime (R39).
+- Working Group on Sterling Risk-Free Reference Rates, "Detailed Loans Conventions" (September
+  2020, updated March 2021), section 7, pp. 21 to 22 (in the Best Practice Guide for GBP Loans
+  the rounding is on pp. 10 and 19): sterling amounts rounded to two decimal places, the total
+  interest at the end of the period only. The working group's recommended convention for
+  sterling RFR loans, not "market practice": the page names the document.
 - Directive 2014/17/EU Annex II Section 7: the columns of an illustrative table (instalment,
   interest, capital repaid, outstanding capital), the rows of R12, unchanged.
-- Directive (EU) 2023/2225 Article 21(2): a table with a rate that is not fixed holds only until
-  the next change; the methodology page states that a schedule here assumes a fixed rate.
-- Directive 2008/48/EC Annex I, Banca d'Italia Trasparenza, IFRS 9, OIC 15 and OIC 19: the only
-  rounding rule found is for the annual percentage rate, not for amounts; this is why no regime
-  claims conformity (R43). The OIC examples, which are not an integral part of the standards,
-  show amounts in euro and cents closing at zero.
-- ABF Napoli 3262/2015: a rounding is applied only as the clause states it, never beyond it in
-  one party's favour; the contractual regime applies one stated rounding, once per amount.
+- Fixed rate (a Fairmark convention, no source cited): every schedule here assumes a fixed
+  periodic rate, as the Scope of this spec states (variable rates out of scope); the
+  methodology page says so.
+- Directive 2008/48/EC Annex I remark (d), read in the retained text on legislation.gov.uk (the
+  edition verified), IFRS 9, OIC 15 and OIC 19: the only
+  rounding rule found is for the annual percentage rate, not for amounts; this, limited to the
+  texts read, is why no regime claims conformity (R43). The OIC examples, which are not an
+  integral part of the standards, show amounts in euro and cents closing at zero.
+- Delegated Regulation (EU) 2020/1224, Annex II, RREL41 "Balloon Amount": the principal
+  repayment to be paid at the maturity date: the meaning of the balloon amount (R6, R47 item 3).
 - ISO 4217 page: each currency has its own minor unit; the decimal places are the analyst's
   input, not a default (the list itself was not opened).
 - Palestini, sections 4.3 and 4.5.1: the "ammortamento tedesco" (constant instalments in
@@ -2068,7 +2222,9 @@ points below; the maintainer decided them the same day.
    below a magnitude of 7, at most ten units above; SPEC-0015 D34 amended); the limits of the
    analytical scale are stated (s = 0 when X reaches 10^27, the places of the principal raising
    s and allowing `FM-E008`; R40); a final instalment of 0 is not counted, by the rule that a
-   row of zero payment is not a row (R54, AC54); the −100% limit of the rate uses `FM-E003` in
+   row of zero payment is not a row (for the number of instalments superseded by D1 below: the
+   exact final instalment of N0 is never 0, R54, AC54); the −100% limit of the rate uses
+   `FM-E003` in
    the three methods (R50; `series.project` is corrected by issue #600).
 6. **(a)**: the balloon amount with payments in advance keeps R6: it is a payment at t = n in
    addition to the instalments; no golden case changes for it; the maturity row shows the
@@ -2078,3 +2234,38 @@ points below; the maintainer decided them the same day.
 7. **(b)**: below −50% a period with interest in advance, the bound of the scale is extended to
    X = n × P × max(1 + max(i, 0), |w|), so that proof (c) of R42 holds; such schedules are never
    `FM-E008` at s = s0 (R40, R42, AC38).
+8. **D1** (later the same day; supersedes, for version 5, the absorption of the residual of R36
+   item 6 and the first text of R54): `loans.number_of_instalments` answers "with this
+   instalment, how many instalments repay the loan?". The result is always the mathematical
+   count N0, the first k whose exact amount owed does not exceed the instalment (the exact
+   number of periods rounded up, as a spreadsheet NPER rounded up or a payoff simulator gives
+   it), with the final instalment equal to that exact amount owed and `exact_number_of_periods`;
+   the number never changes by interpretation. The interval test at the two corners (e_A from
+   the declared rounding, rigorous u_lo and u_hi) decides only a notice: when
+   n_lo = n_hi = N0 − 1, the contractual reading "with the final adjustment the contract has
+   N0 − 1 instalments, the last of X" (X exact), pointing to `loans.amortisation_schedule`; the
+   notice is the warning `FM-W025`, since the envelope has no other kind of diagnostic.
+   `FM-W022` stays a warning on the same mathematical result. The round trip, R54, the
+   migration note and the tasks are rewritten accordingly (R45, R51, R54, AC43, AC44, AC54 to
+   AC57); the golden files of `main` whose values change are listed in "Migration impact" and
+   are not edited until the maintainer approves them by name.
+9. **D2** (source verification of 2026-12-29, and the maintainer instruction of the same day
+   that the spec cites only verified sources): every source the verification did not verify is
+   removed from this amendment, not kept as "to verify"; Cassazione SU 15130/2024 is cited only
+   through the commentary that was read (Carlomagno, Giustizia Insieme, its quotation of
+   paragraph 9); a statement of practice that rests on one document names it ("aligned with
+   the ICAEW Financial Modelling Code (08/2024)", the Sterling Working Group); ISDA 2006 Section
+   8.1(a) rounds percentages during the calculation, and the Problem says so; "no rule
+   prescribes the rounding" is limited to the texts read; the Microsoft statements that are
+   inferences are marked as such; RREL41 of Delegated Regulation (EU) 2020/1224 is in the
+   Sources table (Problem, R43, Sources (Amendment B)).
+10. **D3** (later the same day): Palestini (sections 4.3 and 4.5.1, pp. 68, 69 and 74) and
+    Pratelli (lecture 12), read and verified by the coherence review of 2026-12-29, stay.
+    Directive (EU) 2023/2225 is removed (its official text could not be read; the copy read is
+    secondary); the fixed-rate scope it supported is a Fairmark convention. The rule applies to
+    the whole of SPEC-0009: in the base text and in Amendment A the Banca d'Italia and Corte di
+    Cassazione citations that were not verified, the Testo unico bancario and Directive (EU)
+    2023/2225 citations read only in copies, and the "to verify" rows of Amendment A
+    (Regulation (EC) No 1103/97 among them) are removed; each statement keeps its verified
+    sources or becomes a Fairmark convention. `numpy_financial` stays where it is a cross-check
+    tool (an oracle), not the source of a rule.

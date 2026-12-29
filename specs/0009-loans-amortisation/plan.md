@@ -137,8 +137,8 @@ the extraction of the annuity factor is a refactoring with identical numbers and
   glossary) and the hash stamps of `scripts/i18n.py`.
 - `uv run just generate` for the schema snapshots and the methods reference.
 - Release note fragments `changes/136.feature.md` and `changes/137.feature.md`.
-- The Banca d'Italia quotations of the spec are not reproduced in the methodology pages; the
-  pages cite only the regulatory definitions of the amortisation types.
+- The pages cite only the regulatory definitions of the amortisation types (the Banca d'Italia
+  quotations once listed in the spec were removed on 2026-12-29: only verified sources).
 
 ## Risks and alternatives
 - **Logarithm accuracy and the ceiling of `n*`**: `N` from the closed form is confirmed by the
@@ -215,9 +215,16 @@ New, in `crates/fairmark-core/src/loans.rs` unless stated:
   n = 10000 in `loans.number_of_instalments`.
 - `fn declared_uncertainty(regime, grid) -> Decimal` (R45): e_A = 10^−d / 2 or 10^−s / 2 from
   the declaration, replacing the reading of e_A from the digits of the instalment in version 5;
-  the rest of the interval rule (corners, `Corner`, `Owed`) unchanged.
-- The rewritten meaning and fix of `FM-W022` in `diagnostics.rs` (R45), and the rule of a final
-  instalment of 0 (R54) after the decision of the count.
+  the corners (`Corner`) and the amounts owed (`Owed`) unchanged.
+- The count of version 5 (R45, decision D1): N0 from the bisection on the closed form of the
+  amount owed that `number_of_instalments` already runs (R36 item 2b, the `Decision::First`
+  path), always returned; the final instalment b_N0 rounded once to a decimal; the interval
+  at the two corners kept, but mapped to diagnostics only: `FM-W025` when n_lo = n_hi = N0 − 1
+  (with X = b_(N0−1), one more evaluation of `Owed`), `FM-W022` when it does not determine the
+  count. The branch that returned n with the final adjustment is removed from the current
+  version (it stays in the history of the spec).
+- `FM-W025` (R51) and the rewritten meaning and fix of `FM-W022` in `diagnostics.rs`; the
+  explain step of a final instalment below the precision of a decimal (R54).
 - `Grid { places, tie }`: the places and the mode of a result, built from `rounding`
   (contractual) or from the scale and `Tie::HalfEven` (analytical).
 - The discount rate w = i / (1 + i) of R47 as an exact rational, beside `ExactRate` (the exact
@@ -280,9 +287,10 @@ Earlier snapshots are not touched (CI). Each `history.json` gains one version,
    final adjustment against B. Every amount is an integer of units, totals included: the
    identities are exact by construction (R42 (a), (b)) and everything fits at s0 (R42 (c), at
    every rate above −100%), so the totals need no separate rule.
-3. **Number of instalments.** The decision of R36 with e_A from the declaration (R45, decision
-   B8 on exact values); the final instalment b_N rounded once to the grid; R54 when it rounds
-   to 0 (the amount owed at N − 1, b_(N−1) = A + b_N / (1 + i), rounded once).
+3. **Number of instalments.** N0 on exact values (decisions B8 and D1), its final instalment
+   b_N0 rounded once to a decimal (0 with an explain step only below the precision of a
+   decimal, R54); then the interval at the two corners with e_A from the declaration, for
+   `FM-W025` or `FM-W022` only; X = b_(N0−1) exact for the message of `FM-W025`.
 4. **Financial equivalence (R48).** Not computed by the engine: a property of the construction,
    tested on exact fractions (AC48).
 5. **Warning (R50).** Raised once per result of the three methods, at the rate field, when the
@@ -298,10 +306,12 @@ Earlier snapshots are not touched (CI). Each `history.json` gains one version,
   Existing files change only through the two lists of task T38 and the maintainer's yes for the
   named files, made by the orchestrator (AGENTS.md).
 - **Properties** in `crates/fairmark-core/tests/loans_regimes.rs` (AC37, AC38, AC48, AC50,
-  AC52), exact values in `tests/exact_values.rs` (AC42), e_A and `FM-W022` in
-  `tests/mutants_loans.rs` (AC53), the seeded comparison in
+  AC52), exact values in `tests/exact_values.rs` (AC42), e_A, the count N0, `FM-W025`,
+  `FM-W022` and the restated AC31 in `tests/mutants_loans.rs` (AC53, AC56, AC57), the seeded
+  comparison in
   `python/tests/test_reference_loans.py` (AC34, AC43, AC48, AC54, both regimes), and the
-  measured share of `FM-W022` on the 520 seeded loans, asserted against the page (AC55).
+  measured shares of `FM-W025` and `FM-W022` on the 520 seeded loans, asserted against the
+  page (AC55).
 - **Contract cases** for the conventions, the output fields and the absence of conformity claims
   (AC41); the text of `FM-W024` (AC36).
 - **Accuracy measurement**: the final adjustment of the analytical regime on the seeded grid,
@@ -314,14 +324,18 @@ Earlier snapshots are not touched (CI). Each `history.json` gains one version,
   readings, R47) and the maturity row (principal B v and interest i × B v with a balloon
   amount), the financial equivalence, the statement that `constant_amount` does not close at
   exactly zero and `every_amount` does (R39), the limits of the analytical scale (R40), the
-  round trip with its conditions and the measured share of `FM-W022` (R45, AC55), the list of
-  guarantees at a negative rate (R50), the sources in one line each (ADR 0018), only verified
-  ones (decision B14); no conformity claim. The page of `rates.convert` and the loan pages state
-  the bound of D34 as restated (one unit below a magnitude of 7, at most ten above).
+  question the number of instalments answers (the mathematical count N0, and the contractual
+  reading of `FM-W025`), the round trip with its conditions and the measured shares of
+  `FM-W025` and `FM-W022` (R45, AC55), the list of guarantees at a negative rate (R50), the
+  sources in one line each (ADR 0018), only verified ones and named documents, never
+  "practice" (decisions B14 and D2); no conformity claim. The page of `rates.convert` and the
+  loan pages state the bound of D34 as restated (one unit below a magnitude of 7, at most ten
+  above).
 - `docs/en/reference/migration.md`: one section per new method version, with the mapping of
-  version 5 inputs to the regimes (`applies_to` written explicitly), e_A from the declaration,
-  and the golden cases that changed.
-- `docs/en/reference/errors.md`: `FM-W024`; `FM-W022` with its new meaning and fix; `FM-E001`
+  version 5 inputs to the regimes (`applies_to` written explicitly), the behaviour of the
+  number of instalments 4 → 5 (spec, Migration impact), and the golden cases that changed.
+- `docs/en/reference/errors.md`: `FM-W024`; `FM-W025`; `FM-W022` with its new meaning and fix;
+  `FM-E001`
   no longer lists timing `due` for the schedule. Release note fragments `changes/580.*.md` and
   their Italian translations; the Italian edition of every page; `i18n/glossary.yaml` (regime
   terms, interest in advance).
@@ -329,9 +343,13 @@ Earlier snapshots are not touched (CI). Each `history.json` gains one version,
 ### Risks
 - **Every existing input refused** (decision B1): agents and notebooks break loudly. The
   migration guide and the `FM-E001` fix carry the one-line remedy.
-- **Number of instalments moves with e_A** (R45): the declared e_A differs from the digit rule
-  of version 4, so some decisions and some `FM-W022` change; T38 lists the golden cases, AC55
-  publishes the new share.
+- **Number of instalments 4 → 5 changes results** (decision D1): every result whose version 4
+  count carried a final adjustment becomes N0 = n + 1 with a tiny final instalment and
+  `FM-W025`; the declared e_A moves some `FM-W022`; a loan answered with 10000 instalments by
+  the interval becomes `FM-E001`. Callers reading the count as the contractual number of
+  payments must read `FM-W025` or use the schedule. Golden files of `main` affected:
+  `recompute-ecma-376.yaml` and `small-negative-rate-minus-1e-9-1200-due.yaml`, and two more to
+  be decided by the reference (spec, Migration impact); T38 lists them for the maintainer.
 - **Final adjustment larger than in version 5** under `analytical` on long loans at high rates:
   s now also loses the digits of n (decision B4), and rounding every interest to s places adds
   up to u per period, compounded. Measured and documented, not hidden.
