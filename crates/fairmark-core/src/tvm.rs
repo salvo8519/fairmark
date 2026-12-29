@@ -7,7 +7,7 @@
 //! * in `tvm.npv`, `tvm.irr` and `tvm.mirr`, `cash_flows[0]` happens at t = 0;
 //! * in `tvm.present_value`, the flows are those of periods 1..n.
 
-use crate::num::text;
+use crate::num::{operand, text};
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -2446,25 +2446,36 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
         &["/rate"]
     };
     let beyond = || error::beyond_range("/payment", size);
-    let mut pv = input
-        .payment
-        .checked_div(num::sub(r, g)?)
-        .ok_or_else(beyond)?;
+    let located = |e: FairmarkError| match e {
+        FairmarkError::Overflow(_) => beyond(),
+        other => other,
+    };
+    ex.convention(num::formulas_convention(
+        "the present value, ordinary and due",
+    ));
+    // P / (r − g) and PV × (1 + r), each computed exactly from the values its step writes and
+    // rounded once: neither r − g nor 1 + r is rounded first (ADR 0019 decision 8).
+    let mut pv = num::quotient(
+        &Exact::of(input.payment),
+        &Exact::of(r).sub(&Exact::of(g)),
+        "division",
+    )
+    .map_err(located)?;
     ex.step(
         "Present value, ordinary",
         format!(
             "{} / ({r} − {g})",
             text(input.payment),
             r = text(r),
-            g = text(g)
+            g = operand(g)
         ),
         pv,
     );
     if input.timing == AnnuityTiming::Due {
-        let due = pv.checked_mul(num::one_plus(r)?).ok_or_else(beyond)?;
+        let due = num::grown(pv, r).map_err(located)?;
         ex.step(
             "Present value, due",
-            format!("{pv} × (1 + {r})", pv = text(pv), r = text(r)),
+            format!("{pv} × (1 + {r})", pv = text(pv), r = operand(r)),
             due,
         );
         pv = due;
@@ -2861,7 +2872,7 @@ impl Method for Perpetuity {
     const TITLE: &'static str = "Perpetuity (level or growing)";
     const DESCRIPTION: &'static str =
         "Present value of a level or growing perpetuity (Gordon), ordinary or due.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = PerpetuityInput;
     type Output = PerpetuityOutput;
 

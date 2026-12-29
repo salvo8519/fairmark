@@ -35,12 +35,71 @@ pub(crate) fn total(terms: impl IntoIterator<Item = Decimal>) -> Result<Decimal>
         .ok_or(FairmarkError::Overflow("addition"))
 }
 
+/// The one rounding of a closed formula (ADR 0019 decision 8, maintainer decision of
+/// 2026-12-25): `value`, held exactly by the exact fraction, rounded once, half to even
+/// ([`crate::wide::Exact::round`], [`crate::wide::ROUNDING_CONVENTION`]). A step that writes
+/// its operands and shows this value can be recomputed from what it writes: no operand of the
+/// formula is rounded first. `FM-E008` naming `what` when no decimal holds the value; a value
+/// below the precision is 0, its limit.
+pub(crate) fn once(value: &crate::wide::Exact, what: &'static str) -> Result<Decimal> {
+    value.round().value().ok_or(FairmarkError::Overflow(what))
+}
+
+/// `numerator / denominator` of two exact values, rounded once ([`once`]). The callers check
+/// that the denominator is not zero before they compute: a zero is an internal error.
+pub(crate) fn quotient(
+    numerator: &crate::wide::Exact,
+    denominator: &crate::wide::Exact,
+    what: &'static str,
+) -> Result<Decimal> {
+    let value = numerator.div(denominator).ok_or(FairmarkError::Internal(
+        "a denominator is zero after the checks",
+    ))?;
+    once(&value, what)
+}
+
+/// `value × (1 + g)`, the value grown by `g` for one period, computed exactly and rounded once
+/// ([`once`]): `1 + g` is not rounded first.
+pub(crate) fn grown(value: Decimal, g: Decimal) -> Result<Decimal> {
+    use crate::wide::Exact;
+    once(
+        &Exact::of(value).mul(&Exact::one().add(&Exact::of(g))),
+        "multiplication",
+    )
+}
+
+/// `from + (to − from) × j / m`, the growth of step `j` of `m` of a linear path from `from` to
+/// `to`, computed exactly and rounded once ([`once`]): the one implementation of the
+/// `linear_decline` stage of the DCF and of the linear rule of `series.project`, so that the
+/// two agree to the last digit. `m` is not zero.
+pub(crate) fn linear_step(from: Decimal, to: Decimal, j: u32, m: u32) -> Result<Decimal> {
+    use crate::wide::Exact;
+    let (from_exact, to_exact) = (Exact::of(from), Exact::of(to));
+    let share = Exact::of(Decimal::from(j))
+        .div(&Exact::of(Decimal::from(m)))
+        .ok_or(FairmarkError::Internal("a linear path of no step"))?;
+    once(
+        &from_exact.add(&to_exact.sub(&from_exact).mul(&share)),
+        "addition",
+    )
+}
+
 /// The convention of [`total`] in `explain.conventions` (constitution II): `totals` names the
 /// totals of the method that follow the rule.
 pub(crate) fn totals_convention(totals: &str) -> String {
     format!(
         "totals rule: {totals}, each the exact sum of the values shown on its lines, rounded \
          once: {}",
+        crate::wide::ROUNDING_CONVENTION
+    )
+}
+
+/// The convention of [`once`] in `explain.conventions` (constitution II): `formulas` names the
+/// values of the method computed as one closed formula of the values its step writes.
+pub(crate) fn formulas_convention(formulas: &str) -> String {
+    format!(
+        "closed formulas: {formulas}, each computed exactly from the values its step writes and \
+         rounded once: {}",
         crate::wide::ROUNDING_CONVENTION
     )
 }
@@ -59,7 +118,8 @@ pub(crate) fn total_convention(total: &str, lines: &str) -> String {
 /// A decimal written as the operand of a formula, after an operator: its canonical text,
 /// between parentheses when it is negative, so that a sign never follows an operator
 /// ("100 − (-5)", not "100 − -5").
-pub(crate) fn operand(value: Decimal) -> String {
+pub(crate) fn operand(value: impl std::borrow::Borrow<Decimal>) -> String {
+    let value = *value.borrow();
     if value.is_sign_negative() && !value.is_zero() {
         format!("({})", text(value))
     } else {

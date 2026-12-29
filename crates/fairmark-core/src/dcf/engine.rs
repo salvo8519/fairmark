@@ -19,7 +19,7 @@ use crate::error::{self, locate_overflow, FairmarkError, Found, MinimumInput, Re
 use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_converted_rate, check_growth, check_rate, MAX_PERIODS};
 use crate::method::Method;
-use crate::num::{add, div, mul, one_plus, sub, text, total};
+use crate::num::{div, operand, text, total};
 use crate::present_value as shared;
 use crate::rates::BuildingBlocks;
 use crate::rates::{real_nominal, FisherDirection, RealNominal, RealNominalInput};
@@ -722,7 +722,7 @@ pub(crate) fn terminal_weight(
         format!(
             "{pv_terminal} / {denominator}",
             pv_terminal = text(pv_terminal),
-            denominator = text(denominator)
+            denominator = operand(denominator)
         ),
         w,
     );
@@ -1265,7 +1265,10 @@ fn resolve_schedule(
     match (r.single, r.per_period) {
         (Some(one), None) => resolved(vec![one; n.unwrap_or(1)], Some(one), true),
         (None, Some(list)) => resolved(list.to_vec(), r.terminal, false),
-        (None, None) if minimum.is_none() => Some(None),
+        // An optional schedule not given. With `minimum` given (the discount rate), no form is
+        // the refusal of Decision 30 pushed above, so the function has returned before: the
+        // guard `minimum.is_none()` held here always (nightly mutation run of 2026-12-26).
+        (None, None) => Some(None),
         _ => None,
     }
 }
@@ -1748,18 +1751,15 @@ fn project(
                 StageKind::ConstantGrowth(g) => Some(g),
                 StageKind::LinearDecline { from, to } => {
                     let m = Decimal::from(s.periods);
-                    let g = sub(to, from)
-                        .and_then(|d| mul(d, Decimal::from(j)))
-                        .and_then(|d| div(d, m))
-                        .and_then(|step| add(from, step))
-                        .map_err(&beyond)?;
+                    let g = crate::num::linear_step(from, to, j, s.periods).map_err(&beyond)?;
                     ex.step(
                         format!("Period {k}: growth"),
                         format!(
-                            "{from} + ({to} − {from}) × {j} / {m}",
+                            "{from} + ({to} − {taken}) × {j} / {m}",
                             from = text(from),
+                            taken = operand(from),
                             to = text(to),
-                            m = text(m)
+                            m = operand(m)
                         ),
                         g,
                     );
@@ -1797,12 +1797,10 @@ fn project(
                             ),
                         );
                     }
-                    let flow = one_plus(g)
-                        .and_then(|base| mul(prev, base))
-                        .map_err(&beyond)?;
+                    let flow = crate::num::grown(prev, g).map_err(&beyond)?;
                     ex.step(
                         format!("Period {k}: flow"),
-                        format!("{prev} × (1 + {g})", prev = text(prev), g = text(g)),
+                        format!("{prev} × (1 + {g})", prev = text(prev), g = operand(g)),
                         flow,
                     );
                     (flow, at.clone())
@@ -1844,11 +1842,16 @@ fn implied_last_growth(ex: &mut Explain, projected: &[Projected]) {
             "the previous flow F_(N−1) = {} is zero or below",
             text(p)
         )),
-        Some(p) => match div(last.flow, p).and_then(|q| sub(q, Decimal::ONE)) {
+        // F_N / F_(N−1) − 1, computed exactly as (F_N − F_(N−1)) / F_(N−1) and rounded once.
+        Some(p) => match crate::num::quotient(
+            &crate::wide::Exact::sum([last.flow, -p]),
+            &crate::wide::Exact::of(p),
+            "division",
+        ) {
             Ok(g) => {
                 ex.step(
                     "Implied growth of the last given period",
-                    format!("{} / {} − 1", text(last.flow), text(p)),
+                    format!("{} / {} − 1", text(last.flow), operand(p)),
                     g,
                 );
                 None
@@ -1856,7 +1859,7 @@ fn implied_last_growth(ex: &mut Explain, projected: &[Projected]) {
             Err(_) => Some(format!(
                 "the quotient F_N / F_(N−1) = {} / {} is beyond the decimal range",
                 text(last.flow),
-                text(p)
+                operand(p)
             )),
         },
     };
@@ -2169,6 +2172,15 @@ fn period_timing(t: Timing) -> PeriodTiming {
         Timing::EndOfPeriod => PeriodTiming::EndOfPeriod,
         Timing::MidPeriod => PeriodTiming::MidPeriod,
     }
+}
+
+/// The convention of the closed formulas of the projection (ADR 0019 decision 8, SPEC-0001
+/// R57), written by `dcf.fcff` and `dcf.fcfe`.
+pub(crate) fn formulas_convention() -> String {
+    crate::num::formulas_convention(
+        "the growth of a linear_decline period, a flow grown from the flow before it and the \
+         implied growth of the last given period",
+    )
 }
 
 /// Runs the engine: validates every choice, projects the flows, discounts them, computes and
@@ -2601,7 +2613,7 @@ mod tests {
         let c = conventions(&base());
         assert!(c.iter().any(|c| c
             .contains("every discount rate, the terminal rate included, converted to real terms")
-            && c.contains("(rates.real_nominal v2)")
+            && c.contains("(rates.real_nominal v3)")
             && c.contains("cash flows and growth rates are never converted")));
         assert!(c
             .iter()
@@ -2947,7 +2959,7 @@ mod tests {
                 given, in nominal terms)"));
         let rate = c
             .iter()
-            .find(|c| c.starts_with("terminal value (tv.gordon v2): rate of the terminal phase"))
+            .find(|c| c.starts_with("terminal value (tv.gordon v3): rate of the terminal phase"))
             .unwrap();
         assert!(
             rate.contains("(converted to the terms of the cash flows with `/inflation`;"),
@@ -2962,7 +2974,7 @@ mod tests {
             .any(|c| c
                 == "discount rate: one rate, 0.1, for every period and for the terminal value"));
         assert!(c.iter().any(|c| c
-            .starts_with("terminal value (tv.gordon v2): rate of the terminal phase")
+            .starts_with("terminal value (tv.gordon v3): rate of the terminal phase")
             && c.contains("(given;")));
     }
 

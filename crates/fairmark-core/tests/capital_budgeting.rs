@@ -1110,9 +1110,11 @@ fn r19_versions_and_status() {
     // Moved again by SPEC-0001 Decision 33 (issue #552): the exact net financial position.
     // Moved again by SPEC-0016 R42 (issue #556): the IRR of the acquisition on the NPV of the
     // totals rule.
-    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "8");
+    // Moved again by the amendment of 2026-12-26 (issue #561): every closed formula exact.
+    assert_eq!(fairmark_core::method("dcf.fcff").unwrap().version, "9");
     // Moved again by SPEC-0001 Decision 34 (issue #552): the totals rule; then by SPEC-0016 R42.
-    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "6");
+    // Moved again by issue #561.
+    assert_eq!(fairmark_core::method("dcf.fcfe").unwrap().version, "7");
 }
 
 // ---------------------------------------------------------------- code review of #496

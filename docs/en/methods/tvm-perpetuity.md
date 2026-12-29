@@ -5,9 +5,12 @@ a constant rate below the discount rate. The growing perpetuity is the Gordon gr
 used for terminal values and for the value of stable dividend streams. Payments start at the end
 of the first period (ordinary) or immediately (due).
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes P / (r − g) and, for a perpetuity due, PV × (1 + r), neither r
+− g nor 1 + r rounded first, each exactly and rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 2 changes the
+contract, not the numbers: `null` is read as not given, decimal strings follow the number grammar
+published in the input schema and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -68,6 +71,7 @@ except fm.FairmarkError as err:
 | --- | --- | --- |
 | Timing | ordinary, due | none: must be chosen |
 | Growth | above −100% and below the rate | 0, reported as default |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 The rate and the growth are per period and must use the same period and compounding.
 
@@ -81,8 +85,8 @@ The rate and the growth are per period and must use the same period and compound
 
 ## Accuracy
 
-The formula uses one division and, for the due timing, one multiplication. Measured against an
-independent 60-digit computation, it agrees to about $10^{-24}$ relative or better. The golden
+P / (r − g) and PV × (1 + r) are each computed exactly from the values their steps write and
+rounded once, half to even: the correctly rounded value. The golden
 cases are checked to $10^{-19}$.
 
 ## Verified against

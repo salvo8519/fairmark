@@ -1,5 +1,5 @@
 {
-  "current": "2",
+  "current": "3",
   "format": 1,
   "versions": {
     "1": {
@@ -15,6 +15,13 @@
       "output_file": "tv.value_driver/v2.output.json",
       "output_sha256": "1e8fec4d3f0c676296275b3c30ce54d3a5947c130c802bac803aa0af53d7a086",
       "sha256": "3712e1f9d465c41e548fb50e04025d50ec7febfc0fa85ad0217e603c73ee96b1"
+    },
+    "3": {
+      "file": "tv.value_driver/v3.json",
+      "introduced_in": "unreleased",
+      "output_file": "tv.value_driver/v3.output.json",
+      "output_sha256": "39ada08e7e72ce8e16fcee6cb35e30bb346985b7beef38f943f4b7248d13ef33",
+      "sha256": "60b80d2d84847f0ede728fcd2553615d1a8d1d9a7d54f9710b08273b2f8f1133"
     }
   }
 }

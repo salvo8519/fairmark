@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-perpetuity.md
-source_hash: 468638dfaff8
+source_hash: 317445eed619
 ---
 # Rendita perpetua (`tvm.perpetuity`)
 
@@ -10,10 +10,14 @@ crescente è il modello di crescita di Gordon, usato per il valore terminale e p
 flussi di dividendi stabili. I pagamenti iniziano alla fine del primo periodo (posticipata)
 oppure immediatamente (anticipata).
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola P / (r − g) e, per una rendita perpetua anticipata, PV
+× (1 + r), senza arrotondare prima r − g o 1 + r, ciascuno in modo esatto e arrotondato una sola
+volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito, le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input e lo schema contrassegna
+i campi di importo con `x-fairmark-unit`. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -75,6 +79,7 @@ except fm.FairmarkError as err:
 | --- | --- | --- |
 | Collocazione temporale | posticipata, anticipata | nessuno: deve essere scelta |
 | Crescita | superiore a −100% e inferiore al tasso | 0, riportato come default |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Il tasso e la crescita sono per periodo e devono riferirsi allo stesso periodo e alla stessa
 capitalizzazione.
@@ -89,8 +94,9 @@ capitalizzazione.
 
 ## Precisione
 
-La formula usa una divisione e, per la rendita anticipata, una moltiplicazione. Rispetto a un
-calcolo indipendente a 60 cifre, concorda entro circa $10^{-24}$ in termini relativi o meglio.
+P / (r − g) e PV × (1 + r) sono calcolati ciascuno in modo esatto dai valori che i loro
+passaggi scrivono e arrotondati una sola volta, con le metà alla cifra pari: il valore
+correttamente arrotondato.
 I casi di riferimento sono verificati entro $10^{-19}$.
 
 ## Verificato con

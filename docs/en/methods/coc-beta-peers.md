@@ -5,9 +5,12 @@ each comparable at its own capital structure and tax rate, takes the mean or the
 unlevered betas, and relevers the selected statistic to the target structure of the company
 being valued. The relevering formulas are those of [`coc.beta_relever`](coc-beta-relever.md).
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
-and decimal strings follow the number grammar published in the input schema. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes the leverage factors, the unlevered betas, the median and the
+relevered beta, and adds the unlevered betas with the totals rule, each exactly and rounded once
+(issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 2 changes the
+contract, not the numbers: `null` is read as not given and decimal strings follow the number grammar
+published in the input schema. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -84,6 +87,7 @@ each comparable by name, both statistics and the relevered beta.
 | Formula | Hamada, Harris-Pringle | none: must be chosen |
 | Statistic | mean, median (mean of the two central values for an even count) | none: must be chosen |
 | Debt beta | any value | 0, risk-free debt |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Errors
 
@@ -94,8 +98,9 @@ each comparable by name, both statistics and the relevered beta.
 
 ## Accuracy
 
-The formulas are rational: results are exact up to the 28 significant digits of the decimal
-type. The golden case is checked to $3 \times 10^{-28}$.
+Every leverage factor, unlevered beta, the mean, the median and the relevered beta are each
+computed exactly from the values their steps write and rounded once, half to even; the sum of
+the unlevered betas follows the totals rule. The golden case is checked to $3 \times 10^{-28}$.
 
 ## Verified against
 

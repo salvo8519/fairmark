@@ -1,0 +1,28 @@
+{
+  "years": [
+    {
+      "label": "2024",
+      "date": "2024-12-31",
+      "reclassified": {
+        "balance_sheet": {
+          "operating_fixed_assets": "2000000000000000000000000000",
+          "operating_working_capital": {
+            "total": "0"
+          },
+          "operating_provisions": "0",
+          "non_operating_assets": [],
+          "total_funds_invested": "2000000000000000000000000000",
+          "equity": "0.9",
+          "quasi_equity_items": [],
+          "net_financial_position": {
+            "position": {
+              "gross_debt": "2000000000000000000000000000",
+              "cash": "0.86"
+            }
+          },
+          "debt_like_items": []
+        }
+      }
+    }
+  ]
+}

@@ -251,7 +251,7 @@ fn b10(is: &StatutoryIncomeStatement, base: &str) -> Result<B10> {
             if n.write_downs_of_fixed_assets.is_some() {
                 read.push(c_at.clone());
             }
-            (Partial::Known(crate::num::sub(va, c)?), read)
+            (Partial::difference(va, c)?, read)
         }
         (None, None) => (Partial::lacking(ab_at.clone()), vec![ab_at.clone()]),
     };
@@ -276,7 +276,7 @@ fn b10(is: &StatutoryIncomeStatement, base: &str) -> Result<B10> {
                     "statements: B10 a, b exceed their group after the checks",
                 ));
             }
-            (Partial::Known(crate::num::sub(va, ab)?), vec![va_at, ab_at])
+            (Partial::difference(va, ab)?, vec![va_at, ab_at])
         }
         (None, Some(_), None) => (Partial::ZERO, vec![va_at]),
         (None, None, _) => (Partial::lacking(c_at.clone()), vec![c_at]),
@@ -305,7 +305,7 @@ fn c17_bis(is: &StatutoryIncomeStatement, base: &str) -> Result<(Partial, bool)>
             is.exchange_losses,
         ) {
             (Some(v), _, _) => (Partial::Known(v), false),
-            (None, Some(g), Some(l)) => (Partial::Known(crate::num::sub(g, l)?), true),
+            (None, Some(g), Some(l)) => (Partial::difference(g, l)?, true),
             (None, _, _) => (
                 Partial::lacking(format!("{base}/exchange_gains_and_losses")),
                 false,
@@ -593,6 +593,7 @@ struct Layers {
     profit_before_tax: Partial,
     income_taxes: Partial,
     net_income: Partial,
+    rounding_difference: Decimal,
 }
 
 /// What the income statement of one year adds to the year's output.
@@ -1043,7 +1044,7 @@ fn exchange_of_year(
     checks: &mut Checks,
     y: &Year,
     ex: &mut Explain,
-) -> Result<Option<(Decimal, Decimal)>> {
+) -> Result<Option<(Partial, Partial)>> {
     let parts = super::checks::exchange_parts(checks, &y.is, &y.base)?;
     // R54: the relations of R35 were already checked with the year's balance sheet relations.
     checks.stop()?;
@@ -1053,14 +1054,15 @@ fn exchange_of_year(
             losses,
             derived,
         } => {
+            let shown = |part: &Partial| text(part.value().unwrap_or_default());
             if let Some((field, value)) = derived {
                 let (name, formula) = if field == "exchange_gains_and_losses" {
                     (
                         "C17-bis",
                         format!(
                             "exchange gains {} − exchange losses {}",
-                            text(gains),
-                            text(losses)
+                            shown(&gains),
+                            shown(&losses)
                         ),
                     )
                 } else if field == "exchange_losses" {
@@ -1068,7 +1070,7 @@ fn exchange_of_year(
                         "Exchange losses",
                         format!(
                             "exchange gains {} − C17-bis {}",
-                            text(gains),
+                            shown(&gains),
                             text(y.is.exchange_gains_and_losses.unwrap_or_default())
                         ),
                     )
@@ -1078,7 +1080,7 @@ fn exchange_of_year(
                         format!(
                             "C17-bis {} + exchange losses {}",
                             text(y.is.exchange_gains_and_losses.unwrap_or_default()),
-                            text(losses)
+                            shown(&losses)
                         ),
                     )
                 };
@@ -1185,18 +1187,20 @@ fn adjustments(
         // are checked by `signed_part`; a part zero or more without the parts is the rule of
         // R10, which R28 equals for it, so an existing refusal keeps its words (R34).
         if adj.signed_amount() && (exchange.is_some() || amount.is_sign_negative()) {
-            signed_part(&checks, k, adj, amount, left, &mut exchange, y)?;
-        } else if let Some(left) = left {
-            if amount > left && !amount.is_zero() {
+            signed_part(&checks, k, adj, amount, &rem, &mut exchange, y)?;
+        } else if left.is_some() {
+            // What remains in a source is held exactly after each adjustment and compared
+            // exactly (R63, R64); a refusal shows it rounded once.
+            let part = Side::new(
+                format!("adjustment {k} '{}'", adj.label()),
+                vec![at.clone()],
+                Some(amount),
+            );
+            let source = Side::of("what remains in its source", read.clone(), &rem);
+            if part.exceeds(&source) && !amount.is_zero() {
                 return Err(checks.error(
-                    &Side::new(
-                        format!("adjustment {k} '{}'", adj.label()),
-                        vec![at],
-                        Some(amount),
-                    ),
-                    amount,
-                    &Side::new("what remains in its source", read, Some(left)),
-                    left,
+                    &part,
+                    &source,
                     "an adjustment moves at most what remains in its source after the \
                      adjustments listed before it (R10): lower the amount or check the \
                      source",
@@ -1208,9 +1212,8 @@ fn adjustments(
         }
         let took = if left.is_some() || interest_cost {
             match left {
-                Some(left) => {
-                    mv.remaining
-                        .insert(agg, Partial::Known(crate::num::sub(left, amount)?));
+                Some(_) => {
+                    mv.remaining.insert(agg, rem.less(amount)?);
                 }
                 None => notes.convention(format!(
                     "adjustment {k} '{}' ({}): interest cost moved to the financing result; \
@@ -1404,8 +1407,8 @@ fn signed_part(
     k: usize,
     adj: &Adjustment,
     amount: Decimal,
-    left: Option<Decimal>,
-    exchange: &mut Option<(Decimal, Decimal)>,
+    source: &Partial,
+    exchange: &mut Option<(Partial, Partial)>,
     y: &Year,
 ) -> Result<()> {
     let at = format!("/adjustments/{k}/amount");
@@ -1428,40 +1431,61 @@ fn signed_part(
                 "what remains of the exchange gains",
             )
         };
+        // The size of the part against what remains, exact after each entry.
         let size = amount.abs();
-        if size > *rest {
+        let taken = Side::new(part.name.clone(), part.pointers.clone(), Some(size));
+        let remains = Side::of(name, vec![y.p(field)], rest);
+        if taken.exceeds(&remains) {
             return Err(checks.error(
-                &part,
-                size,
-                &Side::new(name, vec![y.p(field)], Some(*rest)),
-                *rest,
+                &taken,
+                &remains,
                 "a non-recurring part of C17-bis moves at most what remains of the exchange \
                  gains (positive) or losses (negative) after the entries listed before it (R35): \
                  lower the amount or check the part",
             )?);
         }
-        *rest = crate::num::sub(*rest, size)?;
+        *rest = rest.less(size)?;
         return Ok(());
     }
-    let Some(left) = left else {
+    // The sign and the size of what remains are decided on its exact value.
+    let Some(remains) = source.exact() else {
         return Ok(());
     };
-    let same_sign = left.is_sign_negative() == amount.is_sign_negative() && !left.is_zero();
-    if !amount.is_zero() && (!same_sign || amount.abs() > left.abs()) {
+    let same_sign = !remains.is_zero() && remains.is_negative() == amount.is_sign_negative();
+    let larger = crate::wide::Exact::of(amount.abs()).compare(&if remains.is_negative() {
+        remains.neg()
+    } else {
+        remains
+    });
+    if !amount.is_zero() && (!same_sign || larger.is_gt()) {
         return Err(checks.error(
             &part,
-            amount,
-            &Side::new(
+            &Side::of(
                 "what remains of C17-bis",
                 vec![y.p("exchange_gains_and_losses")],
-                Some(left),
+                source,
             ),
-            left,
             "a non-recurring part of C17-bis has its sign and at most its size after the entries \
              listed before it (R28): give the part with the sign of C17-bis, at most its size",
         )?);
     }
     Ok(())
+}
+
+/// R66: net income from its lines, shown as its exact value rounded once, with the rounding
+/// difference that makes the step add up (`partial::tied_total`), in both forms of a year.
+fn tied_net_income(
+    ex: &mut Explain,
+    label: &str,
+    terms: &[(Sign, &str, &Partial)],
+) -> Result<super::partial::Tied> {
+    let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
+    let exact = Partial::sum(&signed)?;
+    let target = match exact.exact() {
+        Some(value) => Partial::from_exact(value)?,
+        None => exact,
+    };
+    super::partial::tied_total(ex, label, terms, &target, None)
 }
 
 /// A term of a step, owned.
@@ -1874,14 +1898,17 @@ fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
         ],
     )?;
     let income_taxes = y.leaf(is.income_taxes, "income_taxes");
-    let net_income = step(
-        ex,
-        format!("Net income ({name})"),
-        &[
-            t(Plus, "profit before tax", &profit_before_tax),
-            t(Minus, "income taxes (item 20)", &income_taxes),
-        ],
-    )?;
+    // R66: net income shows its exact value rounded once, item 21 as given when the statement
+    // gives it (apart from the lease restatements); the rounding difference is the line that
+    // makes the step add up when the lines shown do not.
+    let net_terms = [
+        (Plus, "profit before tax", &profit_before_tax),
+        (Minus, "income taxes (item 20)", &income_taxes),
+    ];
+    let super::partial::Tied {
+        total: net_income,
+        rounding_difference,
+    } = tied_net_income(ex, &format!("Net income ({name})"), &net_terms)?;
     Ok(Layers {
         revenue,
         value_of_production,
@@ -1908,6 +1935,7 @@ fn layers(y: &Year, mv: &Moves, ex: &mut Explain) -> Result<Layers> {
         profit_before_tax,
         income_taxes,
         net_income,
+        rounding_difference,
     })
 }
 
@@ -2180,6 +2208,7 @@ pub(crate) fn statutory(
         ),
         profit_before_tax: out.amount(b, "profit_before_tax", &l.profit_before_tax),
         income_taxes: out.amount(b, "income_taxes", &l.income_taxes),
+        rounding_difference: l.rounding_difference,
         net_income: out.amount(b, "net_income", &l.net_income),
         reconciliations: Reconciliations {
             operating_profit: out.list(b, "reconciliations/operating_profit", op.0, &op.1),
@@ -2246,15 +2275,18 @@ fn statutory_identity(
     leases: &[LeaseLines],
 ) -> Result<()> {
     let (is, base) = (&y.is, y.base.as_str());
-    let mut effect = Partial::ZERO;
-    for l in leases {
-        effect = Partial::sum(&[
-            (Plus, &effect),
-            (Plus, &l.payments),
-            (Minus, &l.depreciation),
-            (Minus, &l.interest),
-        ])?;
-    }
+    // The effect of every lease restatement, one exact sum rounded once (the totals rule).
+    let terms: Vec<(Sign, &Partial)> = leases
+        .iter()
+        .flat_map(|l| {
+            [
+                (Plus, &l.payments),
+                (Minus, &l.depreciation),
+                (Minus, &l.interest),
+            ]
+        })
+        .collect();
+    let effect = Partial::sum(&terms)?;
     let leaf = |v: Option<Decimal>, k: &str| Partial::of(v, || format!("{base}/{k}"));
     let c = match is.financial_income_and_charges {
         Some(v) => Partial::Known(v),
@@ -2312,9 +2344,12 @@ fn statutory_identity(
                 .map_or(Partial::unavailable(), Partial::Known),
         ),
     ];
+    // The identity compares exact values, never the rounded ones shown (maintainer decision of
+    // 2026-12-26, SPEC-0005 R64): a consistent statement whose amounts need more digits than a
+    // decimal holds together never fails it.
     for (reorganised, statutory) in pairs {
-        if let (Some(a), Some(b)) = (reorganised.value(), statutory.value()) {
-            if a != b {
+        if let (Some(a), Some(b)) = (reorganised.exact(), statutory.exact()) {
+            if !a.compare(&b).is_eq() {
                 return Err(FairmarkError::Internal(
                     "statements: the reorganised profit differs from the statutory one",
                 ));
@@ -2363,7 +2398,7 @@ pub(crate) fn reclassified(
                                       terms: &[(Sign, &str, &Partial)],
                                       components: Vec<String>|
      -> Result<(Partial, Vec<String>)> {
-        let derived = total(ex, &format!("{label} from its components ({year})"), terms)?;
+        let derived = checks.total(ex, &format!("{label} from its components ({year})"), terms)?;
         given_or_derived(
             &mut checks,
             &BY,
@@ -2471,16 +2506,35 @@ pub(crate) fn reclassified(
     let taxes = f(is.income_taxes, "income_taxes");
     let mut net_components = pbt_used;
     net_components.push(p("income_taxes"));
-    let (net_income, _) = total_given_or_derived(
-        ex,
+    // R66: net income from its components shows its exact value rounded once, with the
+    // rounding difference as the line that makes its step add up. A net income given equals
+    // that exact value (the relation below), so the lines shown tie to it too.
+    let net_terms = [
+        (Plus, "profit before tax", &pbt),
+        (Minus, "income taxes", &taxes),
+    ];
+    // A net income that no decimal can show is held with its exact value for the relation
+    // below (R65); no rounding difference is applied to it.
+    let net_label = format!("Net income from its components ({year})");
+    let super::partial::Tied {
+        total: net_derived,
+        rounding_difference,
+    } = match tied_net_income(ex, &net_label, &net_terms) {
+        Ok(tied) => tied,
+        Err(error) => super::partial::Tied {
+            total: checks.held(Err(error), || {
+                Partial::exact_sum(&net_terms.map(|(s, _, p)| (s, p)))
+            })?,
+            rounding_difference: Decimal::ZERO,
+        },
+    };
+    let (net_income, _) = given_or_derived(
+        &mut checks,
+        &BY,
         "net_income_total",
-        "net_income",
-        is.net_income,
         "Net income",
-        &[
-            (Plus, "profit before tax", &pbt),
-            (Minus, "income taxes", &taxes),
-        ],
+        (is.net_income, p("net_income")),
+        &net_derived,
         net_components,
     )?;
 
@@ -2527,6 +2581,7 @@ pub(crate) fn reclassified(
         ),
         profit_before_tax: out.amount(b, "profit_before_tax", &pbt),
         income_taxes: out.amount(b, "income_taxes", &taxes),
+        rounding_difference,
         net_income: out.amount(b, "net_income", &net_income),
         reconciliations: Reconciliations {
             operating_profit: out.list(
@@ -2552,4 +2607,64 @@ pub(crate) fn reclassified(
         checks: checks.map,
         not_computed: out.finish().income_statement,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::str::FromStr;
+
+    /// SPEC-0005 R64 (maintainer decision of 2026-12-26): the statutory identity compares exact
+    /// values. With profit before tax 100 and profit for the year 70 given, a reorganised
+    /// profit before tax of 100 (net income 70) passes; one of 100.0000000000000000000000001 or
+    /// a net income of 71 is a defect, `FM-E012` (values by hand). It kills the mutant
+    /// `statutory_identity -> Ok(())` of the nightly mutation run of 2026-12-26.
+    #[test]
+    fn the_statutory_identity_compares_exact_values() {
+        let d = |s: &str| Decimal::from_str(s).unwrap();
+        let is = StatutoryIncomeStatement {
+            profit_before_tax: Some(d("100")),
+            profit_or_loss_for_the_year: Some(d("70")),
+            ..StatutoryIncomeStatement::default()
+        };
+        let base = "/years/0/statutory/income_statement".to_owned();
+        let (c17_bis, c17_bis_derived) = c17_bis(&is, &base).unwrap();
+        let y = Year {
+            b10: b10(&is, &base).unwrap(),
+            is,
+            base,
+            name: "2024",
+            c17_bis,
+            c17_bis_derived,
+            given: true,
+            operating_wdr: true,
+            operating_wdfa: true,
+            stated: super::super::Stated {
+                write_downs_of_receivables: false,
+                write_downs_of_fixed_assets: false,
+            },
+            c15: C15Place::Operating,
+        };
+        let known = |s: &str| Partial::Known(d(s));
+        assert!(statutory_identity(&y, &known("100"), &known("70"), &[]).is_ok());
+        for (pbt, net) in [("100.0000000000000000000000001", "70"), ("100", "71")] {
+            let e = statutory_identity(&y, &known(pbt), &known(net), &[]).unwrap_err();
+            assert_eq!(e.code(), "FM-E012", "{pbt} {net}");
+        }
+        // A sum shown rounded passes when its exact value is the statutory one: 1/3 three times
+        // is shown as 0.9999999999999999999999999999 but is exactly 1, so 99 plus it is shown
+        // as 99.999999999999999999999999999 and is exactly 100.
+        let third = Partial::from_exact(
+            crate::wide::Exact::one()
+                .div(&crate::wide::Exact::of(d("3")))
+                .unwrap(),
+        )
+        .unwrap();
+        let shown = Partial::sum(&[(Plus, &third), (Plus, &third), (Plus, &third)]).unwrap();
+        let pbt = Partial::sum(&[(Plus, &known("99")), (Plus, &shown)]).unwrap();
+        assert_eq!(pbt.value(), Some(d("99.999999999999999999999999999")));
+        assert!(statutory_identity(&y, &pbt, &known("70"), &[]).is_ok());
+        let net = Partial::sum(&[(Plus, &pbt), (Minus, &known("30"))]).unwrap();
+        assert!(statutory_identity(&y, &pbt, &net, &[]).is_ok());
+    }
 }

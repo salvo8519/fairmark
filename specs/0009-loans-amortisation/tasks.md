@@ -85,3 +85,36 @@ Test first: T24 to T26 were written before the engine change and failed on it.
   (`python/tests/test_reference_loans.py`) [AC24]
 - [x] T29 Methodology page (English and Italian), release notes `changes/498.*.md` and their
   translations [R29, Interfaces]
+
+## Amendment of 2026-12-26 (issue #561)
+- [x] T30 Tests first: AC28 and AC29 in `crates/fairmark-core/tests/exact_values.rs` [AC28, AC29]
+- [x] T31 The exact total paid, totals and final adjustment, the closed form of the recurrence
+  (`Owed`), the conventions; versions 5, 5 and 4; `uv run just generate` [R33, R34]
+- [x] T32 Methodology pages, migration guide and release notes in English and Italian [R33, R34]
+- [x] T33 Maintainer decision of 2026-12-26 (option (b)): exact closing balances with
+  `wide::RunningSum`, the convention, test AC30, the methodology page and the migration guide
+  [R35, AC30]
+- [x] T34 Review round of pull request #570: `FM-E021` on the exact interest and n* at the
+  boundary, the bounded search upwards, the tests of the missed mutants (the search downwards,
+  a balance of zero under `every_amount`), the sign notation, the pages, the migration guide and
+  the release notes with every effect of versions 4 and 5 [R36, AC31]
+- [x] T35 Fourth round of pull request #570: `FM-E021` names the exact threshold
+  i × b_1 / (1 + i) rounded towards zero, n* from the exact share in every case, the step says
+  when the recurrence moved N from ⌈n*⌉, the first period repaid found by bisection on the
+  closed form of the amount owed; tests of the boundary loans of AC31 against exact fractions
+  in `crates/fairmark-core/tests/mutants_loans.rs` (the 400 seeded boundary loans of the
+  fourth round were checked by a script outside the repository, not committed; the seeded
+  sample of AC3 in `python/tests/test_reference_loans.py` now covers the boundary) [R36, AC31]
+- [x] T36 Maintainer decisions of 2026-12-28: no tolerance; the interval of the fractional
+  number of instalments, its fast and slow corners, n_lo and n_hi, the final adjustment and
+  `FM-W022`; e_A from the last significant digit of the instalment; the directed interval of a
+  converted rate; b_1 exact; the reference of `scripts/reference_loans.py` and the property test of
+  AC3 (60 loans, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`); the final adjustment of a fixed schedule
+  by its definition (AC19); the pages, the migration guide and the release notes [R36, AC3, AC19,
+  AC31]
+- [x] T37 Final audit of ade1d08, defect D-R: the periodic rate of rate form (a) and the
+  equivalent rate of `rates.convert` from the exact quantities of the rate given, rounded once
+  (`rates::Direct`); the interval of the gross periodic rate from that one rounding;
+  `rates.convert` 3 → 4; tests failing on ade1d08 in
+  `crates/fairmark-core/tests/rate_conversion_exact.rs`; SPEC-0015 decision D34, the pages, the
+  migration guide and the release notes [R37, AC32]

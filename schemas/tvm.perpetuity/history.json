@@ -1,5 +1,5 @@
 {
-  "current": "2",
+  "current": "3",
   "format": 1,
   "versions": {
     "1": {
@@ -15,6 +15,13 @@
       "output_file": "tvm.perpetuity/v2.output.json",
       "output_sha256": "6b045a3caa4864f0f97ea45355b5759abb1d93271ec8aad01d428ecaf18315ad",
       "sha256": "a3e00ebaa8a235c58b291455dee581ac963e74e59b6c819a8cfbc1695aa7db77"
+    },
+    "3": {
+      "file": "tvm.perpetuity/v3.json",
+      "introduced_in": "unreleased",
+      "output_file": "tvm.perpetuity/v3.output.json",
+      "output_sha256": "aca525f44dceb38720c80b5545d75ab42410e43dd2148aa6f7ccab9afc848deb",
+      "sha256": "7cb91726d682dd04aa702c247ea797b519c77835d215194b361d5bc004f71ab5"
     }
   }
 }

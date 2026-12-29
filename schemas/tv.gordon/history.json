@@ -1,5 +1,5 @@
 {
-  "current": "2",
+  "current": "3",
   "format": 1,
   "versions": {
     "1": {
@@ -15,6 +15,13 @@
       "output_file": "tv.gordon/v2.output.json",
       "output_sha256": "ec94821262e22950d3ae48431c9fca516195871f2eb091880ffea4eeb6a1d83a",
       "sha256": "eafed3f980ee231ff204c63da3cfbaf0873da16c26d141de3285d72c9c1143c8"
+    },
+    "3": {
+      "file": "tv.gordon/v3.json",
+      "introduced_in": "unreleased",
+      "output_file": "tv.gordon/v3.output.json",
+      "output_sha256": "d3e3adc8af49de9e2e108678458b5cd93cc263e394e2feaf333f47c453319071",
+      "sha256": "db75964cb1869df7ad82193e5e13a399a93547f10e5af4f796e3122a5aaf8aab"
     }
   }
 }

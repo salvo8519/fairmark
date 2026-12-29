@@ -1,6 +1,6 @@
 ---
 source: reference/warnings.md
-source_hash: 6ad1e3220264
+source_hash: 699421515b6a
 ---
 # Codici delle avvertenze
 
@@ -78,6 +78,7 @@ Il motore espone queste voci su ogni canale, insieme ai codici di errore, come
 | `FM-W019` | I flussi della prima o dell'ultima data di `tvm.xmirr` si compensano a zero: la data fissa comunque l'origine dei tempi o l'orizzonte, come un periodo iniziale o finale a zero in `tvm.mirr`, e allunga il tempo su cui il tasso è misurato, spostando lo XMIRR verso il tasso di finanziamento (un'origine anticipata) o verso il tasso di reinvestimento (un orizzonte posticipato) | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `tvm.xmirr` | `input` | Elimina la data i cui flussi si compensano a zero per misurare dal primo e fino all'ultimo flusso diverso da zero, oppure mantienila quando il periodo dell'investimento inizia o finisce davvero in quella data | 0.1.0 |
 | `FM-W020` | Con il trattamento `zero` lo scudo fiscale sugli oneri finanziari di un periodo è inferiore a t × oneri finanziari (EBIT inferiore agli oneri finanziari, o negativo), mentre un tasso di attualizzazione costruito con lo scudo fiscale pieno (Kd × (1 − t), un beta con relevering con (1 − t)) lo presuppone in ogni periodo | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.free_cash_flows` | `input` | Indica i tassi di attualizzazione per periodo (`cost_of_equity_per_period` in `dcf.fcfe`, che attualizza questi flussi), ciascuno coerente con lo scudo fiscale applicato nel suo periodo, per esempio costruito con l'aliquota effettiva sugli oneri finanziari di quel periodo: l'avvertenza allora non è generata e una convenzione di ogni periodo indicato riporta lo scudo fiscale applicato e lo scudo fiscale pieno; usa `credit` quando il risparmio d'imposta di una perdita è disponibile (metodologia: coerenza con il tasso di attualizzazione) | 0.1.0 |
 | `FM-W021` | Una fase `linear_decline` ha una crescita che sale (`to_growth` superiore a `from_growth`): è calcolata come fornita | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `dcf.fcfe`, `dcf.fcff` | `input` | Correggi `to_growth` o `from_growth` della fase in modo che la crescita diminuisca (`to_growth` non superiore a `from_growth`), oppure usa `constant_growth`; una crescita che deve salire è calcolata come fornita | 0.1.0 |
+| `FM-W022` | Il numero delle rate di `loans.number_of_instalments` dipende dall'ultima cifra della rata, le rate entro un'unità della sua ultima cifra decimale diversa da zero e i tassi che il tasso fornito ammette rimborsano il finanziamento in un numero frazionario di rate il cui intervallo contiene più di un numero intero (n_hi superiore a n_lo). Oppure l'intervallo non può deciderlo, il suo angolo lento non rimborsa il finanziamento o richiede più delle rate ammesse. Nessun conguaglio finale è applicato | `analysis.goal_seek`, `analysis.scenarios`, `analysis.sensitivity`, `analysis.tornado`, `loans.number_of_instalments` | `input` | Il risultato vale per la rata così come fornita, il suo numero di rate è il primo il cui importo dovuto non supera la rata, senza conguaglio finale. Per decidere il numero di rate del finanziamento inteso, fornisci `instalment` con più decimali significativi, oppure fornisci il numero di rate a `loans.instalment` e usa la rata che restituisce | 0.1.0 |
 <!-- generated:codes:end -->
 
 ## Dove punta ogni avvertenza
@@ -107,6 +108,7 @@ La tabella indica la radice di ogni pointer; il campo che nomina è:
 | `FM-W019` | input: il primo flusso della data i cui flussi si compensano a zero, `/cash_flows/k` |
 | `FM-W020` | input: l'EBIT del periodo, `/periods/{k}/ebit` in `dcf.free_cash_flows`, `/stages/{i}/lines/{k}/ebit` in `dcf.fcfe`; un'avvertenza per periodo |
 | `FM-W021` | input: `/stages/{i}/to_growth` della fase `linear_decline` la cui crescita sale; un'avvertenza per fase |
+| `FM-W022` | input: `/instalment` |
 
 ## I float su ogni canale Python (FM-W017)
 

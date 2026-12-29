@@ -9,7 +9,7 @@ use crate::error::{FairmarkError, Result};
 use crate::explain::Explain;
 use crate::input_checks::check_not_empty;
 use crate::method::Method;
-use crate::num::{add, sub, text};
+use crate::num::{operand, text, totals_convention};
 
 /// Input of `tv.liquidation`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -92,16 +92,16 @@ pub(crate) fn check(input: &LiquidationInput) -> Checked {
     checked(errors)
 }
 
-/// Adds the lines of one group, one explain step per line, then the total. The lines are
-/// checked by [`check`].
+/// The lines of one group, one explain step per line, then the total: the exact sum of the
+/// lines rounded once (the totals rule, [`crate::num::total`]). The lines are checked by
+/// [`check`].
 fn total(ex: &mut Explain, group: &str, lines: &[Line]) -> Result<Decimal> {
-    let mut sum = Decimal::ZERO;
     let mut terms = Vec::with_capacity(lines.len());
     for line in lines {
         ex.step(format!("{group}: {}", line.label), "given", line.value);
-        sum = add(sum, line.value)?;
         terms.push(text(line.value).to_string());
     }
+    let sum = crate::num::total(lines.iter().map(|line| line.value))?;
     let formula = if terms.is_empty() {
         "no lines".to_owned()
     } else {
@@ -132,19 +132,23 @@ pub fn liquidation(input: &LiquidationInput) -> Result<(LiquidationOutput, Expla
             is an equity value"
         }
     });
+    ex.convention(totals_convention(
+        "the total assets, the total liabilities, the total liquidation costs and the net \
+         liquidation value",
+    ));
     let a = total(&mut ex, "Assets", &input.assets)?;
     let l = total(&mut ex, "Liabilities", &input.liabilities)?;
     let c = total(&mut ex, "Liquidation costs", &input.liquidation_costs)?;
     ex.step("Tax on gains", "given", tax);
-    let tv = sub(sub(sub(a, l)?, c)?, tax)?;
+    let tv = crate::num::total([a, -l, -c, -tax])?;
     ex.step(
         "Net liquidation value at N",
         format!(
             "{a} − {l} − {c} − {tax}",
             a = text(a),
-            l = text(l),
-            c = text(c),
-            tax = text(tax)
+            l = operand(l),
+            c = operand(c),
+            tax = operand(tax)
         ),
         tv,
     );
@@ -170,7 +174,7 @@ impl Method for Liquidation {
     const DESCRIPTION: &'static str =
         "Net liquidation value at the horizon N: realisable values of labelled assets less \
         labelled liabilities, liquidation costs and the tax on gains, every line in explain.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = LiquidationInput;
     type Output = LiquidationOutput;
 

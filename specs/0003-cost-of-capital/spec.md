@@ -137,3 +137,46 @@ evaluates `coc.wacc`.
   records the reason (`codes.rs`, `unobserved`).
 - The analyses that evaluate `coc.wacc` report its version in their conventions
   ("inner method coc.wacc version 3"); their own versions do not change.
+
+## Amendment of 2026-12-26 — Exact betas and one exact cost of equity (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `coc`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+`coc.cost_of_equity` added rf, β × ERP, CRP × λ, the size premium and the specific premium one
+at a time: 10^28 + 0.4 + 0.4 + 0.4 gave 10^28. The relevering and unlevering of a beta rounded
+inside their formulas (β_U − β_D, the product with k, 1 + k), and the median of an even number
+of peers rounded the sum of the two central values before halving it. `coc.cost_of_debt`
+computes kd × (1 − t) with 1 − t exact for a tax rate from 0 to below 1, so its results do not
+change; it now uses the after-tax cost of debt of `coc.wacc`, one implementation.
+
+### Requirements (EARS)
+- **R10** — THE ENGINE SHALL compute the cost of equity as the exact sum of the five terms its
+  step writes, rounded once (the totals rule, β × ERP and CRP × λ rounded once as their steps
+  show them); the leverage factor (1 − t) × D/E, the levered beta β_U + (β_U − β_D) × k and the
+  unlevered beta (β_L + β_D × k) / (1 + k), from k as its step shows it, and the median
+  (a + b) / 2, each exactly and rounded once; the sum of the unlevered betas of `coc.beta_peers`
+  with the totals rule. The conventions name them.
+
+### Acceptance criteria (continued)
+- **AC7** (R10) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+  `fractions`: rf 10^28 and three terms of 0.4 give a cost of equity of
+  10000000000000000000000000001 (version 2: 10^28); the unlevered beta of
+  2.3655013684484818272535965069 with D/E 0.918427792133772205 and β_D
+  0.194300500222108289168 (Harris-Pringle) is 1.3260610372248871956981190557 (version 2: …556);
+  the median of 3.9313032270699183587305429686 and 3.997981972217636842493550458 is
+  3.9646425996437776006120467133 (version 2: …135).
+
+### Interfaces (changes)
+`coc.cost_of_equity`, `coc.beta_relever` and `coc.beta_peers` 2 → 3. `coc.cost_of_debt` and
+`coc.wacc` do not change. No input or output field changes. No golden case changes.

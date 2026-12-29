@@ -669,7 +669,16 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
     }
     // SPEC-0001 R31: the defaults are filled in once, in `run_typed`; the hash covers the input
     // with its defaults, so that a minimal input and its explicit equivalent hash identically.
-    let (value, mut explain, defaults) = M::run_typed(&mut input)?;
+    let (value, mut explain, defaults) = match M::run_typed(&mut input) {
+        Ok(computed) => computed,
+        // A refusal says which of the fields it names were rounded as they were read, as a
+        // result does below with warning FM-W001: the amounts it shows are those read.
+        Err(error) if source == Source::Caller => {
+            let rounded = rounded_on_reading::<M>(&input, input_json, format);
+            return Err(error.rounded_on_reading(&rounded));
+        }
+        Err(error) => return Err(error),
+    };
     // A decimal with more digits than a `Decimal` holds is rounded as it is read; the caller is
     // told, once, here for every method and adapter (ADR 0014 G7), with warning FM-W001.
     // Values an analysis builds (`Source::Engine`) come from an input already reported.
@@ -683,14 +692,7 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
             explain.convention(convention);
         }
         let findings = read_findings(M::ID, input_json, format);
-        for (pointer, message) in findings.rounded {
-            let fix = M::reading_fix(&input, &pointer).or_else(|| {
-                base_input_reading_fix(M::evaluated_method(&input), input_json, &pointer)
-            });
-            let message = match fix {
-                Some(fix) => format!("{message}; {fix}"),
-                None => message,
-            };
+        for (pointer, message) in with_reading_fix::<M>(&input, input_json, findings.rounded) {
             explain.warn(WarningCode::RoundedOnReading, Some(pointer), message);
         }
         for (pointer, message) in findings.thousands_groups {
@@ -735,6 +737,39 @@ fn execute<M: Method>(input_json: &str, source: Source, options: &RunOptions) ->
         crate::decimal_text::canonicalise(&schema, &mut result);
     }
     Ok(result)
+}
+
+/// The decimals of `input_json` rounded as they were read, each with its pointer and the text
+/// of its warning FM-W001, in the order of the pointers.
+fn rounded_on_reading<M: Method>(
+    input: &M::Input,
+    input_json: &str,
+    format: NumberFormat,
+) -> Vec<(String, String)> {
+    let rounded = read_findings(M::ID, input_json, format).rounded;
+    with_reading_fix::<M>(input, input_json, rounded)
+}
+
+/// The texts of warning FM-W001 of `rounded`, each with the fix of its field when the method
+/// has one.
+fn with_reading_fix<M: Method>(
+    input: &M::Input,
+    input_json: &str,
+    rounded: Vec<(String, String)>,
+) -> Vec<(String, String)> {
+    rounded
+        .into_iter()
+        .map(|(pointer, message)| {
+            let fix = M::reading_fix(input, &pointer).or_else(|| {
+                base_input_reading_fix(M::evaluated_method(input), input_json, &pointer)
+            });
+            let message = match fix {
+                Some(fix) => format!("{message}; {fix}"),
+                None => message,
+            };
+            (pointer, message)
+        })
+        .collect()
 }
 
 /// The fix of a field of the `base_input` of an analysis rounded as it was read (warning FM-W001):
@@ -875,6 +910,25 @@ mod tests {
     use super::*;
     use crate::reading::UNIT_ANNOTATION;
     use crate::test_profile::{count, pick, sample};
+
+    /// A refusal names the fields rounded as they were read only for an input the caller gave:
+    /// an input the engine builds (an analysis) comes from values already read and reported
+    /// (mutation run of 4198f24). The growth 0.0212345678901234567890123456789 has 31
+    /// significant digits and is rounded on reading; at a rate of 0.01 it is `FM-E004` at
+    /// `/growth`.
+    #[test]
+    fn only_the_input_of_the_caller_carries_the_reading_note() {
+        let input = r#"{"next_flow": "100", "rate": "0.01", "growth": "0.0212345678901234567890123456789"}"#;
+        let note = |source| {
+            dispatch("tv.gordon", input, source, &RunOptions::default())
+                .unwrap_err()
+                .details()
+                .note
+        };
+        let caller = note(Source::Caller).expect("a note for the caller");
+        assert!(caller.contains("warning FM-W001"), "{caller}");
+        assert_eq!(note(Source::Engine), None);
+    }
 
     /// SPEC-0008 R27: a definition shared by a result and the error report is kept once when
     /// both define the same schema; two schemas under one name are refused.
@@ -4092,10 +4146,12 @@ mod tests {
         // Versions published after SPEC-0015 by a later spec: the method is current at that
         // version, and SPEC-0015's version stays in its history.
         let later = [
-            // SPEC-0009 Amendment A (issue #498): `rounding.applies_to`.
-            ("loans.amortisation_schedule", "4"),
-            // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient.
-            ("loans.instalment", "4"),
+            // SPEC-0009 Amendment A (issue #498): `rounding.applies_to`; issue #561, the totals
+            // rule, 4 → 5.
+            ("loans.amortisation_schedule", "5"),
+            // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient;
+            // issue #561, the total paid exact, 4 → 5.
+            ("loans.instalment", "5"),
             // SPEC-0008 Amendment A (issue #200): the pointers of an error of the evaluated
             // method at a value the analysis wrote, and the fields of a recorded error.
             ("analysis.goal_seek", "4"),
@@ -4105,11 +4161,21 @@ mod tests {
             // SPEC-0001, amendment of 2026-12-23 (issue #539): ready for promotion.
             // SPEC-0001 Decision 33 (issue #552): the exact net financial position, 6 → 7.
             // SPEC-0016 R42 (issue #556): the acquisition IRR zeroes the NPV of the totals rule,
-            // 7 → 8.
-            ("dcf.fcff", "8"),
+            // 7 → 8. SPEC-0001 amendment of 2026-12-26 (issue #561): closed formulas exact, 8 → 9.
+            ("dcf.fcff", "9"),
             // SPEC-0001 Decision 34 (issue #552): the totals rule, 4 → 5; SPEC-0016 R42 (issue
-            // #556): the acquisition IRR, 5 → 6.
-            ("dcf.fcfe", "6"),
+            // #556): the acquisition IRR, 5 → 6; issue #561, 6 → 7.
+            ("dcf.fcfe", "7"),
+            // Issue #561, maintainer decisions of 2026-12-25: every closed formula exact and
+            // rounded once, every total shown line by line the exact sum rounded once.
+            ("tv.compare", "5"),
+            ("loans.number_of_instalments", "4"),
+            ("series.project", "4"),
+            ("tvm.perpetuity", "3"),
+            ("rates.real_nominal", "3"),
+            // Issue #561, defect D-R of the final audit of ade1d08: a rate converted from the
+            // exact quantities of the rate given, never from the rounded growth, 3 → 4.
+            ("rates.convert", "4"),
             // SPEC-0007, amendment of 2026-12-24 (issue #552): ready for promotion.
             ("ratios.debt_service", "6"),
             // SPEC-0002 R14 (issue #553): `solver` is the enumeration `IrrSolver`.

@@ -4,9 +4,12 @@ Converts a beta between its unlevered (asset) form and its levered (equity) form
 capital structure. Use it to relever an industry or peer beta to the target debt-to-equity
 ratio of the company being valued, or to unlever an observed beta.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given
-and decimal strings follow the number grammar published in the input schema. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes the leverage factor and the levered or unlevered beta, from
+the leverage factor as its step shows it, each exactly and rounded once (issue #561; see the
+[migration guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 2
+changes the contract, not the numbers: `null` is read as not given and decimal strings follow the
+number grammar published in the input schema. See the [migration from
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -101,6 +104,7 @@ The steps show the leverage factor $k$ and the converted beta.
 | --- | --- | --- |
 | Formula | Hamada, Harris-Pringle | none: must be chosen |
 | Debt beta | any value | 0, risk-free debt |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Errors
 
@@ -111,9 +115,10 @@ The steps show the leverage factor $k$ and the converted beta.
 
 ## Accuracy
 
-The formulas are rational: results are exact up to the 28 significant digits of the decimal
-type. Unlevering and then relevering at the same structure returns the original beta to
-within $10^{-26}$ (property test, both formulas, with and without debt beta).
+The leverage factor and the beta are each computed exactly from the values their steps write and
+rounded once, half to even: the correctly rounded value. Unlevering and then relevering at the same
+structure returns the original beta to within $10^{-26}$ (property test, both formulas, with and
+without debt beta).
 
 ## Verified against
 

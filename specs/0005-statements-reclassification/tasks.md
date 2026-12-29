@@ -471,3 +471,31 @@ audit's reference and the hand derivations of the golden files.
 - [x] T102 Promotion of `statements.reorganise` (version 5) to available (ADR 0012), maintainer
   decision of 2026-12-24 on the evidence of T41: one line in `AVAILABLE` of
   `crates/fairmark-core/src/registry.rs`, issue #550
+
+## Amendment of 2026-12-26 (issue #561)
+- [x] T103 Tests first: AC59 [AC59]
+- [x] T104 `Partial::sum` and the sums of the checks with `num::total`, the exact residuals of
+  the adjustments, the convention; version 6; `uv run just generate` [R63]
+- [x] T105 Methodology page, migration guide and release notes in English and Italian [R63]
+- [x] T106 Maintainer decision of 2026-12-26: the identities with A − B on exact values (the exact
+  value beside each sum, `Partial::Summed`), tests AC60 and the unit test of the statutory
+  identity, the methodology page and the migration guide [R64, AC60]
+- [x] T107 Numerical audit of pull request #570: every relation of `FM-E026` and the identity of
+  R12 on exact values (`Side` and `Read` hold the exact sum of the amounts given; the exact
+  remainder is `Partial::less`, one implementation), the refusal with the exact difference,
+  tests AC61, the methodology page [R65, AC61]
+- [x] T108 Maintainer decision of 2026-12-27: the rounding difference of net income and of the
+  sources (`partial::tied_total`, one implementation), the two output fields, the step and the
+  convention, the reference script, tests AC62, the pages, the glossary, the migration guide and
+  the release notes [R66, AC62]
+- [x] T109 Third round of pull request #570: the net financial position on exact values in both
+  forms (`NetFinancialPosition::exact_total`), the amounts of a refusal as exact decimal text
+  (`Exact::decimal_text`), the rounding difference in the reclassified form, the relation
+  between years with its exact totals, the source of R66; tests of AC61 and AC62
+  [R65, R66, AC61, AC62]
+- [ ] T110 Fourth round of pull request #570: in the reclassified form a total that no decimal
+  can show is held exactly until the relations are decided (`Checks::held`, `Partial::Beyond`),
+  a refusal names the fields rounded on reading (`FairmarkError::rounded_on_reading`), a total of
+  the sources given is shown as total funds invested and its step says so, `tied_total` refuses
+  a target that differs (`FM-E012`); tests of AC61 and AC62 for the totals given
+  [R65, R66, AC61, AC62]

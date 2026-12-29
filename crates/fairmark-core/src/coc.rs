@@ -13,7 +13,7 @@ use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::Explain;
 use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
-use crate::num::{add, div, mul, sub, text};
+use crate::num::{div, mul, once, operand, quotient, sub, text, total};
 use crate::wide::{Exact, ROUNDING_CONVENTION};
 
 const ANNUAL: &str = "all rates are annual effective rates (decimal fractions)";
@@ -57,23 +57,34 @@ impl BetaFormula {
         }
     }
 
-    /// Leverage multiplier: (1 − t) D/E for Hamada, D/E for Harris-Pringle.
+    /// Leverage multiplier: (1 − t) D/E for Hamada, D/E for Harris-Pringle, computed exactly
+    /// and rounded once.
     fn leverage(self, de: Decimal, t: Decimal) -> Result<Decimal> {
         match self {
-            Self::Hamada => mul(sub(Decimal::ONE, t)?, de),
+            Self::Hamada => once(
+                &Exact::one().sub(&Exact::of(t)).mul(&Exact::of(de)),
+                "the leverage factor",
+            ),
             Self::HarrisPringle => Ok(de),
         }
     }
 
-    /// β_L from β_U.
+    /// β_L from β_U: β_U + (β_U − β_D) × k, computed exactly from the leverage factor k as its
+    /// step shows it and rounded once (ADR 0019 decision 8).
     pub fn relever(self, bu: Decimal, de: Decimal, t: Decimal, bd: Decimal) -> Result<Decimal> {
-        add(bu, mul(sub(bu, bd)?, self.leverage(de, t)?)?)
+        let (bu, k) = (Exact::of(bu), Exact::of(self.leverage(de, t)?));
+        once(&bu.add(&bu.sub(&Exact::of(bd)).mul(&k)), "the levered beta")
     }
 
-    /// β_U from β_L (inverse of [`BetaFormula::relever`]).
+    /// β_U from β_L (inverse of [`BetaFormula::relever`]): (β_L + β_D × k) / (1 + k), computed
+    /// exactly from the leverage factor k as its step shows it and rounded once.
     pub fn unlever(self, bl: Decimal, de: Decimal, t: Decimal, bd: Decimal) -> Result<Decimal> {
-        let k = self.leverage(de, t)?;
-        div(add(bl, mul(bd, k)?)?, add(Decimal::ONE, k)?)
+        let k = Exact::of(self.leverage(de, t)?);
+        quotient(
+            &Exact::of(bl).add(&Exact::of(bd).mul(&k)),
+            &Exact::one().add(&k),
+            "the unlevered beta",
+        )
     }
 }
 
@@ -90,15 +101,15 @@ fn beta_formula_text(
         BetaDirection::Relever => format!(
             "{b} + ({b} − {bd}) × {k}",
             b = text(b),
-            bd = text(bd),
-            k = text(k)
+            bd = operand(bd),
+            k = operand(k)
         ),
         BetaDirection::Unlever => {
             format!(
                 "({b} + {bd} × {k}) / (1 + {k})",
                 b = text(b),
-                bd = text(bd),
-                k = text(k)
+                bd = operand(bd),
+                k = operand(k)
             )
         }
     }
@@ -107,7 +118,7 @@ fn beta_formula_text(
 /// Leverage factor written out: (1 − t) × D/E for Hamada, D/E for Harris-Pringle.
 fn leverage_text(formula: BetaFormula, de: Decimal, t: Decimal) -> String {
     match formula {
-        BetaFormula::Hamada => format!("(1 − {t}) × {de}", t = text(t), de = text(de)),
+        BetaFormula::Hamada => format!("(1 − {t}) × {de}", t = operand(t), de = operand(de)),
         BetaFormula::HarrisPringle => format!("{de} (tax rate not used)", de = text(de)),
     }
 }
@@ -119,9 +130,10 @@ fn formula_conventions(ex: &mut Explain, formula: BetaFormula) {
     }
 }
 
-/// Cost of equity by CAPM with additive premia: rf + β × ERP + CRP × λ + size + specific.
-/// A helper of the Rust API, kept as public surface: no method of the registry calls it, and
-/// `coc.cost_of_equity` reports the same sum with its steps.
+/// Cost of equity by CAPM with additive premia: rf + β × ERP + CRP × λ + size + specific, the
+/// exact sum of the five terms rounded once (the totals rule, `num::total`), β × ERP rounded
+/// once first as the step "Market risk component" of `coc.cost_of_equity` shows it. A helper
+/// of the Rust API, kept as public surface; `coc.cost_of_equity` computes its sum with it.
 pub fn capm(
     rf: Decimal,
     beta: Decimal,
@@ -130,10 +142,7 @@ pub fn capm(
     size: Decimal,
     specific: Decimal,
 ) -> Result<Decimal> {
-    add(
-        add(add(add(rf, mul(beta, erp)?)?, crp_times_lambda)?, size)?,
-        specific,
-    )
+    total([rf, mul(beta, erp)?, crp_times_lambda, size, specific])
 }
 
 /// WACC from the cost of equity, pre-tax cost of debt, tax rate and debt weight D/V:
@@ -169,12 +178,6 @@ fn exact_wacc(ke: Decimal, kd: Decimal, t: Decimal, form: &WeightsForm) -> Resul
             Ok(Exact::one().sub(&w).mul(&ke).add(&w.mul(&after_tax)))
         }
     }
-}
-
-/// The one rounding of an exact value of this module (ADR 0019, `wide::ROUNDING_CONVENTION`):
-/// `FM-E008` naming `what` when no decimal holds it.
-fn once(value: &Exact, what: &'static str) -> Result<Decimal> {
-    value.round().value().ok_or(FairmarkError::Overflow(what))
 }
 
 /// Direction of a beta conversion.
@@ -245,6 +248,10 @@ pub fn beta_relever(input: &BetaReleverInput) -> Result<(BetaReleverOutput, Expl
         "{headline}; k = (1 − t) D/E (Hamada) or D/E (Harris-Pringle)"
     ));
     formula_conventions(&mut ex, input.formula);
+    ex.convention(crate::num::formulas_convention(match input.direction {
+        BetaDirection::Relever => "the leverage factor and the levered beta",
+        BetaDirection::Unlever => "the leverage factor and the unlevered beta",
+    }));
     let bd = debt_beta_convention(&mut ex, input.debt_beta);
     let (de, t, b) = (input.debt_to_equity, input.tax_rate, input.beta);
     let k = input.formula.leverage(de, t)?;
@@ -353,6 +360,12 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
     let mut ex = Explain::new("β_U,i = (β_L,i + β_D × k_i) / (1 + k_i); statistic of β_U,i; β_L = β_U + (β_U − β_D) × k_target",
     );
     formula_conventions(&mut ex, input.formula);
+    ex.convention(crate::num::formulas_convention(
+        "the leverage factors, the unlevered betas, the mean, the median and the relevered beta",
+    ));
+    ex.convention(crate::num::totals_convention(
+        "the sum of the unlevered betas",
+    ));
     let bd = debt_beta_convention(&mut ex, input.debt_beta);
     ex.convention("one debt beta applies to every comparable and to the target");
     ex.convention(match input.statistic {
@@ -383,7 +396,7 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
     let mut sorted = unlevered.clone();
     sorted.sort();
     let n = sorted.len();
-    let total = sorted.iter().try_fold(Decimal::ZERO, |a, b| add(a, *b))?;
+    let total = total(sorted.iter().copied())?;
     let listed = sorted
         .iter()
         .map(|b| text(b).to_string())
@@ -399,7 +412,11 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
     let median = if n % 2 == 1 {
         sorted[n / 2]
     } else {
-        div(add(sorted[n / 2 - 1], sorted[n / 2])?, Decimal::TWO)?
+        quotient(
+            &Exact::sum([sorted[n / 2 - 1], sorted[n / 2]]),
+            &Exact::of(Decimal::TWO),
+            "the median unlevered beta",
+        )?
     };
     let median_text = if n % 2 == 1 {
         format!("value {} of {n} sorted: [{listed}]", n / 2 + 1)
@@ -407,7 +424,7 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
         format!(
             "({} + {}) / 2, values {} and {} of {n} sorted",
             text(sorted[n / 2 - 1]),
-            text(sorted[n / 2]),
+            operand(sorted[n / 2]),
             n / 2,
             n / 2 + 1
         )
@@ -622,6 +639,9 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
         }
         BetaSource::Relever(r) => {
             formula_conventions(&mut ex, r.formula);
+            ex.convention(crate::num::formulas_convention(
+                "the leverage factor and the levered beta",
+            ));
             let bd = debt_beta_convention(&mut ex, r.debt_beta);
             let k = r.formula.leverage(r.debt_to_equity, r.tax_rate)?;
             ex.step(
@@ -675,25 +695,30 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
     let market = mul(beta, erp)?;
     ex.step(
         "Market risk component",
-        format!("{beta} × {erp}", beta = text(beta), erp = text(erp)),
+        format!("{beta} × {erp}", beta = text(beta), erp = operand(erp)),
         market,
     );
     let country = mul(crp, lambda)?;
     ex.step(
         "Country risk component",
-        format!("{crp} × {lambda}", crp = text(crp), lambda = text(lambda)),
+        format!(
+            "{crp} × {lambda}",
+            crp = text(crp),
+            lambda = operand(lambda)
+        ),
         country,
     );
+    ex.convention(crate::num::totals_convention("the cost of equity"));
     let ke = capm(rf, beta, erp, country, size, specific)?;
     ex.step(
         "Cost of equity",
         format!(
             "{rf} + {market} + {country} + {size} + {specific}",
             rf = text(rf),
-            market = text(market),
-            country = text(country),
-            size = text(size),
-            specific = text(specific)
+            market = operand(market),
+            country = operand(country),
+            size = operand(size),
+            specific = operand(specific)
         ),
         ke,
     );
@@ -818,7 +843,7 @@ pub fn cost_of_debt(input: &CostOfDebtInput) -> Result<(CostOfDebtOutput, Explai
             credit_spread: s,
         } => {
             ex.convention("pre-tax cost of debt = risk-free rate + credit spread");
-            let k = add(rf, s)?;
+            let k = crate::num::add(rf, s)?;
             ex.step(
                 "Pre-tax cost of debt",
                 format!("{rf} + {s}", rf = text(rf), s = text(s)),
@@ -829,7 +854,7 @@ pub fn cost_of_debt(input: &CostOfDebtInput) -> Result<(CostOfDebtOutput, Explai
     };
     let t = input.tax_rate;
     ex.convention(format!("tax rate of the tax shield {t}", t = text(t)));
-    let after = mul(kd, sub(Decimal::ONE, t)?)?;
+    let after = once(&exact_after_tax(kd, t), "the after-tax cost of debt")?;
     ex.step(
         "After-tax cost of debt",
         format!("{kd} × (1 − {t})", kd = text(kd), t = text(t)),
@@ -1038,7 +1063,7 @@ impl Method for CostOfEquity {
     const DESCRIPTION: &'static str =
         "Cost of equity from risk-free rate, levered or relevered beta and equity risk premium, \
         plus optional country, size and specific premia, each reported.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = CostOfEquityInput;
     type Output = CostOfEquityOutput;
 
@@ -1060,7 +1085,7 @@ impl Method for BetaRelever {
     const DESCRIPTION: &'static str =
         "Converts an unlevered beta to a levered beta at a target D/E, or the reverse, with the \
         Hamada or Harris-Pringle formula and an optional debt beta.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = BetaReleverInput;
     type Output = BetaReleverOutput;
 
@@ -1082,7 +1107,7 @@ impl Method for BetaPeers {
     const DESCRIPTION: &'static str =
         "Unlevers the betas of comparable companies, takes the mean or median and relevers it to \
         the target capital structure.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = BetaPeersInput;
     type Output = BetaPeersOutput;
 

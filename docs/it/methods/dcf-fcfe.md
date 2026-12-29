@@ -1,6 +1,6 @@
 ---
 source: methods/dcf-fcfe.md
-source_hash: 943420b0a8b5
+source_hash: 9772acdc5c17
 ---
 # DCF, flussi di cassa disponibili per gli azionisti (`dcf.fcfe`)
 
@@ -13,22 +13,24 @@ finanziamenti al netto dei rimborsi), quindi non si sottrae alcuna posizione fin
 Ogni scelta che modifica il valore è un input esplicito, come in [`dcf.fcff`](dcf-fcff.md), che
 usa lo stesso motore.
 
-Versione del metodo: 6. La versione 6 calcola il TIR di un'acquisizione sul valore attuale
-netto della regola dei totali, come [`dcf.fcff`](dcf-fcff.md) versione 8: con `entry_price`, il
-TIR e il valore attuale netto a quel tasso possono spostarsi nelle ultime cifre; nient'altro
-cambia ([migrazione](../reference/migration.md#il-tir-della-regola-dei-totali)). La versione 5
-calcola i totali della regola dei totali (il valore attuale
-dei flussi espliciti, il valore attuale dei FCFE espliciti e del valore terminale, il totale delle
-attività non operative, lo stesso più le attività non operative, i totali dei debt-like items e
-delle partecipazioni di minoranza, l'equity value e i totali di una costruzione dei flussi) ciascuno
-come un'unica somma esatta dei valori mostrati, arrotondata una sola volta: differisce dalla
-versione 4 solo quando gli importi di un totale insieme vanno oltre le cifre significative del tipo
-decimale, da 28 a 29 (vedi la [guida alla
-migrazione](../reference/migration.md#la-regola-dei-totali)). I totali di una tecnica di valore
-terminale annidata nel metodo (per esempio il totale delle attività di `tv.liquidation`) e le
-formule di `tv.gordon` e `tv.h_model` seguono il metodo proprio della tecnica, non la regola dei
-totali, finché una pull request separata non la estende. La versione 4 recepisce le modifiche di
-`dcf.fcff` versione 6 (vedi la [guida alla
+Versione del metodo: 7. La versione 7 calcola il valore terminale della tecnica annidata, la
+crescita di un periodo `linear_decline`, un flusso fatto crescere dal precedente, la crescita
+implicita dell'ultimo periodo fornito e il flusso a t = 0 di un'acquisizione, ciascuno in modo
+esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 6 calcola il TIR di un'acquisizione sul valore attuale netto della regola dei totali, come
+[`dcf.fcff`](dcf-fcff.md) versione 8: con `entry_price`, il TIR e il valore attuale netto a quel
+tasso possono spostarsi nelle ultime cifre; nient'altro cambia
+([migrazione](../reference/migration.md#il-tir-della-regola-dei-totali)). La
+versione 5 calcola i totali della regola dei totali (il valore attuale dei flussi espliciti, il
+valore attuale dei FCFE espliciti e del valore terminale, il totale delle attività non operative, lo
+stesso più le attività non operative, i totali dei debt-like items e delle partecipazioni di
+minoranza, l'equity value e i totali di una costruzione dei flussi) ciascuno come un'unica somma
+esatta dei valori mostrati, arrotondata una sola volta: differisce dalla versione 4 solo quando gli
+importi di un totale insieme vanno oltre le cifre significative del tipo decimale, da 28 a 29 (vedi
+la [guida alla migrazione](../reference/migration.md#la-regola-dei-totali)). I totali e le formule
+di una tecnica di valore terminale annidata nel metodo seguono la stessa regola dalla versione 7
+(issue #561). La versione 4 recepisce le modifiche di `dcf.fcff` versione 6 (vedi la [guida alla
 migrazione](../reference/migration.md#metodi-dcf-pronti-per-la-promozione)); una posizione
 finanziaria netta è rifiutata insieme agli altri rifiuti dell'input. La versione 3 recepisce le
 modifiche del motore di [`dcf.fcff`](dcf-fcff.md) versione 5: ogni valore attuale e ogni fattore di
@@ -388,6 +390,7 @@ cifra.
 | Criterio di valutazione dei debt-like items e delle partecipazioni di minoranza | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (con `basis_note`); riportato, non usato nel calcolo | obbligatorio per ogni voce |
 | Prezzo di ingresso | il prezzo dell'equity, confrontato con l'equity value | `equity`, elencato in `meta.defaults_applied` |
 | TIR dell'acquisizione | il prezzo e le voci del bridge a $t = 0$, ogni flusso al suo tempo di attualizzazione, il valore terminale come entrata fissa (sommato all'ultimo flusso esplicito quando ne condivide il tempo: la loro somma esatta arrotondata una sola volta, un solo flusso); la funzione portata a zero è il VAN della regola dei totali, ogni valore attuale arrotondato una sola volta e la loro somma esatta arrotondata una sola volta; l'altra lettura è `analysis.goal_seek` | fissa |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Le avvertenze di `dcf.fcff` si applicano invariate, in `diagnostics.warnings` con la loro eco in
 `explain.conventions` (crescita su un flusso negativo, un `linear_decline` la cui crescita sale,
@@ -431,9 +434,9 @@ calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Il valo
 flussi espliciti, il valore attuale dei FCFE espliciti e del valore terminale, il totale delle
 attività non operative, lo stesso più le attività non operative, i totali dei debt-like items e
 delle partecipazioni di minoranza e l'equity value sono ciascuno la somma esatta dei valori mostrati
-nelle loro righe, arrotondata una sola volta (la regola dei totali); i totali di una tecnica di
-valore terminale annidata seguono il metodo proprio della tecnica. Il passaggio che precede la
-sottrazione dei debt-like items e delle partecipazioni di minoranza è lo stesso totale
+nelle loro righe, arrotondata una sola volta (la regola dei totali); lo stesso vale per i totali e
+le formule di una tecnica di valore terminale annidata (SPEC-0006 R11, R12). Il passaggio che
+precede la sottrazione dei debt-like items e delle partecipazioni di minoranza è lo stesso totale
 dell'enterprise value di `dcf.fcff`, quindi i due metodi coincidono fino all'ultima cifra sugli
 stessi flussi senza debito. I casi di riferimento derivati dal calcolo indipendente sono verificati
 entro $10^{-20}$.

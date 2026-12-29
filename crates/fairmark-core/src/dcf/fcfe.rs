@@ -231,6 +231,7 @@ fn fcfe_with_defaults(
          the terminal value, {}",
         lines.totals()
     )));
+    ex.convention(engine::formulas_convention());
     let bridged = lines.apply(&mut ex, start, &out)?;
     let weight = engine::terminal_weight(
         &mut ex,
@@ -303,7 +304,10 @@ impl Method for Fcfe {
     // digit.
     // Version 6 (SPEC-0016 R42, issue #556): the IRR of an acquisition, as in `dcf.fcff`
     // version 8.
-    const VERSION: &'static str = "6";
+    // Version 7 (SPEC-0001 amendment of 2026-12-26, issue #561, R57): every closed formula is
+    // computed exactly from the values its step writes and rounded once, as in `dcf.fcff`
+    // version 9.
+    const VERSION: &'static str = "7";
     type Input = DcfFcfeInput;
     type Output = DcfFcfeOutput;
 
@@ -667,7 +671,7 @@ mod tests {
             "stage 1: periods 1 to 3, given flows",
             "discount rate: one rate, 0.11, for every period and for the terminal value",
             "timing: end of period",
-            "terminal technique: tv.gordon version 2 on the equity basis",
+            "terminal technique: tv.gordon version 3 on the equity basis",
             "bridge items measured at the valuation date, as given",
             "bridge signs (equity basis)",
             "non-operating assets: none given",

@@ -256,6 +256,13 @@ warning_codes! {
     /// A `linear_decline` stage has a growth that rises (`to_growth` above `from_growth`): it is
     /// computed as given
     GrowthRisesInLinearDecline = "FM-W021",
+    /// The number of instalments of `loans.number_of_instalments` depends on the last digit of
+    /// the instalment: the instalments within one unit of its last nonzero decimal place and
+    /// the rates the rate given allows repay the loan in a fractional number of instalments
+    /// whose interval holds more than one whole number (n_hi above n_lo). Or the interval cannot
+    /// decide it: its slow corner does not repay the loan, or needs more than the instalments
+    /// allowed. No final adjustment is made
+    NumberOfInstalmentsDependsOnLastDigit = "FM-W022",
 }
 
 impl WarningCode {

@@ -7,9 +7,12 @@ date is the job of the DCF. The flow of the first period after the horizon is ei
 (for example a normalised flow) or obtained by growing the last explicit flow by g; the choice
 is required and reported.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes the flow at N + 1 and the terminal value from the values their
+steps write, r − g not rounded first, each exactly and rounded once (issue #561; see the [migration
+guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 2 changes the
+contract, not the numbers: `null` is read as not given, decimal strings follow the number grammar
+published in the input schema and it marks the amount fields with `x-fairmark-unit`. See the
+[migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -70,6 +73,7 @@ print(last.conventions[1])  # flow at N + 1 is the last flow grown by g: CF_N ×
 | Rate of the terminal phase | given, may differ from the explicit phase | none: must be given |
 | Growth cap | value or none | none, reported as absent |
 | Timing | value at N of flows from N + 1 onwards, end of period | fixed |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Errors
 
@@ -81,8 +85,9 @@ print(last.conventions[1])  # flow at N + 1 is the last flow grown by g: CF_N ×
 
 ## Accuracy
 
-One multiplication and one division: exact up to the 28 significant digits of the decimal
-type. The golden cases are checked to $10^{-22}$ against a 50-digit reference.
+Each value is computed exactly from the values its step writes and rounded once, half to even: the
+correctly rounded value of CF_N × (1 + g) and of CF_{N+1} / (r − g). The golden cases are checked to
+$10^{-22}$ against a 50-digit reference.
 
 ## Verified against
 

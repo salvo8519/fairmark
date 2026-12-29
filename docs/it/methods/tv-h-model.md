@@ -1,6 +1,6 @@
 ---
 source: methods/tv-h-model.md
-source_hash: 7291a704a65c
+source_hash: 45da53202282
 ---
 # Valore terminale con l'H-model (`tv.h_model`)
 
@@ -11,10 +11,14 @@ Hsia) è un'approssimazione in forma chiusa di questo andamento: il valore a cre
 più il valore della crescita aggiuntiva durante il declino. Si usa quando in N è già in corso
 una transizione.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola il valore a crescita stabile e il valore della
+crescita aggiuntiva, e li somma con la regola dei totali, ciascuno in modo esatto e arrotondato una
+sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito, le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input e lo schema contrassegna
+i campi di importo con `x-fairmark-unit`. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -74,6 +78,7 @@ assert same.terminal_value == gordon.terminal_value
 | Andamento della crescita | calo lineare in 2H periodi, poi $g_l$ (approssimazione) | fisso |
 | Crescita confrontata con il limite | la crescita di lungo periodo $g_l$; $g_s$ è transitoria | fissa |
 | Tasso della fase terminale | fornito | nessuno: va fornito |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 
@@ -86,9 +91,10 @@ assert same.terminal_value == gordon.terminal_value
 
 ## Precisione
 
-Solo operazioni razionali: risultato esatto fino alle 28 cifre significative del tipo
-decimale. L'errore di approssimazione dell'H-model rispetto a un andamento esatto in calo è
-una proprietà del modello e non viene corretto.
+Il valore a crescita stabile e il valore della crescita aggiuntiva sono calcolati ciascuno in modo
+esatto e arrotondati una sola volta, e il valore terminale è la loro somma esatta arrotondata una
+sola volta (la regola dei totali). L'errore di approssimazione dell'H-model rispetto a un andamento
+esatto in calo è una proprietà del modello e non viene corretto.
 
 ## Verificato con
 

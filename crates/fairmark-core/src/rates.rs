@@ -9,7 +9,7 @@
 //! digit (class 3). The methods state the arithmetic they use in `explain.conventions`
 //! ([`BuildingBlocks`]).
 
-use crate::num::text;
+use crate::num::{operand, text};
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -145,52 +145,74 @@ impl BuildingBlocks {
     }
 }
 
-/// `base^n` for a whole `n`, or its reciprocal: one rational expression, rounded once.
+/// `(1 + rate)^n` for a whole `n`, or its reciprocal, less 1 when `minus_one`: one rational
+/// expression, rounded once.
 struct WholePower {
-    base: Decimal,
+    rate: Decimal,
     n: u32,
     reciprocal: bool,
+    minus_one: bool,
 }
 
 impl Expression for WholePower {
     fn value<T: Rational>(&self) -> Option<T> {
         // The power of the rational arithmetic of `wide.rs`, named by its trait.
-        let power = Rational::powi(&T::of(self.base), self.n);
-        if self.reciprocal {
-            T::of(Decimal::ONE).div(&power)
+        let one = T::of(Decimal::ONE);
+        let power = Rational::powi(&one.add(&T::of(self.rate)), self.n);
+        let power = if self.reciprocal {
+            one.div(&power)?
         } else {
-            Some(power)
-        }
+            power
+        };
+        Some(if self.minus_one {
+            power.sub(&one)
+        } else {
+            power
+        })
     }
 }
 
-/// `base^exp`, rounded once (SPEC-0015 decision D13): the one entry of the core for a power.
+/// `(1 + rate)^exp`, less 1 when `minus_one`, rounded once (SPEC-0015 decision D13; ADR 0019
+/// decision 8): the one entry of the core for a power of a rate. The base `1 + rate` is held
+/// exactly, never rounded first, and so is the power before the subtraction: a growth over
+/// `n` periods, `(1 + g)^n − 1`, is `pow(g, n, true)`.
 ///
 /// A whole exponent is class 1: the exact power, or its reciprocal for an exponent below
-/// zero, rounded once to the nearest decimal, a tie to the even last digit. It is computed
-/// at the fixed working width with a proven error bound and again in exact arithmetic only
-/// when that bound cannot decide the rounding (`wide::round_once`), so the result is the one
-/// of the exact power at every size. An exponent beyond 2^32 − 1 in absolute value is
-/// `FM-E008`.
+/// zero, less 1 when asked, rounded once to the nearest decimal, a tie to the even last digit.
+/// It is computed at the fixed working width with a proven error bound and again in exact
+/// arithmetic only when that bound cannot decide the rounding (`wide::round_once`), so the
+/// result is the one of the exact value at every size. An exponent beyond 2^32 − 1 in
+/// absolute value is `FM-E008`.
 ///
-/// Any other exponent is class 3: `exp(exp × ln base)` of `wide::pow`, within one unit of
-/// the last representable digit; the base must be above zero.
+/// Any other exponent is class 3: `exp(exp × ln(1 + rate))` of `wide::pow`, within one unit
+/// of the last representable digit; the base must be above zero. No caller subtracts 1 from a
+/// fractional power, and the bound of class 3 is stated for the power alone: `minus_one` with
+/// an exponent that is not whole is an internal error.
 ///
 /// A result below the decimal precision is 0, its limit; one beyond the range is `FM-E008`.
-pub(crate) fn pow(base: Decimal, exp: Decimal) -> Result<Decimal> {
+pub(crate) fn pow(rate: Decimal, exp: Decimal, minus_one: bool) -> Result<Decimal> {
     let exponent = Exact::of(exp);
     let rounded = match exponent.to_whole() {
         Some(whole) => {
             let n = u32::try_from(whole.unsigned_abs())
                 .map_err(|_| FairmarkError::Overflow("exponent"))?;
             let power = WholePower {
-                base,
+                rate,
                 n,
                 reciprocal: whole < 0,
+                minus_one,
             };
             wide::round_once(&power).map(|(rounded, _)| rounded)
         }
-        None => wide::pow(&Exact::of(base), &exponent).map(|power| power.round()),
+        None if !minus_one => {
+            let base = Exact::one().add(&Exact::of(rate));
+            wide::pow(&base, &exponent).map(|power| power.round())
+        }
+        None => {
+            return Err(FairmarkError::Internal(
+                "a fractional power less 1 is not a building block",
+            ))
+        }
     };
     rounded
         .and_then(|rounded| rounded.value())
@@ -350,34 +372,183 @@ pub fn discount_factor_derivative(
 
 /// Rate with compounding `to` that gives the same growth over one year as `rate` with `from`.
 ///
-/// The growth `g` over one year is rounded once ([`conversion_growth`]). When the source
-/// frequency is a whole multiple of the target, the rate is the rational expression
-/// `m' × ((1 + r / m)^k − 1)` of the input, rounded once (class 1, [`WholeRatio`], SPEC-0015
-/// decision D32). Otherwise it is computed from the rounded growth, as the explain of
-/// `rates.convert` shows it: `g − 1`, exact, from continuous compounding to annual;
-/// `m × (g^(1/m) − 1)` by [`rate_from_growth`], or `ln g`, a series of `wide.rs`, each rounded
-/// once, within one unit of the last representable digit (class 3). A growth that is 0 as a
-/// decimal is `FM-E008` at the rate, for every target (SPEC-0015 R4).
+/// The growth over one year is checked first ([`conversion_growth`]): a growth that is 0 as a
+/// decimal is `FM-E008` at the rate, for every target (SPEC-0015 R4), and so is one beyond
+/// the range. The rate is then computed from the rate given, never from that rounded growth
+/// (issue #561, defect D-R): when the source frequency is a whole multiple of the target, the
+/// rational expression `m' × ((1 + r / m)^k − 1)`, rounded once (class 1, [`WholeRatio`],
+/// SPEC-0015 decision D32); otherwise the exact expression of [`Direct`], rounded once, within
+/// one unit of the last representable digit (class 3).
 pub fn equivalent_rate(rate: Decimal, from: Compounding, to: Compounding) -> Result<Decimal> {
     if from == to {
         return Ok(rate);
     }
-    let g = conversion_growth(rate, from, to)?;
-    converted_rate(rate, g, from, to)
+    conversion_growth(rate, from, to)?;
+    converted_rate(rate, from, to)
 }
 
-/// The rate with `to` compounding equivalent to `rate` with `from`, whose growth over one year
-/// `g` was rounded by [`conversion_growth`]: the one implementation of the target rate for
-/// [`equivalent_rate`] and `rates.convert`.
-fn converted_rate(
-    rate: Decimal,
-    g: Decimal,
-    from: Compounding,
-    to: Compounding,
-) -> Result<Decimal> {
+/// The rate with `to` compounding equivalent to `rate` with `from`, a rate whose growth over
+/// one year was checked by [`conversion_growth`]: the one implementation of the target rate
+/// for [`equivalent_rate`] and `rates.convert`.
+fn converted_rate(rate: Decimal, from: Compounding, to: Compounding) -> Result<Decimal> {
     match WholeRatio::of(from, to) {
         Some(ratio) => ratio.rate(rate, Quote::Nominal),
-        None => rate_with_growth(g, to),
+        None => Direct::of(rate, from, to)?.rate(Quote::Nominal),
+    }
+}
+
+/// The formula of [`converted_rate`] with the numbers substituted.
+fn converted_formula(rate: Decimal, from: Compounding, to: Compounding) -> Result<String> {
+    Ok(match WholeRatio::of(from, to) {
+        Some(ratio) => ratio.formula(rate, Quote::Nominal),
+        None => Direct::of(rate, from, to)?.formula(Quote::Nominal),
+    })
+}
+
+/// A conversion that no whole ratio of the frequencies gives ([`WholeRatio`]), computed from
+/// the exact quantities of the rate given and rounded once (issue #561, defect D-R of the
+/// final audit of ade1d08): never from the growth over one year as rounded, which for a tiny
+/// growth is far from the exact one (−64.5 continuous to monthly gave −11.9443009…, the exact
+/// rate is −11.9444289…). With `m` the source frequency and `m'` the target one:
+/// - periodic to periodic, `m / m'` not a whole number above 1: the rate per target period
+///   `(1 + r / m)^(m/m') − 1`, the power of the exact base;
+/// - periodic to continuous: `m × ln(1 + r / m)`, the logarithm of the exact base;
+/// - continuous to periodic: the rate per target period `e^(r / m') − 1`, the exponential of
+///   the exact quotient.
+///
+/// A nominal rate is `m'` times the rate per period, multiplied before the one rounding.
+///
+/// Guarantee: within one unit of the last representable digit of the exact value, for every
+/// rate whose growth over one year a decimal holds as a value (the caller checks it). Proof.
+/// For a periodic target, write `R` for the exact power or exponential and `x = t (R − 1)` for
+/// the exact result, `t` = `m'` or 1. `wide::pow` holds `R` within `2^-200` of itself
+/// (`|(m / m') ln(1 + r / m)| < 12 × 67`, far within its `2^32`); `wide::exp` holds it within
+/// `2^-220`, and the reading of `r / m'` at the working width adds `|r / m'| u ≤ 67 u` of it,
+/// `u = 2^-254`. The subtraction and the product are truncations of `u` each. This is the
+/// error of [`root_rate`], whose proof holds unchanged: if `|x| < 7.9` the error before the
+/// rounding is below `12 × 8.9 × 2^-200 + 2 u × 7.9 < 2^-192`, far below a quarter of
+/// `10^-28`; otherwise `|R − 1| > 0.65` and the relative error is below `2^-198`, against a
+/// unit of at least `2^-96` of the value. For a continuous target `ln` is within `2^-242` of
+/// itself in relative terms and the product adds `u`: below `2^-240` of the value. The one
+/// rounding adds at most half a unit, so the result is one of the two decimals next to `x`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Direct {
+    rate: Decimal,
+    /// Source periods a year, `m`; `None` for continuous compounding.
+    source: Option<u32>,
+    /// Target periods a year, `m'`; `None` for continuous compounding.
+    target: Option<u32>,
+}
+
+impl Direct {
+    /// The conversion of `rate` from `from` to `to`; an internal error for a whole ratio or
+    /// the same compounding, which have their own rule.
+    pub(crate) fn of(rate: Decimal, from: Compounding, to: Compounding) -> Result<Self> {
+        if from == to || WholeRatio::of(from, to).is_some() {
+            return Err(FairmarkError::Internal(
+                "a whole ratio or the same compounding is not a direct conversion",
+            ));
+        }
+        Ok(Self {
+            rate,
+            source: from.per_year(),
+            target: to.per_year(),
+        })
+    }
+
+    /// `1 + r / m`, exact.
+    fn base(rate: Decimal, m: u32) -> Option<Exact> {
+        Some(Exact::one().add(&Exact::of(rate).div(&Exact::of(Decimal::from(m)))?))
+    }
+
+    /// The value before its rounding, at the working width of `wide.rs`.
+    fn held(self, quote: Quote) -> Option<Series> {
+        let one = Series::of(&Exact::one());
+        let times = |m: u32| match quote {
+            Quote::Nominal => Series::of(&Exact::of(Decimal::from(m))),
+            Quote::PerPeriod => one.clone(),
+        };
+        match (self.source, self.target) {
+            (Some(m), Some(target)) => {
+                let exponent =
+                    Exact::of(Decimal::from(m)).div(&Exact::of(Decimal::from(target)))?;
+                let power = wide::pow(&Self::base(self.rate, m)?, &exponent)?;
+                Some(power.sub(&one).mul(&times(target)))
+            }
+            (Some(m), None) => {
+                let ln = wide::ln(&Self::base(self.rate, m)?)?;
+                Some(ln.mul(&Series::of(&Exact::of(Decimal::from(m)))))
+            }
+            (None, Some(target)) => {
+                let share = Exact::of(self.rate).div(&Exact::of(Decimal::from(target)))?;
+                let growth = wide::exp(&Series::of(&share));
+                Some(growth.sub(&one).mul(&times(target)))
+            }
+            (None, None) => None,
+        }
+    }
+
+    /// A lower bound above zero of the exact gross rate per target period, the power
+    /// `(1 + r / m)^(m/m')` or the exponential `e^(r / m')` before 1 is subtracted, for a
+    /// periodic target; `None` for a continuous target or a value `wide.rs` cannot hold.
+    ///
+    /// Proof. `wide::pow` holds the power within `2^-200` of itself in relative terms, so the
+    /// exact power is at least `held / (1 + 2^-200) > held (1 − 2^-199)`. `wide::exp` holds the
+    /// exponential within `2^-220` of the exponential of the argument it holds, which is within
+    /// `|r / m'| u ≤ 67 u < 2^-247` of `r / m'` (`u = 2^-254`; `|r| ≤ 67` for a growth a
+    /// decimal holds), so within `2^-219` of the exact exponential: the exact value is at least
+    /// `held (1 − 2^-218)`. Both held values are above zero, and so are the bounds.
+    pub(crate) fn gross_lower_bound(self) -> Option<Exact> {
+        let one = Exact::one();
+        let target = self.target?;
+        let (held, margin_bits) = match self.source {
+            Some(m) => {
+                let exponent =
+                    Exact::of(Decimal::from(m)).div(&Exact::of(Decimal::from(target)))?;
+                (wide::pow(&Self::base(self.rate, m)?, &exponent)?, 199)
+            }
+            None => {
+                let share = Exact::of(self.rate).div(&Exact::of(Decimal::from(target)))?;
+                (wide::exp(&Series::of(&share)), 218)
+            }
+        };
+        let margin = one.div(&Rational::powi(&Exact::of(Decimal::TWO), margin_bits))?;
+        let bound = held.to_exact()?.mul(&one.sub(&margin));
+        (!bound.is_negative() && !bound.is_zero()).then_some(bound)
+    }
+
+    /// The converted rate, the nominal rate or the rate per target period, rounded once. A
+    /// value below the precision is 0, its limit, reported by the caller ([`converted`],
+    /// decision D33); one beyond the range is `FM-E008`.
+    pub(crate) fn rate(self, quote: Quote) -> Result<Decimal> {
+        match self.held(quote).map(|held| held.round()) {
+            Some(Rounded::Value(value)) => Ok(value),
+            Some(Rounded::BelowPrecision) => Ok(Decimal::ZERO),
+            _ => Err(FairmarkError::Overflow("rate conversion")),
+        }
+    }
+
+    /// The formula of [`Direct::rate`] with the numbers substituted.
+    pub(crate) fn formula(self, quote: Quote) -> String {
+        let r = operand(self.rate);
+        let base = |m: u32| match m {
+            1 => format!("1 + {r}"),
+            m => format!("1 + {r} / {m}"),
+        };
+        // A periodic target here has at least 2 periods a year: a periodic source to an annual
+        // target is a whole ratio, and continuous to annual is written below without m'.
+        let times = |m: u32, per_period: String| match quote {
+            Quote::Nominal => format!("{m} × ({per_period})"),
+            Quote::PerPeriod => per_period,
+        };
+        match (self.source, self.target) {
+            (Some(m), Some(target)) => times(target, format!("({})^({m}/{target}) − 1", base(m))),
+            (Some(1), None) => format!("ln({})", base(1)),
+            (Some(m), None) => format!("{m} × ln({})", base(m)),
+            (None, Some(1)) => format!("e^{r} − 1"),
+            (None, Some(target)) => times(target, format!("e^({r} / {target}) − 1")),
+            (None, None) => r,
+        }
     }
 }
 
@@ -451,7 +622,7 @@ impl WholeRatio {
     pub(crate) fn formula(self, rate: Decimal, quote: Quote) -> String {
         let power = format!(
             "(1 + {rate} / {m})^{k} − 1",
-            rate = text(rate),
+            rate = operand(rate),
             m = self.source,
             k = self.k
         );
@@ -478,21 +649,34 @@ impl Expression for WholeRatioRate {
     }
 }
 
-/// The rate per period of `to` compounding equivalent to `rate` with `from`, whose nominal
-/// annual rate with `to` is `nominal` ([`equivalent_rate`]), with the formula of the step
-/// that gives it: the one implementation for the rate per period of `loans.*` in rate form
-/// (a) and of `series.project`.
+/// The rate per period of `to` compounding equivalent to `rate` with `from`, with the formula
+/// of the step that gives it: the one implementation for the rate per period of `loans.*` in
+/// rate form (a) and of `series.project`. With another compounding the growth over one year
+/// is checked first, as by [`equivalent_rate`] ([`conversion_growth`]: `FM-E008` at the rate
+/// when it is 0 as a decimal or beyond the range).
 ///
 /// For a whole ratio ([`WholeRatio`]) it is `(1 + r / m)^k − 1`, rounded once (class 1,
-/// decision D32), never `nominal / m'` rounded a second time; otherwise it is `nominal / m'`,
-/// one division rounded once. A value below the precision is 0 and reported as such
-/// ([`converted`], decision D33). `FM-E008` when `to` is continuous, which has no period.
+/// decision D32); otherwise the exact expression of [`Direct`], `(1 + r / m)^(m/m') − 1` or
+/// `e^(r / m') − 1`, rounded once (class 3), never the nominal rate divided by `m'` (issue
+/// #561, defect D-R); for the same compounding the rate given divided by `m'`, one division
+/// rounded once. A value below the precision is 0 and reported as such ([`converted`],
+/// decision D33). An internal error when `to` is continuous, which has no period.
 pub(crate) fn periodic_equivalent_rate(
     rate: Decimal,
     from: Compounding,
     to: Compounding,
-    nominal: Decimal,
 ) -> Result<Reported> {
+    let per_year = to
+        .per_year()
+        .ok_or(FairmarkError::Internal("a continuous rate has no period"))?;
+    if from == to {
+        return Ok(converted(
+            rate,
+            num::div(rate, Decimal::from(per_year))?,
+            format!("{} / {per_year}", text(rate)),
+        ));
+    }
+    conversion_growth(rate, from, to)?;
     if let Some(ratio) = WholeRatio::of(from, to) {
         return Ok(converted(
             rate,
@@ -500,13 +684,11 @@ pub(crate) fn periodic_equivalent_rate(
             ratio.formula(rate, Quote::PerPeriod),
         ));
     }
-    let per_year = to
-        .per_year()
-        .ok_or(FairmarkError::Internal("a continuous rate has no period"))?;
+    let direct = Direct::of(rate, from, to)?;
     Ok(converted(
         rate,
-        num::div(nominal, Decimal::from(per_year))?,
-        format!("{} / {per_year}", text(nominal)),
+        direct.rate(Quote::PerPeriod)?,
+        direct.formula(Quote::PerPeriod),
     ))
 }
 
@@ -678,14 +860,10 @@ pub fn convert(input: &ConvertInput) -> Result<(ConvertOutput, Explain)> {
         growth_formula(input.rate, input.from),
         g,
     );
-    let formula = match WholeRatio::of(input.from, input.to) {
-        Some(ratio) => ratio.formula(input.rate, Quote::Nominal),
-        None => inverse_formula(g, input.to),
-    };
     let rate = converted(
         input.rate,
-        converted_rate(input.rate, g, input.from, input.to)?,
-        formula,
+        converted_rate(input.rate, input.from, input.to)?,
+        converted_formula(input.rate, input.from, input.to)?,
     );
     present_value::step(&mut ex, "Equivalent rate", &rate);
     conversion_blocks(input.from, input.to).report(&mut ex);
@@ -745,17 +923,9 @@ fn same_compounding(input: &ConvertInput, mut ex: Explain) -> Result<(ConvertOut
 
 fn growth_formula(rate: Decimal, c: Compounding) -> String {
     match c.per_year() {
-        Some(1) => format!("1 + {rate}", rate = text(rate)),
-        Some(m) => format!("(1 + {rate} / {m})^{m}", rate = text(rate)),
-        None => format!("e^{rate}", rate = text(rate)),
-    }
-}
-
-fn inverse_formula(g: Decimal, c: Compounding) -> String {
-    match c.per_year() {
-        Some(1) => format!("{g} − 1", g = text(g)),
-        Some(m) => format!("{m} × ({g}^(1/{m}) − 1)", g = text(g)),
-        None => format!("ln({g})", g = text(g)),
+        Some(1) => format!("1 + {rate}", rate = operand(rate)),
+        Some(m) => format!("(1 + {rate} / {m})^{m}", rate = operand(rate)),
+        None => format!("e^{rate}", rate = operand(rate)),
     }
 }
 
@@ -801,36 +971,39 @@ fn check_real_nominal(input: &RealNominalInput) -> Result<()> {
 }
 
 pub fn real_nominal(input: &RealNominalInput) -> Result<(RealNominalOutput, Explain)> {
-    let one = Decimal::ONE;
     check_real_nominal(input)?;
     let mut ex = Explain::new("(1 + nominal) = (1 + real) × (1 + inflation)");
     ex.convention("exact Fisher relation (not the additive approximation)");
     // A rate beyond the decimal range names the rate, then the inflation (SPEC-0015 decision
     // D27).
     let beyond = error::locate_overflow("/rate", &["/inflation"]);
+    ex.convention(num::formulas_convention("the converted rate"));
+    // (1 + r) / (1 + i) − 1 and (1 + r) × (1 + i) − 1, each one rational expression of the two
+    // inputs computed exactly and rounded once: no 1 + r, 1 + i or quotient is rounded first
+    // (ADR 0019 decision 8).
+    // 1 + r and 1 + i must each be a decimal: an inflation or a rate at the top of the decimal
+    // range is refused at its field, as before (the contract of `dcf.fcff` and `dcf.fcfe`).
+    num::one_plus(input.rate).map_err(&beyond)?;
+    num::one_plus(input.inflation).map_err(&beyond)?;
     let (one_r, one_i) = (
-        num::one_plus(input.rate).map_err(&beyond)?,
-        num::one_plus(input.inflation).map_err(&beyond)?,
+        Exact::one().add(&Exact::of(input.rate)),
+        Exact::one().add(&Exact::of(input.inflation)),
     );
     let (rate, formula) = match input.direction {
         FisherDirection::ToReal => (
-            num::div(one_r, one_i)
-                .and_then(|g| num::sub(g, one))
-                .map_err(&beyond)?,
+            num::quotient(&one_r.sub(&one_i), &one_i, "division").map_err(&beyond)?,
             format!(
                 "(1 + {}) / (1 + {}) − 1",
-                text(input.rate),
-                text(input.inflation)
+                operand(input.rate),
+                operand(input.inflation)
             ),
         ),
         FisherDirection::ToNominal => (
-            num::mul(one_r, one_i)
-                .and_then(|g| num::sub(g, one))
-                .map_err(&beyond)?,
+            num::once(&one_r.mul(&one_i).sub(&Exact::one()), "multiplication").map_err(&beyond)?,
             format!(
                 "(1 + {}) × (1 + {}) − 1",
-                text(input.rate),
-                text(input.inflation)
+                operand(input.rate),
+                operand(input.inflation)
             ),
         ),
     };
@@ -853,7 +1026,7 @@ impl Method for Convert {
     const DESCRIPTION: &'static str =
         "Equivalent annual rate under another compounding (annual, semi-annual, four-monthly, \
         quarterly, bimonthly, monthly, continuous).";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = ConvertInput;
     type Output = ConvertOutput;
 
@@ -874,7 +1047,7 @@ impl Method for RealNominal {
     const TITLE: &'static str = "Real and nominal rates (Fisher)";
     const DESCRIPTION: &'static str =
         "Converts a nominal rate to a real rate, or the reverse, with the exact Fisher relation.";
-    const VERSION: &'static str = "2";
+    const VERSION: &'static str = "3";
     type Input = RealNominalInput;
     type Output = RealNominalOutput;
 
@@ -1184,7 +1357,7 @@ mod tests {
             if base - Decimal::ONE != d(rate) {
                 continue;
             }
-            let got = pow(base, d(n));
+            let got = pow(d(rate), d(n), false);
             match rounded(expected) {
                 Some(value) => assert_eq!(got.unwrap(), value, "{base}^{n}"),
                 None => assert_eq!(got.unwrap_err().code(), "FM-E008", "{base}^{n}"),
@@ -1192,7 +1365,7 @@ mod tests {
             // A negative exponent is the reciprocal of the exact power, rounded once.
             let reciprocal = Exact::one().div(&Exact::of(base).powi(n.parse().unwrap()));
             if let Some(Rounded::Value(value)) = reciprocal.map(|r| r.round()) {
-                assert_eq!(pow(base, -d(n)).unwrap(), value, "{base}^-{n}");
+                assert_eq!(pow(d(rate), -d(n), false).unwrap(), value, "{base}^-{n}");
             }
             checked += 1;
         }
@@ -1216,10 +1389,26 @@ mod tests {
                 continue;
             }
             let what = format!("{base}^({numerator}/{denominator})");
-            assert_within_one_unit(&what, pow(d(base), exponent), toward, away);
+            assert_within_one_unit(
+                &what,
+                pow(d(base) - Decimal::ONE, exponent, false),
+                toward,
+                away,
+            );
             checked += 1;
         }
         assert!(checked >= 30, "only {checked} powers checked");
+    }
+
+    /// Missed mutant of the advisory run (the guard `!minus_one` of [`pow`]): a fractional
+    /// power less 1 is not a building block, so it is the internal error `FM-E012`, never a
+    /// power returned without the 1 taken off. 1.21^0.5 is exactly 1.1 (by hand), which the
+    /// same call returns when the 1 is not asked for.
+    #[test]
+    fn a_fractional_power_less_one_is_not_a_building_block() {
+        let refused = pow(d("0.21"), d("0.5"), true).unwrap_err();
+        assert_eq!(refused.code(), "FM-E012");
+        assert_eq!(pow(d("0.21"), d("0.5"), false).unwrap(), d("1.1"));
     }
 
     /// Class 3: the continuous growth `e^(r t)` and discount factor `e^(−r t)`.
@@ -1302,33 +1491,47 @@ mod tests {
     }
 
     /// SPEC-0015 D33: a rate per period below the decimal precision is 0, its limit, and says
-    /// so, through either branch of the shared function: the whole ratio, monthly to quarterly
-    /// (`(1 + 10^-28 / 12)^3 − 1`, about 2.5 × 10^-29), and the division, monthly to monthly
-    /// (`10^-28 / 12`). A rate of zero is 0 without the note.
+    /// so, through every branch of the shared function: the whole ratio, monthly to quarterly
+    /// (`(1 + 10^-28 / 12)^3 − 1`, about 2.5 × 10^-29), the division, monthly to monthly
+    /// (`10^-28 / 12`), and the direct conversion, annual or continuous to monthly
+    /// (`(1 + 10^-28)^(1/12) − 1` and `e^(10^-28 / 12) − 1`, about 8.3 × 10^-30). A rate of
+    /// zero is 0 without the note.
     #[test]
     fn d33_a_periodic_rate_below_the_precision_is_reported() {
         let tiny = d("0.0000000000000000000000000001");
-        for (rate, to, below) in [
-            (tiny, Compounding::Quarterly, true),
-            (tiny, Compounding::Monthly, true),
-            (-tiny, Compounding::Quarterly, true),
-            (Decimal::ZERO, Compounding::Quarterly, false),
-            (Decimal::ZERO, Compounding::Monthly, false),
+        for (rate, from, to, below) in [
+            (tiny, Compounding::Monthly, Compounding::Quarterly, true),
+            (tiny, Compounding::Monthly, Compounding::Monthly, true),
+            (-tiny, Compounding::Monthly, Compounding::Quarterly, true),
+            (tiny, Compounding::Annual, Compounding::Monthly, true),
+            (-tiny, Compounding::Continuous, Compounding::Monthly, true),
+            (
+                Decimal::ZERO,
+                Compounding::Monthly,
+                Compounding::Quarterly,
+                false,
+            ),
+            (
+                Decimal::ZERO,
+                Compounding::Monthly,
+                Compounding::Monthly,
+                false,
+            ),
+            (
+                Decimal::ZERO,
+                Compounding::Annual,
+                Compounding::Monthly,
+                false,
+            ),
         ] {
-            let nominal = equivalent_rate(rate, Compounding::Monthly, to).unwrap();
-            let periodic =
-                periodic_equivalent_rate(rate, Compounding::Monthly, to, nominal).unwrap();
-            assert_eq!(periodic.value, Decimal::ZERO, "{rate} {to:?}");
-            assert_eq!(periodic.below_precision, below, "{rate} {to:?}");
+            let periodic = periodic_equivalent_rate(rate, from, to).unwrap();
+            assert_eq!(periodic.value, Decimal::ZERO, "{rate} {from:?} {to:?}");
+            assert_eq!(periodic.below_precision, below, "{rate} {from:?} {to:?}");
         }
         // Above the precision nothing is reported.
-        let periodic = periodic_equivalent_rate(
-            d("0.12"),
-            Compounding::Monthly,
-            Compounding::Quarterly,
-            d("0.1212"),
-        )
-        .unwrap();
+        let periodic =
+            periodic_equivalent_rate(d("0.12"), Compounding::Monthly, Compounding::Quarterly)
+                .unwrap();
         assert!(!periodic.below_precision);
     }
 
@@ -1357,6 +1560,29 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// `Direct` is only the conversion that no other rule gives: the same compounding and a
+    /// whole ratio are refused, every other pair is accepted (mutation run of 4198f24).
+    #[test]
+    fn a_direct_conversion_is_neither_a_whole_ratio_nor_the_same_compounding() {
+        let rate = d("0.05");
+        for (from, to, direct) in [
+            (Compounding::Monthly, Compounding::Monthly, false),
+            (Compounding::Monthly, Compounding::Quarterly, false),
+            (Compounding::Quarterly, Compounding::Annual, false),
+            (Compounding::Continuous, Compounding::Continuous, false),
+            (Compounding::Quarterly, Compounding::Monthly, true),
+            (Compounding::Annual, Compounding::Continuous, true),
+            (Compounding::Continuous, Compounding::Annual, true),
+            (Compounding::FourMonthly, Compounding::Quarterly, true),
+        ] {
+            assert_eq!(
+                Direct::of(rate, from, to).is_ok(),
+                direct,
+                "{from:?} -> {to:?}"
+            );
         }
     }
 

@@ -515,7 +515,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         meaning: "With rounding, the outstanding balance would become negative before the last \
-            period, the final-period adjustment would make the last principal portion or \
+            period, the final adjustment would make the last principal portion or \
             instalment negative, or a principal portion after the principal grace period and \
             before the last period would be zero or negative (the rounded instalment does not \
             exceed the interest of that period, or the rounded principal portion is zero), so \
@@ -825,6 +825,17 @@ pub const CATALOGUE: &[CodeEntry] = &[
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::GrowthRisesInLinearDecline)
+    },
+    CodeEntry {
+        fix: "The result stands for the instalment as given: its number of instalments is the \
+            first whose amount owed does not exceed the instalment, with no final adjustment. To \
+            decide the number of instalments of the loan meant, give `instalment` with more \
+            significant decimal places, or give the number of instalments to `loans.instalment` \
+            and use the instalment it returns",
+        methods: methods!(analyses, "loans.number_of_instalments"),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::NumberOfInstalmentsDependsOnLastDigit)
     },
 ];
 
@@ -1234,9 +1245,10 @@ mod tests {
                 "dcf.free_cash_flows"
             ])
         );
-        // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022) and 50 with FM-W021 (SPEC-0001
-        // Decision 28), in the same unreleased version.
-        assert_eq!(CATALOGUE.len(), 50);
+        // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), 50 with FM-W021 (SPEC-0001
+        // Decision 28) and 51 with FM-W022 (SPEC-0009 R36 item 8), in the same unreleased
+        // version.
+        assert_eq!(CATALOGUE.len(), 51);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]

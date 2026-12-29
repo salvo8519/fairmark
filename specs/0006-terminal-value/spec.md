@@ -125,3 +125,55 @@ Decided under the maintainer's instruction of 2026-11-08 (stability, no silent d
       before any terms are read. Version 1 accepted a repeated key with its last value; the
       refusal is a contract change, so `tv.compare` version 2. Results for every other input
       are unchanged.
+
+## Amendment of 2026-12-26 — Closed formulas exact, totals rounded once (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `tv`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+`tv.gordon` computed r − g as a decimal before the division, so its terminal value was rounded
+twice and its step could not be recomputed from what it writes: the reproducer of the numerical
+audit of 2026-12-25 (`dcf.fcfe`, a flow of 69772.755671500000000000000007, a cost of equity of 9,
+a growth of 10^-28) gave 7752.528407944444444444444446 for the exact
+7752.52840794444444444444444608…. `tv.h_model`, `tv.value_driver` and `tv.normalised_income`
+had the same pattern, and `tv.liquidation` added its lines one at a time: assets of 10^28, 0.4
+and 0.4 totalled 10^28. `tv.exit_multiple` and `tv.limited_horizon` already compute each step
+with one operation on the values shown, and do not change.
+
+### Requirements (EARS)
+- **R11** (amends R1, R2, R3, R6) — THE ENGINE SHALL compute, each exactly from the values its
+  step writes and rounded once: in `tv.gordon` CF_N × (1 + g) and CF_{N+1} / (r − g); in
+  `tv.value_driver` NOPAT_{N+1} × (1 − g / RONIC), from the reinvestment rate shown, and
+  FCF_{N+1} / (r − g); in `tv.h_model` CF_N × (1 + g_l) / (r − g_l) and
+  CF_N × H × (g_s − g_l) / (r − g_l); in `tv.normalised_income` R / (i − g). The values are
+  named in `explain.conventions` with `wide::ROUNDING_CONVENTION`.
+- **R12** (amends R3, R7) — THE ENGINE SHALL compute the terminal value of `tv.h_model` and the
+  totals of `tv.liquidation` (the total assets, liabilities and liquidation costs and the net
+  liquidation value) with the totals rule; a negative value written after an operator is
+  written between parentheses; only a total, never a partial sum, can exceed the decimal range
+  (`FM-E008`). The totals are named in `explain.conventions`.
+
+### Acceptance criteria (continued)
+- **AC7** (R11) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+  `fractions`: the reproducer gives 7752.5284079444444444444444461 in `tv.gordon` (version 3),
+  `tv.compare` (version 5) and `dcf.fcfe`; `tv.h_model`, `tv.value_driver` and
+  `tv.normalised_income` give the values written in their tests, version 3.
+- **AC8** (R12) — Assets 10^28, 0.4 and 0.4 total 10000000000000000000000000001 and, less
+  liabilities of 0.3 and 0.3, give a net value of 10^28 (version 2: 10^28 and
+  9999999999999999999999999999).
+
+### Interfaces (changes)
+`tv.gordon`, `tv.h_model`, `tv.value_driver`, `tv.normalised_income` and `tv.liquidation` 2 → 3,
+`tv.compare` 4 → 5. No input or output field changes. One golden case pins the version of a
+technique in `tv.compare`: `tests/golden/tv.compare/seven-techniques.yaml`,
+`/results/0/method_version` 2 → 3, approved by the maintainer on 2026-12-26 (commit e968327).

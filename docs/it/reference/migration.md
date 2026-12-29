@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: efc11f07eb5d
+source_hash: 7e24184d2eb2
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -35,29 +35,29 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `analysis.scenarios` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.sensitivity` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.tornado` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | invariato |
-| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 | modificato | invariato |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 (3 per `coc.beta_peers`, `coc.beta_relever` e `coc.cost_of_equity` con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `coc.wacc` | 1 | 2 (3 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
-| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali); 6 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
-| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#la-regola-dei-totali); 8 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali); 6 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 7 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
+| `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#la-regola-dei-totali); 8 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 9 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali)) | modificato | invariato |
-| `loans.amortisation_schedule` | 1 | 4 | modificato | invariato (descrizioni corrette) |
-| `loans.instalment` | 1 | 4 | modificato | invariato |
-| `loans.number_of_instalments` | 1 | 3 | modificato | invariato |
-| `rates.convert` | 1 | 3 | modificato | modificato (`annual_growth_factor` può essere `null`) |
-| `rates.real_nominal` | 1 | 2 | modificato | invariato |
+| `loans.amortisation_schedule` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato (descrizioni corrette) |
+| `loans.instalment` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `loans.number_of_instalments` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `rates.convert` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`annual_growth_factor` può essere `null`) |
+| `rates.real_nominal` | 1 | 2 (3 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
 | `ratios.debt_service` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
-| `series.project` | 1 | 3 | modificato | invariato |
-| `statements.reorganise` | 2 | 3 (5 dopo la 0.1.0-alpha.2, [sotto](#statementsreorganise-versione-5); 4 mai rilasciata) | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
-| `tv.compare` | 2 | 4 | modificato | invariato |
-| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 | modificato | invariato |
+| `series.project` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `statements.reorganise` | 2 | 3 (5 dopo la 0.1.0-alpha.2, [sotto](#statementsreorganise-versione-5); 4 mai rilasciata; 6 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato (modifica incompatibile) | modificato (modifica incompatibile) |
+| `tv.compare` | 2 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `tv.exit_multiple`, `tv.gordon`, `tv.h_model`, `tv.liquidation`, `tv.normalised_income`, `tv.value_driver` | 1 | 2 (3 tranne `tv.exit_multiple`, con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `tv.limited_horizon` | 1 | 3 | modificato | invariato |
 | `tvm.annuity` | 1 | 3 | modificato | modificato (`future_value` può essere `null`) |
 | `tvm.future_value` | 1 | 3 | modificato | invariato |
 | `tvm.mirr` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmmirr-versione-4)) | modificato | invariato |
-| `tvm.perpetuity` | 1 | 2 | modificato | invariato |
+| `tvm.perpetuity` | 1 | 2 (3 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `tvm.present_value` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmpresent_value-versione-4)) | modificato | modificato (gli elementi di `discount_factors` possono essere `null`) |
 | `tvm.xnpv` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#tvmnpv-versione-5-e-tvmxnpv-versione-4)) | modificato | modificato (`discount_factor` di un flusso può essere `null`) |
 | `tvm.irr` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo); 7 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali)) | modificato | invariato |
@@ -439,10 +439,8 @@ ogni periodo di una costruzione dei flussi, l'EBIT dopo le imposte, le rettifich
 interessi dopo le imposte e il FCFE (SPEC-0001 R56); e i totali dei
 [metodi degli indici](#metodi-degli-indici-pronti-per-la-promozione) (SPEC-0007: i margini, la
 somma di capitale proprio e passività non correnti, la posizione finanziaria netta, il valore
-attuale dei CFADS e l'headroom di un covenant). I totali di una tecnica di valore terminale
-annidata in un DCF (per esempio il totale delle attività di `tv.liquidation`) e le formule di
-`tv.gordon` e `tv.h_model` seguono il metodo proprio della tecnica, non questa regola, finché
-una pull request separata non la estende.
+attuale dei CFADS e l'headroom di un covenant). La regola è stata estesa a ogni metodo dalla
+[modifica successiva](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta).
 
 - **Valori.** Chi somma in modo esatto le righe mostrate e arrotonda una sola volta ottiene le
   stesse cifre. Un valore cambia solo dove le versioni precedenti arrotondavano una somma
@@ -463,6 +461,162 @@ una pull request separata non la estende.
   partecipazioni di minoranza.
 - **Cosa cambiare.** Niente; un risultato di una versione precedente si verifica con la release
   che lo ha prodotto.
+
+## Ogni valore mostrato esatto e arrotondato una sola volta
+
+Issue #561, decisioni del maintainer del 2026-12-25 e del 2026-12-26 (numerica, ultime cifre;
+emendamenti del 2026-12-26 a SPEC-0001, SPEC-0002, SPEC-0003, SPEC-0005, SPEC-0006, SPEC-0009 e
+SPEC-0010). La [regola dei totali](#la-regola-dei-totali) vale ora per ogni metodo, con una
+seconda regola accanto: una formula chiusa è calcolata in modo esatto dai valori che il suo
+passaggio scrive e arrotondata una sola volta. Un passaggio di una sola operazione era già
+arrotondato una sola volta; un passaggio di più operazioni, come CF_{N+1} / (r − g) o
+(1 + r) / (1 + i) − 1, nelle versioni precedenti arrotondava ogni operazione. Ricalcolare
+qualsiasi passaggio da ciò che scrive ne dà ora il valore.
+
+| Metodo | Versione | Che cosa è ora esatto |
+| --- | --- | --- |
+| `tv.gordon`, `tv.value_driver`, `tv.normalised_income` | 3 | il flusso a N + 1 e il valore terminale, senza arrotondare prima r − g o i − g |
+| `tv.h_model` | 3 | il valore a crescita stabile e il valore della crescita aggiuntiva; la loro somma con la regola dei totali |
+| `tv.liquidation` | 3 | i totali delle righe e il valore netto di liquidazione, con la regola dei totali |
+| `tv.compare` | 5 | esegue le tecniche qui sopra |
+| `dcf.fcff`, `dcf.fcfe` | 9, 7 | il valore terminale della tecnica annidata, la crescita di un periodo `linear_decline`, un flusso fatto crescere dal precedente, la crescita implicita dell'ultimo periodo fornito, il flusso a t = 0 di un'acquisizione |
+| `tvm.perpetuity` | 3 | P / (r − g) e PV × (1 + r) |
+| `rates.real_nominal` | 3 | (1 + r) / (1 + i) − 1 e (1 + r) × (1 + i) − 1 |
+| `rates.convert` | 4 | il tasso equivalente di una coppia senza rapporto intero, dal tasso fornito, mai dalla crescita su un anno arrotondata |
+| `series.project` | 4 | il valore di ogni periodo, la crescita dichiarata di una regola lineare, una crescita convertita e la crescita annua effettiva |
+| `loans.instalment` | 5 | il totale pagato n × A + B; il tasso periodico della forma (a), dal tasso fornito |
+| `loans.number_of_instalments` | 4 | il numero esatto di periodi e la rata finale; il tasso periodico della forma (a), dal tasso fornito |
+| `loans.amortisation_schedule` | 5 | ogni debito residuo, P meno le quote capitale fin lì; i totali e il conguaglio finale; il tasso periodico della forma (a), dal tasso fornito |
+| `coc.cost_of_equity` | 3 | il costo del capitale proprio, una sola somma esatta |
+| `coc.beta_relever`, `coc.beta_peers` | 3 | il fattore di leva, i beta levered e unlevered, la mediana e la somma dei beta |
+| `statements.reorganise` | 6 | ogni aggregato e subtotale; ciò che resta di una fonte dopo le rettifiche; ogni relazione e identità verificata su valori esatti, le somme esatte degli importi forniti |
+
+- **Valori, ultima cifra.** La maggior parte dei valori cambia solo nell'ultima cifra, dove le
+  versioni precedenti arrotondavano dentro una formula o una somma parziale. Per esempio un valore
+  terminale di Gordon con un flusso di 69772.755671500000000000000007, un tasso di 9 e una
+  crescita di 10^-28 è 7752.5284079444444444444444461, dove la versione 2 dava
+  7752.528407944444444444444446; una crescita mensile di 0.198 ha la crescita annua effettiva
+  7.7394040104568885961612677274, dove la versione 3 dava 7.739404010456888596161267727. Un
+  risultato parziale oltre l'intervallo dei decimali non solleva più `FM-E008` quando il valore vi
+  rientra. `coc.cost_of_debt`, `coc.wacc`, `tv.exit_multiple`, `tv.limited_horizon` e
+  `dcf.free_cash_flows` non cambiano. Un caso golden fissa una versione e cambia
+  con essa; nessun valore atteso cambia. I contratti sono invariati, salvo due campi di output
+  aggiunti a `statements.reorganise`. I finanziamenti e i prospetti
+  cambiano di più, come segue.
+- **`loans.number_of_instalments`: la rata finale e il numero delle rate.** La versione 3
+  arrotondava ogni importo dovuto della ricorrenza del debito residuo; la versione 4 li tiene in
+  modo esatto. La rata finale può differire da circa la ventesima cifra significativa (48310.1 al
+  tasso 0.001739192908556241331787973 rimborsato con 212.2480531: 2.6896843895113554987789211189,
+  dove la versione 3 dava 2.6896843895113554987789155555; 2.6896843895113554987789218262 da
+  quando il primo importo dovuto P (1 + i) è tenuto in modo esatto, decisione del 2026-12-28).
+  Può cambiare il numero stesso delle rate: 20.000 al 5% per periodo rimborsati con rate di
+  1000.0000235424873127452507414 richiedono 360 rate, l'ultima di 1000.0000235424873127106412629,
+  dove la versione 3 ne dava 361, l'ultima di circa 10^-15. `FM-E021` è deciso sulla condizione
+  esatta della ricorrenza del debito residuo, A × (1 + i) > i × b_1 con b_1 il primo importo dovuto
+  (A > i × P / (1 + i) con rata anticipata): una rata che la soddisfa è accettata anche quando gli
+  interessi mostrati si arrotondano alla rata, dove la versione 3 la rifiutava (1000 allo 0.05 con
+  rata anticipata rimborsati con rate di 47.61904761904761904761904762: 1355 rate).
+- **`loans.number_of_instalments`: nessuna tolleranza, l'intervallo del numero delle rate, un
+  conguaglio finale (decisioni del 2026-12-28).** La versione 4 decide il numero delle rate sui
+  valori esatti senza tolleranza: la versione 3 prendeva un n* entro 10^-20 da un numero intero
+  come quel numero e accettava un importo dovuto superiore alla rata fino a 10^-20 del
+  capitale, il che con un tasso negativo e una rata minuscola fermava la ricerca troppo presto
+  (1000 al −5% rimborsati con rate di 10^-28: 898 rate, l'ultima di 9,9 × 10^-18, ora 1334 con
+  `FM-W022`). La rata è nota a meno di un'unità della sua ultima cifra decimale diversa da zero e un
+  tasso convertito a meno degli arrotondamenti della sua conversione; quando il numero frazionario
+  di rate di quell'insieme contiene un solo numero intero, quel numero è il risultato e la rata
+  finale è l'importo dovuto esatto in quel punto, superiore o inferiore alla rata (1016 al 5%
+  rimborsati con rate di 131.57: 10 rate, l'ultima di 131.65361990372115234375). Una rata di
+  `loans.instalment` arrotondata in qualsiasi modo alla cifra delle unità o a una cifra decimale
+  restituisce il suo numero di rate, oppure il risultato riporta la nuova avvertenza `FM-W022`,
+  che significa che il numero delle rate dipende dall'ultima cifra della rata; il risultato vale
+  allora per la rata così come fornita. Una rata arrotondata alle decine, alle centinaia o alle
+  migliaia è l'importo esatto che indica (decisione del 2026-12-29): il risultato è il piano
+  esatto per quell'importo, la cui ultima rata è più breve o porta il conguaglio finale (424.002
+  allo 0,717% rimborsati con rate di 20.900: 23 rate, l'ultima di
+  40.147121276861403264287323931). Un risultato può avere una rata in meno di quanto dava la
+  versione 3 (150.000 al tasso 0.0034469485218691528261124614 rimborsati con rate di
+  517.04227828037353247786336849: 9990, erano 9991). Gli zeri finali della rata non cambiano
+  nulla: la sua incertezza è un'unità della sua ultima cifra decimale diversa da zero, le unità
+  per un numero intero, i cui zeri prima della virgola sono significativi, più mezza unità quando
+  le sue cifre riempiono un decimale. L'intervallo decide prima del limite di 10000 rate: 150.000
+  allo 0,01% rimborsati con rate di 23,730341 richiedono 10000 rate con il conguaglio finale, e
+  `FM-E001` si applica solo quando l'intervallo non decide (rate di 23,73).
+- **Un tasso convertito dal tasso fornito (difetto D-R dell'audit finale, decisione D34 di
+  SPEC-0015).** Per una coppia di capitalizzazioni la cui frequenza di origine non è un multiplo
+  intero di quella di destinazione, `rates.convert` versione 3 prendeva la radice o il logaritmo
+  della crescita su un anno arrotondata a 28 decimali, e la forma (a) dei metodi `loans.*`
+  divideva quel tasso nominale per il numero di rate all'anno. Quando la crescita è minuscola il
+  suo arrotondamento è lontano dalla crescita esatta: −64,5 a capitalizzazione continua
+  convertito in mensile dava −11.944300933996646653291079084, il tasso esatto è
+  −11.944428975197601046887750884, e ogni tasso continuo da −64,2 a −64,5 dava lo stesso tasso
+  mensile. Il tasso è ora calcolato dal tasso fornito e arrotondato una sola volta:
+  $m' ((1 + r/m)^{m/m'} - 1)$, $m' (e^{r/m'} - 1)$ o $m \ln(1 + r/m)$, e il tasso per periodo di
+  pagamento di `loans.*` e di `series.project` senza il fattore $m'$. 1000 al −64,5 a
+  capitalizzazione continua con rate mensili hanno il tasso periodico
+  −0.9953690812664667539073125737, dove la versione 3 di `loans.number_of_instalments` dava
+  −0.9953584111663872211075899237. I tassi ordinari variano al massimo nell'ultima cifra, dove
+  il tasso nominale diviso per il numero di rate all'anno era arrotondato due volte. La crescita
+  su un anno è ancora mostrata e ancora rifiutata quando è 0 come decimale o oltre l'intervallo.
+  Nessun caso golden cambia. La release 0.1.0-alpha.2 ha lo stesso difetto.
+- **`loans.amortisation_schedule`: i debiti residui, il conguaglio finale e l'intervallo.** Ogni
+  debito residuo di fine periodo è il capitale meno le quote capitale fino a quel periodo, tenuto
+  in modo esatto e arrotondato una sola volta; la versione 4 arrotondava ogni debito residuo dal
+  precedente. Le quote capitale sommano al capitale entro il margine di SPEC-0009 AC14, non
+  sempre esattamente: su 512 piani con seme fisso la loro somma esatta differisce dal capitale in
+  118, al più di 2.2 × 10^-27 del capitale (versione 4: in 246). Il conguaglio finale cambia dove
+  (1 + i)^n è grande: per 150.000 al 5% per periodo su 1.200 periodi è circa −11, dove la
+  versione 4 dava 397. I totali sono somme esatte arrotondate una sola volta, quindi un piano al
+  limite superiore dell'intervallo dei decimali che la versione 4 restituiva, perché sommava le
+  righe una alla volta arrotondando ogni volta, può ora essere `FM-E008`: un capitale di
+  50080293103587675113970109883 allo 0.01% per periodo su 10.000 periodi. Il conguaglio finale
+  di un piano a quota capitale costante è ora la sua definizione, l'ultima rata meno il balloon
+  meno la rata ordinaria del periodo, un'unica somma esatta arrotondata una sola volta; differisce
+  dal valore precedente quando l'ultima rata è arrotondata (999999999999999999999999999.7 al tasso
+  0.0123456789 su 2 periodi: 0.0019, era 0).
+- **`statements.reorganise`: ogni verifica su valori esatti.** Ogni lato di una relazione,
+  dell'identità tra i fondi investiti e le fonti e di ogni altra verifica è la somma esatta degli
+  importi forniti. Un bilancio coerente non è mai rifiutato: la versione 5 falliva con `FM-E012`,
+  o lo rifiutava con `FM-E026`, quando i suoi importi richiedevano insieme più di 28 cifre. Un
+  bilancio i cui lati differiscono è sempre rifiutato con `FM-E026`: la versione 5 accettava una
+  differenza inferiore all'ultima cifra che una somma di 29 cifre contiene (per esempio 0.02 su
+  totali di 2 × 10^27). Il rifiuto mostra ciascun lato e la differenza in modo esatto, con ogni
+  cifra, mai 0, anche quando un lato è oltre l'intervallo di un decimale, nella forma civilistica
+  e in quella riclassificata; `FM-E008` è restituito solo per un bilancio coerente con un importo
+  che non può essere mostrato. Gli importi mostrati seguono la regola dei totali. Un totale delle
+  fonti fornito nella forma riclassificata è mostrato come il totale dei fondi investiti, a cui è
+  uguale sui valori esatti. Si aggiungono due campi,
+  `income_statement.rounding_difference` e `balance_sheet.sources.rounding_difference`, la
+  differenza da arrotondamento: sempre presenti, 0 per ogni bilancio le cui somme un decimale
+  contiene in modo esatto, e altrimenti l'importo che rende l'utile netto mostrato uguale alla
+  voce 21 e total sources mostrato uguale a total funds invested mostrato, fino all'ultima
+  cifra, come fa la prassi italiana con le differenze da arrotondamento dei bilanci in unità di
+  euro ([Accuratezza](../methods/statements-reorganise.md#accuratezza)). Un client che legge il
+  risultato con un elenco chiuso di campi deve ammetterli.
+- **Errori: valori arrotondati alla lettura.** Un errore il cui report indica un campo
+  arrotondato alla lettura dell'input (avvertenza `FM-W001` in un risultato) termina il suo
+  messaggio con `; warning FM-W001: ` e il testo di quell'avvertenza, il valore dato e il valore
+  usato; un errore che non indica alcun campo lo dice di ogni campo arrotondato. Vale per ogni
+  metodo; il report non ha nuovi campi.
+- **Chiamanti Rust (incompatibile).** Per i chiamanti Rust di `fairmark-core`: i campi `left`,
+  `right` e `difference` di `error::Reconciliation` (i dettagli di `FM-E026`) sono `String`, il
+  testo decimale esatto di ciascun importo, dove erano `Decimal`; vanno interpretati per usarli
+  in un calcolo, e possono avere più cifre di quante un `Decimal` ne contenga. `error::Details`
+  ha un nuovo campo pubblico, `note`: va costruito con `..Default::default()`. Il report JSON di
+  un errore non cambia forma.
+- **`series.project`: il campo di una crescita oltre l'intervallo.** Con `annual_compound` e
+  periodi che dividono l'anno, una crescita indicata g il cui 1 + g supera l'intervallo dei
+  decimali è `FM-E008` alla crescita indicata, con `/growth_basis` e `/timeline` in `pointers`;
+  la versione 3 la segnalava su `/rate`, un campo di `rates.convert`.
+- **Explain.** Ogni metodo nomina le sue formule chiuse e i suoi totali in
+  `explain.conventions`, con l'arrotondamento della frazione esatta. `series.project` sostituisce
+  la convenzione "values: computed with 28 to 29 significant digits, not rounded" con quella
+  riga. Nei metodi di questa sezione un valore negativo scritto dopo un operatore è scritto tra
+  parentesi, per esempio `100 / (0.09 − (-0.02))`.
+- **Che cosa modificare.** Nulla; un risultato di una versione precedente si verifica con la
+  release che lo ha prodotto. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` e gli indicatori di
+  capital budgeting seguono la regola dei totali con le loro versioni
+  ([sotto](#tvmnpv-versione-5-e-tvmxnpv-versione-4)).
 
 ## Il rapporto fornito e un solo nome per algoritmo
 

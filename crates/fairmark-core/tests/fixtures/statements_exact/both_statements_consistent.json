@@ -1,0 +1,86 @@
+{
+  "years": [
+    {
+      "label": "2024",
+      "date": "2024-12-31",
+      "statutory": {
+        "layout": "ordinary",
+        "income_statement": {
+          "revenue": "2377267781393723726894053179",
+          "own_work_capitalised": "0",
+          "other_revenue_and_income": "450453.357",
+          "purchases": "1428835266006333535153896332",
+          "services": "0",
+          "use_of_third_party_assets": "43170222.9",
+          "personnel_costs": "7228409",
+          "provisions_for_risks": "3469941083115.7282365",
+          "other_provisions": "5298183",
+          "other_operating_expenses": "11201.9042",
+          "income_from_equity_investments": "90159704.5",
+          "other_financial_income": "0",
+          "interest_and_other_financial_charges": "76622126.2",
+          "revaluations_of_financial_assets": "620091857669526.44314",
+          "write_downs_of_financial_assets": "58097.5602",
+          "change_in_product_inventories": "0",
+          "change_in_raw_material_inventories": "-5670607",
+          "depreciation_and_write_downs": {
+            "depreciation_and_amortisation": "10734194.5",
+            "write_downs_of_fixed_assets": "0",
+            "write_downs_of_receivables": "6408212"
+          },
+          "exchange_gains_and_losses": "-7339519",
+          "exchange_gains": "0",
+          "exchange_losses": "7339519",
+          "income_taxes": "-272.4924965",
+          "profit_or_loss_for_the_year": "948432515388006813596154129"
+        },
+        "balance_sheet": {
+          "subscribed_capital_unpaid": "3734718",
+          "intangible_assets": {
+            "total": "1501654523062728548948749184"
+          },
+          "tangible_assets": {
+            "total": "942351.66"
+          },
+          "financial_fixed_assets": "0",
+          "inventories": "38735091.173014147396",
+          "receivables": {
+            "total": "93533.3016"
+          },
+          "current_financial_assets": "873213",
+          "cash": "3811045",
+          "prepayments_and_accrued_income": {
+            "total": "95454294.480703200462"
+          },
+          "equity": {
+            "total": "124039144.515317347858"
+          },
+          "provisions": {
+            "total": "3501647"
+          },
+          "employee_severance_indemnity": {
+            "total": "3510771"
+          },
+          "payables": {
+            "total": "1501654523062728548961341868.1",
+            "financial_debt": {
+              "total": "1501654523062728548955027884.1"
+            },
+            "shareholder_loans": {
+              "total": "1265225"
+            },
+            "trade": "5048759"
+          },
+          "accruals_and_deferred_income": {
+            "total": "0"
+          }
+        }
+      }
+    }
+  ],
+  "treatments": {
+    "financial_fixed_assets": "non_operating",
+    "shareholder_loans": "financial_debt",
+    "derivative_liabilities": "financial_liability"
+  }
+}

@@ -109,3 +109,11 @@ golden file is edited; if a task would change one, stop and ask the maintainer.
       green. Promotion is a separate maintainer decision.
 - [ ] T25 Pull request: `uv run just check` green, `python scripts/roadmap.py check` green,
       body `Closes #206`, every requirement cited in the commits; reviewers named in the body.
+
+## Amendment of 2026-12-26 (issue #561)
+- [x] T26 Tests first: AC16 in `crates/fairmark-core/tests/exact_values.rs` [AC16]
+- [x] T27 `rates::pow` with the power less 1, `num::linear_step`, `num::grown`, the convention;
+  version 4; `uv run just generate` [R25]
+- [x] T28 Methodology page, migration guide and release notes in English and Italian [R25]
+- [x] T29 Review round of pull request #570: a growth whose 1 + g is beyond the range is
+  reported at the stated growth; test AC17; the methodology page [R26, AC17]

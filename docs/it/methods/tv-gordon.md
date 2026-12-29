@@ -1,6 +1,6 @@
 ---
 source: methods/tv-gordon.md
-source_hash: 85869a5a2270
+source_hash: 61b474140ea4
 ---
 # Valore terminale a crescita costante (`tv.gordon`)
 
@@ -11,10 +11,14 @@ alla data di valutazione è compito del DCF. Il flusso del primo periodo dopo l'
 fornito (ad esempio un flusso normalizzato) oppure ottenuto facendo crescere di g l'ultimo
 flusso esplicito; la scelta è obbligatoria ed è riportata.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito, le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input e lo schema contrassegna i campi di importo con `x-fairmark-unit`. Vedi la [migrazione
-dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola il flusso a N + 1 e il valore terminale dai valori che
+i loro passaggi scrivono, senza arrotondare prima r − g, ciascuno in modo esatto e arrotondato una
+sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito, le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input e lo schema contrassegna
+i campi di importo con `x-fairmark-unit`. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -74,6 +78,7 @@ print(last.conventions[1])  # flow at N + 1 is the last flow grown by g: CF_N ×
 | Tasso della fase terminale | fornito, può differire da quello della fase esplicita | nessuno: va fornito |
 | Limite alla crescita | valore oppure nessuno | nessuno, riportato come assente |
 | Tempistica | valore in N dei flussi da N + 1 in poi, a fine periodo | fissa |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 
@@ -85,8 +90,9 @@ print(last.conventions[1])  # flow at N + 1 is the last flow grown by g: CF_N ×
 
 ## Precisione
 
-Una moltiplicazione e una divisione: risultato esatto fino alle 28 cifre significative del
-tipo decimale. I casi di riferimento sono verificati a $10^{-22}$ rispetto a un calcolo
+Ogni valore è calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una
+sola volta, con le metà alla cifra pari: il valore correttamente arrotondato di CF_N × (1 + g) e
+di CF_{N+1} / (r − g). I casi di riferimento sono verificati a $10^{-22}$ rispetto a un calcolo
 indipendente a 50 cifre.
 
 ## Verificato con

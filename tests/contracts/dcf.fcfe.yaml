@@ -65,7 +65,7 @@ conventions:
   - 'no net financial position is subtracted: debt is already in the flows through interest and net borrowing (R24)'
   - 'terms: cash flows and growth rates nominal, discount rates nominal; same terms, no conversion'
   - 'discount rate: one rate, 0.11, for every period and for the terminal value'
-  - 'terminal technique: tv.gordon version 2 on the equity basis'
+  - 'terminal technique: tv.gordon version 3 on the equity basis'
   - terminal value discounted at the horizon, t = N
   - bridge items measured at the valuation date, as given
   - 'non-operating assets: none given'

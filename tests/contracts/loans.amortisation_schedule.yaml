@@ -43,7 +43,7 @@ conventions:
   - 'principal grace periods: 0 (default)'
   - 'balloon amount: 0 (default)'
   - opening balance
-  - final-period adjustment
+  - final adjustment
 - input:
     principal: '60000'
     periodic_rate: '0.01'

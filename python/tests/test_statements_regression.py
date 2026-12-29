@@ -66,6 +66,14 @@ ADDED_CONVENTIONS = (
     "one year: `changes` is empty (R23)",
     "capital expenditure is not estimated from the changes",
     "the change in total funds invested equals the change in total sources",
+    # SPEC-0005 R63 (issue #561, version 6): the totals rule, stated; no value of the base
+    # changes, which this test checks.
+    "totals rule: every aggregate, subtotal and change computed from amounts",
+    # SPEC-0005 R65 (review round of pull request #570): the checks compare exact values,
+    # stated; no value of the base changes, which this test checks.
+    "each side of a check is the exact sum of the amounts given",
+    # SPEC-0005 R66 (maintainer decision of 2026-12-27): the rounding difference, stated.
+    "rounding difference: a total shown is the exact sum of the lines shown",
 )
 ADDED_STEP = re.compile(
     r"Change in (operating fixed assets|operating working capital|operating provisions|"
@@ -570,6 +578,12 @@ def to_base(got: dict[str, Any], sent: dict[str, Any], case: str) -> list[dict[s
         got["error"] = entries[0]
         return [got]
     value = got["value"]
+    # R66: the rounding difference of net income and of the sources is a new output, zero for
+    # every input of the base (their sums are exact); one that is not zero stays, and differs.
+    for year in value["years"]:
+        for block in (year["income_statement"], year["balance_sheet"]["sources"]):
+            if block.get("rounding_difference") == "0":
+                del block["rounding_difference"]
     names = year_names(value)
     position = {int(y["input_pointer"].rsplit("/", 1)[1]): j for j, y in enumerate(value["years"])}
     # R52: the outputs a statement not given left null, back to the zero of the base.
@@ -969,7 +983,8 @@ def test_version_5_snapshots_are_those_of_amendment_l() -> None:
         "EsmaSumField",
     }
     history = snapshots.schema_history()["methods"]["statements.reorganise"]
-    assert history["current"] == "5"
+    # Version 6 (issue #561, SPEC-0005 R63) follows; version 5 stays in the history.
+    assert history["current"] == "6"
     assert history["versions"]["5"]["introduced_in"] == "unreleased"
 
 

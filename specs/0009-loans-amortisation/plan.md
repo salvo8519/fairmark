@@ -188,7 +188,7 @@ code; explicit, machine-readable conventions; error messages that name the field
    `principal_grace_periods` field given with `bullet` is refused, even 0 (`FM-E020`,
    `FM-E022`): "given" is read literally. Confirmed.
 5. **Totals of `loans.instalment`.** `total_paid` = n × instalment as returned (rounded when
-   rounding is chosen) + balloon amount; the final-period adjustment belongs to the schedule.
+   rounding is chosen) + balloon amount; the final adjustment belongs to the schedule.
    Confirmed.
 6. **Timing in the Python helpers.** `timing` is required in every helper, including
    `amortisation_schedule`, where only `ordinary` is accepted: no adapter default. Confirmed.

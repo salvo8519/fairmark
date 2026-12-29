@@ -2806,3 +2806,179 @@ of 2027); the table remains the market reference until then.
 | L | `non_current_financial_indebtedness` | (I + J) + K | |
 | M | `total_financial_indebtedness` | H + L | equals the functional total + the reconciliation lines of R32 |
 | outside | none | B.III treated `financial_asset` (and its derivative assets, B.III.4); `financial_receivable` entries `beyond_one_year`; the declared items placed `excluded`; the part within one year of a loan placed in K; debt-like items not placed | the first two are deducted by the functional view only, and so are the excluded items it counts: reconciling items; debt-like items are in neither view unless placed |
+
+## Amendment of 2026-12-26 — Every sum exact and rounded once (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `statements`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+The aggregates, subtotals and checks of `statements.reorganise` added their amounts one decimal
+operation at a time. With financial debt of 10^28, cash of 0.4 and current financial assets of
+0.4 the net financial position and the sum of its composition were rounded differently, and
+version 5 failed with `FM-E012` (an internal error). What remains of a source, and of the
+exchange gains and losses of C17-bis, after the adjustments taken from it was subtracted one
+adjustment at a time, so the amount named in a refusal could differ from the exact one.
+
+### Requirements (EARS)
+- **R63** — THE ENGINE SHALL compute every aggregate, subtotal and side of a check of
+  `statements.reorganise` as the exact sum of its amounts, each with its sign, rounded once
+  (the totals rule, `num::total`); what remains of a source and of the exchange gains and losses
+  after the adjustments taken from it (R10, R28, R35) is the exact amount less the exact sum of
+  the amounts taken, rounded once where it is shown and compared on its exact value. The
+  conventions name the rule.
+
+- **R64** (amends R19, R32; maintainer decision of 2026-12-26) — THE ENGINE SHALL check the
+  identities of the income statement with A − B (the statutory identity of R19 and the
+  reconciliations of R19 and R32, including the ESMA reconciliation) on exact values, never on
+  the rounded values shown: every sum keeps, beside the amount it shows (the totals rule), the
+  exact value of the sum of its exact terms, and what remains of a source after the adjustments
+  is held exactly. A consistent statement never fails an identity, whatever the number of digits
+  its amounts need together; a difference is a defect (`FM-E012`). The defect existed on `main`.
+
+- **R65** (extends R64 to every check; maintainer rule of 2026-12-26, numerical audit of pull
+  request #570) — THE ENGINE SHALL compare exact values in every relation refused with `FM-E026`
+  (R7, R9, R10, R25, R26, R28, R35, the totals of a reclassified year against their derivation) and
+  in the identity of the funds invested against the sources (R12): each side is the exact sum of the
+  amounts given, never a sum rounded to the decimal type, and what remains of a source, of a line of
+  payables to group companies and of the exchange gains and losses is held exactly after each entry.
+  A consistent statement is never refused, whatever the number of digits its amounts need together;
+  a statement whose sides differ, by any amount, is always refused with `FM-E026`, never accepted
+  and never `FM-E012`. A refusal shows each side and the difference as exact decimal text, with
+  every digit: the difference is never shown as 0, and amounts beyond the range of a decimal are
+  still `FM-E026` with the pointers of both sides, never `FM-E008` (third round of pull request
+  #570). This holds in both forms of a year (fourth round, audit B1): a total that no decimal can
+  show is held with its exact value alone until the relations of the year are decided, so a
+  relation it enters is refused with `FM-E026`; `FM-E008` is returned only when no relation of
+  that statement differs, since the statement is then consistent and one of its amounts cannot
+  be shown. A refusal also says which of the fields it names were rounded as the input was read
+  (fourth round, audit S3): its message ends, for each such field, with `; warning FM-W001: ` and
+  the text of the warning a result would carry, the value given and the value used, so that a
+  refusal never shows an amount the caller did not give without saying so; an error that names
+  no field at all (an `FM-E008` with no location) says it of every field rounded, since any of
+  them may have led to it; the report gains no field, and an error that names fields, none of
+  them rounded, is unchanged. The engine does this for every
+  method. The net financial position enters every check with its exact value: in the statutory form
+  the position and its composition are compared on exact values, and in the reclassified form a
+  position given brings the exact value of its total, not the total rounded by the SPEC-0007
+  function, whose behaviour does not change (`NetFinancialPosition::exact_total`). This supersedes
+  "side of a check" in R63: the amounts shown still follow the totals rule of R63. An amount shown
+  is therefore the exact sum of the lines shown, rounded once, and can differ in its last digits
+  from the exact sum of the amounts given when those amounts need more digits together than a
+  decimal holds. The two totals that a reader compares, net income with item 21 and total sources
+  with total funds invested, are tied as shown by R66.
+
+- **R66** (maintainer decisions of 2026-12-27) — THE ENGINE SHALL keep the totals rule of R63 and
+  show an explicit rounding difference where two totals that are equal on exact values would be
+  shown apart in their last digit, in every form of a year, as Italian practice does for
+  financial statements drawn up in units of euro.
+  1. In the reorganised income statement, `income_statement.net_income` is the exact net income
+     rounded once: in the statutory form item 21 as given when the statement gives it (apart
+     from the lease restatements of R19); in the reclassified form the net income given, or the
+     one derived from its components. `income_statement.rounding_difference` is that amount
+     less the exact sum of the lines shown, profit before tax − income taxes.
+  2. In the reorganised balance sheet, `balance_sheet.sources.total_sources` is the amount shown
+     of `total_funds_invested`, and `balance_sheet.sources.rounding_difference` is that amount
+     less the exact sum of the lines shown of the sources (equity, quasi-equity items, net
+     financial position, debt-like items). The difference is on the side of the sources, where
+     practice puts the rounding reserve. In the reclassified form it applies wherever the
+     funds invested equal the sources (the relation of R12 holds), with the total of the
+     sources given or derived; where that relation does not hold or is not checked, none is
+     applied. A total of the sources given is therefore shown as total funds invested, which can
+     differ from the amount given in its last digits when the amounts need more digits together
+     than a decimal holds; the step of total sources then says so, with the amount given
+     (fourth round, audit S4).
+  3. Each field is a computed amount, always present: zero whenever a decimal holds the sums
+     exactly (any statement in ordinary amounts), and zero when its total is not computed, since
+     no rounding difference is applied then; it is never `null` and never listed in
+     `diagnostics.not_computed`.
+  4. When it is not zero, the step of the total writes the line "rounding difference" with its
+     amount, so the step still adds up to the last digit, and a step "Rounding difference, …"
+     gives its formula; when it is zero no line and no step are written. One convention states
+     the rule for every result.
+  5. The exact value of each total is unchanged, so every check of R65 is unchanged. The fields
+     are additive: `statements.reorganise` stays at version 6.
+  Source. The legal requirement is art. 2423, sixth paragraph, of the Italian Civil Code: the
+  financial statements are drawn up in units of euro, without decimals. Amounts rounded to the
+  unit no longer add up, and established practice shows the difference as a rounding reserve in
+  equity and as a rounding difference in the income statement. No paragraph of an OIC standard
+  on a rounding reserve was found: the text of OIC 12 on fondazioneoic.eu (edition of December
+  2016) has none and quotes art. 2423, so none is cited. The reorganised income statement
+  places the line after income taxes, before net income, so that no layer above it changes.
+
+### Acceptance criteria (continued)
+- **AC59** (R63) — `crates/fairmark-core/tests/exact_values.rs`: financial debt 10^28, cash 0.4
+  and current financial assets 0.4 give a net financial position of
+  9999999999999999999999999999, the exact 10^28 − 0.8 rounded once (Python `fractions`), and
+  version 6 (version 5: `FM-E012`). A unit test of the residual: 10^27 less 0.04 twice is
+  999999999999999999999999999.9 (one subtraction at a time: 10^27).
+
+- **AC60** (R64) — `crates/fairmark-core/tests/exact_values.rs`: revenue
+  1856333561263430792547905616 with costs and financial items of a few units with decimals is
+  reorganised (version 5: `FM-E012`), with a profit before tax within one unit of the last place
+  of the exact A − B ± C ± D rounded once, 1856333561263430792547831622 (Python `fractions`); the
+  unit test `the_statutory_identity_compares_exact_values` refuses a profit before tax off by
+  10^-25 or a net income off by 1 and accepts a sum shown rounded whose exact value is the
+  statutory one (it kills the mutant `statutory_identity -> Ok(())` of the nightly run of
+  2026-12-26).
+
+- **AC61** (R65) — `crates/fairmark-core/tests/statements_exact_checks.rs`, the reproducers of
+  the audit, each decided with Python `fractions`: a balance sheet with both sides
+  2000000000000000000000000001.56 and an income statement with profit before tax
+  7000000000000000000000000000.09 less taxes 0.09 equal to item 21 are accepted; the same
+  balance sheets with equity 0.02 higher are refused with `FM-E026` and "difference -0.02";
+  non-recurring parts that exceed services of 7 × 10^27 by 0.01 are refused with "difference
+  0.01". Third round: tangible assets 10^27 and cash 0.04 against equity 0.54, financial debt
+  999999999999999999999999999.4, shareholder loans 0.06 and trade payables 0.04 are accepted
+  (`FM-E012` before; accepted on `main`); a reclassified year with funds invested 2 × 10^27,
+  equity 0.86 and a position of gross debt 2 × 10^27 less cash 0.86 is accepted, and with equity
+  0.9 it is refused with "difference -0.04"; total B of 1 against items of 2^96 − 1 twice is
+  `FM-E026` with "difference -158456325028528675187087900669". Fourth round, with M = 2^96 − 1:
+  in the reclassified form a total given as 1 against components of 2M (operating working
+  capital, invested capital, the net financial position against its position, total sources,
+  value added, profit before tax, net income) is `FM-E026` with "difference
+  -158456325028528675187087900669" and the pointers of both sides; funds invested of 2M against
+  sources of 2M − 1 are `FM-E026` with "difference 1"; a net income given as M − 1 against M + M
+  − M is `FM-E026` with "difference -1"; funds invested of 2M against sources of 2M stay
+  `FM-E008` (all by hand). Total payables given as 999999999999999999999999999.46 are read as
+  999999999999999999999999999.5: the refusal names the field, the value given and the value used
+  after "warning FM-W001", in the entries that name the field and in no other. Funds invested
+  of 2M against equity given as M − 0.01, 31 significant digits read as M, and a net financial
+  position of M are consistent as read: `FM-E008`, whose message names equity, the value given
+  and the value used.
+
+- **AC62** (R66) — `crates/fairmark-core/tests/statements_exact_checks.rs`: the consistent income
+  statement of AC61 shows a net income of 7000000000000000000000000000, item 21, with a profit
+  before tax shown of 7000000000000000000000000000, taxes 0.09 and a rounding difference of 0.09
+  (by hand), and its step ends with "+ rounding difference 0.09"; the consistent balance sheet
+  of AC61 shows total sources equal to total funds invested, the lines of the sources and the
+  rounding difference adding up to it on exact integers; two consistent years show equal changes
+  of the two totals; the same balance sheet with 2,000 for 2 × 10^27 has both totals 1999.63 and
+  a rounding difference of 0, with no line in the step. In the reclassified form: profit before
+  financing and taxes 7 × 10^27, non-recurring result 0.08, financing result 0.08 and income
+  taxes 0.14 show a derived net income of 7000000000000000000000000000 with a profit before tax
+  of 7000000000000000000000000000.2 and a rounding difference of −0.06 (by hand); funds invested
+  of 2 × 10^27 against equity 0.86 and a position of gross debt 2 × 10^27 less cash 0.86 show
+  equal totals, the lines and the rounding difference adding up. Fourth round, the totals given:
+  with profit before financing and taxes 7 × 10^27, non-recurring result 0.08, financing result
+  0.06 and income taxes 0.14, a net income given as 7000000000000000000000000000 is accepted with
+  a rounding difference of 0.04, and one given as 7000000000000000000000000000.1 is refused with
+  "difference 0.1" (by hand); a total of the sources given that equals the funds invested exactly
+  is shown as total funds invested with a rounding difference that is not zero, its step naming
+  the amount given, and one that differs from its components is refused with the exact
+  difference. The reference at 50 digits
+  (`scripts/reference_statements.py`) returns 0 for both fields on every seeded call.
+
+### Interfaces (changes)
+`statements.reorganise` 5 → 6. Two output fields are added, `income_statement.rounding_difference`
+and `balance_sheet.sources.rounding_difference` (additive, R66). No input field changes; no
+output field is removed or changed. No golden case changes.

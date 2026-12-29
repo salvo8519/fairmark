@@ -1,6 +1,6 @@
 ---
 source: methods/series-project.md
-source_hash: 05dee2b12112
+source_hash: f540c52c6435
 ---
 # Proiezione di una serie di valori (`series.project`)
 
@@ -13,16 +13,21 @@ conversione di un tasso annuo alla lunghezza del periodo e la data di ogni valor
 dichiarati, non presunti. Con una `timeline` datata il
 risultato alimenta direttamente [`tvm.xnpv`](tvm-xnpv.md) e [`tvm.xirr`](tvm-xirr.md).
 
-Versione del metodo: 3. La versione 3 calcola le potenze e le radici della growth basis
-`annual_compound` e la crescita annua effettiva con l'unica implementazione di una potenza del
-motore, in modo esatto o a 256 bit, arrotondate una sola volta: i valori possono variare nelle
-ultime cifre, verso il valore esatto. Una crescita annua effettiva oltre l'intervallo dei
-decimali è `null` con il codice di motivo `out_of_range`, e un valore oltre l'intervallo indica
-gli input da modificare. La `year_fraction` di un periodo con Actual/Actual (ISDA) a cavallo di
-una fine d'anno è arrotondata una sola volta, come un unico razionale esatto, come in
-[`dates.schedule`](dates-schedule.md) versione 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 4. La versione 4 calcola il valore di ogni periodo, la crescita dichiarata di
+una regola lineare, una crescita convertita a un periodo più lungo e la crescita annua effettiva,
+senza arrotondare la potenza prima della sottrazione, ciascuno in modo esatto e arrotondato una sola
+volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 3 calcola le potenze e le radici della growth basis `annual_compound` e la crescita annua
+effettiva con l'unica implementazione di una potenza del motore, in modo esatto o a 256 bit,
+arrotondate una sola volta: i valori possono variare nelle ultime cifre, verso il valore esatto. Una
+crescita annua effettiva oltre l'intervallo dei decimali è `null` con il codice di motivo
+`out_of_range`, e un valore oltre l'intervallo indica gli input da modificare. La `year_fraction` di
+un periodo con Actual/Actual (ISDA) a cavallo di una fine d'anno è arrotondata una sola volta, come
+un unico razionale esatto, come in [`dates.schedule`](dates-schedule.md) versione 2. La versione 2
+modifica il contratto, non i numeri: `null` è letto come non fornito e le stringhe decimali seguono
+la grammatica dei numeri pubblicata nello schema di input. Vedi la [migrazione dalla
+0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -63,7 +68,7 @@ Con $p$ mesi per periodo, i tassi della regola sono letti secondo `growth_basis`
 | `growth_basis` | $p$ divide 12 ($m = 12 / p$ periodi all'anno) | $p$ multiplo di 12 ($k = p / 12$ anni) |
 | --- | --- | --- |
 | `per_period` | il tasso per periodo, come indicato | come indicato |
-| `annual_compound` | $(1 + g)^{1/m} - 1$, il tasso equivalente in capitalizzazione composta: capitalizza a $g$ in un anno (il tasso equivalente di [`rates.convert`](rates-convert.md), diviso per $m$) | $(1 + g)^{k} - 1$, una potenza intera esatta |
+| `annual_compound` | $(1 + g)^{1/m} - 1$, il tasso equivalente in capitalizzazione composta: capitalizza a $g$ in un anno (il tasso per periodo di [`rates.convert`](rates-convert.md), dalla base esatta $1 + g$, arrotondato una sola volta) | $(1 + g)^{k} - 1$, una potenza intera esatta |
 | `annual_simple` | $g / m$, il tasso equivalente in regime di interesse semplice: $m$ periodi capitalizzati in regime composto arrivano a $(1 + g/m)^m - 1$, più di $g$ | $g \times k$ |
 
 Dodici periodi mensili al 12% annuo, da 1.000:
@@ -183,7 +188,8 @@ conduce.
 | Passo lineare | $g_j = g_\text{from} + (g_\text{to} - g_\text{from}) \times j / s$ | fisso |
 | Growth basis | `per_period`, `annual_compound`, `annual_simple` | obbligatoria con periodi diversi da 12 mesi |
 | Data dei valori | `end_of_period`, `beginning_of_period` | obbligatoria con uno `schedule` |
-| Proiezione | $V_k = V_{k-1}(1 + g_k)$, periodo per periodo, senza arrotondamento | fissa |
+| Proiezione | $V_k = V_{k-1}(1 + g_k)$, periodo per periodo, ogni valore calcolato in modo esatto dal valore precedente come mostrato e dalla sua crescita, e arrotondato una sola volta al tipo decimale; nessun arrotondamento a un numero di cifre decimali | fissa |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Un base value negativo viene proiettato, con l'avvertenza `FM-W002` a `/base_value` in
 `diagnostics.warnings`: una crescita positiva rende i valori
@@ -199,21 +205,23 @@ di periodi.
 | Codice | Quando |
 | --- | --- |
 | `FM-E001` | Un tasso di crescita pari a −1 o inferiore, come indicato o dopo la conversione, indicato con il suo pointer (`/growth/constant/growth`, `/growth/per_period/growth_rates/1`); una lista `per_period` senza esattamente $s$ tassi, con il numero atteso ed effettivo e il base period; `growth_basis` mancante con periodi diversi da 12 mesi, una base annua senza lunghezza del periodo o con una durata che non divide 12 e non è multipla di 12; `timing` indicato con una `timeline` di tipo `periods` o mancante con uno `schedule`; sia `frequency` sia `period_months`; `number_of_periods` fuori dall'intervallo da 1 a 10000 |
-| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: su `/base_value`, con la crescita indicata e `/timeline` in `pointers`; una crescita per periodo di un periodo più lungo di un anno alla crescita indicata, con `/growth_basis` e `/timeline`; un passo lineare su `/growth/linear` |
+| `FM-E008` | Un valore oltre l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$, con `reason` `range`: su `/base_value`, con la crescita indicata e `/timeline` in `pointers`; una crescita per periodo di un periodo più lungo di un anno alla crescita indicata, con `/growth_basis` e `/timeline`; con `annual_compound` e periodi che dividono l'anno, una crescita indicata $g$ il cui $1 + g$ è oltre l'intervallo, alla crescita indicata, con `/growth_basis` e `/timeline`; un passo lineare su `/growth/linear` |
 | `FM-E009` | Una data della `timeline` di tipo `schedule` fuori intervallo, indicata in `/timeline/schedule/...` come in [`dates.schedule`](dates-schedule.md) |
 
 ## Precisione
 
-La ricorrenza usa la moltiplicazione decimale esatta: con input decimali i valori sono esatti
-finché non si esauriscono le 28 cifre significative del tipo decimale. La regola lineare divide
-una volta per passo. `annual_simple` è una divisione o una moltiplicazione. `annual_compound`
-con periodi di anni interi è $(1 + g)^k - 1$, la potenza calcolata in modo esatto e arrotondata
-una sola volta; con $m$ periodi all'anno è il tasso equivalente di
-[`rates.convert`](rates-convert.md), $m ((1 + g)^{1/m} - 1)$, una radice calcolata a 256 bit e
-arrotondata una sola volta, entro un'unità della sua ultima cifra, divisa per $m$. La crescita
-annua effettiva $(1 + g)^m - 1$ è la potenza calcolata in modo esatto e arrotondata una sola
-volta ([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)).
-Dodici periodi mensili al 12% arrivano a 1.120 entro $10^{-20}$ relativo.
+Ogni valore della ricorrenza, V × (1 + g), è calcolato in modo esatto dal valore precedente come lo
+mostra la sua riga e arrotondato una sola volta. La crescita dichiarata della regola lineare è
+calcolata in modo esatto e arrotondata una sola volta. `annual_simple` è una divisione o una
+moltiplicazione. `annual_compound` con periodi di anni interi è $(1 + g)^k - 1$, la potenza meno 1
+calcolata in modo esatto e arrotondata una sola volta; con $m$ periodi all'anno è il tasso per
+periodo di [`rates.convert`](rates-convert.md), $(1 + g)^{1/m} - 1$, una radice della base esatta
+calcolata a 256 bit e arrotondata una sola volta, entro un'unità della sua ultima cifra, mai il
+tasso equivalente diviso per $m$ (issue #561). La
+crescita annua effettiva $(1 + g)^m - 1$ è la potenza meno 1 calcolata in modo esatto e arrotondata
+una sola volta ([precisione dei valori
+calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)). Dodici periodi mensili al
+12% arrivano a 1.120 entro $10^{-20}$ relativo.
 
 Una crescita annua diversa da zero entro circa $m \times 10^{-28} / 2$ da zero ha una crescita per
 periodo sotto la precisione dei decimali con $m$ periodi all'anno, per entrambe le basi annue:

@@ -924,7 +924,7 @@ fn exact_sum_of(terms: &[(Decimal, CompoundingFactor, bool)]) -> Exact {
     if !one_base {
         return terms
             .iter()
-            .fold(Exact::of(Decimal::ZERO), |sum, (amount, factor, divide)| {
+            .fold(Exact::zero(), |sum, (amount, factor, divide)| {
                 let Kind::Rational { terms: t, .. } = &factor.0 else {
                     return sum;
                 };
@@ -941,9 +941,9 @@ fn exact_sum_of(terms: &[(Decimal, CompoundingFactor, bool)]) -> Exact {
     }
     let Some(base) = base else {
         // Every factor is 1: the sum of the amounts.
-        return powers.iter().fold(Exact::of(Decimal::ZERO), |sum, (a, _)| {
-            sum.add(&Exact::of(*a))
-        });
+        return powers
+            .iter()
+            .fold(Exact::zero(), |sum, (a, _)| sum.add(&Exact::of(*a)));
     };
     let power = |d: i64| {
         base.exact
@@ -951,7 +951,7 @@ fn exact_sum_of(terms: &[(Decimal, CompoundingFactor, bool)]) -> Exact {
     };
     // A stable sort, the largest exponent first.
     powers.sort_by_key(|p| std::cmp::Reverse(p.1));
-    let mut sum = Exact::of(Decimal::ZERO);
+    let mut sum = Exact::zero();
     let mut previous = powers[0].1;
     for (amount, exponent) in &powers {
         if previous != *exponent {

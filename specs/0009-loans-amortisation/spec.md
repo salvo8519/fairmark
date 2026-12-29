@@ -31,7 +31,7 @@ able to state which one applies and see it in the audit trail.
   grace period (interest only) at the start; an optional balloon amount at maturity.
 - Payments in arrears or in advance for the instalment and the future value; payments in
   arrears for schedules. The periodic rate is derived from an annual borrowing rate or given
-  directly. An explicit rounding convention for the instalment and a final-period adjustment
+  directly. An explicit rounding convention for the instalment and a final adjustment
   that brings the outstanding balance exactly to zero.
 
 **Out of scope:**
@@ -194,7 +194,7 @@ able to state which one applies and see it in the audit trail.
 | Principal grace period | 0 to n − 1 periods, interest only | 0 | Delegated Regulation (EU) 2020/1224 RREL36; World Bank loan terms |
 | Balloon amount | 0 ≤ B < P, currency units | 0 | Delegated Regulation (EU) 2020/1224 RREL41 |
 | Rounding | none, or decimal places 0 to 6 with an explicit mode half_up or half_even; applies to the amount the schedule type keeps constant (instalment, or principal portion for a fixed amortisation schedule) | none | practice varies: an explicit input |
-| Final-period adjustment | last principal portion = opening balance of the last period | always applied, reported | this spec (R20) |
+| Final adjustment | last principal portion = opening balance of the last period | always applied, reported | this spec (R20) |
 | Future value sign convention | same sign accumulates, negative is a withdrawal | fixed | this spec (R10); differs from the spreadsheet cash-flow sign convention |
 | Interest of a period | i × opening balance (compound interest regime) | fixed | Corte di Cassazione 2024 (see sources) |
 
@@ -204,10 +204,20 @@ able to state which one applies and see it in the audit trail.
   in advance (published to two decimals).
 - **AC2** (R6, R7) — Instalments with a balloon amount match the 50-digit reference within
   1e-19; B < 0 and B ≥ P return `FM-E020`.
-- **AC3** (R8, R9) — The number of instalments recomputes the instalment of AC1 within 1e-15
-  (n* = 10); a non-integer case gives ⌈n*⌉ and a final instalment that matches the reference
-  schedule; an instalment equal to i P' returns `FM-E021`; a `balloon_amount` field returns
-  `FM-E001`; agreement with `numpy_financial.nper` on ten random loans.
+- **AC3** (R8, R9; maintainer decisions of 2026-12-28, R36 items 6 to 8) — The number of
+  instalments recomputes the instalment of AC1 within 1e-15 (n* = 10); a non-integer case gives
+  ⌈n*⌉ and a final instalment that matches the reference schedule; an instalment equal to i P'
+  returns `FM-E021`; a `balloon_amount` field returns `FM-E001`; agreement with
+  `numpy_financial.nper` on ten random loans. The round trip holds when the rounded instalment
+  repays the loan and the interval of its number of instalments holds one whole number: the
+  instalment of `loans.instalment`, rounded in any way (to nearest, down or up; trailing zeros
+  change nothing) to the units digit or to a decimal place, gives back its number of
+  instalments, or the result carries `FM-W022`. An instalment rounded to tens, hundreds or
+  thousands is the exact amount it states, and the result is the exact plan for that amount
+  (maintainer decision of 2026-12-29; `python/tests/test_reference_loans.py`: 60 seeded loans
+  on a pull request, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`, both timings, both rate forms,
+  periodic rates from −5% to 300% and one to 9999 instalments, against the exact reference of
+  `scripts/reference_loans.py`; 424002 at 0.717% repaid by 20900 gives 23 instalments).
 - **AC4** (R10, R11) — ECMA-376 worked examples, converted to this sign convention:
   payment 1000, rate 0.01, 12 periods, ordinary: 12682.50; present amount 500 and payment 200,
   rate 0.005, 10 periods, due: 2581.40; payment 2000, rate 0.11 / 12 (entered to 28 significant digits), 35 periods, due: 82846.25;
@@ -304,7 +314,7 @@ able to state which one applies and see it in the audit trail.
   - `FM-E022` principal grace period not lower than the number of instalments, or given with
     `bullet`;
   - `FM-E023` with rounding, the balance would become negative before the last period or the
-    final-period adjustment would be negative (rounding too coarse for the loan).
+    final adjustment would be negative (rounding too coarse for the loan).
 - Python helpers in `python/fairmark/loans.py` and `fm.tvm.future_value`; methodology pages
   `docs/en/methods/loans-instalment.md`, `loans-number-of-instalments.md`,
   `loans-amortisation-schedule.md`, `tvm-future-value.md`.
@@ -354,9 +364,9 @@ bancaditalia.it, and the citations SHALL point to those files, not to copies.
 3. **Periodic rate**: the loan methods also accept a periodic rate directly, as `tvm.annuity`
    does; exactly one of the annual rate with compounding and payment frequency, or the
    periodic rate (R1, R1a).
-4. **Timing**: schedules support payments in arrears only in version 1; payments in advance
-   come in a later method version. `loans.instalment` and `tvm.future_value` keep both timings
-   (R2, R18).
+4. **Timing**: schedules support payments in arrears only; payments in advance are not
+   supported (decision of version 1, unchanged since). `loans.instalment` and
+   `tvm.future_value` keep both timings (R2, R18).
 5. **Balloon and number of instalments**: `loans.number_of_instalments` does not accept a
    balloon amount in version 1 (R8).
 6. **Future value**: `tvm.future_value` is accepted; there is no separate outstanding-balance
@@ -642,7 +652,15 @@ multiple of u.
   5 × 10^−29 of r / m); in form (b) it is u / 2 exactly. (Restated after the numerical audit of
   #516, finding F1: the first clarification gave u / 2 + 10^−20, which fails for balances above
   about 2 × 10^8, for example 1,200,000,001.20 at 0.05 monthly over 2 periods, `bullet`,
-  d = 2, `half_even`, by 4 × 10^−20.)
+  d = 2, `half_even`, by 4 × 10^−20.) Amendment of 2026-12-28 (auditor D3 of the review of
+  c7a10ca): `final_adjustment` of a fixed amortisation schedule is computed as its definition
+  states, the last instalment shown less the balloon amount less the regular instalment of the
+  period (interest plus the constant principal portion), one exact sum rounded once; under
+  `constant_amount` the last instalment is the sum of an unrounded interest and the principal
+  rounded once, so the two values of `applies_to` agree to one unit of the last digit of that
+  instalment (918990078403.8 at 6.74% monthly over 289 periods, d = 1: −10.1 and
+  −10.100000000000000000006). 999999999999999999999999999.7 at 0.0123456789 over 2 periods
+  has a final adjustment of 0.0019, where the principal portion gave 0.
 - **AC20** (R27) — Golden `bullet-every-amount-exact-tie-form-a.yaml`: principal 121.20, `rate`
   0.05 with `compounding` and `payment_frequency` monthly, 2 instalments, `bullet`, d = 2,
   `half_even`. The exact interest is 121.20 × 0.05 / 12 = 0.505, a tie: interest 0.50 per period
@@ -800,3 +818,276 @@ multiple of u.
   maintainer at that point; (a) is acceptable because AC16 already re-derives a published
   example and the reference is exact, but the methodology page then does not claim agreement
   with a named bank schedule.
+
+## Amendment of 2026-12-26 — Exact totals and the exact balance recurrence (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `loans`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+`loans.instalment` computed the total paid as n × A rounded, then plus the balloon. The totals
+of `loans.amortisation_schedule` added the rows one at a time: the principal portions of a
+french schedule of 726069002117942170573040437.0 totalled 726069002117942170573040437.01. The
+final instalment of `loans.number_of_instalments` rounded every amount owed of the balance
+recurrence: 48310.1 at 0.001739192908556241331787973 repaid by 212.2480531 gave a final
+instalment of 2.6896843895113554987789155555 for the exact 2.6896843895113554987789211189, a
+difference at the 20th significant digit. Its exact number of periods q × f_ratio / f_i rounded
+the product first.
+
+### Requirements (EARS)
+- **R33** — THE ENGINE SHALL compute the total paid n × A + B, from the instalment as returned,
+  and the exact number of periods q × f_ratio / f_i, from the values its step writes, exactly and
+  rounded once (the exact number of periods is superseded by R36 item 1); the totals of
+  `loans.amortisation_schedule` and its final adjustment with the totals rule (in integer units
+  under `every_amount`, as before).
+- **R34** (amends R7; maintainer decision of 2026-12-26) — THE ENGINE SHALL compute every amount
+  owed of the balance recurrence of `loans.number_of_instalments` as the exact value of the
+  recurrence from b_1 as its step writes it, in closed form, b_1 u^(k−1) − A u (u^(k−1) − 1) / i
+  with u = 1 + i (b_1 − (k − 1) A at a rate of zero), decide the number of instalments on those
+  exact values (at the fixed width where its bound decides, exactly otherwise) and round only the
+  final instalment, once. The conventions say so.
+
+- **R35** (amends R22 and AC14; maintainer decision of 2026-12-26, option (b)) — THE ENGINE
+  SHALL compute, in decimal arithmetic, each closing balance of `loans.amortisation_schedule` as
+  P − (principal_1 + … + principal_k) held exactly (`wide::RunningSum`) and rounded once, never
+  from the closing balance before it rounded; the sign of a closing balance is decided on the
+  exact value. Under `every_amount` the amounts are whole units and `opening − principal` is
+  exact, as before. The principal portions then add up to the principal within AC14 at every
+  horizon; the cost stays one pass over a few limbs per period (10,000 periods in about 0.05 s
+  in a release build). The conventions say so.
+
+### Acceptance criteria (continued)
+- **AC28** (R33) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+  `fractions`: 21 × 28640213345839909793775821.407 + 9297426240867799006.70712 is
+  601444489560064346537091256.25 (version 4: …256.26); the principal portions of the schedule of
+  the problem total 726069002117942170573040437.
+- **AC29** (R34) — The loan of the problem has 291 instalments and a final instalment of
+  2.6896843895113554987789211189; the exact number of periods is within one unit of the last
+  digit of 290.01266149845910318574575130 (Python `decimal` at 90 digits on the exact share of
+  R36 item 1, which supersedes the quotient q × f_ratio / f_i).
+
+- **AC30** (R35) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+  `fractions`: 150,000 at 0% over 1,200 periods with 2 periods of grace has the closing balance
+  75125.208681135225375626043403 after period 600, a last principal portion of
+  125.20868113522537562604340104 and principal portions that add up to 150000 (version 4: within
+  2.6 × 10^-21, outside AC14); the property grid of AC14 passes
+  (`loans::tests::schedule_properties_hold_on_a_grid`).
+
+- **AC31** (R36) — `crates/fairmark-core/tests/mutants_loans.rs`, expected values from Python
+  `fractions` (the recurrence iterated exactly, or its closed form bisected) and `decimal` at 90
+  digits (n*). In advance: 10^27 at 0.02563 repaid by 24989518637325351247525910.904 has n*
+  within one unit of the last digit of 2614.6700112713238806960143486, 2615 instalments and a
+  final instalment of 16813069909771889857472349.31, and one unit of the last digit lower it is
+  `FM-E021`; 1000 at 0.05 repaid by 47.61904761904761904761904762 has 1355 instalments, the last
+  of 19.740778790706331283379794989; 150 at 0.02563 repaid by 3.7484277955988026871288866355 is
+  `FM-E021` naming that same amount as the one to exceed, and repaid by
+  3.7484277955988026871288866356 has 2615 instalments, the last of
+  2.5219604864657834786208523965; 819945763876112785388094.1 at 0.02563 repaid by
+  20490049947978092186750.438055 is `FM-E021` naming that amount, and one unit more is repaid
+  in 2616 instalments; 150 at 0.02563 repaid by 3.748427795598802687128886636 has n* within one
+  unit of 2538.7777103070489265102833354 and 2539 instalments. In arrears: 150,000 at
+  0.0034469485218691528261124614 repaid by 517.04227828037353247786336849 is answered at once
+  with 9990 instalments, the last of 517.04227828045020955612703709 (n_lo = n_hi = 9990; it was
+  9991 before the decisions of 2026-12-28); 819945763876112785388094.1 at 0.02563 repaid by
+  21015209928144770689496.851783 = i × P is `FM-E021`, and one unit more is repaid in 2577
+  instalments, the last of 19994309893071607244510.75242. The loans of this criterion next to
+  the boundary of `FM-E021` carry `FM-W022`: their slow corner, one unit of the last digit
+  lower, does not repay the loan. Decisions of 2026-12-28 (`scripts/reference_loans.py`):
+  1000 at −5% repaid by 10^-28 has 1334 instalments, a final instalment of 0 (1.99 × 10^-29
+  rounded once), n_lo = 1316 (e_A = 1.5 × 10^-28, since the instalment fills a decimal) and
+  `FM-W022` (the slow corner, below zero, does not repay it); 1016 at 5%
+  in arrears repaid by 131.57 has 10 instalments, the last of 131.65361990372115234375 (a final
+  adjustment of 0.08361990372115234375), by 131.58 10, the last of 131.5378409783656640625, and
+  by 131.5766481649 10, the last of 131.57664816495034462237324219; 2.21 at 100% in arrears
+  repaid by 3, 481.87 at 150% in advance by 289.2, 313.24 at 110% in advance by 165 and 0.9 at
+  500% in advance by 1 have 2, 9, 7 and 1 instalments, the last of 2.84, 283.6357421875,
+  164.05162704 and 0.9, each with `FM-W022`; the instalments of 12 periods at the exact rates
+  of −2.84507 compounded four-monthly and −4.44778 compounded bimonthly, both with quarterly
+  payments, rounded to 25 places, give back 12 (auditor D1). The unit test
+  `first_repaid_bisects_from_the_candidate` bounds the evaluations of the search at 30. On the
+  seeded loans of AC3 the code, the number of instalments, the final instalment and `FM-W022`
+  are those of the exact reference.
+
+### Review rounds of 2026-12-27 (pull request #570)
+- **R36** (amends R8; maintainer rule of 2026-12-26: decisions on exact values) — THE ENGINE
+  SHALL decide `FM-E021` of `loans.number_of_instalments` on the condition of the balance
+  recurrence itself, on exact values: with b_1 the first amount owed (P × (1 + i) rounded once
+  in arrears, P in advance), the amounts owed fall exactly when A × (1 + i) > i × b_1, that is
+  A > i × P / (1 + i) in advance; an instalment that does not satisfy it, or is zero or below,
+  never repays the loan. Neither P / (1 + i) rounded nor the interest rounded decides it. This
+  corrects the wording of the first review round, which compared the instalment with the
+  product of i and of P' as shown: that product is taken on a rounded P', so it refused loans
+  that are repaid (1000 at 0.05 in advance repaid by 47.61904761904761904761904762) and let
+  through loans that are not (150 at 0.02563 in advance repaid by
+  3.7484277955988026871288866355, whose search never ended).
+  1. THE ENGINE SHALL compute n*, at a rate other than zero, in one form and in every case,
+     from the exact share of the instalment left after the interest on b_1:
+     n* = −ln((A × (1 + i) − i × b_1) / (A × (1 + i))) / ln(1 + i). The share is a rational
+     held exactly; only the two logarithms and their quotient are taken at the working width,
+     rounded once (class 3), so n* is within one unit of its last digit at every distance from
+     the boundary of `FM-E021`, and its step writes what is computed. This replaces the form
+     with the quotient P' / A rounded first (R7, R33) and the second branch of the third
+     round: that form was off by whole periods next to the boundary (150 at 0.02563 in advance
+     repaid by 3.748427795598802687128886636: 2547.6 shown, 2538.7777103070489265102833354
+     exact, 2539 instalments).
+  2. The limit of n*. b_1 is held exactly (maintainer decision of 2026-12-28): P in advance,
+     P × (1 + i) in arrears, which its step shows rounded once; every formula and the
+     recurrence use the exact value, so n* is the number of periods of the formula of R7.
+     This replaces the b_1 rounded once of the third round, which weighed in proportion to
+     A / (A − i × P) next to the boundary. N is ⌈n*⌉ unless the recurrence, which decides,
+     moves it: the step "Number of instalments" then says from which candidate.
+  2a. The refusal `FM-E021` gives, in its message and its fix, the amount the instalment must
+     exceed, i × b_1 / (1 + i) (i × P in arrears, i × P / (1 + i) in advance), computed exactly
+     and rounded towards zero: the instalment equal to it is refused and one unit of its last
+     digit more is accepted.
+  2b. Each amount owed is b_k = (A × (1 + i) − left × (1 + i)^(k−1)) / i, with
+     left = A × (1 + i) − i × b_1 held exactly ((1 + i) × (A − i × P) in arrears), the closed form
+     about the fixed point of the recurrence: the fixed width keeps its bound at every k, so the
+     search costs one power at 256 bits a probe, and the exact arithmetic is the fallback of a
+     rounding or a sign that the bound cannot decide (ADR 0019 P2). A loan of 9991 instalments next
+     to the boundary is answered in hundredths of a second.
+  3. The number of instalments is decided by the balance recurrence in every case: "repaid by
+     instalment k" holds from N on, so N is found by bisection from the candidate, in a number
+     of evaluations that grows with the logarithm of the limit; a loan that needs more than
+     the instalments allowed is `FM-E001`, decided by the recurrence at the limit.
+  4. A balance of exactly zero before the last period of a schedule rounded with
+     `every_amount` is not below zero.
+  5. In the methods of this amendment a negative value written after an operator is written
+     between parentheses (`num::operand`).
+  6. (maintainer decisions of 2026-12-28, replacing the bound of their first wording) THE
+     ENGINE SHALL decide the number of instalments on exact values, with no tolerance, from
+     the interval of the fractional number of instalments that the inputs allow. The
+     tolerances of 10^-20 on n* and of 10^-20 × P on the amount owed are removed (with a
+     negative rate and a tiny instalment the second stopped the search early: 1000 at −5%
+     repaid by 10^-28 gave 898 instalments and a final instalment of 9.9 × 10^-18). With
+     e = 1 in arrears and 0 in advance, u = 1 + i and s_k(u) = 1 + u + … + u^(k−1), the
+     balance after k instalments is r_k(A, u) = P u^(k−1+e) − A s_k(u), and b_k = r_k + A
+     is the amount owed on the payment date of instalment k. Let the instalment lie in
+     [A − e_A, A + e_A] and the gross periodic rate in [u_lo, u_hi] (item 7). Then:
+     - n_lo is the first k ≥ 1 with r_k(A + e_A, u_lo) ≤ 0 (the fast corner);
+     - n_hi is the last k ≥ 0 with r_k(A − e_A, u_hi) ≥ 0 (the slow corner), r_0 = P;
+     - N0 is the first k with r_k(A, u) ≤ 0, the first instalment whose amount owed does not
+       exceed the instalment.
+     When n_lo = n_hi = n, the number of instalments is n and the final instalment is b_n(A, u),
+     the exact amount owed at n with the instalment and rate used: the final adjustment,
+     b_n − A, is above or below zero, and `explain` shows it. When n_hi < n_lo the number of
+     instalments is N0, with no adjustment. When n_hi > n_lo, or the slow corner does not repay
+     the loan (A − e_A ≤ 0 or A − e_A does not exceed the interest of the first period at
+     u_hi, the condition of `FM-E021` there) or needs more than the instalments allowed, or no
+     interval of the rate exists (item 7), the number of instalments is N0 with warning
+     `FM-W022`, nothing is added, and the warning and the step "Number of instalments" state
+     n_lo and n_hi or the reason. `explain` shows e_A, u_lo, u_hi, n_lo and n_hi with the
+     balances on each side of each count, the decision and the final adjustment; e_A, u_lo
+     and u_hi are written exactly in the formulas of their steps, their values rounded once
+     (second audit of d17f72f, F-E1); a convention states the rule in words. The interval
+     decides first: when n_lo = n_hi = n ≤ 10000 the result is n even if N0 is 10001 (150000
+     at 0.01% repaid by 23.730341: 10000 instalments with the final adjustment, the last of
+     23.732051547395352725505443541); more than the 10000 instalments allowed is `FM-E001`
+     only when the interval does not decide and N0 exceeds 10000 (repaid by 23.73).
+     Proof. For u > 0 write r_k(A, u) = u^(k−1+e) (P − A V_k(u)), with
+     V_k(u) = Σ_{t=e}^{k−1+e} u^(−t), the present value of k instalments of one unit. The
+     factor u^(k−1+e) is above zero, so r_k has the sign of D_k(A, u) = P − A V_k(u).
+     (a) Each term u^(−t) with t ≥ 0 is decreasing or constant in u on (0, ∞), for 0 < u < 1
+     (negative rates) as for u ≥ 1, so V_k is decreasing in u and D_k increasing: the sign
+     of r_k can only rise with u. (b) V_k > 0, so D_k is decreasing in A. (c) V_(k+1) = V_k +
+     u^(−(k+e)) > V_k, so D_k is decreasing in k: once r_k ≤ 0 it stays ≤ 0, and once r_k < 0
+     it stays < 0. For k = 1, V_1 = u^(−e), that is 1/u in arrears and 1 in advance, and
+     r_1 = P u^e − A, the same statements. Hence the counts are well defined, and for every
+     A' in [A − e_A, A + e_A] and u' in [u_lo, u_hi] the first k with r_k(A', u') ≤ 0 is at
+     least n_lo, and the last k with r_k(A', u') ≥ 0 is at most n_hi: the fractional number
+     of instalments of (A', u'), the real x with P = A' V_x(u'), lies in [x_lo, x_hi], whose
+     whole numbers are n_lo to n_hi. The round trip: if A* repays the loan exactly in n
+     instalments at u* (r_n(A*, u*) = 0) and the instalment given is A* rounded in any way to
+     its last nonzero decimal place (|A − A*| ≤ e_A, item 7) with u* in [u_lo, u_hi], then n_lo ≤ n
+     ≤ n_hi: the result is n, or `FM-W022`. When n_lo = n_hi = n, (A, u) is in the box, so
+     r_(n−1)(A, u) > 0 and b_n(A, u) = u r_(n−1)(A, u) > 0: the final instalment is above zero, and
+     N0 is n or n + 1. Counting the whole number of instalments at the two corners instead would
+     warn on every rounded instalment, since a rounded annuity sits on the boundary of a whole
+     number: the test is on the interval of the fractional count.
+  7. The box. e_A is one unit of the last nonzero decimal place of the instalment value, the
+     units for a whole number (maintainer decision of 2026-12-28): "131.570" and
+     "131.5700000000" are 131.57, with the unit 0.01, and 1010 has the unit 1, as in practice.
+     An instalment is an amount of money, read as exactly what it states (maintainer decision
+     of 2026-12-29): zeros before the decimal point are significant, so "20900" has e_A = 1.
+     The round trip holds for an instalment rounded in any way (to nearest, down or up) to the
+     units digit or to a decimal place, which is within e_A of the exact one. An instalment
+     rounded more coarsely, to tens, hundreds or thousands, is treated as the exact amount it
+     states: the result is the exact plan for that amount, whose last instalment is shorter or
+     carries the final adjustment, as in a bank's plan built on a stated instalment (424002 at
+     0.717% in arrears repaid by 20900: 23 instalments, the last of
+     40.147121276861403264287323931, no `FM-W022`). e_A comes from the value itself, never from
+     the text of the input. When the digits of the value fill a decimal (its last nonzero
+     decimal place is the last one a decimal holds), the reading may have rounded the value
+     written (warning `FM-W001`) by up to half a unit of that place, so half a unit is added:
+     e_A = 1.5 units, computed as one unit plus 5 units of the next place. For a rate given
+     (form b), u_lo = u_hi = u. For form (a), every rounding the conversion performs is
+     bounded in its direction:
+     - when the rate per payment period is one exact expression of the rate given rounded
+       once, a whole ratio of the compoundings (m a multiple of m') or the rate given divided
+       by m' (equal compoundings), the exact rate is within half a unit of the last place of
+       i: [u − h, u + h] with h = ulp(i) / 2;
+     - otherwise the periodic rate is the exact rate per payment period of the rate given,
+       (1 + r / m)^(m/m') − 1 for a periodic compounding or e^(r / m') − 1 for continuous
+       compounding, a power or an exponential of `wide.rs` rounded once (`rates::Direct`),
+       never a rate derived from the growth over one year as rounded (defect D-R of the final
+       audit of ade1d08: at −64.5 compounded continuously with monthly payments the growth
+       e^−64.5 shows as 10^-28, and its root −0.9953584111663872211075899237 was wrong from the
+       fifth decimal; the exact rate is −0.9953690812664667539073125737). Its guarantee, the
+       proof of `rates::root_rate` applied to the power or the exponential of the exact base,
+       is that i is one of the two decimals next to the exact rate, so the exact rate lies
+       within the gap between two neighbouring decimals: one unit of the last place of i when
+       |i| < 7, where every decimal has 28 places, and at most ten units of it otherwise, where
+       the places of two neighbours differ by at most one. The interval is
+       [max(u − d, min(L, u)), u + d], d that gap and L a proven lower bound above zero of the
+       exact gross rate (audit of 23e3002, regression R-A: at −64.2 to −65 compounded
+       continuously with annual payments, u = e^r rounds to 10^-28, one unit of its last place,
+       so u − d = 0 and no interval was left, although one instalment repays the loan). L is the
+       value held by `wide.rs` times (1 − 2^-199) for the power (1 + r / m)^(m/m') and times
+       (1 − 2^-218) for the exponential e^(r / m'). Proof: `wide::pow` holds the power within
+       2^-200 of itself in relative terms, so the exact power is at least held / (1 + 2^-200),
+       above held (1 − 2^-199); `wide::exp` holds the exponential within 2^-220 of the
+       exponential of the argument it holds, itself within |r / m'| × 2^-254 < 2^-247 of r / m'
+       (|r| ≤ 67 for a growth a decimal holds), so within 2^-219 of the exact exponential, which
+       is therefore at least held (1 − 2^-218). Both held values are above zero. min(L, u) keeps
+       u, the rate used, in the interval; the exact rate is in it, since L and u − d are at most
+       the exact rate and u + d at least. A correctly rounded rate (the first case) is never
+       within half a unit of zero, so its lower end u − h is above zero.
+     Each end is rounded outwards to 40 decimal places, so it stays a bound; an end of the gross
+     rate at or below zero leaves no interval. This covers the rates from a small growth over
+     one year (auditor D1 of the review of c7a10ca: −2.84507 compounded four-monthly with
+     quarterly payments; second review of d17f72f, finding 1: 1000 at −6447% compounded
+     continuously with monthly payments, repaid by 1000, is one instalment).
+  8. Every corner is evaluated exactly, by the closed form of item 2b with `left` = A' u' −
+     (u' − 1) P u'^e, on the fixed width with the exact fallback; the corner rates are held
+     apart from 1 + i so that a rate near zero keeps its digits.
+
+- **R37** (amends R1; defect D-R of the final audit of ade1d08, decision of the orchestrator
+  under the maintainer rule of 2026-12-26 that every value is exact and rounded once) — IN
+  rate form (a) THE ENGINE SHALL compute the periodic rate from the exact quantities of the
+  rate given and round it once: (1 + r / m)^k − 1 for a whole ratio k = m / m' (SPEC-0015
+  decision D32), the rate given divided by m' for the same compounding, otherwise
+  (1 + r / m)^(m/m') − 1 or e^(r / m') − 1, never the nominal equivalent rate divided by m'
+  and never a rate derived from the growth over one year as rounded. The growth over one year
+  stays a step of the explain and the conversion still refuses a growth that is 0 as a
+  decimal or beyond the range (SPEC-0015 R4, D19). `rates.convert` follows the same rule for
+  the nominal equivalent rate, version 3 → 4.
+- **AC32** (R37) — `crates/fairmark-core/tests/rate_conversion_exact.rs`, expected values from
+  Python `decimal` at 90 digits: 1000 at −64.5 compounded continuously with monthly payments
+  has the periodic rate −0.9953690812664667539073125737 (the engine gave
+  −0.9953584111663872211075899237) and, repaid by 1000, one instalment of
+  4.6309187335332460926874263; at −64.47 the periodic rate is
+  −0.9953574894859446532259289815 and the instalment 4.6425105140553467740710185.
+
+### Interfaces (changes)
+`loans.instalment` 4 → 5, `loans.amortisation_schedule` 4 → 5, `loans.number_of_instalments`
+3 → 4; `rates.convert` 3 → 4 (R37). No input or output field changes. No golden case
+changes.

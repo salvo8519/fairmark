@@ -1,6 +1,6 @@
 ---
 source: methods/coc-cost-of-equity.md
-source_hash: d0f7213fec10
+source_hash: 1dda7306153c
 ---
 # Costo del capitale proprio (`coc.cost_of_equity`)
 
@@ -11,9 +11,13 @@ fornito o assunto al valore di default, è riportato nella tracciabilità del ca
 trail). Il beta levered è fornito direttamente oppure ricalcolato all'interno del metodo a
 partire da un beta unlevered, come in [`coc.beta_relever`](coc-beta-relever.md).
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola il costo del capitale proprio come un'unica somma
+esatta dei suoi cinque termini e, con `relever`, il fattore di leva e il beta levered, ciascuno in
+modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito e le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -129,6 +133,7 @@ mercato $\beta_L \cdot ERP$, la componente di rischio paese $CRP \cdot \lambda$ 
 | Premio per il rischio paese, esposizione | qualsiasi valore | 0 e 1 |
 | Premio dimensionale | qualsiasi valore | 0 |
 | Premio per il rischio specifico | qualsiasi valore, con motivazione scritta se diverso da zero | 0 |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 
@@ -139,8 +144,10 @@ mercato $\beta_L \cdot ERP$, la componente di rischio paese $CRP \cdot \lambda$ 
 
 ## Precisione
 
-La formula, ricalcolo del beta incluso, usa solo addizioni e moltiplicazioni: i risultati sono
-esatti fino alle 28 cifre significative del tipo decimale.
+Il costo del capitale proprio è la somma esatta dei suoi cinque termini, arrotondata una sola
+volta (la regola dei totali); i prodotti β × ERP e CRP × λ, il fattore di leva e il beta levered
+sono calcolati ciascuno in modo esatto dai valori che i loro passaggi scrivono e arrotondati una
+sola volta, con le metà alla cifra pari.
 
 ## Verificato con
 

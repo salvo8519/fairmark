@@ -91,7 +91,9 @@ def decimal(rng: random.Random, low: int, high: int, places: int) -> D:
 
 
 def test_rates_convert_roots_and_logarithms_are_within_one_unit() -> None:
-    """`rates::equivalent_rate`: `m * (g^(1/m) - 1)` and `ln g` of the reported growth."""
+    """`rates::equivalent_rate` (`rates::Direct`, SPEC-0015 decision D34): from the rate given,
+    never from the reported growth, `m * ((1 + r)^(1/m) - 1)` and `ln(1 + r)` from annual
+    compounding, `m * (e^(r/m) - 1)` from continuous compounding."""
     rng = random.Random(SEED)
     for _ in range(SAMPLE):
         rate = decimal(rng, -9, 10, rng.choice([2, 6, 12, 20, 27])) / 10
@@ -100,14 +102,17 @@ def test_rates_convert_roots_and_logarithms_are_within_one_unit() -> None:
         if source == target:
             continue
         out = run("rates.convert", {"rate": str(rate), "from": source, "to": target})["value"]
-        growth = D(out["annual_growth_factor"])
         what = f"{rate} from {source} to {target}"
-        if target == "continuous":
-            with localcontext(REFERENCE):
-                assert_within_one_unit(what, out["rate"], growth.ln())
-        else:
-            m = PERIODIC[target]
-            assert_within_one_unit(what, out["rate"], root_less_one(growth, m, m))
+        with localcontext(REFERENCE):
+            if target == "continuous":
+                exact = (1 + rate).ln()
+            elif source == "annual":
+                m = PERIODIC[target]
+                exact = root_less_one(1 + rate, m, m)
+            else:
+                m = PERIODIC[target]
+                exact = m * ((rate / m).exp() - 1)
+        assert_within_one_unit(what, out["rate"], exact)
 
 
 def test_rates_convert_continuous_growth_is_within_one_unit() -> None:
@@ -178,18 +183,10 @@ def test_tvm_mirr_values_and_root_meet_their_class() -> None:
 
 # ------------------------------------------------------------------ loans.number_of_instalments
 
-LOGARITHMS = re.compile(
-    r"= (\S+) \u00d7 (\S+) / (\S+), with ln\(1 \+ x\) / x for x = \u2212(\S+) and x = (\S+)$"
-)
 
-
-def ln_1p_over_x(x: D) -> D:
-    with localcontext(REFERENCE):
-        return (1 + x).ln() / x
-
-
-def test_loans_number_of_instalments_logarithms_are_within_one_unit() -> None:
-    """`loans::ln_1p_over_x`: both `ln(1 + x) / x` of the explain, small rates included."""
+def test_loans_number_of_instalments_n_star_is_within_one_unit() -> None:
+    """The exact number of periods: the two logarithms on the exact share of the instalment
+    left after the interest on b_1 (SPEC-0009 R36), small rates included."""
     rng = random.Random(SEED + 4)
     checked = 0
     for _ in range(SAMPLE):
@@ -208,14 +205,16 @@ def test_loans_number_of_instalments_logarithms_are_within_one_unit() -> None:
             "timing": rng.choice(["ordinary", "due"]),
         }
         result = run("loans.number_of_instalments", payload)
-        (step,) = [s for s in result["explain"]["steps"] if s["label"] == "Exact number of periods"]
-        match = LOGARITHMS.search(step["formula"])
-        assert match, step
-        _q, f_ratio, f_i, ratio, i = match.groups()
-        assert D(i) == rate, step
-        assert_within_one_unit(f"ln(1 + x) / x, x = {i}", f_i, ln_1p_over_x(D(i)))
-        x = -D(ratio)
-        assert_within_one_unit(f"ln(1 + x) / x, x = {x}", f_ratio, ln_1p_over_x(x))
+        steps = {s["label"]: s for s in result["explain"]["steps"]}
+        # b_1 as the step shows it: P (1 + i) rounded once in arrears, P in advance.
+        first = D(steps["First amount owed, b_1"]["value"])
+        with localcontext(REFERENCE):
+            paid = instalment * (1 + rate)
+            share = (paid - rate * first) / paid
+            reference = -share.ln() / (1 + rate).ln()
+        assert_within_one_unit(
+            f"n* of {payload}", steps["Exact number of periods"]["value"], reference
+        )
         checked += 1
     assert checked > SAMPLE // 2
 

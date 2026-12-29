@@ -41,3 +41,10 @@ parallel; tick a task only when `just check` passes.
   decision of 2026-11-08
 - [x] T18 code-reviewer review of `tv.compare` v2, PR #203, maintainer-approved contract change of
   2026-11-08 (one key per technique entry, issue #199)
+
+## Amendment of 2026-12-26 (issue #561)
+- [x] T19 Tests first: AC7 and AC8 in `crates/fairmark-core/tests/exact_values.rs`, failing on
+  the versions before [AC7, AC8]
+- [x] T20 The closed formulas with the exact fraction, the totals with `num::total`, the
+  conventions; versions 3 and `tv.compare` 5; `uv run just generate` [R11, R12]
+- [x] T21 Methodology pages, migration guide and release notes in English and Italian [R11, R12]

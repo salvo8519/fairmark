@@ -93,6 +93,9 @@ Rotation = Callable[[str], list[Any]]  # commit -> the slices of tests/mutants/b
 # clarification of 2026-12-23). The readiness check requires the line, unchanged.
 PYTHON_TESTS_ACTION = ROOT / ".github" / "actions" / "python-tests" / "action.yml"
 FULL_ADAPTER_MATRIX = "FAIRMARK_FULL_ADAPTER_MATRIX"
+# The full seeded sample of the round trip of SPEC-0009 AC3 (python/tests/test_reference_loans.py),
+# set by the same step with the same expression.
+FULL_LOAN_SAMPLE = "FAIRMARK_FULL_LOAN_SAMPLE"
 # Built from RELEASE_BRANCH_PREFIX, so the release branches of Prepare release and the full
 # matrix of their pull requests cannot drift apart.
 FULL_ADAPTER_MATRIX_EXPRESSION = (
@@ -368,9 +371,9 @@ def python_matrix_jobs() -> list[str]:
 
 def full_adapter_matrix_gaps(action: Path = PYTHON_TESTS_ACTION) -> list[str]:
     """Why the Python test jobs counted on the release commit might not run the full adapter
-    matrix: the pytest step of the action must set FULL_ADAPTER_MATRIX with
-    FULL_ADAPTER_MATRIX_EXPRESSION, which is `1` for every event of OS_MATRIX_RUNS (none is a
-    pull request)."""
+    matrix: the pytest step of the action must set FULL_ADAPTER_MATRIX, and FULL_LOAN_SAMPLE for
+    the full sample of the loans, with FULL_ADAPTER_MATRIX_EXPRESSION, which is `1` for every
+    event of OS_MATRIX_RUNS (none is a pull request)."""
     gaps = [
         f"{name} counts a pull request run"
         for name, event in OS_MATRIX_RUNS
@@ -380,9 +383,13 @@ def full_adapter_matrix_gaps(action: Path = PYTHON_TESTS_ACTION) -> list[str]:
     pytest_steps = [s for s in steps if "pytest" in str(s.get("run", ""))]
     if len(pytest_steps) != 1:
         return [*gaps, f"{action.name}: {len(pytest_steps)} pytest steps, expected 1"]
-    value = (pytest_steps[0].get("env") or {}).get(FULL_ADAPTER_MATRIX)
+    env = pytest_steps[0].get("env") or {}
+    value = env.get(FULL_ADAPTER_MATRIX)
     if value != FULL_ADAPTER_MATRIX_EXPRESSION:
         gaps.append(f"{action.name}: {FULL_ADAPTER_MATRIX} is {value!r}, not the full matrix")
+    sample = env.get(FULL_LOAN_SAMPLE)
+    if sample != FULL_ADAPTER_MATRIX_EXPRESSION:
+        gaps.append(f"{action.name}: {FULL_LOAN_SAMPLE} is {sample!r}, not the full sample")
     return gaps
 
 

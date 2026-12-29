@@ -322,3 +322,11 @@ mutation = "replace != with == in ValueSum::add"
 line = 799
 reason = "the branch runs only when the fixed-width value of a half-period factor is unbounded, which needs a bound count of 2^120 steps; a factor of at most 10001 periods accumulates a few tens of thousands, so no method reaches it"
 reviewer = "salvo8519"
+
+[[equivalent]]
+file = "crates/fairmark-core/src/statements/reclassified.rs"
+function = "reclassified"
+mutation = "replace && with || in reclassified"
+line = 354
+reason = "when funds invested and sources are equal on exact values but only one side is shown, the other side's FM-E008 is deferred by Checks::held and ends the year at Checks::stop, so tying the sources or not gives the same refusal and no output is read (approved by the maintainer on 2026-12-29)"
+reviewer = "salvo8519"

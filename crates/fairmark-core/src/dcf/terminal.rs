@@ -1760,8 +1760,9 @@ mod tests {
         for (id, terms) in techniques() {
             let v = with_terminal(json!({ id: terms }), None);
             let out = run("dcf.fcff", &v.to_string()).unwrap();
-            // `tv.limited_horizon` is version 3 since SPEC-0015 (task T13); the others are 2.
-            let version = if id == "tv.limited_horizon" { "3" } else { "2" };
+            // `tv.limited_horizon` is version 3 since SPEC-0015 (task T13), and so are the
+            // techniques made exact by issue #561; `tv.exit_multiple` is 2.
+            let version = if id == "tv.exit_multiple" { "2" } else { "3" };
             assert_eq!(out["value"]["terminal"]["technique"], id);
             assert_eq!(out["value"]["terminal"]["technique_version"], version);
             let c = conventions(&v).join("\n");

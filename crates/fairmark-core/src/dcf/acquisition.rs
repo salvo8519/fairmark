@@ -18,7 +18,7 @@ use super::terminal::TerminalOutput;
 use crate::diagnostics::{NotComputed, Permitted};
 use crate::error::{FairmarkError, Found, Reason, Result};
 use crate::explain::{DefaultApplied, Explain};
-use crate::num::{self, text};
+use crate::num::{self, operand, text};
 use crate::present_value::{self as shared, Curve, FlowTime};
 use crate::rates::Compounding;
 use crate::tvm::{
@@ -221,8 +221,11 @@ impl Flows {
 fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> Result<Flows> {
     const AT_ZERO: &str = "the flow at t = 0 of the acquisition (the price paid plus the bridge \
         lines)";
-    let at_zero = num::sub(compared, dcf.discounted)
-        .and_then(|lines| num::add(-price, lines))
+    // A total of the values its step writes, the totals rule (`num::total`).
+    ex.convention(num::totals_convention(
+        "the flow at t = 0 of the acquisition",
+    ));
+    let at_zero = num::total([-price, compared, -dcf.discounted])
         .map_err(|_| FairmarkError::Overflow(AT_ZERO))?;
     ex.step(
         "Acquisition: flow at t = 0",
@@ -230,7 +233,7 @@ fn flows(ex: &mut Explain, price: Decimal, compared: Decimal, dcf: &Dcf<'_>) -> 
             "{} + ({} − {})",
             text(-price),
             text(compared),
-            text(dcf.discounted)
+            operand(dcf.discounted)
         ),
         at_zero,
     );
@@ -433,7 +436,7 @@ pub(crate) fn evaluate(
         Ok(npv) => {
             ex.step(
                 "Acquisition: NPV",
-                format!("{} − {}", text(compared), text(price)),
+                format!("{} − {}", text(compared), operand(price)),
                 npv,
             );
             out.npv = Some(npv);

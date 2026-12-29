@@ -1,5 +1,5 @@
 {
-  "current": "6",
+  "current": "7",
   "format": 1,
   "versions": {
     "1": {
@@ -43,6 +43,13 @@
       "output_file": "dcf.fcfe/v6.output.json",
       "output_sha256": "50e0ecddb5339ba816c45cc0f9872701578e19fd0dcbaf30853a3feb0f7b6b69",
       "sha256": "a943e66e914d3e5db74af13dbd426b19630673adeabd1e27528a88ca2ea9f8e6"
+    },
+    "7": {
+      "file": "dcf.fcfe/v7.json",
+      "introduced_in": "unreleased",
+      "output_file": "dcf.fcfe/v7.output.json",
+      "output_sha256": "2ef1ff0075d10c8da6cd71ff3c1c0d8ba28d8d7335315ef5e0f768e3d6c3a8db",
+      "sha256": "577ba63cf523c4547328420d0d08b65f391deb1776f9addbdad883aa948e270f"
     }
   }
 }

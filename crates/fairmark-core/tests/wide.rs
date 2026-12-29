@@ -1736,3 +1736,135 @@ fn the_exact_sum_of_decimals_is_the_sum_of_the_exact_terms() {
     let over = Exact::sum([dec("79228162514264337593543950335"), Decimal::ONE]);
     assert_eq!(over.round(), Rounded::BeyondRange);
 }
+
+#[test]
+fn t8b_sums_differences_and_products_of_decimal_are_rounded_once() {
+    // Issue #561: a step of one decimal operation is rounded once. The addition, the
+    // subtraction and the multiplication of `Decimal` give the exact value rounded once, as the
+    // wide arithmetic rounds it, on a seeded sample of operands of 8 to 96 bits and every scale;
+    // only a chain of operations rounds more than once, and the core computes chains exactly.
+    let mut rng = SplitMix64(9001);
+    let decimal = |rng: &mut SplitMix64, bits: u64| -> Decimal {
+        let mantissa = random_integer(rng.below(bits + 1), rng.next());
+        let magnitude = i128::try_from(mantissa.to_u128().unwrap()).unwrap();
+        let signed = if rng.below(2) == 0 {
+            magnitude
+        } else {
+            -magnitude
+        };
+        Decimal::from_i128_with_scale(signed, rng.below(29) as u32)
+    };
+    let mut failures = Vec::new();
+    let mut cases = 0;
+    for round in 0..30_000u64 {
+        let a = decimal(&mut rng, 96);
+        let b = decimal(&mut rng, [8u64, 32, 64, 96][(round % 4) as usize]);
+        cases += 1;
+        let operations = [
+            ("+", a.checked_add(b), Exact::of(a).add(&Exact::of(b))),
+            ("−", a.checked_sub(b), Exact::of(a).sub(&Exact::of(b))),
+            ("×", a.checked_mul(b), Exact::of(a).mul(&Exact::of(b))),
+        ];
+        for (operation, library, exact) in operations {
+            let library = library.map_or("beyond".to_owned(), |v| v.normalize().to_string());
+            let wide = match exact.round() {
+                Rounded::Value(v) => v.normalize().to_string(),
+                Rounded::BelowPrecision => "0".to_owned(),
+                Rounded::BeyondRange => "beyond".to_owned(),
+            };
+            if library != wide {
+                failures.push(format!(
+                    "{a} {operation} {b}: Decimal {library}, wide {wide}"
+                ));
+            }
+        }
+    }
+    assert_none(&failures, cases);
+}
+
+/// Third round of pull request #570 (review finding 8): `Exact::decimal_text` writes a sum or
+/// a difference of decimals with every digit, also beyond the range of a decimal, in the
+/// canonical form of ADR 0019 C1. Expected texts by hand: twice 2^96 − 1 is
+/// 158456325028528675187087900670; 2 × 10^27 + 0.63 + 0.93 is 2000000000000000000000000001.56;
+/// 0.02 − 0.04 is −0.02; 1 / 3 is written to 28 places.
+#[test]
+fn the_decimal_text_of_an_exact_value_has_every_digit() {
+    let sum = |terms: &[&str]| Exact::sum(terms.iter().map(|t| dec(t)));
+    let max = "79228162514264337593543950335";
+    for (terms, text) in [
+        (&[max, max][..], "158456325028528675187087900670"),
+        (
+            &["2000000000000000000000000000", "0.63", "0.93"][..],
+            "2000000000000000000000000001.56",
+        ),
+        (&["0.02", "-0.04"][..], "-0.02"),
+        (&["0.4", "-0.4"][..], "0"),
+        (&[][..], "0"),
+        (&["100.50"][..], "100.5"),
+        (
+            &["0.0000000000000000000000000001"][..],
+            "0.0000000000000000000000000001",
+        ),
+        (&["-7"][..], "-7"),
+    ] {
+        assert_eq!(sum(terms).decimal_text(), text);
+    }
+    let third = Exact::of(dec("1")).div(&Exact::of(dec("3"))).unwrap();
+    assert_eq!(third.decimal_text(), "0.3333333333333333333333333333");
+}
+
+// ---------------------------------------------------------------- loans intervals (#570)
+
+/// `Exact::rounded_to` rounds in one direction, never towards the other, and keeps a value
+/// that has no more places as it is: 1/3 to 2 places is 0.34 up and 0.33 down; −1/3 is −0.33 up
+/// and −0.34 down; 0.25 to 2 places is 0.25 either way (by hand).
+#[test]
+fn rounded_to_rounds_in_its_direction() {
+    let third = Exact::one().div(&Exact::of(dec("3"))).unwrap();
+    let minus_third = third.neg();
+    let at = |x: &Exact, up: bool| x.rounded_to(2, up).unwrap().exact_text(2).unwrap();
+    assert_eq!(at(&third, true), "0.34");
+    assert_eq!(at(&third, false), "0.33");
+    assert_eq!(at(&minus_third, true), "-0.33");
+    assert_eq!(at(&minus_third, false), "-0.34");
+    let quarter = Exact::of(dec("0.25"));
+    assert_eq!(at(&quarter, true), "0.25");
+    assert_eq!(at(&quarter, false), "0.25");
+    assert!(quarter.rounded_to(2, true).unwrap() == quarter);
+}
+
+/// `Exact::exact_text` writes every digit of a value with at most the places asked, and
+/// nothing for a value with more: 10^-40 at 40 places, none for 1/3.
+#[test]
+fn exact_text_writes_every_digit_or_none() {
+    let tiny = Exact::unit_of_place(40);
+    assert_eq!(
+        tiny.exact_text(40).unwrap(),
+        "0.0000000000000000000000000000000000000001"
+    );
+    assert!(tiny.exact_text(39).is_none());
+    assert!(Exact::one()
+        .div(&Exact::of(dec("3")))
+        .unwrap()
+        .exact_text(40)
+        .is_none());
+    assert_eq!(Exact::of(dec("-2.50")).exact_text(40).unwrap(), "-2.5");
+}
+
+/// `Exact::in_arithmetic` holds values of three and four limbs of 28 places: 1 + 10^-70 (70
+/// places, q = 3) and 1 + 10^-100 (100 places, q = 4) are formed within the bound of the fixed
+/// width, so their exact rounding to a decimal is 1, and 10^-100 alone is below the precision;
+/// a value with more than 112 places has no value.
+#[test]
+fn in_arithmetic_holds_three_and_four_limbs() {
+    for places in [70, 100] {
+        let x = Exact::one().add(&Exact::unit_of_place(places));
+        let held: Bounded = x.in_arithmetic().unwrap();
+        assert_eq!(held.round(), Some(Rounded::Value(Decimal::ONE)), "{places}");
+        let small: Bounded = Exact::unit_of_place(places).in_arithmetic().unwrap();
+        assert_eq!(small.round(), Some(Rounded::BelowPrecision), "{places}");
+    }
+    assert!(Exact::unit_of_place(113)
+        .in_arithmetic::<Bounded>()
+        .is_none());
+}

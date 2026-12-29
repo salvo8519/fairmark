@@ -214,6 +214,7 @@ fn fcff_with_defaults(
         "the present value of the explicit flows, the value of operations, {}",
         lines.totals()
     )));
+    ex.convention(engine::formulas_convention());
     let bridged = lines.apply(&mut ex, value_of_operations, &out)?;
     let enterprise_value =
         bridged
@@ -297,7 +298,11 @@ impl Method for Fcff {
     // the NPV of the totals rule (`PresentValueSum::total`), so the IRR and the NPV at the IRR
     // can change in their last digits; the last flow and the terminal value at one time are
     // their exact sum rounded once (R44).
-    const VERSION: &'static str = "8";
+    // Version 9 (SPEC-0001 amendment of 2026-12-26, issue #561, R57): every closed formula (the
+    // nested terminal value, the `linear_decline` growth, the grown flow, the implied growth, the
+    // flow at t = 0 of an acquisition) is computed exactly from the values its step writes and
+    // rounded once, so a result can change in its last digit.
+    const VERSION: &'static str = "9";
     type Input = DcfFcffInput;
     type Output = DcfFcffOutput;
 
@@ -860,7 +865,7 @@ mod tests {
             "explicit horizon N = 3 periods",
             "discount rate: one rate",
             "timing: mid period",
-            "terminal technique: tv.gordon version 2 on the enterprise basis",
+            "terminal technique: tv.gordon version 3 on the enterprise basis",
             "first terminal flow: the last explicit flow grown",
             "terminal discounting time: mid_period, t = N − 0.5",
             "bridge items measured at the valuation date",

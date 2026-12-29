@@ -1,26 +1,36 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 683c39499585
+source_hash: 832dd494ba22
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
 Restituisce il piano di ammortamento di un finanziamento: per ogni periodo la rata, la quota
-interessi, la quota capitale e il debito residuo, con i totali e la rettifica dell'ultima rata
+interessi, la quota capitale e il debito residuo, con i totali e il conguaglio finale
 che porta il debito residuo esattamente a zero. Sono disponibili tre tipi di ammortamento, con
 un preammortamento iniziale facoltativo e un balloon facoltativo. Si usa per inserire gli
 interessi di ogni anno e il debito residuo in un business plan e nella posizione finanziaria
 netta, o per riconciliare un piano con quello della banca.
 
-Versione del metodo: 4. La versione 4 aggiunge `rounding.applies_to`: con `every_amount` anche
-la quota interessi di ogni periodo è arrotondata, così un piano può essere confrontato al
-centesimo con uno che arrotonda ogni importo ([sotto](#confronto-con-un-piano-arrotondato-al-centesimo)).
-Con l'arrotondamento, anche senza `applies_to`, rifiuta una rata o una quota capitale
-arrotondata che non rimborsa capitale prima dell'ultimo periodo (`FM-E023`), che la versione 3
-restituiva come un piano rimborsato dall'ultima rata, oppure come `FM-E008` quando il debito
-residuo cresceva oltre l'intervallo dei decimali. Ogni altro input della versione 3 dà lo
-stesso `value`, salvo le ultime cifre di una rata alla francese e delle righe che ne derivano,
-ora calcolata in modo esatto (vedi la modifica numerica della versione 4); quando `rounding` è
-fornito senza `applies_to`, `meta.defaults_applied` riporta il default `constant_amount`, che entra anche in `meta.input_hash`
+Versione del metodo: 5. La versione 5 calcola ogni debito residuo come capitale meno le quote
+capitale fin lì, i totali delle righe e il conguaglio finale con la regola dei totali, ciascuno in
+modo esatto e arrotondato una sola volta. Rispetto alla versione 4 cambiano le ultime cifre dei
+debiti residui; il conguaglio finale cambia nei finanziamenti lunghi a tassi elevati (150.000 al
+5% per periodo su 1.200 periodi: circa −11, dove la versione 4 dava 397); le quote capitale
+sommano al capitale entro il margine indicato in [Precisione](#precisione), non sempre
+esattamente; e un piano al limite superiore dell'intervallo dei decimali che la versione 4
+restituiva può essere `FM-E008`, perché un totale è una sola somma esatta (issue #561; vedi la
+[guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 4 aggiunge `rounding.applies_to`: con `every_amount` anche la quota interessi di ogni
+periodo è arrotondata, così un piano può essere confrontato al centesimo con uno che arrotonda ogni
+importo ([sotto](#confronto-con-un-piano-arrotondato-al-centesimo)). Con l'arrotondamento, anche
+senza `applies_to`, rifiuta una rata o una quota capitale arrotondata che non rimborsa capitale
+prima dell'ultimo periodo (`FM-E023`), che la versione 3 restituiva come un piano rimborsato
+dall'ultima rata, oppure come `FM-E008` quando il debito residuo cresceva oltre l'intervallo dei
+decimali. Ogni altro input della versione 3 dà lo stesso `value`, salvo le ultime cifre di una rata
+alla francese e delle righe che ne derivano, ora calcolata in modo esatto (vedi la modifica numerica
+della versione 4); quando `rounding` è fornito senza `applies_to`, `meta.defaults_applied` riporta
+il default `constant_amount`, che entra anche in `meta.input_hash`
 ([migrazione](../reference/migration.md#loansamortisation_schedule-versione-4)).
 
 La versione 3 recepisce la rata di [`loans.instalment`](loans-instalment.md)
@@ -74,7 +84,7 @@ $$
 **Ultimo periodo.** La quota capitale del periodo $n$ è il debito residuo iniziale $D_{n-1}$,
 balloon compreso, quindi il debito residuo finale è esattamente zero. La differenza tra
 l'ultima rata, al netto del balloon, e la rata ordinaria di quel periodo è riportata come
-`final_adjustment` (rettifica dell'ultima rata). Senza arrotondamento è zero salvo le ultime
+`final_adjustment` (conguaglio finale). Senza arrotondamento è zero salvo le ultime
 cifre dell'aritmetica; con l'arrotondamento assorbe l'arrotondamento accumulato.
 
 **Arrotondamento.** Quando è scelto, l'arrotondamento si applica all'importo che il tipo
@@ -114,8 +124,8 @@ zero, lascerebbe l'intero capitale all'ultima rata. Un piano di questo tipo è r
 `FM-E023`, che indica il primo di questi periodi e i suoi importi; arrotondare a più decimali o
 usare meno rate.
 
-La rata $k$ si paga alla fine del periodo $k$ (tempo $k$): questa versione del metodo supporta
-solo rate posticipate.
+La rata $k$ si paga alla fine del periodo $k$ (tempo $k$): il metodo supporta solo rate
+posticipate.
 
 ## Esempio
 
@@ -230,14 +240,15 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` o `half_even`, sulla rata (`french`) o sulla quota capitale (`fixed_amortisation_schedule`) | nessuno |
 | Arrotondamento applicato a | `constant_amount` (solo l'importo sopra) o `every_amount` (anche la quota interessi di ogni periodo; l'ultima rata assorbe il residuo) | `constant_amount` quando `rounding` è fornito, riportato come default |
 | Interessi di un periodo | tasso periodico × debito residuo iniziale (regime di interesse composto); non arrotondati, oppure con `every_amount` arrotondati una sola volta dal prodotto esatto (il quoziente esatto $r / m$ nella forma (a) quando la capitalizzazione coincide con la periodicità della rata) | fissa, riportata |
-| Rettifica dell'ultima rata | ultima quota capitale = debito residuo iniziale dell'ultimo periodo | sempre applicata, riportata |
+| Conguaglio finale | ultima quota capitale = debito residuo iniziale dell'ultimo periodo | sempre applicata, riportata |
 | Aritmetica | la rata costante di `french` è un unico razionale esatto arrotondato una sola volta; con un tasso diverso da zero il fattore di rendita e il valore attuale del balloon mostrati (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 La tracciabilità del calcolo (audit trail) ha un numero fisso di passaggi qualunque sia la
 durata: il tasso periodico, l'importo ordinario e il suo arrotondamento, la ricorrenza
 enunciata una volta, il primo periodo (e il primo periodo dopo il preammortamento) con i numeri
-sostituiti, l'ultimo periodo con la rettifica, e i totali. Con `every_amount` i primi periodi
-mostrano gli interessi prima e dopo l'arrotondamento, e un ultimo passaggio riporta
+sostituiti, l'ultimo periodo con il conguaglio finale, e i totali. Con `every_amount` i primi
+periodi mostrano gli interessi prima e dopo l'arrotondamento, e un ultimo passaggio riporta
 l'arrotondamento netto degli interessi, $\sum_k (I_k - i\,D_{k-1})$: di quanto gli interessi
 arrotondati differiscono da quelli non arrotondati sugli stessi debiti residui. Le righe
 riportano i numeri di ogni periodo.
@@ -263,49 +274,52 @@ esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il
 ogni caso quello esatto. Misurato con una build di release su 150.000 a un tasso periodico di 28
 decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000
 periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il
-solo calcolo esatto), e 7 ms, 10 ms e 80 ms per un piano alla francese (8 ms, 13 ms e 98 ms
-nella versione 3). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
+solo calcolo esatto), e 8 ms, 11 ms e 71 ms per un piano alla francese nella versione 5, che
+tiene anche in modo esatto la somma delle quote capitale (misurato il 2026-12-27; 7 ms, 10 ms e
+80 ms nella versione 4 e 8 ms, 13 ms e 98 ms nella versione 3, ciascuno sulla macchina della
+propria misura). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
 di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
 
-Ogni periodo usa una moltiplicazione e due sottrazioni, ciascuna arrotondata al massimo una volta
-alle 28 cifre significative del motore, quindi ogni riga è esatta entro $10^{-26}$ del capitale:
-rata = quota interessi + quota capitale e debito residuo finale del periodo = debito residuo
-iniziale − quota capitale. Queste identità non sono esatte: una quota capitale o un debito residuo
-finale il cui valore esatto richiede più cifre di quante un decimale ne contenga è arrotondato una
-sola volta, e nessuna riga rimborsa il residuo di un debito residuo finale (345 delle 360 righe di
-150.000 allo 0,5% su 360 periodi ne hanno uno). Le quote capitale sommano quindi al capitale entro
-$10^{-26}$ del capitale, e non esattamente: su 512 piani con seme fisso (i tre tipi, preammortamento,
-balloon e arrotondamento, fino a 120 periodi) la somma esatta delle quote capitale riportate
-differisce dal capitale in 246 casi, al massimo di $2{,}2 \times 10^{-27}$ del capitale (verificato
-da `crates/fairmark-core/tests/properties.rs`); nel caso a 360 periodi, di $5{,}6 \times 10^{-23}$
-in unità di valuta, $3{,}7 \times 10^{-28}$ del capitale. `totals.principal` rispetta lo stesso
-limite. Il debito residuo finale dell'ultima riga è sempre
-esattamente zero, per costruzione: l'ultimo periodo rimborsa il debito residuo iniziale.
+Ogni periodo usa una moltiplicazione e due sottrazioni, ciascuna arrotondata al massimo una
+volta: la rata è la quota interessi più la quota capitale, e ogni debito residuo finale è il
+capitale meno le quote capitale fin lì, P − (quota_1 + … + quota_k), tenuto in modo esatto e
+arrotondato una sola volta (SPEC-0009 R35). Ogni riga è esatta entro $10^{-26}$ del capitale: rata
+= quota interessi + quota capitale e debito residuo finale = debito residuo iniziale − quota
+capitale. Le quote capitale sommano al capitale salvo l'unico arrotondamento dell'ultimo debito
+residuo iniziale, che l'ultima quota capitale rimborsa: su 512 piani con seme fisso (i tre tipi,
+preammortamento, balloon e arrotondamento, fino a 120 periodi) la somma esatta delle quote capitale
+riportate differisce dal capitale in 118 casi, al massimo di $2{,}2 \times 10^{-27}$ del capitale
+(verificato da `crates/fairmark-core/tests/properties.rs`; la versione 4, che arrotondava ogni
+debito residuo dal precedente, differiva in 246); per 150.000 allo 0,5% su 360 periodi è esatta.
+`totals.principal` è la somma esatta delle righe arrotondata una sola volta. Il debito residuo
+finale dell'ultima riga è sempre esattamente zero, per costruzione: l'ultimo periodo rimborsa il
+debito residuo iniziale.
 
 La rata è memorizzata con 28-29 cifre significative. L'ultimo periodo paga il debito residuo
-effettivamente rimasto, quindi la rettifica dell'ultima rata assorbe quell'errore di
-memorizzazione, amplificato di $(1 + i)$ a ogni periodo. Misurata senza arrotondamento su un
-capitale di 150.000: circa $3 \times 10^{-22}$ su 360 periodi mensili allo 0,5%;
-$8 \times 10^{-19}$ su 10000 periodi allo 0,1%; $1{,}3 \times 10^{-14}$ al 25% su 100 periodi.
-Resta sotto $10^{-18}$ del capitale finché $(1 + i)^n \le 10^{10}$ (ad esempio 1200 periodi
-all'1,9%, oppure 470 periodi al 5%); oltre cresce con $(1 + i)^n$, fino a circa 397 al 5% su 1200
-periodi, che è la conseguenza dell'ultima cifra della rata, non della ricorrenza. In pratica: un
-finanziamento trentennale a rate mensili al 15% annuo ha $(1 + i)^n$ pari a circa 88, ben dentro
-l'intervallo. Con l'arrotondamento, la rettifica è dominata dall'arrotondamento stesso.
+effettivamente rimasto, quindi il conguaglio finale assorbe quell'errore di memorizzazione,
+amplificato di $(1 + i)$ a ogni periodo. Misurata senza arrotondamento su un capitale di 150.000:
+circa $2{,}8 \times 10^{-23}$ su 360 periodi mensili allo 0,5%; $5{,}4 \times 10^{-20}$ su 10000
+periodi allo 0,1%; $6{,}8 \times 10^{-15}$ al 25% su 100 periodi (la versione 4, che arrotondava
+anche ogni debito residuo dal precedente: $3 \times 10^{-22}$, $8 \times 10^{-19}$ e $1{,}3 \times
+10^{-14}$). Resta sotto $10^{-18}$ del capitale finché $(1 + i)^n \le 10^{10}$ (ad esempio 1200
+periodi all'1,9%, oppure 470 periodi al 5%); oltre cresce con $(1 + i)^n$, fino a circa −11 al 5% su
+1200 periodi (397 nella versione 4), che è la conseguenza dell'ultima cifra della rata, non della
+ricorrenza. In pratica: un finanziamento trentennale a rate mensili al 15% annuo ha $(1 + i)^n$ pari
+a circa 88, ben dentro l'intervallo. Con l'arrotondamento, la rettifica è dominata
+dall'arrotondamento stesso.
 
 Il valore attuale delle rate al tasso periodico, ricalcolato a 80 cifre dalle righe restituite, è
-stato misurato rispetto al capitale su 200 piani con seme fisso senza arrotondamento (seme
-20261219: i tre tipi, preammortamento e balloon, da 1 a 3.000 periodi, tassi periodici da
-−4,99% a 4,99% e di ±$10^{-9}$ fino a ±$10^{-7}$). Con un tasso pari a zero o superiore coincide
-con il capitale entro $5 \times 10^{-26}$ del capitale. Con un tasso negativo ogni fattore di
-sconto $(1 + i)^{-k}$ è maggiore di 1 e amplifica l'ultima cifra memorizzata delle righe: entro
-$10^{-19}$ del capitale finché $(1 + i)^{-n} \le 10^{10}$, e senza un limite utile oltre: un
-ammortamento all'italiana di 150.000 a $-4{,}83\%$ su 2.017 periodi, dove $(1 + i)^{-n}$ è circa
-$2{,}3 \times 10^{43}$, dà circa $1{,}3 \times 10^{13}$ volte il capitale.
+stato misurato rispetto al capitale su 200 piani con seme fisso senza arrotondamento (seme 20261219:
+i tre tipi, preammortamento e balloon, da 1 a 3.000 periodi, tassi periodici da −4,99% a 4,99% e di
+±$10^{-9}$ fino a ±$10^{-7}$). Con un tasso pari a zero o superiore coincide con il capitale entro
+$5 \times 10^{-26}$ del capitale. Con un tasso negativo ogni fattore di sconto $(1 + i)^{-k}$ è
+maggiore di 1 e amplifica l'ultima cifra memorizzata delle righe: entro $10^{-19}$ del capitale
+finché $(1 + i)^{-n} \le 10^{10}$, e senza un limite utile oltre: un ammortamento all'italiana di
+150.000 a $-4{,}83\%$ su 2.017 periodi, dove $(1 + i)^{-n}$ è circa $2{,}3 \times 10^{43}$, dà circa
+$9{,}3 \times 10^{10}$ volte il capitale ($1{,}3 \times 10^{13}$ nella versione 4).
 `python/tests/test_reference_loans.py` verifica questi limiti e questo esempio, il caso a 360
-periodi e le rettifiche dell'ultima rata indicate sopra.
-I casi di riferimento sono verificati a $10^{-20}$, oppure esattamente quando
-tutti i valori sono decimali finiti.
+periodi e le rettifiche dell'ultima rata indicate sopra. I casi di riferimento sono verificati a
+$10^{-20}$, oppure esattamente quando tutti i valori sono decimali finiti.
 
 Con `every_amount` non c'è errore aritmetico da limitare: ogni quota interessi è arrotondata una
 sola volta dal suo valore esatto, e ogni altro importo è una somma o una differenza di multipli
@@ -314,7 +328,7 @@ di questo tipo finché il suo valore per $10^d$ è al massimo
 circa $7{,}9 \times 10^{28}$: circa $7{,}9 \times 10^{22}$ con $d = 6$, $7{,}9 \times 10^{26}$ con
 $d = 2$. Un totale può superare il limite prima del capitale. Oltre il limite il piano è
 rifiutato con `FM-E008` su `/principal`, con `/rounding/decimal_places` e
-`/number_of_instalments` in `pointers`, mai arrotondato. La rettifica dell'ultima rata differisce allora
+`/number_of_instalments` in `pointers`, mai arrotondato. Il conguaglio finale differisce allora
 da quella di `constant_amount` al massimo di $\frac{1}{2}10^{-d}\sum_{m=0}^{n-g-1}(1+i)^m$ per
 un piano alla francese con un tasso pari a zero o superiore (ogni arrotondamento sposta il debito
 residuo al massimo di mezza unità, capitalizzata fino all'ultimo periodo), e per niente negli

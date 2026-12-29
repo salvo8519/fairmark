@@ -109,6 +109,23 @@ fn rows(out: &Value) -> &Vec<Value> {
     out["value"]["rows"].as_array().unwrap()
 }
 
+/// One unit of the last representable digit of `x`: 10^-s for the largest s of at most 28 at
+/// which its digits fit the 96 bits of a decimal.
+fn ulp(x: Decimal) -> Decimal {
+    let mantissa = x.normalize().mantissa().unsigned_abs();
+    let scale = x.normalize().scale();
+    let mut places = scale;
+    while places < 28
+        && 10_u128
+            .checked_pow(places + 1 - scale)
+            .and_then(|power| mantissa.checked_mul(power))
+            .is_some_and(|m| m < (1_u128 << 96))
+    {
+        places += 1;
+    }
+    Decimal::new(1, places)
+}
+
 fn unit(places: u32) -> Decimal {
     Decimal::new(1, places)
 }
@@ -223,11 +240,14 @@ fn ac19_interest_rounding_does_not_move_fixed_and_bullet_balances() {
             );
             opening = num(&y["outstanding_balance"]);
         }
-        assert_eq!(
-            num(&a["value"]["final_adjustment"]),
-            num(&b["value"]["final_adjustment"]),
-            "{every}"
-        );
+        // The final adjustment is the last instalment shown less the balloon amount less the
+        // regular instalment (SPEC-0009 AC19, amendment of 2026-12-28): under `constant_amount`
+        // that instalment is an unrounded interest plus the principal, rounded once, so the
+        // two agree to one unit of its last digit.
+        let last = rows(&b).last().map(|row| num(&row["instalment"])).unwrap();
+        let gap =
+            (num(&a["value"]["final_adjustment"]) - num(&b["value"]["final_adjustment"])).abs();
+        assert!(gap <= ulp(last), "{every}: {gap}");
     }
     assert!(compared * 2 > total, "only {compared} of {total} compared");
 }

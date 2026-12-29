@@ -2,21 +2,30 @@
 
 Returns the amortisation schedule of a loan: for every period the instalment, the interest
 portion, the principal portion and the outstanding balance, with the totals and the
-final-period adjustment that brings the balance exactly to zero. Three amortisation types are
+final adjustment that brings the balance exactly to zero. Three amortisation types are
 available, with an optional initial interest-only period and an optional balloon amount. Use
 it to feed the interest of each year and the outstanding debt into a business plan and the net
 financial position, or to reconcile a schedule with the bank's.
 
-Method version: 4. Version 4 adds `rounding.applies_to`: with `every_amount` the interest
-portion of each period is rounded too, so a schedule can be compared cent by cent with one
-that rounds every amount ([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also
-without `applies_to`, it refuses a rounded instalment or principal portion that repays no
-principal before the last period (`FM-E023`), which version 3 returned as a schedule repaid by
-its last instalment, or as `FM-E008` when the balance grew beyond the decimal range. Every
-other input of version 3 gives the same `value`, except the last digits of a French instalment
-and of the rows that follow from it, now computed exactly (see the numerical change of version
-4); when `rounding` is given without `applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which
-also enters `meta.input_hash` ([migration](../reference/migration.md#loansamortisation_schedule-version-4)).
+Method version: 5. Version 5 computes each closing balance as the principal less the principal
+portions so far, and the totals of the rows and the final adjustment with the totals rule, each
+exactly and rounded once. Against version 4 the last digits of the balances change; the final
+adjustment changes on long loans at high rates (150,000 at 5% a period over 1,200 periods: about
+−11, where version 4 gave 397); the principal portions add up to the principal within the margin
+stated under [Accuracy](#accuracy), not always exactly; and a schedule at the top of the decimal
+range that version 4 returned can be `FM-E008`, since a total is one exact sum (issue #561; see
+the [migration guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version
+4 adds
+`rounding.applies_to`: with `every_amount` the interest portion of each period is rounded too, so a
+schedule can be compared cent by cent with one that rounds every amount
+([below](#matching-a-schedule-rounded-to-the-cent)). With rounding, also without `applies_to`, it
+refuses a rounded instalment or principal portion that repays no principal before the last period
+(`FM-E023`), which version 3 returned as a schedule repaid by its last instalment, or as `FM-E008`
+when the balance grew beyond the decimal range. Every other input of version 3 gives the same
+`value`, except the last digits of a French instalment and of the rows that follow from it, now
+computed exactly (see the numerical change of version 4); when `rounding` is given without
+`applies_to`, `meta.defaults_applied` lists the default `constant_amount`, which also enters
+`meta.input_hash` ([migration](../reference/migration.md#loansamortisation_schedule-version-4)).
 
 Version 3 takes the instalment of [`loans.instalment`](loans-instalment.md)
 version 3: the annuity factor, the present value of the balloon amount and, in form (a), the
@@ -106,8 +115,8 @@ the interest of a period, or a rounded principal portion of zero, would leave th
 principal to the last instalment. Such a schedule is refused with `FM-E023`, naming the first
 such period and its amounts; round to more decimal places or use fewer instalments.
 
-Instalment $k$ is paid at the end of period $k$ (time $k$): this method version supports
-payments in arrears only.
+Instalment $k$ is paid at the end of period $k$ (time $k$): the method supports payments in
+arrears only.
 
 ## Example
 
@@ -221,8 +230,9 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | Rounding | none, or 0 to 6 decimal places with `half_up` or `half_even`, on the instalment (`french`) or the principal portion (`fixed_amortisation_schedule`) | none |
 | Rounding applies to | `constant_amount` (the amount above only) or `every_amount` (also the interest portion of each period; the last instalment absorbs the residual) | `constant_amount` when `rounding` is given, reported as default |
 | Interest of a period | periodic rate × opening balance (compound interest); not rounded, or with `every_amount` rounded once from the exact product (the exact quotient $r / m$ in form (a) when the compounding equals the payment frequency) | fixed, reported |
-| Final-period adjustment | last principal portion = opening balance of the last period | always applied, reported |
+| Final adjustment | last principal portion = opening balance of the last period | always applied, reported |
 | Arithmetic | the level instalment of `french` is one exact rational rounded once; at a rate other than zero the annuity factor and the present value of the balloon amount shown (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 The audit trail has a fixed number of steps whatever the term: the periodic rate, the regular
 amount and its rounding, the recurrence stated once, the first period (and the first period
@@ -253,49 +263,50 @@ when that bound cannot decide the rounding (ADR 0019): the result is the exact o
 case. Measured in a release build on 150,000 at a periodic rate of 28 decimal places, one
 evaluation including the start of the process: about 4 ms at 360, 1,000 and 10,000 periods for
 `loans.instalment` (as before version 4; about 0.9 s at 10,000 periods by the exact path
-alone), and 7 ms, 10 ms and 80 ms for a French schedule (8 ms, 13 ms and 98 ms in version 3).
+alone), and 8 ms, 11 ms and 71 ms for a French schedule in version 5, which also holds the sum
+of the principal portions exactly (measured on 2026-12-27; 7 ms, 10 ms and 80 ms in version 4 and
+8 ms, 13 ms and 98 ms in version 3, each on the machine of its own measurement).
 The cost applies to every evaluation, so it is multiplied by the evaluations of
 `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and `analysis.tornado`.
 
-Each period uses one multiplication and two subtractions, each rounded at most once at the
-engine's 28 significant digits, so every row holds within $10^{-26}$ of the principal: instalment = interest portion + principal portion and
-closing balance = opening balance − principal portion. These identities are not exact: a
-principal portion or a closing balance whose exact value needs more digits than a decimal holds
-is rounded once, and no row repays the residual of a closing balance (345 of the 360 rows of
-150,000 at 0.5% over 360 periods carry one). The
-principal portions therefore add up to the principal within $10^{-26}$ of the principal, and
-not exactly: on 512 seeded schedules (the three types,
-grace periods, balloon amounts and rounding, up to 120 periods) the exact sum of the reported
-principal portions differs from the principal in 246, by at most $2.2 \times 10^{-27}$ of the
-principal (asserted by `crates/fairmark-core/tests/properties.rs`); in the 360-period case, by
-$5.6 \times 10^{-23}$ in currency units, $3.7 \times 10^{-28}$ of the principal.
-`totals.principal` holds to the same bound. The closing balance of the
-last row is always exactly zero, by construction: the last period repays the opening balance.
+Each period uses one multiplication and two subtractions, each rounded at most once: the
+instalment is the interest portion plus the principal portion, and each closing balance is the
+principal less the principal portions so far, P − (principal_1 + … + principal_k), held exactly
+and rounded once (SPEC-0009 R35). Every row holds within $10^{-26}$ of the principal: instalment =
+interest portion + principal portion and closing balance = opening balance − principal portion.
+The principal portions add up to the principal except for the one rounding of the last opening
+balance, which the last principal portion repays: on 512 seeded schedules (the three types, grace
+periods, balloon amounts and rounding, up to 120 periods) the exact sum of the reported principal
+portions differs from the principal in 118, by at most $2.2 \times 10^{-27}$ of the principal
+(asserted by `crates/fairmark-core/tests/properties.rs`; version 4, which rounded each balance from
+the one before it, differed in 246); for 150,000 at 0.5% over 360 periods it is exact.
+`totals.principal` is the exact sum of the rows rounded once. The closing balance of the last row
+is always exactly zero, by construction: the last period repays the opening balance.
 
-The instalment itself is stored with 28 to 29 significant digits. The last period pays the
-balance actually left, so the final adjustment absorbs that storage error, amplified by
-$(1 + i)$ per period. Measured without rounding on a principal of 150,000: about
-$3 \times 10^{-22}$ on 360 monthly periods at 0.5%; $8 \times 10^{-19}$ at 10000 periods at
-0.1%; $1.3 \times 10^{-14}$ at 25% over 100 periods. It stays below $10^{-18}$ of the principal
-while $(1 + i)^n \le 10^{10}$ (for example 1200 periods at 1.9%, or 470 periods at 5%); beyond
-that it grows with $(1 + i)^n$, to about 397 at 5% over 1200 periods, which is the consequence
-of the last digit of the instalment, not of the recurrence. In practice: a 30-year monthly loan at 15% a year has $(1 + i)^n$ of
-about 88, far inside the range. With rounding, the adjustment is dominated by the rounding
-itself.
+The instalment itself is stored with 28 to 29 significant digits. The last period pays the balance
+actually left, so the final adjustment absorbs that storage error, amplified by $(1 + i)$ per
+period. Measured without rounding on a principal of 150,000: about $2.8 \times 10^{-23}$ on 360
+monthly periods at 0.5%; $5.4 \times 10^{-20}$ at 10000 periods at 0.1%; $6.8 \times 10^{-15}$ at
+25% over 100 periods (version 4, which also rounded each balance from the one before it: $3 \times
+10^{-22}$, $8 \times 10^{-19}$ and $1.3 \times 10^{-14}$). It stays below $10^{-18}$ of the
+principal while $(1 + i)^n \le 10^{10}$ (for example 1200 periods at 1.9%, or 470 periods at 5%);
+beyond that it grows with $(1 + i)^n$, to about −11 at 5% over 1200 periods (397 in version 4),
+which is the consequence of the last digit of the instalment, not of the recurrence. In practice: a
+30-year monthly loan at 15% a year has $(1 + i)^n$ of about 88, far inside the range. With rounding,
+the adjustment is dominated by the rounding itself.
 
-The present value of the instalments at the periodic rate, recomputed at 80 digits from the
-rows as returned, was measured against the principal on 200 seeded schedules without rounding
-(seed 20261219: the three types, grace periods and balloon amounts, 1 to 3,000 periods,
-periodic rates from −4.99% to 4.99% and of ±$10^{-9}$ to ±$10^{-7}$). At a rate of zero or
-above it equals the principal within $5 \times 10^{-26}$ of the principal. At a negative rate
-each discount factor $(1 + i)^{-k}$ is above 1 and amplifies the last stored digit of the
-rows: within $10^{-19}$ of the principal while $(1 + i)^{-n} \le 10^{10}$, and without a
-useful bound beyond: a fixed amortisation schedule of 150,000 at $-4.83\%$ over 2,017
-periods, where $(1 + i)^{-n}$ is about $2.3 \times 10^{43}$, gives about
-$1.3 \times 10^{13}$ times the principal. `python/tests/test_reference_loans.py` asserts
-these bounds and this example, the 360-period case and the final adjustments above.
-The golden cases are checked to $10^{-20}$, or exactly where every value is a
-terminating decimal.
+The present value of the instalments at the periodic rate, recomputed at 80 digits from the rows as
+returned, was measured against the principal on 200 seeded schedules without rounding (seed
+20261219: the three types, grace periods and balloon amounts, 1 to 3,000 periods, periodic rates
+from −4.99% to 4.99% and of ±$10^{-9}$ to ±$10^{-7}$). At a rate of zero or above it equals the
+principal within $5 \times 10^{-26}$ of the principal. At a negative rate each discount factor $(1 +
+i)^{-k}$ is above 1 and amplifies the last stored digit of the rows: within $10^{-19}$ of the
+principal while $(1 + i)^{-n} \le 10^{10}$, and without a useful bound beyond: a fixed amortisation
+schedule of 150,000 at $-4.83\%$ over 2,017 periods, where $(1 + i)^{-n}$ is about $2.3 \times
+10^{43}$, gives about $9.3 \times 10^{10}$ times the principal ($1.3 \times 10^{13}$ in version 4).
+`python/tests/test_reference_loans.py` asserts these bounds and this example, the 360-period case
+and the final adjustments above. The golden cases are checked to $10^{-20}$, or exactly where every
+value is a terminating decimal.
 
 With `every_amount` there is no arithmetic error to bound: every interest portion is rounded
 once from its exact value, and every other amount is a sum or a difference of whole multiples

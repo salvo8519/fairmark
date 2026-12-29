@@ -9,9 +9,10 @@ them.
 from __future__ import annotations
 
 import importlib.util
+import os
 import random
 import sys
-from decimal import ROUND_CEILING, Context, localcontext
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_EVEN, ROUND_UP, Context, localcontext
 from decimal import Decimal as D
 from fractions import Fraction
 from pathlib import Path
@@ -458,24 +459,28 @@ def present_value_of_instalments(rows: list[dict[str, Any]], i: D) -> tuple[D, D
 
 
 def test_s4_principal_portions_of_the_360_period_case() -> None:
-    """150,000 at 0.5% over 360 periods: the exact sum of the principal portions differs from
-    the principal by 5.6 x 10^-23 in currency units, 3.7 x 10^-28 of the principal."""
+    """150,000 at 0.5% over 360 periods: the exact sum of the principal portions equals the
+    principal (SPEC-0009 R35, issue #561: each closing balance is P less the principal
+    portions so far, exact and rounded once); version 4, which rounded each balance from the
+    one before it, differed by 5.6 x 10^-23."""
     principal = D(150_000)
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": "0.005", "number_of_instalments": 360}
     )
     with localcontext(EIGHTY):
         difference = abs(sum((r["principal_portion"] for r in out.rows), D(0)) - principal)
-        assert f"{difference:.1E}" == "5.6E-23", difference
-        assert f"{difference / principal:.1E}" == "3.7E-28", difference / principal
+        assert difference == 0, difference
 
 
 @pytest.mark.parametrize(
     ("rate", "periods", "stated"),
-    [("0.005", 360, "3E-22"), ("0.001", 10000, "8E-19"), ("0.25", 100, "1.3E-14")],
+    [("0.005", 360, "3E-23"), ("0.001", 10000, "5E-20"), ("0.25", 100, "6.8E-15")],
 )
 def test_s4_final_adjustment_without_rounding(rate: str, periods: int, stated: str) -> None:
-    """The final adjustment of a French schedule of 150,000 without rounding, as stated."""
+    """The final adjustment of a French schedule of 150,000 without rounding, as stated: since
+    version 5 (issue #561) the figures of a simulation in Python `fractions` of the rows, each
+    amount rounded once and each closing balance P less the principal portions so far
+    (2.77E-23, 5.424031E-20, 6.847544973E-15); version 4 gave 3E-22, 8E-19 and 1.3E-14."""
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": rate, "number_of_instalments": periods}
     )
@@ -497,11 +502,13 @@ def test_s4_final_adjustment_below_1e_18_while_the_growth_is_at_most_1e10(
 
 
 def test_s4_final_adjustment_beyond_the_range() -> None:
-    """About 397 at 5% over 1,200 periods, where (1 + i)^n is about 2.7 x 10^25."""
+    """About -11 at 5% over 1,200 periods, where (1 + i)^n is about 2.7 x 10^25: since version 5
+    (issue #561) -11.2829732488066003778435622, the simulation in Python `fractions` of the rows
+    (version 4, which rounded each balance from the one before it: about 397)."""
     out = schedule_rows(
         {"principal": "150000", "periodic_rate": "0.05", "number_of_instalments": 1200}
     )
-    assert round(out.final_adjustment) == 397, out.final_adjustment
+    assert out.final_adjustment == D("-11.2829732488066003778435622"), out.final_adjustment
 
 
 SCHEDULE_SEED = 20261219
@@ -572,7 +579,7 @@ def test_s4_present_value_of_the_rows_equals_the_principal() -> None:
 def test_s4_present_value_of_the_rows_beyond_the_range() -> None:
     """Fixed amortisation of 150,000 at -4.83% over 2,017 periods: (1 + i)^-n is about
     2.3 x 10^43 and the present value of the rows differs from the principal by about
-    1.3 x 10^13 times the principal."""
+    9.3 x 10^10 times the principal (1.3 x 10^13 in version 4, issue #561)."""
     principal, i = D(150_000), D("-0.0483")
     out = schedule_rows(
         {
@@ -586,7 +593,7 @@ def test_s4_present_value_of_the_rows_beyond_the_range() -> None:
     with localcontext(EIGHTY):
         assert f"{factor:.1E}" == "2.3E+43", factor
         relative = abs(total - principal) / principal
-        assert f"{relative:.1E}" == "1.3E+13", relative
+        assert f"{relative:.1E}" == "9.3E+10", relative
 
 
 TERM_SEED = 20261217
@@ -605,7 +612,8 @@ def exact_number_of_periods(principal: D, i: D, a: D, timing: str) -> D:
 def test_s4_exact_number_of_periods_against_80_digits() -> None:
     """On 440 seeded loans (horizons up to 9,000 periods with (1 + i)^n* from 1/100 to 100,
     periodic rates from -2.99% to 2.99%, zero and +-10^-9 and +-10^-11, both timings), n*
-    differs from the 80-digit value by at most 5 x 10^-24, at most 2 x 10^-27 of its value."""
+    differs from the 80-digit value by at most 5 x 10^-25, at most 6 x 10^-29 of its value
+    (5 x 10^-24 and 2 x 10^-27 with the quotient P' / A rounded first, before SPEC-0009 R36)."""
     rng = random.Random(TERM_SEED)
     worst_absolute, worst_relative, longest_seen = D(0), D(0), D(0)
     for _ in range(TERMS):
@@ -648,13 +656,15 @@ def test_s4_exact_number_of_periods_against_80_digits() -> None:
             longest_seen = max(longest_seen, exact)
     print(f"\nS4 n*: {TERMS} loans, worst {worst_absolute:.2E}, {worst_relative:.2E} relative")
     assert longest_seen > 8000, longest_seen
-    assert worst_absolute <= D("5e-24"), worst_absolute
-    assert worst_relative <= D("2e-27"), worst_relative
+    assert worst_absolute <= D("5e-25"), worst_absolute
+    assert worst_relative <= D("6e-29"), worst_relative
 
 
 def test_s4_exact_number_of_periods_when_the_instalment_barely_covers_the_interest() -> None:
     """829,357.22 at 0.69% in advance with an instalment of 5,683.35: 1 - i P' / A is about
-    5.2 x 10^-8, (1 + i)^n* about 1.9 x 10^7, and n* differs by about 3.3 x 10^-19."""
+    5.2 x 10^-8 and (1 + i)^n* about 1.9 x 10^7. n* is taken from the exact share of the
+    instalment left after the interest (SPEC-0009 R36), so it is within one unit of its last
+    digit, 10^-25; the form with the quotient P' / A rounded first differed by 3.3 x 10^-19."""
     principal, i, a = D("829357.22"), D("0.0069"), D("5683.35")
     out = fm.run(
         "loans.number_of_instalments",
@@ -668,7 +678,7 @@ def test_s4_exact_number_of_periods_when_the_instalment_barely_covers_the_intere
     exact = exact_number_of_periods(principal, i, a, "due")
     with localcontext(EIGHTY):
         assert f"{(1 + i) ** exact:.1E}" == "1.9E+7"
-        assert f"{abs(out.exact_number_of_periods - exact):.1E}" == "3.3E-19"
+        assert abs(out.exact_number_of_periods - exact) <= D("1e-25")
 
 
 FINAL_SEED = 20261218
@@ -676,17 +686,16 @@ FINALS = 400
 
 
 def test_s3_final_instalment_against_the_exact_recurrence() -> None:
-    """The final instalment comes from the balance recurrence in decimal arithmetic: each
-    subtraction and multiplication is rounded to the 28 to 29 significant digits of a decimal,
-    so the error grows with the number of periods. On 400 seeded loans (horizons from half to
-    all of the longest term with (1 + i)^N at most 100, up to 10,000 instalments; periodic
-    rates from -2.99% to 2.99%, zero and ±10^-9 and ±10^-11; both timings; instalments of 28
-    significant digits or rounded up to 10^-6) it differs from the 50-digit recurrence by at
-    most 8.7 × 10^-25 of the principal (asserted: 10^-24), and by at most 7.5 × 10^-28 of the
-    principal per instalment (asserted: 10^-27).
+    """The final instalment is the exact amount owed of the balance recurrence, rounded once
+    (SPEC-0009 R34, issue #561): on 400 seeded loans (horizons from half to all of the longest
+    term with (1 + i)^N at most 100, up to 10,000 instalments; periodic rates from -2.99% to
+    2.99%, zero and ±10^-9 and ±10^-11; both timings; instalments of 28 significant digits or
+    rounded up to 10^-6) it is within half a unit of its last digit of the recurrence at 50
+    digits, whose own error is far below that unit. Version 3 rounded every amount owed and
+    differed by up to 8.7 × 10^-25 of the principal.
     """
     rng = random.Random(FINAL_SEED)
-    worst_relative, worst_per_period, longest_seen = D(0), D(0), 0
+    worst_relative, longest_seen = D(0), 0
     for _ in range(FINALS):
         draw = rng.random()
         if draw < 0.25:
@@ -724,24 +733,21 @@ def test_s3_final_instalment_against_the_exact_recurrence() -> None:
         expected = ref.number_of_instalments(principal, i, a, timing)
         assert out.number_of_instalments == expected.count, (principal, i, a, timing)
         with localcontext(EIGHTY):
-            relative = abs(out.final_instalment - expected.final) / principal
-            worst_relative = max(worst_relative, relative)
-            worst_per_period = max(worst_per_period, relative / expected.count)
+            unit = D(1).scaleb(out.final_instalment.as_tuple().exponent)
+            error = abs(out.final_instalment - expected.final)
+            assert error <= unit / 2, (principal, i, a, timing, error)
+            worst_relative = max(worst_relative, error / principal)
         longest_seen = max(longest_seen, expected.count)
-    print(
-        f"\nS3 final instalment: {FINALS} loans, worst {worst_relative:.2E} of the principal, "
-        f"{worst_per_period:.2E} per instalment"
-    )
+    print(f"\nS3 final instalment: {FINALS} loans, worst {worst_relative:.2E} of the principal")
     assert longest_seen > 9000, longest_seen
-    assert worst_relative <= D("1e-24"), worst_relative
-    assert worst_per_period <= D("1e-27"), worst_per_period
 
 
 def test_s3_final_instalment_of_10000_periods_at_a_small_negative_rate() -> None:
     """The case of the numerical audit T20 (finding S3): 100,000 at -10^-11 a period in
-    advance, 10,000 instalments. The recurrence accumulates 1.5 × 10^-21 over the periods,
-    about 1.5 × 10^6 units of the last place of the final instalment and 1.5 × 10^-26 of the
-    principal: the final instalment does not hold to the last of its 28 digits."""
+    advance, 10,000 instalments. Version 3 rounded every amount owed and accumulated
+    1.5 × 10^-21 over the periods (final instalment 9.999999500050008328335237976). Version 4
+    holds the recurrence exactly and rounds once: 9.999999500050008328333749611, the exact
+    recurrence of Python `fractions` rounded once (issue #561)."""
     principal, i, a = D("100000"), D("-0.00000000001"), D("9.999999500050008328333750125")
     out = fm.run(
         "loans.number_of_instalments",
@@ -754,8 +760,120 @@ def test_s3_final_instalment_of_10000_periods_at_a_small_negative_rate() -> None
     )
     expected = ref.number_of_instalments(principal, i, a, "due")
     assert out.number_of_instalments == expected.count == 10_000
-    assert out.final_instalment == D("9.999999500050008328335237976")
+    assert out.final_instalment == D("9.999999500050008328333749611")
     with localcontext(EIGHTY):
         error = abs(out.final_instalment - expected.final)
-        assert f"{error:.1E}" == "1.5E-21", error
-        assert f"{error / principal:.1E}" == "1.5E-26", error
+        assert error <= D("1e-27"), error
+
+
+FULL_LOAN_SAMPLE = "FAIRMARK_FULL_LOAN_SAMPLE"
+"""`1`: the round trip of AC3 on its full seeded sample (520 loans). Unset or `0`: the pull
+request subset of 60 loans. CI sets it as it sets `FAIRMARK_FULL_ADAPTER_MATRIX`, in
+`.github/actions/python-tests` (pushes to `main`, runs by hand, Prepare release and release
+pull requests) and in the maintenance run."""
+
+
+def full_loan_sample() -> bool:
+    """Whether `FAIRMARK_FULL_LOAN_SAMPLE` asks for the full sample. Any value other than `0`
+    and `1` stops the run: a misspelt value never selects a subset silently."""
+    value = os.environ.get(FULL_LOAN_SAMPLE, "0")
+    if value not in ("0", "1"):
+        raise RuntimeError(f"{FULL_LOAN_SAMPLE} must be 0 or 1, not {value!r}")
+    return value == "1"
+
+
+def _rounded(x: D, places: int, mode: str) -> D:
+    """x to `places` decimal places: to nearest (half to even), down or up, as written."""
+    rounding = {"nearest": ROUND_HALF_EVEN, "down": ROUND_DOWN, "up": ROUND_UP}[mode]
+    return Context(prec=80, rounding=rounding).quantize(x, D(1).scaleb(-places))
+
+
+def _rate_interval(form: dict[str, str], i: D) -> tuple[Fraction, Fraction] | None:
+    """The interval of the gross periodic rate of the reference; None for a rate given. It is
+    a little tighter than the engine's, which widens each root by one unit of its last place;
+    on this seed no loan has a different warning for that reason."""
+    if "periodic_rate" in form:
+        return None
+    return ref.rate_interval(
+        D(form["rate"]), form["compounding"], form["payment_frequency"], Fraction(i)
+    )
+
+
+def test_ac3_an_instalment_rounded_to_its_last_digit_gives_back_its_number_of_instalments() -> None:
+    """AC3 and AC31 (maintainer decisions of 2026-12-28, SPEC-0009 R36 items 6 to 8): the
+    instalment of `loans.instalment`, rounded in any way to its last nonzero decimal place
+    (to nearest, down or up, at a random number of decimal places), gives back its number of
+    instalments, or the result carries FM-W022; the number of instalments, the final
+    instalment and the warning equal those of the exact reference (Python fractions,
+    `scripts/reference_loans.py`).
+    Seeded loans, both timings, both rate forms, periodic rates from -5% to 300%, horizons from
+    1 to 9999 periods: 60 on a pull request, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`."""
+    rng = random.Random(570_283)
+    returned = warned = refused = skipped = 0
+    principals = ["150", "10000", "250000.37", "829357.22", "1000000000000000000000"]
+    count = 520 if full_loan_sample() else 60
+    for _ in range(count):
+        drawn = f"{rng.randrange(1, 10**9)}.{rng.randrange(100):02d}"
+        principal = D(rng.choice([*principals, drawn]))
+        n = rng.choice([1, 2, 3, rng.randrange(1, 4), 12, 60, 120, 360, 1200, 5000, 9999])
+        timing = rng.choice(["ordinary", "due"])
+        form: dict[str, str]
+        if rng.random() < 0.5:
+            rate = rng.choice(
+                ["0", "0.004", "0.0123456789", "-0.000000001", "-0.05", "0.05", "0.3", "1", "3"]
+            )
+            form = {"periodic_rate": rate}
+        else:
+            form = {
+                "rate": rng.choice(
+                    ["0.06", "0.08", "0.0375", "0.123456", "-0.005", "-2.5", "0.25"]
+                ),
+                "compounding": rng.choice(COMPOUNDINGS),
+                "payment_frequency": rng.choice(FREQUENCIES),
+            }
+        try:
+            given = fm.run(
+                "loans.instalment",
+                {"principal": str(principal), "number_of_instalments": n, "timing": timing, **form},
+            )
+        except fm.FairmarkError:
+            # A loan that loans.instalment refuses (an instalment beyond the decimal range):
+            # counted, so that the sample does not shrink unnoticed.
+            skipped += 1
+            continue
+        full = given.value["instalment"]
+        places = max(-int(full.as_tuple().exponent), 0)
+        mode = rng.choice(["nearest", "down", "up"])
+        a = _rounded(full, min(places, rng.choice([0, 1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 28])), mode)
+        if a <= 0:
+            continue
+        written = format(a, "f")
+        payload = {"principal": str(principal), "instalment": written, "timing": timing, **form}
+        try:
+            out = fm.run("loans.number_of_instalments", payload)
+        except fm.FairmarkError as error:
+            assert error.code in ("FM-E021", "FM-E001"), (payload, error)
+            i = given.value["periodic_rate"]
+            expected = ref.number_of_instalments(principal, Fraction(i), written, timing)
+            # The reference never repays it within the 10000 instalments allowed either.
+            assert expected.count > 10_000, (payload, expected)
+            refused += 1
+            continue
+        i = out.value["periodic_rate"]
+        interval = _rate_interval(form, i)
+        expected = ref.number_of_instalments(principal, Fraction(i), written, timing, interval)
+        codes = [w["code"] for w in out.warnings]
+        assert out.number_of_instalments == expected.count, (payload, n, expected)
+        # The final instalment is the exact one rounded once to the nearest decimal.
+        shown = Fraction(out.final_instalment)
+        assert abs(shown - Fraction(expected.final)) <= ref.ulp(shown) / 2, (payload, expected)
+        assert ("FM-W022" in codes) == expected.depends_on_last_digit, (payload, codes)
+        if expected.depends_on_last_digit:
+            warned += 1
+        else:
+            # The round trip: the interval holds n, so it is the number of instalments.
+            assert out.number_of_instalments == n, (payload, n)
+            returned += 1
+    print(f"\nAC3: {returned} returned, {warned} FM-W022, {refused} refused, {skipped} skipped")
+    assert returned >= count // 2 and warned > 0 and refused > 0, (returned, warned, refused)
+    assert skipped <= count // 10, (skipped, count)

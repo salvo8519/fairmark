@@ -5,7 +5,7 @@
 //! or a schedule built by `dates.schedule` (the same function, so the dates are identical by
 //! construction). Annual growth rates are converted to the period length by a stated basis.
 
-use crate::num::text;
+use crate::num::{operand, text};
 use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -230,9 +230,9 @@ pub struct ProjectOutput {
 enum Conversion {
     /// The rates are per period: used as given.
     None,
-    /// m periods a year: the equivalent rate of `rates.convert` with compounding m, divided by
-    /// m.
-    CompoundRoot { m: u32, compounding: Compounding },
+    /// Periods of the frequency of `compounding`, m a year: the rate per period
+    /// (1 + g)^(1/m) − 1, the power of the exact base rounded once.
+    CompoundRoot { compounding: Compounding },
     /// m periods a year: g / m.
     SimpleShare { m: u32 },
     /// Periods of k years: (1 + g)^k − 1.
@@ -309,11 +309,12 @@ fn resolve_basis(
         );
         return Ok(if compound {
             (
-                Conversion::CompoundRoot { m, compounding },
+                Conversion::CompoundRoot { compounding },
                 format!(
                     "growth basis: `annual_compound` (given); each annual rate g becomes the rate \
                      per {p}-month period that compounds to g over a year, (1 + g)^(1/{m}) − 1, \
-                     computed as the equivalent rate with {} (rates.convert) divided by {m}",
+                     the power of the exact base 1 + g rounded once, as the rate per period of \
+                     `rates.convert` to {} computes it",
                     compounding.label()
                 ),
             )
@@ -378,33 +379,21 @@ fn given_or_absent(b: Option<GrowthBasis>) -> String {
 fn convert(g: Decimal, c: Conversion) -> Result<Reported> {
     let (value, formula) = match c {
         Conversion::None => (g, format!("{g}", g = text(g))),
-        Conversion::CompoundRoot { m, compounding } => {
-            let nominal = rates::equivalent_rate(g, Compounding::Annual, compounding)?;
-            // The rate per period by the one function of `rates` (from annual compounding the
-            // ratio is never whole, so it is `nominal / m`, the step written below); its report
-            // below the precision is the one of `converted`, applied below to every branch.
-            let per_period =
-                rates::periodic_equivalent_rate(g, Compounding::Annual, compounding, nominal)?
-                    .value;
-            (
-                per_period,
-                format!(
-                    "{nominal} / {m}, with {nominal} = {m} × ((1 + {g})^(1/{m}) − 1)",
-                    nominal = text(nominal),
-                    g = text(g)
-                ),
-            )
+        Conversion::CompoundRoot { compounding } => {
+            // The rate per period by the one function of `rates`: from annual compounding the
+            // ratio is never whole, so it is (1 + g)^(1/m) − 1, the power of the exact base
+            // rounded once (issue #561, defect D-R); its report below the precision is the one
+            // of `converted`, applied below to every branch.
+            let per_period = rates::periodic_equivalent_rate(g, Compounding::Annual, compounding)?;
+            (per_period.value, per_period.formula)
         }
         Conversion::SimpleShare { m } => (
             num::div(g, Decimal::from(m))?,
             format!("{g} / {m}", g = text(g)),
         ),
         Conversion::CompoundPower { k } => (
-            num::sub(
-                rates::pow(num::one_plus(g)?, Decimal::from(k))?,
-                Decimal::ONE,
-            )?,
-            format!("(1 + {g})^{k} − 1", g = text(g)),
+            power_minus_one(g, k)?,
+            format!("(1 + {g})^{k} − 1", g = operand(g)),
         ),
         Conversion::SimpleMultiple { k } => (
             num::mul(g, Decimal::from(k))?,
@@ -438,13 +427,16 @@ fn below_precision_convention(
     ))
 }
 
-/// (1 + g)^m − 1, the annual growth implied by a rate per period with m periods a year: the
-/// power is the one of `rates::pow`, exact and rounded once (SPEC-0015 decision D13).
+/// (1 + g)^m − 1, the annual growth implied by a rate per period with m periods a year, the
+/// one implementation of [`power_minus_one`].
 fn effective_annual(g: Decimal, m: u32) -> Result<Decimal> {
-    num::sub(
-        rates::pow(num::one_plus(g)?, Decimal::from(m))?,
-        Decimal::ONE,
-    )
+    power_minus_one(g, m)
+}
+
+/// (1 + g)^k − 1 by the one power of a rate of the core, `rates::pow`, rounded once (ADR 0019
+/// decision 8): neither 1 + g nor the power is rounded before the subtraction.
+fn power_minus_one(g: Decimal, k: u32) -> Result<Decimal> {
+    rates::pow(g, Decimal::from(k), true)
 }
 
 /// The building blocks of `wide.rs` a projection uses: the root of a compound conversion to a
@@ -477,19 +469,18 @@ fn stated_rates(rule: &GrowthRule, steps: u32, n: u32, base: BasePeriod) -> Resu
             })
             .collect()),
         GrowthRule::Linear(l) => {
-            let s = Decimal::from(steps);
             let (from, to) = (l.from_growth, l.to_growth);
             (1..=steps)
                 .map(|j| {
                     // The arithmetic of the `linear_decline` stage of `dcf.fcff` (SPEC-0001
                     // Decision 4), so that the two agree bit for bit.
-                    let step = num::div(num::mul(num::sub(to, from)?, Decimal::from(j))?, s)?;
                     Ok(Stated {
-                        rate: num::add(from, step)?,
+                        rate: num::linear_step(from, to, j, steps)?,
                         pointer: "/growth/linear".to_owned(),
                         formula: format!(
-                            "{from} + ({to} − {from}) × {j} / {steps}",
+                            "{from} + ({to} − {taken}) × {j} / {steps}",
                             from = text(from),
+                            taken = operand(from),
                             to = text(to)
                         ),
                     })
@@ -543,12 +534,13 @@ fn rule_convention(rule: &GrowthRule, steps: u32) -> String {
         }
         GrowthRule::Linear(l) => {
             format!(
-            "growth rule: linear from {} to {} over {steps} growth steps, g_j = {} + ({} − {}) × \
-             j / {steps}, j = 1..{steps}: {} is the growth before the first step, {} is reached \
-             in the last step",
-            text(l.from_growth), text(l.to_growth), text(l.from_growth), text(l.to_growth), text(l.from_growth), text(l.from_growth),
-            text(l.to_growth)
-        )
+                "growth rule: linear from {from} to {to} over {steps} growth steps, g_j = {from} + \
+                 ({to} − {taken}) × j / {steps}, j = 1..{steps}: {from} is the growth before the \
+                 first step, {to} is reached in the last step",
+                from = text(l.from_growth),
+                to = text(l.to_growth),
+                taken = operand(l.from_growth)
+            )
         }
         GrowthRule::PerPeriod(p) => format!(
             "growth rule: per period, {} rates applied in order, one per growth step",
@@ -729,8 +721,22 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     let mut applied = Vec::with_capacity(stated.len());
     for s in &stated {
         let converted_with: Vec<&str> = basis.iter().copied().chain(["/timeline"]).collect();
+        // The conversion of `annual_compound` is the one of `rates.convert`, which reports a
+        // growth whose base 1 + g exceeds the range at its own field, `/rate`: here the field is
+        // the stated growth, with the basis and the timeline (audit S3 of pull request #570).
         let rate = convert(s.rate, conversion)
-            .map_err(error::locate_overflow(&s.pointer, &converted_with))?;
+            .map_err(|e| match e {
+                FairmarkError::RateNotRepresentable {
+                    limit:
+                        error::RateLimit::BaseBeyondRange { .. }
+                        | error::RateLimit::GrowthBeyondRange { .. },
+                    ..
+                } => FairmarkError::Overflow("growth per period"),
+                other => other,
+            })
+            .map_err(error::locate_overflow(&s.pointer, &converted_with))
+            // Any other limit of the conversion names the stated growth too.
+            .map_err(error::rate_field(&s.pointer, None))?;
         check_converted_growth(rate.value, &s.pointer, &format!("`{how}`"))?;
         applied.push(rate);
     }
@@ -751,16 +757,14 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                 let g = applied[i].value;
                 let previous = v;
                 let pointer = stated[i].pointer.as_str();
-                v = num::one_plus(g)
-                    .and_then(|base| num::mul(v, base))
-                    .map_err(error::locate_overflow(
-                        "/base_value",
-                        &[pointer, "/timeline"],
-                    ))?;
+                v = num::grown(v, g).map_err(error::locate_overflow(
+                    "/base_value",
+                    &[pointer, "/timeline"],
+                ))?;
                 last_value_formula = format!(
                     "{previous} × (1 + {g})",
                     previous = text(previous),
-                    g = text(g)
+                    g = operand(g)
                 );
                 if first_value_formula.is_none() {
                     first_value_formula = Some(last_value_formula.clone());
@@ -889,7 +893,10 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
             ),
         );
     }
-    ex.convention("values: computed with 28 to 29 significant digits, not rounded");
+    ex.convention(num::formulas_convention(
+        "the value of each period (the value before it × (1 + growth)), the stated growth of a \
+         linear rule, a growth converted to a longer period and the effective annual growth",
+    ));
     if let Some(s) = &schedule {
         dates::schedule_explain(s, &mut ex)?;
         ex.convention(match input.timing {
@@ -953,7 +960,7 @@ impl Method for Project {
         the period length by a stated basis (compound or proportional). The timeline is a \
         number of periods or a `dates.schedule` definition, whose periods run from and \
         including the start date to but excluding the end date; dated values feed `tvm.xnpv`.";
-    const VERSION: &'static str = "3";
+    const VERSION: &'static str = "4";
     type Input = ProjectInput;
     type Output = ProjectOutput;
 
@@ -1038,7 +1045,14 @@ mod tests {
                         to: Compounding::of(f),
                     })
                     .unwrap();
-                    assert_eq!(applied, c.rate / Decimal::from(m), "{f:?}");
+                    // The rate per period is its own exact expression rounded once, within one
+                    // unit of the nominal rate divided by m (issue #561, defect D-R).
+                    let periodic =
+                        rates::periodic_equivalent_rate(g, Compounding::Annual, Compounding::of(f))
+                            .unwrap();
+                    assert_eq!(applied, periodic.value, "{f:?}");
+                    let unit = d("0.0000000000000000000000000001");
+                    assert!((applied - c.rate / Decimal::from(m)).abs() <= unit, "{f:?}");
                     let last = named.values[(m - 1) as usize];
                     let error = ((last - d("1120")) / d("1120")).abs();
                     assert!(error < d("1e-20"), "{f:?}: {last}");
@@ -1401,7 +1415,7 @@ mod tests {
             "from and including its start date to but excluding its end date",
             "end-of-month rule",
             "value timing: end of period",
-            "values: computed with 28 to 29 significant digits, not rounded",
+            "closed formulas: the value of each period (the value before it × (1 + growth))",
         ] {
             assert!(conventions.contains(item), "{item} not in\n{conventions}");
         }
@@ -1465,7 +1479,10 @@ mod tests {
     /// SPEC-0015 D33: a nonzero growth whose growth per period is below the decimal precision
     /// is 0, its limit, and the explain says so with the one wording of that condition, for
     /// both annual bases (the root of `rates`, the division g / m) and both signs. A growth of
-    /// zero and a growth above the precision carry no note.
+    /// zero and a growth above the precision carry no note. One root is not below it: −10^-28
+    /// compounded half-yearly is (1 − 10^-28)^(1/2) − 1 = −5.000000000000000000000000000125
+    /// × 10^-29 (Python `decimal` at 90 digits), beyond half a unit, so the one rounding of the
+    /// exact value gives −10^-28; the nominal rate halved and rounded again gave 0.
     #[test]
     fn d33_a_growth_per_period_below_the_precision_is_reported() {
         let label = format!(
@@ -1481,6 +1498,10 @@ mod tests {
                     ("0.12", false),
                 ] {
                     let case = format!("{basis} {frequency} {growth}");
+                    let above_half = basis == "annual_compound"
+                        && frequency == "semi_annual"
+                        && growth.starts_with('-');
+                    let below = below && !above_half;
                     let (out, ex) = run(input(
                         json!({"constant": {"growth": growth}}),
                         Some(basis),
@@ -1503,6 +1524,9 @@ mod tests {
                             "{case}: {convention}"
                         );
                     } else {
+                        if above_half {
+                            assert_eq!(applied, -d("0.0000000000000000000000000001"), "{case}");
+                        }
                         assert_eq!(step.label, "Growth per period, first step", "{case}");
                         assert!(below_precision_convention(&ex).is_none(), "{case}");
                     }

@@ -1,6 +1,8 @@
 //! The relations of R7 and the identity of R12: each is checked exactly, with no tolerance,
 //! when both sides are given (`reconciled`), reported as `not_checked` otherwise, and refused
-//! with `FM-E026` when the two sides differ (Decision 2).
+//! with `FM-E026` when the two sides differ (Decision 2). A side is the exact sum of the amounts
+//! given, never a sum rounded to the decimal type (SPEC-0005 R64): a consistent statement never
+//! fails a relation, and one whose sides differ, by any amount, is always refused.
 
 use std::collections::BTreeMap;
 
@@ -9,9 +11,10 @@ use rust_decimal::Decimal;
 use super::input::{
     Counterparty, Maturing, Payables, StatutoryBalanceSheet, StatutoryIncomeStatement,
 };
-use super::partial::Partial;
+use super::partial::{Partial, Sign};
 use crate::error::{FairmarkError, Reconciliation, Result};
-use crate::num;
+use crate::explain::Explain;
+use crate::wide::Exact;
 
 /// Outcome of one relation (SPEC-0012: shared with every method through the diagnostics). A
 /// relation whose sides differ is not an outcome: it is `FM-E026`.
@@ -28,14 +31,16 @@ pub struct Check {
     pub pointers: Vec<String>,
 }
 
-/// One side of a relation: its words, the pointers of its inputs and its amount when known.
+/// One side of a relation: its words, the pointers of its inputs and its exact amount when
+/// known. The amount is compared exactly and rounded once only where a refusal shows it.
 pub(crate) struct Side {
     pub name: String,
     pub pointers: Vec<String>,
-    pub value: Option<Decimal>,
+    exact: Option<Exact>,
 }
 
 impl Side {
+    /// A side that is one amount as given.
     pub(crate) fn new(
         name: impl Into<String>,
         pointers: Vec<String>,
@@ -44,7 +49,38 @@ impl Side {
         Self {
             name: name.into(),
             pointers,
-            value,
+            exact: value.map(Exact::of),
+        }
+    }
+
+    /// A side that is the exact sum of amounts as given.
+    pub(crate) fn sum(
+        name: impl Into<String>,
+        pointers: Vec<String>,
+        amounts: impl IntoIterator<Item = Decimal>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            pointers,
+            exact: Some(Exact::sum(amounts)),
+        }
+    }
+
+    /// Whether both sides are known and this one is larger, decided on the exact values.
+    pub(crate) fn exceeds(&self, other: &Side) -> bool {
+        match (&self.exact, &other.exact) {
+            (Some(a), Some(b)) => a.compare(b).is_gt(),
+            _ => false,
+        }
+    }
+
+    /// A side that is an amount computed: its exact value ([`Partial::exact`]), never the
+    /// amount shown.
+    pub(crate) fn of(name: impl Into<String>, pointers: Vec<String>, amount: &Partial) -> Self {
+        Self {
+            name: name.into(),
+            pointers,
+            exact: amount.exact(),
         }
     }
 }
@@ -57,6 +93,9 @@ pub(crate) struct Checks {
     year: String,
     /// The `FM-E026` of the relations that differ, in the order found.
     found: Vec<FairmarkError>,
+    /// The first `FM-E008` of an amount that no decimal can show, deferred until the
+    /// relations are decided ([`Checks::held`]).
+    deferred: Option<FairmarkError>,
 }
 
 impl Checks {
@@ -65,7 +104,46 @@ impl Checks {
             map: BTreeMap::new(),
             year: year.to_owned(),
             found: Vec::new(),
+            deferred: None,
         }
+    }
+
+    /// An amount computed for showing, held for the relations when no decimal can show it
+    /// (SPEC-0005 R65): the `FM-E008` of `shown` is deferred and the amount goes on with its
+    /// exact value alone (`exact`), so that a relation it enters is decided, on exact
+    /// values, before any amount is shown. [`Checks::stop`] then reports the relations that
+    /// differ or, when none does, that `FM-E008`: the statement is consistent and an amount
+    /// of it cannot be shown. Any other error, and an amount without an exact value, is
+    /// returned at once.
+    pub(crate) fn held(
+        &mut self,
+        shown: Result<Partial>,
+        exact: impl FnOnce() -> Option<Exact>,
+    ) -> Result<Partial> {
+        let error = match shown {
+            Ok(amount) => return Ok(amount),
+            Err(error) => error,
+        };
+        match exact() {
+            Some(exact) if error.code() == "FM-E008" => {
+                self.deferred.get_or_insert(error);
+                Ok(Partial::Beyond(exact))
+            }
+            _ => Err(error),
+        }
+    }
+
+    /// [`super::partial::total`], held when the total cannot be shown ([`Checks::held`]).
+    pub(crate) fn total(
+        &mut self,
+        ex: &mut Explain,
+        label: &str,
+        terms: &[(Sign, &str, &Partial)],
+    ) -> Result<Partial> {
+        let signed: Vec<(Sign, &Partial)> = terms.iter().map(|(s, _, p)| (*s, *p)).collect();
+        self.held(super::partial::total(ex, label, terms), || {
+            Partial::exact_sum(&signed)
+        })
     }
 
     /// Records a relation that differs; the checks go on, and [`Checks::stop`] reports it.
@@ -75,10 +153,14 @@ impl Checks {
 
     /// R54: every relation that differs, in one error in the canonical order of ADR 0014 G5;
     /// `Ok` when none does. Called once the relations between totals and parts of the year are
-    /// checked, before any output that reads them.
+    /// checked, before any output that reads them. When no relation differs and an amount
+    /// could not be shown, its deferred `FM-E008` ([`Checks::held`]).
     pub(crate) fn stop(&mut self) -> Result<()> {
         if self.found.is_empty() {
-            return Ok(());
+            return match self.deferred.take() {
+                Some(error) => Err(error),
+                None => Ok(()),
+            };
         }
         let mut found = crate::error::Found::new();
         for e in self.found.drain(..) {
@@ -100,7 +182,7 @@ impl Checks {
         right: Side,
         fix: &str,
     ) -> Result<()> {
-        self.compare(relation, left, right, fix, |l, r| l == r)
+        self.compare(relation, left, right, fix, std::cmp::Ordering::is_eq)
     }
 
     /// `part ≤ whole`: an "of which" part or an amount beyond one year within its aggregate.
@@ -111,7 +193,7 @@ impl Checks {
         whole: Side,
         fix: &str,
     ) -> Result<()> {
-        self.compare(relation, part, whole, fix, |p, w| p <= w)
+        self.compare(relation, part, whole, fix, std::cmp::Ordering::is_le)
     }
 
     /// Records `relation` as not checked, for a relation without inputs in this year.
@@ -131,12 +213,12 @@ impl Checks {
         left: Side,
         right: Side,
         fix: &str,
-        holds: impl Fn(Decimal, Decimal) -> bool,
+        holds: impl Fn(std::cmp::Ordering) -> bool,
     ) -> Result<()> {
-        match (left.value, right.value) {
+        match (&left.exact, &right.exact) {
             (Some(l), Some(r)) => {
-                if !holds(l, r) {
-                    let error = self.error(&left, l, &right, r, fix)?;
+                if !holds(l.compare(r)) {
+                    let error = self.error(&left, &right, fix)?;
                     self.refuse(error);
                     return Ok(());
                 }
@@ -147,22 +229,24 @@ impl Checks {
         Ok(())
     }
 
-    /// `FM-E026` naming both sides by their pointers, with both amounts and the difference.
-    pub(crate) fn error(
-        &self,
-        left: &Side,
-        l: Decimal,
-        right: &Side,
-        r: Decimal,
-        fix: &str,
-    ) -> Result<FairmarkError> {
+    /// `FM-E026` naming both sides by their pointers, with both amounts and the difference,
+    /// each written exactly, with every digit ([`Exact::decimal_text`]): the difference is
+    /// never shown as 0 when the sides differ, and an amount beyond the range of a decimal
+    /// is still a refusal with the pointers of both sides, never `FM-E008`. A side that is
+    /// not known is an internal error: the callers refuse only sides they hold.
+    pub(crate) fn error(&self, left: &Side, right: &Side, fix: &str) -> Result<FairmarkError> {
+        let (Some(l), Some(r)) = (&left.exact, &right.exact) else {
+            return Err(FairmarkError::Internal(
+                "statements: a relation refused with a side that is not known",
+            ));
+        };
         Ok(FairmarkError::StatementsDoNotReconcile(Box::new(
             Reconciliation {
                 left_name: format!("{} ({}, {})", left.name, quoted(&left.pointers), self.year),
-                left: l,
+                left: l.decimal_text(),
                 right_name: format!("{} ({})", right.name, quoted(&right.pointers)),
-                right: r,
-                difference: num::sub(l, r)?,
+                right: r.decimal_text(),
+                difference: l.sub(r).decimal_text(),
                 fix: fix.to_owned(),
                 pointers: left
                     .pointers
@@ -200,10 +284,10 @@ pub(crate) fn given_or_derived(
     checks.equal(
         relation,
         Side::new(name.to_owned(), vec![given.1.clone()], given.0),
-        Side::new(
+        Side::of(
             format!("{name} derived by {}", by.formulas),
             components.clone(),
-            derived.value(),
+            derived,
         ),
         by.fix,
     )?;
@@ -226,38 +310,13 @@ fn quoted(pointers: &[String]) -> String {
         .join(", ")
 }
 
-/// The sum of the values given, `None` when a term is missing.
-pub(crate) fn sum_all(values: &[Option<Decimal>]) -> Result<Option<Decimal>> {
-    let mut total = Decimal::ZERO;
-    for v in values {
-        match v {
-            Some(v) => total = num::add(total, *v)?,
-            None => return Ok(None),
-        }
-    }
-    Ok(Some(total))
-}
-
-/// `Σ sign × value`, `None` when a term is missing.
-pub(crate) fn signed_sum(terms: &[(i8, Option<Decimal>)]) -> Result<Option<Decimal>> {
-    let mut total = Decimal::ZERO;
-    for (sign, v) in terms {
-        let Some(v) = v else { return Ok(None) };
-        total = if *sign < 0 {
-            num::sub(total, *v)?
-        } else {
-            num::add(total, *v)?
-        };
-    }
-    Ok(Some(total))
-}
-
 /// An amount read from items the user gave, with the pointers of those items. A side of a
 /// relation is built only from items given: never from a default or from a line inferred from
 /// another one (review of PR 1), so `FM-E026` always names amounts the user wrote.
 #[derive(Clone)]
 struct Read {
-    value: Option<Decimal>,
+    /// The exact amount: an item as given, or the exact sum of items given.
+    value: Option<Exact>,
     /// The pointers of the items read, or of the items needed when one is missing.
     pointers: Vec<String>,
 }
@@ -265,18 +324,34 @@ struct Read {
 impl Read {
     fn item(pointer: String, value: Option<Decimal>) -> Self {
         Self {
-            value,
+            value: value.map(Exact::of),
             pointers: vec![pointer],
         }
     }
 
-    /// The signed sum of `terms`; missing when a term is missing.
-    fn sum(terms: &[(i8, &Read)]) -> Result<Self> {
-        let values: Vec<(i8, Option<Decimal>)> = terms.iter().map(|(s, r)| (*s, r.value)).collect();
-        Ok(Self {
-            value: signed_sum(&values)?,
+    /// The signed sum of `terms`, exact; missing when a term is missing.
+    fn sum(terms: &[(i8, &Read)]) -> Self {
+        let mut total = Some(Exact::zero());
+        for (sign, term) in terms {
+            total = match (total, &term.value) {
+                (Some(t), Some(v)) if *sign < 0 => Some(t.sub(v)),
+                (Some(t), Some(v)) => Some(t.add(v)),
+                _ => None,
+            };
+        }
+        Self {
+            value: total,
             pointers: terms.iter().flat_map(|(_, r)| r.pointers.clone()).collect(),
-        })
+        }
+    }
+
+    /// The exact sum of amounts given; missing when one is missing.
+    fn all(values: &[Option<Decimal>], pointers: Vec<String>) -> Self {
+        let given: Option<Vec<Decimal>> = values.iter().copied().collect();
+        Self {
+            value: given.map(Exact::sum),
+            pointers,
+        }
     }
 
     /// `self` when given, else `derived` (a total given prevails over its components).
@@ -289,28 +364,34 @@ impl Read {
     }
 
     fn side(&self, name: impl Into<String>) -> Side {
-        Side::new(name, self.pointers.clone(), self.value)
+        Side {
+            name: name.into(),
+            pointers: self.pointers.clone(),
+            exact: self.value.clone(),
+        }
     }
 }
 
 /// The sum of the "of which" parts given, with their pointers; `None` when none is given
 /// (nothing to check).
-fn given_parts(parts: &[(String, Option<Decimal>)]) -> Result<Read> {
-    let mut total = None;
+fn given_parts(parts: &[(String, Option<Decimal>)]) -> Read {
+    let mut given = Vec::new();
     let mut pointers = Vec::new();
     for (pointer, v) in parts {
         if let Some(v) = v {
-            total = Some(num::add(total.unwrap_or(Decimal::ZERO), *v)?);
+            given.push(*v);
             pointers.push(pointer.clone());
         }
     }
+    // The exact sum of the parts given.
+    let total = (!given.is_empty()).then(|| Exact::sum(given));
     if pointers.is_empty() {
         pointers = parts.iter().map(|(p, _)| p.clone()).collect();
     }
-    Ok(Read {
+    Read {
         value: total,
         pointers,
-    })
+    }
 }
 
 const FIX_TOTAL: &str = "correct the total or the amount that differs among its components, or \
@@ -391,7 +472,7 @@ fn totals_of_b_c_and_equity(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -
         let derived = Read::sum(&[
             (1, &item(&format!("{key}/gross"), n.gross)),
             (-1, &item(&format!("{key}/accumulated"), n.accumulated)),
-        ])?;
+        ]);
         let relation = if key == "intangible_assets" {
             "intangible_assets_net"
         } else {
@@ -408,7 +489,7 @@ fn totals_of_b_c_and_equity(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -
     let b1 = net_of("intangible_assets", bs.intangible_assets.as_deref(), "B.I")?;
     let b2 = net_of("tangible_assets", bs.tangible_assets.as_deref(), "B.II")?;
     let b3 = item("financial_fixed_assets", bs.financial_fixed_assets);
-    let b = Read::sum(&[(1, &b1), (1, &b2), (1, &b3)])?;
+    let b = Read::sum(&[(1, &b1), (1, &b2), (1, &b3)]);
     let b_given = item("fixed_assets", bs.fixed_assets);
     c.equal(
         "fixed_assets_total",
@@ -425,7 +506,7 @@ fn totals_of_b_c_and_equity(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -
             &item("current_financial_assets", bs.current_financial_assets),
         ),
         (1, &item("cash", bs.cash)),
-    ])?;
+    ]);
     let c_given = item("current_assets", bs.current_assets);
     c.equal(
         "current_assets_total",
@@ -435,13 +516,13 @@ fn totals_of_b_c_and_equity(c: &mut Checks, bs: &StatutoryBalanceSheet, p: At) -
     )?;
     let eq = bs.equity.clone().unwrap_or_default();
     let eq_total = item("equity/total", eq.total);
-    let eq_parts = Read {
-        value: sum_all(&equity_parts(&eq))?,
-        pointers: EQUITY_PARTS
+    let eq_parts = Read::all(
+        &equity_parts(&eq),
+        EQUITY_PARTS
             .iter()
             .map(|k| p(&format!("equity/{k}")))
             .collect(),
-    };
+    );
     c.equal(
         "equity_total",
         eq_total.side("total equity A"),
@@ -498,7 +579,7 @@ fn balance(c: &mut Checks, bs: &StatutoryBalanceSheet, t: Totals, p: At) -> Resu
         (1, &t.b_given.or(t.b)),
         (1, &t.c_given.or(t.cc)),
         (1, &d),
-    ])?;
+    ]);
     let ta_given = item("total_assets", bs.total_assets);
     c.equal(
         "total_assets_total",
@@ -529,7 +610,7 @@ fn balance(c: &mut Checks, bs: &StatutoryBalanceSheet, t: Totals, p: At) -> Resu
             &item("payables/total", bs.payables.as_ref().and_then(|n| n.total)),
         ),
         (1, &e),
-    ])?;
+    ]);
     let tl_given = item(
         "total_liabilities_and_equity",
         bs.total_liabilities_and_equity,
@@ -581,7 +662,7 @@ fn parts_of_receivables_and_payables(
                 p("receivables/prepayments_and_accrued_income"),
                 receivables.prepayments_and_accrued_income,
             ),
-        ])?
+        ])
         .side("the \"of which\" parts of receivables"),
         rec_total.side("receivables C.II"),
         FIX_PART,
@@ -605,7 +686,7 @@ fn parts_of_receivables_and_payables(
                 p("payables/accruals_and_deferred_income"),
                 payables.accruals_and_deferred_income,
             ),
-        ])?
+        ])
         .side("the \"of which\" parts of payables"),
         pay_total.side("payables D"),
         FIX_PART,
@@ -707,7 +788,7 @@ fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> Strin
         );
         if let Some(t) = payables.total {
             if *v > t {
-                let error = c.error(&line, *v, &total, t, FIX_PART)?;
+                let error = c.error(&line, &total, FIX_PART)?;
                 c.refuse(error);
             }
             status = CheckStatus::Reconciled;
@@ -719,18 +800,15 @@ fn group_payables(c: &mut Checks, payables: &Payables, p: &dyn Fn(&str) -> Strin
         .collect();
     // The lines are distinct items of D (art. 2424), so their sum is within the total too
     // (R25 as amended on 2026-12-19).
-    if let (Some(t), [_, _, ..]) = (payables.total, lines.as_slice()) {
-        let mut sum = Decimal::ZERO;
-        for (_, v) in &lines {
-            sum = num::add(sum, *v)?;
-        }
-        if sum > t {
-            let side = Side::new(
-                "the payables to group companies D.9 to D.11-bis",
-                pointers.clone(),
-                Some(sum),
-            );
-            let error = c.error(&side, sum, &total, t, FIX_PART)?;
+    if let (Some(_), [_, _, ..]) = (payables.total, lines.as_slice()) {
+        // The exact sum of the lines, compared exactly.
+        let side = Read::all(
+            &lines.iter().map(|(_, v)| Some(*v)).collect::<Vec<_>>(),
+            pointers.clone(),
+        )
+        .side("the payables to group companies D.9 to D.11-bis");
+        if side.exceeds(&total) {
+            let error = c.error(&side, &total, FIX_PART)?;
             c.refuse(error);
         }
     }
@@ -791,7 +869,7 @@ pub(crate) fn income_statement(
             1,
             &item("other_revenue_and_income", is.other_revenue_and_income),
         ),
-    ])?;
+    ]);
     let a_given = item("value_of_production", is.value_of_production);
     c.equal(
         "value_of_production_total",
@@ -816,7 +894,7 @@ pub(crate) fn income_statement(
                 b10.write_downs_of_fixed_assets,
             ),
         ),
-    ])?;
+    ]);
     let ac_given = b10i(
         "value_adjustments_of_fixed_assets",
         b10.value_adjustments_of_fixed_assets,
@@ -859,7 +937,7 @@ pub(crate) fn income_statement(
             1,
             &b10i("write_downs_of_receivables", b10.write_downs_of_receivables),
         ),
-    ])?;
+    ]);
     let b10_given = b10i("total", b10.total);
     c.equal(
         "depreciation_and_write_downs_total",
@@ -889,7 +967,7 @@ pub(crate) fn income_statement(
             1,
             &item("other_operating_expenses", is.other_operating_expenses),
         ),
-    ])?;
+    ]);
     let b_given = item("costs_of_production", is.costs_of_production);
     c.equal(
         "costs_of_production_total",
@@ -897,7 +975,7 @@ pub(crate) fn income_statement(
         b_der.side("B6 + … + B14"),
         FIX_TOTAL,
     )?;
-    let diff = Read::sum(&[(1, &a_given.or(a_der)), (-1, &b_given.or(b_der))])?;
+    let diff = Read::sum(&[(1, &a_given.or(a_der)), (-1, &b_given.or(b_der))]);
     let diff_given = item(
         "difference_between_value_and_costs_of_production",
         is.difference_between_value_and_costs_of_production,
@@ -927,8 +1005,8 @@ pub(crate) fn income_statement(
                 is.interest_and_other_financial_charges,
             ),
         ),
-        (1, &exchange_gains_and_losses(is, &p)?),
-    ])?;
+        (1, &exchange_gains_and_losses(is, &p)),
+    ]);
     let c_given = item(
         "financial_income_and_charges",
         is.financial_income_and_charges,
@@ -954,7 +1032,7 @@ pub(crate) fn income_statement(
                 is.write_downs_of_financial_assets,
             ),
         ),
-    ])?;
+    ]);
     let d_given = item(
         "value_adjustments_of_financial_assets",
         is.value_adjustments_of_financial_assets,
@@ -969,7 +1047,7 @@ pub(crate) fn income_statement(
         (1, &diff_given.or(diff)),
         (1, &c_given.or(c_der)),
         (1, &d_given.or(d_der)),
-    ])?;
+    ]);
     let pbt_given = item("profit_before_tax", is.profit_before_tax);
     c.equal(
         "profit_before_tax_total",
@@ -980,7 +1058,7 @@ pub(crate) fn income_statement(
     let net = Read::sum(&[
         (1, &pbt_given.or(pbt_der)),
         (-1, &item("income_taxes", is.income_taxes)),
-    ])?;
+    ]);
     c.equal(
         "profit_or_loss_for_the_year_total",
         item(
@@ -996,36 +1074,34 @@ pub(crate) fn income_statement(
 
 /// C17-bis as read by the relations (R53): as given, or the exchange gains less the exchange
 /// losses when it is not given and both are, as every other total derived from its parts.
-fn exchange_gains_and_losses(
-    is: &StatutoryIncomeStatement,
-    p: &dyn Fn(&str) -> String,
-) -> Result<Read> {
+fn exchange_gains_and_losses(is: &StatutoryIncomeStatement, p: &dyn Fn(&str) -> String) -> Read {
     let given = Read::item(p("exchange_gains_and_losses"), is.exchange_gains_and_losses);
     let parts = Read::sum(&[
         (1, &Read::item(p("exchange_gains"), is.exchange_gains)),
         (-1, &Read::item(p("exchange_losses"), is.exchange_losses)),
-    ])?;
-    Ok(if parts.value.is_some() {
+    ]);
+    if parts.value.is_some() {
         given.or(parts)
     } else {
         given
-    })
+    }
 }
 
 /// The id of the relation of R35, listed only for a year that gives a part.
 pub(crate) const EXCHANGE_PARTS: &str = "exchange_gains_and_losses_of_which";
 
 /// The exchange gains and losses of C17-bis (R35), as known for the year.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub(crate) enum ExchangeParts {
     /// No part given.
     None,
     /// One part given without C17-bis or the other part: not used; its pointer.
     Alone(String),
-    /// Both parts known: given, or one derived from C17-bis and the other (its field and value).
+    /// Both parts known: given, or one derived from C17-bis and the other (its field and the
+    /// value shown). A part derived keeps its exact value beside the value shown (R64).
     Known {
-        gains: Decimal,
-        losses: Decimal,
+        gains: Partial,
+        losses: Partial,
         derived: Option<(&'static str, Decimal)>,
     },
 }
@@ -1049,7 +1125,7 @@ pub(crate) fn exchange_parts(
     let parts = Read::sum(&[
         (1, &Read::item(p("exchange_gains"), gains)),
         (-1, &Read::item(p("exchange_losses"), losses)),
-    ])?;
+    ]);
     if gains.is_some() || losses.is_some() {
         c.equal(
         EXCHANGE_PARTS,
@@ -1065,42 +1141,46 @@ pub(crate) fn exchange_parts(
             // given (R53, decision L3 of 2026-12-23, which replaces the reading of 2026-12-19).
             let derived = match net {
                 Some(_) => None,
-                None => Some(("exchange_gains_and_losses", num::sub(g, l)?)),
+                None => Partial::difference(g, l)?
+                    .value()
+                    .map(|v| ("exchange_gains_and_losses", v)),
             };
             return Ok(ExchangeParts::Known {
-                gains: g,
-                losses: l,
+                gains: Partial::Known(g),
+                losses: Partial::Known(l),
                 derived,
             });
         }
         (Some(g), None, Some(n)) => (
             "exchange_losses",
-            num::sub(g, n)?,
+            Partial::difference(g, n)?,
             [p("exchange_gains"), p("exchange_gains_and_losses")],
         ),
         (None, Some(l), Some(n)) => (
             "exchange_gains",
-            num::add(n, l)?,
+            Partial::plus_all(&[Partial::Known(n), Partial::Known(l)])?,
             [p("exchange_gains_and_losses"), p("exchange_losses")],
         ),
         (Some(_), None, None) => return Ok(ExchangeParts::Alone(p("exchange_gains"))),
         (None, Some(_), None) => return Ok(ExchangeParts::Alone(p("exchange_losses"))),
         (None, None, _) => return Ok(ExchangeParts::None),
     };
-    let (field, value, read) = derived;
+    // The part derived: its exact value, and the value shown, the exact one rounded once. An
+    // exact value that is not zero has at most 28 decimal places, so it never rounds to 0 and
+    // the value shown has its sign.
+    let (field, part, read) = derived;
+    let value = part.value().unwrap_or_default();
     if value.is_sign_negative() && !value.is_zero() {
         let error = c.error(
-            &Side::new(
+            &Side::of(
                 format!(
                     "{} derived from the two amounts given",
                     field.replace('_', " ")
                 ),
                 read.to_vec(),
-                Some(value),
+                &part,
             ),
-            value,
             &Side::new("zero", Vec::new(), Some(Decimal::ZERO)),
-            Decimal::ZERO,
             "exchange gains and exchange losses are zero or more (R35): correct C17-bis or the \
              part given",
         )?;
@@ -1108,14 +1188,40 @@ pub(crate) fn exchange_parts(
         c.refuse(error);
         return Ok(ExchangeParts::None);
     }
+    let given = |v: Option<Decimal>| Partial::Known(v.unwrap_or_default());
     let (g, l) = if field == "exchange_losses" {
-        (gains.unwrap_or_default(), value)
+        (given(gains), part)
     } else {
-        (value, losses.unwrap_or_default())
+        (part, given(losses))
     };
     Ok(ExchangeParts::Known {
         gains: g,
         losses: l,
         derived: Some((field, value)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `Checks::held` defers only the `FM-E008` of an amount that no decimal can show; any
+    /// other error is returned at once, even when an exact value exists, and nothing is
+    /// deferred (mutation run of 4198f24).
+    #[test]
+    fn only_an_amount_beyond_the_range_is_held() {
+        let mut checks = Checks::new("2024");
+        let held = checks.held(Err(FairmarkError::Overflow("addition")), || {
+            Some(Exact::one())
+        });
+        assert!(matches!(held, Ok(Partial::Beyond(_))), "{held:?}");
+        assert_eq!(checks.stop().unwrap_err().code(), "FM-E008");
+
+        let mut checks = Checks::new("2024");
+        let refused = checks.held(Err(FairmarkError::invalid("not a range error")), || {
+            Some(Exact::one())
+        });
+        assert_eq!(refused.unwrap_err().code(), "FM-E001");
+        assert!(checks.stop().is_ok());
+    }
 }

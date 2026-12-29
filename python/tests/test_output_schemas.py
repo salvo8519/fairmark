@@ -159,7 +159,7 @@ def test_numeric_looking_text_stays_text() -> None:
     # The technique version of a DCF terminal value is text (it was a Decimal before #265).
     dcf = case_of(GOLDEN / "dcf.fcff" / "bridge-every-line.yaml")
     terminal = fm.run("dcf.fcff", dcf["input"]).value["terminal"]
-    assert terminal["technique_version"] == "2" and isinstance(terminal["technique"], str)
+    assert terminal["technique_version"] == "3" and isinstance(terminal["technique"], str)
 
 
 def test_inner_input_and_value_are_decoded_by_the_inner_methods_schemas() -> None:

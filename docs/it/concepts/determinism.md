@@ -1,6 +1,6 @@
 ---
 source: concepts/determinism.md
-source_hash: 5a58d6b8d884
+source_hash: 5d37a2f4bb71
 ---
 # Il contratto di determinismo
 
@@ -93,20 +93,24 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   volta, con le metà alla cifra pari, ad al massimo 28 cifre decimali; con Actual/Actual (ISDA) a
   cavallo di più anni le due frazioni e gli anni interi sono sommati in modo esatto prima di
   quell'unico arrotondamento.
-- **Totali.** I totali che l'explain mostra riga per riga sono la somma esatta dei valori
-  mostrati nelle loro righe, arrotondata una sola volta, con le metà alla cifra pari (la regola
-  dei totali, decisione del maintainer del 2026-12-25), in `dcf.fcff` (dalla versione 7),
-  `dcf.fcfe` (dalla versione 5), `dcf.free_cash_flows` (versione 5), nei metodi `ratios.*`
-  (`ratios.debt_service`
-  versione 6, gli altri versione 5), in `tvm.npv` (versione 5), `tvm.xnpv` (versione 4),
-  `tvm.present_value` (versione 4), `tvm.profitability_index` e `tvm.equivalent_annual_annuity`.
-  Chi somma in modo esatto le righe mostrate e arrotonda una sola volta ottiene le stesse cifre;
-  nessuna somma parziale è arrotondata, e nessuna può uscire dall'intervallo dei decimali quando
-  il totale vi rientra. In un DCF questi totali sono il valore attuale dei flussi espliciti, il
+- **Totali e formule.** Ogni totale che l'explain mostra riga per riga e ogni formula chiusa
+  seguono una sola regola (ADR 0019, decisione 8; decisioni del maintainer del 2026-12-25 e del
+  2026-12-26). Un totale che l'explain mostra riga per riga è la somma esatta dei valori mostrati
+  nelle sue righe, arrotondata una sola volta, con le metà alla cifra pari (la regola dei
+  totali): chi somma in modo esatto le righe mostrate e arrotonda una sola volta ottiene le
+  stesse cifre, e nessuna somma parziale è arrotondata né può uscire dall'intervallo dei decimali
+  quando il totale vi rientra. Una formula chiusa, come CF_{N+1} / (r − g) o
+  (1 + r) / (1 + i) − 1, è calcolata in modo esatto dai valori che il suo passaggio scrive e
+  arrotondata una sola volta: nessun operando è arrotondato prima. Un passaggio di una sola
+  operazione è già arrotondato una sola volta, perché addizione, sottrazione, moltiplicazione e
+  divisione del tipo decimale sono arrotondate correttamente. Così ognuno di questi passaggi si
+  può ricalcolare da ciò che scrive. Ogni metodo nomina i suoi totali e le sue formule chiuse in
+  `explain.conventions`. In un DCF i totali sono il valore attuale dei flussi espliciti, il
   value of operations, il totale delle attività non operative, l'enterprise value, la posizione
   finanziaria netta, i totali dei debt-like items e delle partecipazioni di minoranza e l'equity
   value, e in ogni periodo l'EBIT dopo le imposte, le rettifiche, il FCFF, gli interessi dopo le
-  imposte e il FCFE (SPEC-0001 R56); nei metodi degli indici i margini, la somma di capitale
+  imposte e il FCFE (SPEC-0001 R56); il valore terminale di una tecnica annidata segue la regola
+  della sua tecnica (SPEC-0006 R11, R12); nei metodi degli indici i margini, la somma di capitale
   proprio e passività non correnti, la posizione finanziaria netta, il valore attuale dei CFADS e
   l'headroom di un covenant, il valore verificato come mostrato meno la soglia o il contrario
   (SPEC-0007 R17); nel valore temporale del denaro il valore attuale netto di `tvm.npv`,
@@ -116,11 +120,10 @@ sola volta a un decimale (ADR 0019). La garanzia dipende dall'operazione:
   valore attuale netto, quindi `npv_at_irr` è il `npv` di `tvm.npv` al tasso restituito. Ogni
   totale è un passaggio che scrive le sue righe: il valore attuale dei flussi espliciti è la
   somma esatta dei valori attuali dei periodi mostrati, e il value of operations la somma esatta
-  di quel valore e del valore attuale del valore terminale. La regola non raggiunge ancora i
-  totali di una tecnica di valore terminale (per esempio il totale delle attività di
-  `tv.liquidation`, anche quando è annidata in un DCF), le formule chiuse di `tv.gordon` e
-  `tv.h_model`, né i totali degli altri metodi non nominati qui: seguono la loro aritmetica
-  finché la issue #561 non estende loro la regola.
+  di quel valore e del valore attuale del valore terminale. La stessa regola vale nelle tecniche
+  di valore terminale, nei finanziamenti, nel costo del capitale, nella proiezione di una serie
+  e nei prospetti riclassificati (issue #561): ogni pagina di metodologia elenca i totali e le
+  formule del suo metodo.
 - **Somme di valori esatti.** Una somma usata per calcolare un altro risultato, non mostrata
   come totale delle sue righe, è la somma esatta dei valori esatti dei suoi termini, arrotondata
   una sola volta: le somme che mostrano `tvm.mirr` (versione 4), `tvm.xmirr` e

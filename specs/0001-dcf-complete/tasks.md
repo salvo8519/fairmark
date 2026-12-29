@@ -457,3 +457,11 @@ Done in pull request #555 with SPEC-0007, amendment of 2026-12-24; tier: numeric
   `dcf.free_cash_flows` version 5, `uv run just generate` [R56, Decisions 34, 35]
 - [x] T33 The "Totals" bullet of `docs/en/concepts/determinism.md`, the migration guide, the
   methodology pages and the release note in English and Italian [R56]
+
+## Amendment of 2026-12-26 (issue #561)
+- [x] T34 Tests first: AC53 in `crates/fairmark-core/tests/exact_values.rs`, failing on the
+  versions before [AC53]
+- [x] T35 `num::linear_step`, `num::grown`, the exact implied growth, the flow at t = 0 of an
+  acquisition with `num::total`, the conventions; `dcf.fcff` 9, `dcf.fcfe` 7;
+  `uv run just generate` [R57]
+- [x] T36 Methodology pages, migration guide and release notes in English and Italian [R57]

@@ -786,10 +786,31 @@ def test_a_changed_full_adapter_matrix_line_fails_the_readiness(
     tmp_path: Path, line: str, found: str
 ) -> None:
     action = tmp_path / "action.yml"
+    sample = f'        FAIRMARK_FULL_LOAN_SAMPLE: "{release.FULL_ADAPTER_MATRIX_EXPRESSION}"\n'
     action.write_text(
         "runs:\n  using: composite\n  steps:\n    - run: uv run pytest\n      shell: bash\n"
-        "      env:\n        OTHER: '1'\n" + line.replace("      F", "        F"),
+        "      env:\n        OTHER: '1'\n" + sample + line.replace("      F", "        F"),
         encoding="utf-8",
     )
     gaps = release.full_adapter_matrix_gaps(action)
     assert gaps == [f"action.yml: FAIRMARK_FULL_ADAPTER_MATRIX is {found}, not the full matrix"]
+
+
+@pytest.mark.parametrize(
+    ("line", "found"),
+    [("        FAIRMARK_FULL_LOAN_SAMPLE: '1'\n", "'1'"), ("", "None")],
+)
+def test_a_changed_full_loan_sample_line_fails_the_readiness(
+    tmp_path: Path, line: str, found: str
+) -> None:
+    """The full sample of the round trip of SPEC-0009 AC3 is required where the full adapter
+    matrix is: the same step, the same expression (security review of pull request #570)."""
+    action = tmp_path / "action.yml"
+    matrix = f'        FAIRMARK_FULL_ADAPTER_MATRIX: "{release.FULL_ADAPTER_MATRIX_EXPRESSION}"\n'
+    action.write_text(
+        "runs:\n  using: composite\n  steps:\n    - run: uv run pytest\n      shell: bash\n"
+        "      env:\n" + matrix + line,
+        encoding="utf-8",
+    )
+    gaps = release.full_adapter_matrix_gaps(action)
+    assert gaps == [f"action.yml: FAIRMARK_FULL_LOAN_SAMPLE is {found}, not the full sample"]

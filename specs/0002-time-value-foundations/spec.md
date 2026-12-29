@@ -193,3 +193,42 @@ owns `tvm.present_value` (R5) and `tvm.xnpv` (R6), and on the NPV of `tvm.npv` t
 ### Golden cases on `main`
 No golden file changes: every golden case gives the same digits under both sums
 (`cargo test --test golden`, 2026-12-26).
+
+## Amendment of 2026-12-26 — Exact perpetuity and Fisher relation (issue #561)
+
+Status: **Approved by the maintainer on 2026-12-25 and 2026-12-26** (issue #561). The text above
+stays Approved. Tier: numerical change. Commit scope: `core`.
+
+The rule, as decided by the maintainer on 2026-12-25 (ADR 0019 decision 8 and the totals rule
+of SPEC-0001 Decision 34): every closed formula is computed exactly and rounded once, and every
+total that the explain shows line by line is the exact sum of the values shown on its lines,
+rounded once, half to even, through the shared implementation (`num::total`,
+`wide::Exact::sum`, `num::once`, `rates::pow`), never a new one. A step of one decimal operation
+on the values it writes is already rounded once (the addition, subtraction, multiplication and
+division of `Decimal` are correctly rounded: `crates/fairmark-core/tests/wide.rs`); a chain of
+operations is computed exactly. Each step can be recomputed from what it writes.
+
+### Problem
+`tvm.perpetuity` computed r − g, and 1 + r for a perpetuity due, as decimals before the division
+and the product; `rates.real_nominal` rounded 1 + r, 1 + i and the quotient or the product
+before subtracting 1. The netting of the flows of `tvm.xirr` at one time, which had the same
+defect, was fixed in pull request #557 with `tvm.xmirr` (maintainer decision of 2026-12-26;
+SPEC-0016 R43), not here.
+
+### Requirements (EARS)
+- **R16** — THE ENGINE SHALL compute the present value of `tvm.perpetuity`, P / (r − g), and of
+  a perpetuity due, PV × (1 + r), and the rate of `rates.real_nominal`, (1 + r) / (1 + i) − 1 or
+  (1 + r) × (1 + i) − 1, each exactly from the values its step writes and rounded once, and name
+  them in `explain.conventions`.
+
+### Acceptance criteria (continued)
+- **AC13** (R16) — `crates/fairmark-core/tests/exact_values.rs`, expected values from Python
+  `fractions`: a perpetuity of 99009.097346 at 9.68852699735342935584 growing at
+  0.6547870483613493369278396455 is 10959.923343492605820372019842 (version 2: …843); the real
+  rate of 7.2870456175349983901442394065 at an inflation of 4.088609 is
+  0.6285483159611985102695529184 (version 2: …183).
+
+### Interfaces (changes)
+`tvm.perpetuity` 2 → 3, `rates.real_nominal` 2 → 3. No input or output field changes. No golden
+case changes. `tvm.npv`, `tvm.xnpv`, `tvm.present_value` and the capital budgeting indicators
+follow the totals rule by R15 above (pull request #557).

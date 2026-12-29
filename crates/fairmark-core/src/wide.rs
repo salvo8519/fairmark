@@ -383,6 +383,43 @@ fn pow10(n: u32) -> Wide {
 
 // ---------------------------------------------------------------- rational values
 
+/// `units` × 10^-places, with its sign, as canonical decimal text: no trailing zero, no sign
+/// for zero, never an exponent.
+fn units_text(mut units: Wide, places: u32, negative: bool) -> String {
+    // The decimal digits, 19 at a time.
+    const CHUNK: u64 = 10_000_000_000_000_000_000;
+    let mut chunks = Vec::new();
+    while !units.is_zero() {
+        let (rest, chunk) = units.div_rem_limb(CHUNK);
+        chunks.push(chunk);
+        units = rest;
+    }
+    let mut digits = String::new();
+    for (k, chunk) in chunks.iter().rev().enumerate() {
+        if k == 0 {
+            digits.push_str(&chunk.to_string());
+        } else {
+            digits.push_str(&format!("{chunk:019}"));
+        }
+    }
+    let places = places as usize;
+    if digits.len() <= places {
+        digits = format!("{digits:0>width$}", width = places + 1);
+    }
+    let (whole, fraction) = digits.split_at(digits.len() - places);
+    let fraction = fraction.trim_end_matches('0');
+    let unsigned = if fraction.is_empty() {
+        whole.to_owned()
+    } else {
+        format!("{whole}.{fraction}")
+    };
+    if negative && unsigned != "0" {
+        format!("-{unsigned}")
+    } else {
+        unsigned
+    }
+}
+
 /// The largest mantissa of a `Decimal`: 2^96 − 1.
 const MAX_MANTISSA: u128 = (1 << 96) - 1;
 
@@ -415,6 +452,65 @@ pub(crate) struct Exact {
 impl PartialEq for Exact {
     fn eq(&self, other: &Self) -> bool {
         self.compare(other) == Ordering::Equal
+    }
+}
+
+/// An exact sum of decimals kept as it grows, one term at a time, each with its sign: the
+/// integer of the sum at one scale, so that adding a term costs one pass over a few limbs and
+/// the sum is never rounded ([`Exact::sum`]; the outstanding balance of a loan, SPEC-0009 R35).
+/// The value is read with [`RunningSum::exact`] and rounded once by [`Exact::round`].
+#[derive(Debug, Clone)]
+pub(crate) struct RunningSum {
+    scale: u32,
+    positive: Wide,
+    negative: Wide,
+}
+
+impl RunningSum {
+    /// An empty sum (zero) whose terms have at most `scale` decimal places; a term with more
+    /// places is not exact at it ([`RunningSum::add`]).
+    pub(crate) fn at_scale(scale: u32) -> Self {
+        Self {
+            scale,
+            positive: Wide::default(),
+            negative: Wide::default(),
+        }
+    }
+
+    /// An empty sum for any decimal: at the largest scale of a decimal, 28.
+    pub(crate) fn new() -> Self {
+        Self::at_scale(Decimal::MAX_SCALE)
+    }
+
+    /// Adds `term` exactly. Its scale is at most the scale of the sum (any decimal for
+    /// [`RunningSum::new`]).
+    pub(crate) fn add(&mut self, term: Decimal) {
+        let (is_negative, mantissa, own) = Wide::from_decimal(term);
+        debug_assert!(
+            own <= self.scale,
+            "a term of scale {own} added to a sum of scale {}",
+            self.scale
+        );
+        let aligned = mantissa.mul(&pow10(self.scale.saturating_sub(own)));
+        if is_negative {
+            self.negative = self.negative.add(&aligned);
+        } else {
+            self.positive = self.positive.add(&aligned);
+        }
+    }
+
+    /// The exact value of the sum.
+    pub(crate) fn exact(&self) -> Exact {
+        match self.positive.checked_sub(&self.negative) {
+            Some(difference) => Exact::new(false, difference, pow10(self.scale)),
+            None => Exact::new(
+                true,
+                self.negative
+                    .checked_sub(&self.positive)
+                    .unwrap_or_default(),
+                pow10(self.scale),
+            ),
+        }
     }
 }
 
@@ -469,24 +565,16 @@ impl Exact {
     pub(crate) fn sum(terms: impl IntoIterator<Item = Decimal>) -> Self {
         let terms: Vec<Decimal> = terms.into_iter().collect();
         let scale = terms.iter().map(|t| t.scale()).max().unwrap_or(0);
-        let (mut positive, mut negative) = (Wide::default(), Wide::default());
-        for t in &terms {
-            let (is_negative, mantissa, own) = Wide::from_decimal(*t);
-            let aligned = mantissa.mul(&pow10(scale - own));
-            if is_negative {
-                negative = negative.add(&aligned);
-            } else {
-                positive = positive.add(&aligned);
-            }
+        let mut sum = RunningSum::at_scale(scale);
+        for t in terms {
+            sum.add(t);
         }
-        match positive.checked_sub(&negative) {
-            Some(difference) => Self::new(false, difference, pow10(scale)),
-            None => Self::new(
-                true,
-                negative.checked_sub(&positive).unwrap_or_default(),
-                pow10(scale),
-            ),
-        }
+        sum.exact()
+    }
+
+    /// The number 0.
+    pub(crate) fn zero() -> Self {
+        Self::new(false, Wide::default(), Wide::from_u64(1))
     }
 
     /// The number 1.
@@ -627,6 +715,100 @@ impl Exact {
     /// The result has one representation: no trailing zero, and zero has no sign.
     pub(crate) fn round(&self) -> Rounded {
         round_ratio(self.negative, &self.numerator, &self.denominator)
+    }
+
+    /// The value in the arithmetic `T`, for a value with at most 112 decimal places (a sum or
+    /// a product of a few decimals): built from its whole number of units of 10^-(28 q), the
+    /// fewest q from 2 to 4 that hold it, in limbs of 28 digits added from the top, so the fixed
+    /// width forms it without a cancellation and keeps a tight bound, whatever cancellation
+    /// produced the exact value. `None` for a value with more decimal places.
+    pub(crate) fn in_arithmetic<T: Rational>(&self) -> Option<T> {
+        const LIMB_DIGITS: u32 = 28;
+        let (places, mut units) = (2..=4).find_map(|q| {
+            let (units, remainder) = self
+                .numerator
+                .mul(&pow10(q * LIMB_DIGITS))
+                .div_rem(&self.denominator)?;
+            remainder.is_zero().then_some((q, units))
+        })?;
+        let limb = pow10(LIMB_DIGITS);
+        let limb_value = T::of(Decimal::from_i128_with_scale(10_i128.pow(LIMB_DIGITS), 0));
+        let mut limbs = Vec::new();
+        while !units.is_zero() {
+            let (rest, digits) = units.div_rem(&limb)?;
+            // Below 10^28, so within 96 bits.
+            let digits = i128::try_from(digits.to_u128()?).ok()?;
+            limbs.push(Decimal::from_i128_with_scale(digits, 0));
+            units = rest;
+        }
+        let mut value = T::of(Decimal::ZERO);
+        for digits in limbs.iter().rev() {
+            value = value.mul(&limb_value).add(&T::of(*digits));
+        }
+        for _ in 0..places {
+            value = value.div(&limb_value)?;
+        }
+        Some(if self.negative {
+            T::of(Decimal::ZERO).sub(&value)
+        } else {
+            value
+        })
+    }
+
+    /// One unit of the decimal place `places`, 10^-places, exactly.
+    pub(crate) fn unit_of_place(places: u32) -> Self {
+        Self::new(false, Wide::from_u64(1), pow10(places))
+    }
+
+    /// The value rounded to `places` decimal places in one direction: up (towards +∞) or down
+    /// (towards −∞), exactly. A directed bound stays a bound after this rounding.
+    pub(crate) fn rounded_to(&self, places: u32, up: bool) -> Option<Self> {
+        let (quotient, remainder) = self
+            .numerator
+            .mul(&pow10(places))
+            .div_rem(&self.denominator)?;
+        // A value that has no more places is kept as it is: its digits are not lengthened.
+        if remainder.is_zero() {
+            return Some(self.clone());
+        }
+        // The value is not exact at `places`: its magnitude grows by one unit when the direction
+        // moves it away from zero, up for a positive value, down for a negative one.
+        let away = up != self.negative;
+        let magnitude = if away {
+            quotient.add(&Wide::from_u64(1))
+        } else {
+            quotient
+        };
+        Some(Self::new(self.negative, magnitude, pow10(places)))
+    }
+
+    /// The exact value as canonical decimal text (ADR 0019 C1), with every digit, whatever
+    /// its size: for a sum or a difference of decimals, which has at most 28 decimal places,
+    /// the text is the number itself, also beyond the range of a decimal. A value with more
+    /// decimal places than 28 (a quotient) is written to 28 places, rounded once, half to
+    /// even. No trailing zero, no sign for zero, never an exponent.
+    pub(crate) fn decimal_text(&self) -> String {
+        // The whole number of units of 10^-28, rounded once when the value has more places.
+        let scaled = self.numerator.mul(&pow10(Decimal::MAX_SCALE));
+        let Some((quotient, remainder)) = scaled.div_rem(&self.denominator) else {
+            return "0".to_owned();
+        };
+        let order = remainder.shl(1).cmp(&self.denominator);
+        let units = nearest(quotient, order, Tie::HalfEven);
+        units_text(units, Decimal::MAX_SCALE, self.negative)
+    }
+
+    /// The exact value as canonical decimal text with every digit, for a value with at most
+    /// `places` decimal places (an end of an interval of `loans.number_of_instalments`); `None`
+    /// for a value with more places. No trailing zero, no sign for zero, never an exponent.
+    pub(crate) fn exact_text(&self, places: u32) -> Option<String> {
+        let (units, remainder) = self
+            .numerator
+            .mul(&pow10(places))
+            .div_rem(&self.denominator)?;
+        remainder
+            .is_zero()
+            .then(|| units_text(units, places, self.negative))
     }
 
     /// The value rounded once to `places` decimal places, a tie decided by `tie`: a rounding

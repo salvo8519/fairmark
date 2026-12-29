@@ -687,10 +687,14 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
 /// "timing": "ordinary", "amortisation_type": "french"}' | target/release/fairmark run
 /// loans.amortisation_schedule --value-only`, keeping the largest P whose exit status is 0, then
 /// the same input with `"rounding": {"decimal_places": 0, "mode": "half_even"}` gives `FM-E008`.
+/// Since version 5 (issue #561) the total of the instalments is the exact sum of the rows rounded
+/// once, which a decimal no longer held for the principal found before
+/// (50080293103587675113970109883, whose rows rounded one addition at a time stayed below the
+/// limit); the bisection repeated with version 5 gives the principal below.
 #[test]
 fn d27_loans_a_rounded_schedule_beyond_the_range_names_the_rounding() {
     let mut input = json!({
-        "principal": "50080293103587675113970109883", "periodic_rate": "0.0001",
+        "principal": "50080293103587675113970108475", "periodic_rate": "0.0001",
         "number_of_instalments": 10000, "timing": "ordinary", "amortisation_type": "french"
     });
     assert!(run("loans.amortisation_schedule", &input.to_string()).is_ok());

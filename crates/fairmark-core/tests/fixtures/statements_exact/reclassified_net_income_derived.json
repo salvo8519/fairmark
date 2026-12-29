@@ -1,0 +1,16 @@
+{
+  "years": [
+    {
+      "label": "2024",
+      "date": "2024-12-31",
+      "reclassified": {
+        "income_statement": {
+          "profit_before_financing_and_taxes": "7000000000000000000000000000",
+          "non_recurring_result": "0.08",
+          "financing_result": "0.08",
+          "income_taxes": "0.14"
+        }
+      }
+    }
+  ]
+}

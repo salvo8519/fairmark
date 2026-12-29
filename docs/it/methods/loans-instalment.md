@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: fe485ed44606
+source_hash: edd5893a3b29
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -9,14 +9,17 @@ delle rate e dal momento di pagamento, con un balloon facoltativo rimborsato ins
 rata e un arrotondamento facoltativo della rata. Si usa per inserire un nuovo debito bancario
 in un business plan o per verificare la rata indicata da un finanziatore.
 
-Versione del metodo: 4. La versione 4 calcola la rata come un unico numero razionale esatto,
-$(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$ (diviso per $1 + i$ con rate anticipate; $(P - B) / n$
-con un tasso pari a zero), e la arrotonda una sola volta: a un decimale e, quando `rounding` è
-fornito, ai decimali scelti. La versione 3 divideva il capitale finanziato per il fattore di
-rendita arrotondato, e arrotondava di nuovo quel quoziente a 28 cifre. La rata può quindi
-variare nella sua ultima cifra, e una rata arrotondata di un'unità dell'ultima cifra scelta
-quando il suo valore esatto è vicino a una metà (per esempio 1,0099999999999999999999999999 in 2
-rate a tasso zero, arrotondata half up al centesimo: 0,50, dove la versione 3 dava 0,51).
+Versione del metodo: 5. La versione 5 calcola il totale pagato n × A + B, dalla rata restituita,
+ciascuno in modo esatto e arrotondato una sola volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 4 calcola la rata come un unico numero razionale esatto, $(P (1 + i)^n - B)\,i / ((1 + i)^n
+- 1)$ (diviso per $1 + i$ con rate anticipate; $(P - B) / n$ con un tasso pari a zero), e la
+arrotonda una sola volta: a un decimale e, quando `rounding` è fornito, ai decimali scelti. La
+versione 3 divideva il capitale finanziato per il fattore di rendita arrotondato, e arrotondava di
+nuovo quel quoziente a 28 cifre. La rata può quindi variare nella sua ultima cifra, e una rata
+arrotondata di un'unità dell'ultima cifra scelta quando il suo valore esatto è vicino a una metà
+(per esempio 1,0099999999999999999999999999 in 2 rate a tasso zero, arrotondata half up al
+centesimo: 0,50, dove la versione 3 dava 0,51).
 
 La versione 3 calcola il fattore di rendita, il valore attuale del balloon
 e, nella forma (a), la conversione del tasso ciascuno in modo esatto e arrotondato una sola
@@ -54,16 +57,22 @@ Il tasso si indica in una sola di due forme:
 
 - **Forma (a)**: un tasso annuo nominale (TAN) `rate` con la sua capitalizzazione
   `compounding` e la periodicità della rata `payment_frequency` ($p$ rate all'anno). Il tasso
-  periodico è il tasso equivalente con capitalizzazione pari alla periodicità della rata (come
-  lo calcola [`rates.convert`](rates-convert.md)), diviso $p$. Quando la capitalizzazione
+  periodico è il tasso per periodo di pagamento del tasso equivalente con capitalizzazione pari
+  alla periodicità della rata (come lo calcola [`rates.convert`](rates-convert.md)),
+  un'espressione esatta del tasso fornito arrotondata una sola volta. Quando la capitalizzazione
   coincide con la periodicità della rata è semplicemente `rate` / $p$: il 6% con
   capitalizzazione mensile e rate mensili dà lo 0,5% al mese. Quando la frequenza di
   capitalizzazione $m$ è un multiplo intero della periodicità della rata ($k = m / p$ periodi di
   capitalizzazione in un periodo di pagamento), il tasso periodico è $(1 + r/m)^{k} - 1$,
   calcolato in questa forma: il 5% con capitalizzazione trimestrale e rate semestrali dà
-  $(1 + 0.05/4)^2 - 1 = 0.02515625$. Un tasso periodico sotto la precisione dei decimali, per
-  un tasso entro circa $p \times 10^{-28} / 2$ da zero, vale 0, il suo limite, e il suo
-  passaggio lo dichiara: `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. Il
+  $(1 + 0.05/4)^2 - 1 = 0.02515625$. Altrimenti è $(1 + r/m)^{m/p} - 1$, o $e^{r/p} - 1$ per la
+  capitalizzazione continua, mai il tasso annuo equivalente diviso $p$ e mai un tasso ricavato
+  dalla crescita su un anno così come arrotondata (issue #561): 1000 al −64,5 a
+  capitalizzazione continua con rate mensili hanno il tasso periodico
+  $e^{-64.5/12} - 1 = -0.9953690812664667539073125737$. Un tasso periodico sotto la precisione dei
+  decimali, per un tasso entro circa $p \times 10^{-28} / 2$ da zero, vale 0, il suo limite, e il
+  suo passaggio lo dichiara:
+  `Periodic rate (below the decimal precision (10^-28), taken as 0, its limit)`. Il
   finanziamento si calcola allora con la forma limite del tasso zero.
 - **Forma (b)**: un `periodic_rate`, il tasso per periodo di pagamento, come lo accetta
   [`tvm.annuity`](tvm-annuity.md).
@@ -131,16 +140,17 @@ assert same.instalment == again.instalment
 | Convenzione | Opzioni | Default |
 | --- | --- | --- |
 | Forma del tasso | (a) tasso annuo con capitalizzazione e periodicità della rata, oppure (b) tasso periodico | esattamente una, obbligatoria |
-| Tasso periodico (forma a) | tasso equivalente con capitalizzazione pari alla periodicità della rata, diviso il numero di rate all'anno | fissa |
+| Tasso periodico (forma a) | tasso per periodo di pagamento del tasso equivalente con capitalizzazione pari alla periodicità della rata, un'espressione esatta del tasso fornito arrotondata una sola volta: $(1 + r/m)^{k} - 1$, `rate` / $p$, $(1 + r/m)^{m/p} - 1$ o $e^{r/p} - 1$ | fissa |
 | Momento di pagamento | `ordinary`: rata $k$ alla fine del periodo $k$; `due`: all'inizio | nessuno: va scelto |
 | Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, riportato come default |
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari), applicato una sola volta alla rata esatta | nessuno |
 | Tasso zero | forma limite $(P - B) / n$, mostrata come passaggio separato | applicata quando $i = 0$ |
 | Aritmetica | la rata è un unico razionale esatto arrotondato una sola volta; il fattore di rendita e il valore attuale del balloon mostrati (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Con l'arrotondamento, l'ultima rata di un piano effettivo differisce dalle altre per
 l'arrotondamento accumulato: [`loans.amortisation_schedule`](loans-amortisation-schedule.md)
-calcola questa rettifica dell'ultima rata. Qui `total_paid` usa la rata arrotondata per ogni
+calcola questo conguaglio finale. Qui `total_paid` usa la rata arrotondata per ogni
 periodo.
 
 ## Errori
@@ -168,26 +178,29 @@ modifica all'analista: aumentare il tasso periodico o ridurre il numero delle ra
 
 ## Precisione
 
-La rata è il valore correttamente arrotondato della sua espressione esatta, al massimo mezza
-unità della sua ultima cifra dal valore esatto
-([precisione dei valori calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati));
-lo sono anche il fattore di rendita e il valore attuale del balloon mostrati nell'explain, che non
-entrano nel calcolo della rata. È calcolata a una larghezza fissa di 256 bit con un limite dimostrato del suo errore, e in modo
-esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il risultato è in
+La rata è il valore correttamente arrotondato della sua espressione esatta, al massimo mezza unità
+della sua ultima cifra dal valore esatto ([precisione dei valori
+calcolati](../concepts/determinism.md#precisione-dei-valori-calcolati)); lo sono anche il fattore di
+rendita e il valore attuale del balloon mostrati nell'explain, che non entrano nel calcolo della
+rata. È calcolata a una larghezza fissa di 256 bit con un limite dimostrato del suo errore, e in
+modo esatto solo quando quel limite non può decidere l'arrotondamento (ADR 0019): il risultato è in
 ogni caso quello esatto. Misurato con una build di release su 150.000 a un tasso periodico di 28
-decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000
-periodi per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il
-solo calcolo esatto), e 7 ms, 10 ms e 80 ms per un piano alla francese (8 ms, 13 ms e 98 ms
-nella versione 3). Il costo vale per ogni valutazione, quindi si moltiplica per le valutazioni
-di `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e `analysis.tornado`.
+decimali, una valutazione compreso l'avvio del processo: circa 4 ms a 360, 1.000 e 10.000 periodi
+per `loans.instalment` (come prima della versione 4; circa 0,9 s a 10.000 periodi con il solo
+calcolo esatto), e 8 ms, 11 ms e 71 ms per un piano alla francese nella versione 5 di
+`loans.amortisation_schedule`, che tiene anche in modo esatto la somma delle quote capitale
+(misurato il 2026-12-27; 7 ms, 10 ms e 80 ms nella sua versione 4 e 8 ms, 13 ms e 98 ms nella sua
+versione 3, ciascuno sulla macchina della propria misura). Il costo vale per ogni valutazione,
+quindi si moltiplica per le valutazioni di `analysis.goal_seek`, `analysis.sensitivity`,
+`analysis.scenarios` e `analysis.tornado`.
 
 Nella forma (a), quando la
 frequenza di capitalizzazione è un multiplo intero della periodicità della rata, il tasso
 periodico $(1 + r/m)^{k} - 1$ è calcolato in modo esatto dal tasso fornito e arrotondato una sola
 volta: il valore correttamente arrotondato. Quando altrimenti la capitalizzazione è diversa
-dalla periodicità della rata, il tasso equivalente è una radice calcolata a 256 bit e
-arrotondata una sola volta, entro un'unità della sua ultima cifra, e il tasso periodico è quel
-tasso diviso per il numero di rate all'anno. I casi di riferimento sono
+dalla periodicità della rata, il tasso periodico $(1 + r/m)^{m/p} - 1$ o $e^{r/p} - 1$ è una
+potenza o un esponenziale della base esatta calcolati a 256 bit e arrotondati una sola volta,
+entro un'unità della sua ultima cifra. I casi di riferimento sono
 verificati a $10^{-20}$ rispetto a un riferimento indipendente a 50 cifre. Quando
 $(1 + i)^{-n}$ nel fattore di rendita scende sotto la precisione dei decimali, il suo passaggio
 mostra 0 e lo dichiara, e il fattore è calcolato dalla potenza esatta.

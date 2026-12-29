@@ -7,39 +7,40 @@ changes the value is an input: the stages and how their flows are obtained, the 
 flows and of the rates, the timing, the terminal value and when it is discounted. A choice not
 given takes a documented default, reported in the result.
 
-Method version: 8. Version 8 computes the IRR of an acquisition on the net present value of
-the totals rule, the one of `tvm.irr` version 7: with `entry_price`, the IRR and the net present
-value at that rate can move in their last digits; nothing else changes
-([migration](../reference/migration.md#the-irr-of-the-totals-rule)). Version 7 computes the net
-financial position and the totals of the totals
-rule (the present value of the explicit flows, the value of operations, the total of the
-non-operating assets, the enterprise value, the totals of the claims, the equity value and the
-totals of a build-up) each as one exact sum of the values shown, rounded once: it differs from
-version 6 only when the amounts of a total together go beyond the 28 to 29 significant digits
-of the decimal type (see the [migration guide](../reference/migration.md#the-totals-rule)).
-The totals of a terminal technique nested in the method (for example the total
-assets of `tv.liquidation`) and the formulas of `tv.gordon` and `tv.h_model` follow their
-technique's own method, not the totals rule, until a separate pull request extends it.
-Version 6 fixes the findings of the promotion review and audit: no
-discount rate is `FM-E027`; a terminal rate is accepted only when the terminal value uses it;
-`terminal.technique` and `acquisition.solver` are enumerations and `terminal.output` names its
-technique; every `null` field of `terminal` and an undefined terminal value weight are listed
-in `diagnostics.not_computed`; bridge lists not given are reported defaults; new warnings
-`FM-W021` and a widened `FM-W007` (see the [migration guide](../reference/migration.md#dcf-methods-ready-for-promotion)). Version 5 computes every present value and every reported discount factor
-from the exact compounding factor, rounded once: the correctly rounded value at every horizon,
-also where the earlier division lost digits (long horizons, negative rates, mid-period timing).
-Results can move in their last digits, towards the exact value. With a rate per period the
-explain is a chain of cumulative growths. A discount factor beyond the decimal range is `null`
-instead of an error, and a value beyond the range names the inputs to change. Version 4
-changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema, the input schema
-publishes the defaults and it marks the amount fields with `x-fairmark-unit`. See the
-[migration from 0.1.0-alpha.1](../reference/migration.md).
-Version 3 replaced the single list of flows of version 2 with stages and
-renamed the version 2 `enterprise_value` (present values only) to `value_of_operations`; the
-version 2 examples give the same numbers in version 3. Since SPEC-0001 Decision 24 (issue
-#197), only the flows and the WACC are required: an additive change, every earlier input gives
-the same result.
+Method version: 9. Version 9 computes the terminal value of the nested technique, the growth of a
+`linear_decline` period, a flow grown from the one before it, the implied growth of the last given
+period and the flow at t = 0 of an acquisition, each exactly and rounded once (issue #561; see the
+[migration guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version 8
+computes the IRR of an acquisition on the net present value of the totals rule, the one of
+`tvm.irr` version 7: with `entry_price`, the IRR and the net present value at that rate can move in
+their last digits; nothing else changes
+([migration](../reference/migration.md#the-irr-of-the-totals-rule)). Version 7
+computes the net financial position and the totals of the totals rule (the present value of the
+explicit flows, the value of operations, the total of the non-operating assets, the enterprise
+value, the totals of the claims, the equity value and the totals of a build-up) each as one exact
+sum of the values shown, rounded once: it differs from version 6 only when the amounts of a total
+together go beyond the 28 to 29 significant digits of the decimal type (see the [migration
+guide](../reference/migration.md#the-totals-rule)). The totals and the formulas of a terminal
+technique nested in the method follow the same rule since version 9 (issue #561). Version 6 fixes
+the findings of the promotion review and audit: no discount rate is `FM-E027`; a terminal rate is
+accepted only when the terminal value uses it; `terminal.technique` and `acquisition.solver` are
+enumerations and `terminal.output` names its technique; every `null` field of `terminal` and an
+undefined terminal value weight are listed in `diagnostics.not_computed`; bridge lists not given are
+reported defaults; new warnings `FM-W021` and a widened `FM-W007` (see the [migration
+guide](../reference/migration.md#dcf-methods-ready-for-promotion)). Version 5 computes every present
+value and every reported discount factor from the exact compounding factor, rounded once: the
+correctly rounded value at every horizon, also where the earlier division lost digits (long
+horizons, negative rates, mid-period timing). Results can move in their last digits, towards the
+exact value. With a rate per period the explain is a chain of cumulative growths. A discount factor
+beyond the decimal range is `null` instead of an error, and a value beyond the range names the
+inputs to change. Version 4 changes the contract, not the numbers: `null` is read as not given,
+decimal strings follow the number grammar published in the input schema, the input schema publishes
+the defaults and it marks the amount fields with `x-fairmark-unit`. See the [migration from
+0.1.0-alpha.1](../reference/migration.md). Version 3 replaced the single list of flows of version 2
+with stages and renamed the version 2 `enterprise_value` (present values only) to
+`value_of_operations`; the version 2 examples give the same numbers in version 3. Since SPEC-0001
+Decision 24 (issue #197), only the flows and the WACC are required: an additive change, every
+earlier input gives the same result.
 
 ## Minimal input
 
@@ -579,6 +580,7 @@ print(r.terminal["output"]["implied_growth"])  # 0.1 − 260 / 3075 = 0.01544...
 | Measurement basis of debt-like items and non-controlling interests | `book_value`, `market_value`, `fair_value`, `present_value`, `other` (with `basis_note`); stated by the analyst, reported, not used in the calculation | required per item |
 | Entry price | compared with the enterprise value or the equity value, as `entry_price_basis` states | none: a choice |
 | IRR of the acquisition | the price and the bridge lines at $t = 0$, each flow at its discounting time, the terminal value a fixed inflow (added to the last explicit flow when they share its time: their exact sum rounded once, one flow); the function set to zero is the NPV of the totals rule, each present value rounded once and their exact sum rounded once; the other reading is `analysis.goal_seek` | fixed |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 Warnings are reported in `diagnostics.warnings`, each with its code and pointer and echoed in
 `explain.conventions` ([warning reference](../reference/warnings.md)), and never refuse the
@@ -635,18 +637,17 @@ left out.
 ## Accuracy
 
 Every present value and every reported discount factor is the correctly rounded value of its
-formula, at most half a unit of its last digit from the exact value, at the end of the period
-and at mid period (the half period is a square root, also correctly rounded), at every horizon
-and at negative rates
-([precision of computed values](../concepts/determinism.md#precision-of-computed-values)).
-The value of the explicit period, the value of operations, the total of the non-operating
-assets, the enterprise value, the net financial position, the totals of the claims and the
-equity value are each the exact sum of the values shown on their lines, rounded once (the
-totals rule): adding those values exactly and rounding once gives the same digits. The totals
-of a nested terminal technique follow that technique's own method.
-Measured against an independent 50-digit computation: present values at mid period on seeded
-curves of 1 to 60 periods are within half a unit of their last digit, and the golden cases
-over 300 and 400 periods, at the end and at mid period, are checked to $10^{-20}$.
+formula, at most half a unit of its last digit from the exact value, at the end of the period and at
+mid period (the half period is a square root, also correctly rounded), at every horizon and at
+negative rates ([precision of computed
+values](../concepts/determinism.md#precision-of-computed-values)). The value of the explicit period,
+the value of operations, the total of the non-operating assets, the enterprise value, the net
+financial position, the totals of the claims and the equity value are each the exact sum of the
+values shown on their lines, rounded once (the totals rule): adding those values exactly and
+rounding once gives the same digits. So do the totals and the formulas of a nested terminal
+technique (SPEC-0006 R11, R12). Measured against an independent 50-digit computation: present values
+at mid period on seeded curves of 1 to 60 periods are within half a unit of their last digit, and
+the golden cases over 300 and 400 periods, at the end and at mid period, are checked to $10^{-20}$.
 
 ## Verified against
 

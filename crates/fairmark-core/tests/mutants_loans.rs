@@ -17,34 +17,49 @@ fn step<'a>(out: &'a Value, label: &str) -> &'a Value {
         .unwrap_or_else(|| panic!("no step {label:?}"))
 }
 
-/// `number_of_instalments`: when the logarithms give one instalment too few, the balance
-/// recurrence adds it, and the final instalment is the amount owed on its payment date.
-/// An instalment just above the interest on the principal (20,000 × 0.05 = 1,000) repays it
-/// in 361 instalments, while n* = 359.99999999999999999998...: the recurrence goes up from
-/// 360. Expected values: Python `decimal` at 28 digits, b_1 = 21,000 and
-/// b_k = (b_(k−1) − a) × 1.05, first k with b_k − a ≤ 20,000 × 1e-20: k = 361, and b_361 of
-/// the order of 1e-15 (Python 1.37e-15, the engine 2.96e-16). That amount is a residual at
-/// the precision limit, multiplied by 1.05^361 (about 4.4e7) along the recurrence, so its
-/// digits depend on the rounding of each step: only its order is checked.
+/// `number_of_instalments`: the final instalment is the amount owed on its payment date. 1 at
+/// a periodic rate of 5 (500%) repaid by 5.999999999999999999985: n* is 1 + 7.0 × 10^-21, so
+/// the search starts at 2 (an n* within 10^-20 of a whole number was taken as that number
+/// before the maintainer decision of 2026-12-28, and the recurrence moved it from 1). b_1 = 6
+/// exceeds the instalment, and b_2 = (6 − 5.999999999999999999985) × 6 = 9 × 10^-20 is the
+/// final instalment (exact, by hand). The interval of the number of instalments, with e_A =
+/// 10^-21, holds no whole number (n_lo = 2, n_hi = 1), so N = 2 (Python `fractions`,
+/// `scripts/reference_loans.py`).
+/// Since issue #561 the amounts owed are exact, and the case of 20,000 at 5% repaid by
+/// 1000.0000235424873127452507414, where the rounded recurrence went up to 361, repays in 360
+/// (Python `fractions`): the logarithms were right.
 #[test]
 fn the_recurrence_adds_the_instalment_the_logarithms_miss() {
-    let input = json!({"principal": "20000", "periodic_rate": "0.05", "timing": "ordinary",
-                       "instalment": "1000.0000235424873127452507414"});
+    let input = json!({"principal": "1", "periodic_rate": "5", "timing": "ordinary",
+                       "instalment": "5.999999999999999999985"});
     let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
     let v = &out["value"];
-    assert_eq!(v["number_of_instalments"], 361);
-    let last = Decimal::from_str(v["final_instalment"].as_str().unwrap()).unwrap();
-    assert!(
-        last > Decimal::ZERO && last < Decimal::from_str("1e-14").unwrap(),
-        "{last}"
-    );
+    let n_star = Decimal::from_str(v["exact_number_of_periods"].as_str().unwrap()).unwrap();
+    assert!((n_star - Decimal::ONE).abs() <= Decimal::from_str("1e-20").unwrap());
+    assert_eq!(v["number_of_instalments"], 2);
+    assert_eq!(v["final_instalment"], "0.00000000000000000009");
     let formula = step(&out, "Final instalment (amount owed on its payment date)")["formula"]
         .as_str()
         .unwrap()
         .to_owned();
+    assert!(formula.contains("for k = 2 to 2; final = b_2"), "{formula}");
+    let confirmed = step(&out, "Number of instalments")["formula"]
+        .as_str()
+        .unwrap();
     assert!(
-        formula.contains("for k = 2 to 361; final = b_361"),
-        "{formula}"
+        confirmed.contains(
+            "⌉ = 2, confirmed by the balance recurrence (first k whose amount owed does not \
+             exceed 5.999999999999999999985); n_hi = 1 < n_lo = 2"
+        ),
+        "{confirmed}"
+    );
+    let input = json!({"principal": "20000", "periodic_rate": "0.05", "timing": "ordinary",
+                       "instalment": "1000.0000235424873127452507414"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["number_of_instalments"], 360);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "1000.0000235424873127106412629"
     );
 }
 
@@ -80,13 +95,14 @@ fn conventions(out: &Value) -> Vec<String> {
 
 /// Constitution II, SPEC-0015 decisions D12 and D13: `loans.number_of_instalments` with a
 /// rate per period (no conversion) reports the series when the rate is not zero (the two
-/// logarithms) and not when it is (the limit form P / A), and the one rounding only when the
-/// instalments are due (the principal one period before the first, a division rounded once).
+/// logarithms) and not when it is (the limit form P / A). Since the fourth round of pull
+/// request #570 it divides no principal by 1 + i, so the one rounding of the building blocks
+/// is not reported on its own: the closed formulas have their convention.
 #[test]
 fn d12_number_of_instalments_names_the_building_blocks_it_used() {
     for (rate, timing, rounding, series) in [
         ("0.01", "ordinary", false, true),
-        ("0.01", "due", true, true),
+        ("0.01", "due", false, true),
         ("0", "ordinary", false, false),
     ] {
         let input = json!({"principal": "10000", "periodic_rate": rate, "timing": timing,
@@ -207,5 +223,657 @@ fn d27_an_overflow_with_a_balloon_names_the_balloon_amount() {
             "/balloon_amount"
         ]),
         "{report}"
+    );
+}
+
+/// SPEC-0009 R36, AC31 (numerical audit of pull request #570): `FM-E021` is the condition of the
+/// balance recurrence itself, on exact values. A loan of 10^27 with payments in advance at a
+/// periodic rate of 0.02563, repaid by 24989518637325351247525910.904: i × P / (1 + i) is
+/// 24989518637325351247525910.9036… exactly, below the instalment, so the amounts owed fall
+/// and the loan is repaid; the interest on P / (1 + i) rounded first equalled the instalment
+/// and gave `FM-E021`. n* is −ln((A × (1 + i) − i × P) / (A × (1 + i))) / ln(1 + i) =
+/// 2614.6700112713238806960143486 (Python `decimal` at 90 digits on the exact share, taken with
+/// `fractions`), and with b_1 = P and b_k = (b_(k−1) − A) × 1.02563 the first k whose amount
+/// owed exceeds A by at most 10^-20 × P is 2615, with b_2615 rounded once
+/// 16813069909771889857472349.31 (Python `fractions`, the recurrence iterated exactly).
+#[test]
+fn fm_e021_is_the_exact_condition_of_the_recurrence() {
+    let run_loan = |principal: &str, rate: &str, instalment: &str| {
+        let input = json!({"principal": principal, "periodic_rate": rate, "timing": "due",
+                           "instalment": instalment});
+        run("loans.number_of_instalments", &input.to_string())
+    };
+    let out = run_loan(
+        "1000000000000000000000000000",
+        "0.02563",
+        "24989518637325351247525910.904",
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let v = &out["value"];
+    let n_star = Decimal::from_str(v["exact_number_of_periods"].as_str().unwrap()).unwrap();
+    let expected = Decimal::from_str("2614.6700112713238806960143486").unwrap();
+    let unit = Decimal::from_str("0.0000000000000000000000001").unwrap();
+    assert!((n_star - expected).abs() <= unit, "{n_star}");
+    assert_eq!(
+        step(&out, "Exact number of periods")["formula"],
+        "−ln((24989518637325351247525910.904 × (1 + 0.02563) − 0.02563 × \
+         1000000000000000000000000000) / (24989518637325351247525910.904 × (1 + 0.02563))) / \
+         ln(1 + 0.02563)"
+    );
+    assert_eq!(v["number_of_instalments"], 2615);
+    assert_eq!(v["final_instalment"], "16813069909771889857472349.31");
+    // One unit of the last digit lower, the instalment is below i × P / (1 + i): never repaid.
+    let refused = run_loan(
+        "1000000000000000000000000000",
+        "0.02563",
+        "24989518637325351247525910.903",
+    )
+    .unwrap_err();
+    assert_eq!(refused.code(), "FM-E021");
+    // 1000 at 0.05 in advance: i × P / (1 + i) = 50 / 1.05 = 47.619047619047619047619047619…,
+    // and the instalment 47.61904761904761904761904762 is above it by 9.5 × 10^-28. P / 1.05
+    // rounded to 28 digits made the interest equal to the instalment (`FM-E021`); the loan is
+    // repaid in 1355 instalments, the last of 19.740778790706331283379794989 (Python
+    // `fractions`).
+    let out = run_loan("1000", "0.05", "47.61904761904761904761904762")
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 1355);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "19.740778790706331283379794989"
+    );
+    // 150 at 0.02563 in advance: i × P / (1 + i) = 3.84450 / 1.02563. The instalment
+    // 3.7484277955988026871288866355 is below it (A × (1 + i) − i × P = −3.2 × 10^-29), so the
+    // amounts owed never fall: `FM-E021`, at once, where the product with P / (1 + i) rounded
+    // let it pass and the search never ended. One unit of the last digit higher it is above
+    // (by 7.0 × 10^-29) and the loan is repaid in 2615 instalments, the last of
+    // 2.5219604864657834786208523965 (Python `fractions`, the recurrence on exact integers).
+    // The third loan is refused the same way (A × (1 + i) − i × P = −6.5 × 10^-7), where the
+    // logarithms gave n* = 2603 and the search ended at the limit with `FM-E001`.
+    let never = run_loan("150", "0.02563", "3.7484277955988026871288866355").unwrap_err();
+    assert_eq!(never.code(), "FM-E021");
+    // The refusal names the amount the instalment must exceed, i × b_1 / (1 + i) rounded
+    // towards zero: 3.84450 / 1.02563 = 3.74842779559880268712888663553…, so
+    // 3.7484277955988026871288866355 (Python `fractions`), the instalment itself here; one
+    // unit of its last digit more is the loan accepted below.
+    assert!(
+        never
+            .to_string()
+            .contains("must exceed 3.7484277955988026871288866355"),
+        "{never}"
+    );
+    let out = run_loan("150", "0.02563", "3.7484277955988026871288866356")
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 2615);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "2.5219604864657834786208523965"
+    );
+    let never = run_loan(
+        "819945763876112785388094.1",
+        "0.02563",
+        "20490049947978092186750.438055",
+    )
+    .unwrap_err();
+    assert_eq!(never.code(), "FM-E021");
+    // Its amount to exceed is 20490049947978092186750.438055 too (Python `fractions`, rounded
+    // towards zero), and one unit of its last digit more is repaid in 2616 instalments (the
+    // closed form of the recurrence, bisected exactly).
+    assert!(
+        never
+            .to_string()
+            .contains("must exceed 20490049947978092186750.438055"),
+        "{never}"
+    );
+    let out = run_loan(
+        "819945763876112785388094.1",
+        "0.02563",
+        "20490049947978092186750.438056",
+    )
+    .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 2616);
+}
+
+/// Fourth round of pull request #570, audit item 1, in arrears: the amount the instalment must
+/// exceed is i × b_1 / (1 + i) with b_1 = P × (1 + i) held exactly (maintainer decision of
+/// 2026-12-28), that is i × P. For 819945763876112785388094.1 at 0.02563 it is
+/// 21015209928144770689496.851783 exactly; its step shows b_1 = P × 1.02563 =
+/// 840960973804257556077590.951783 rounded once, 840960973804257556077590.9518. That
+/// instalment is refused (A × (1 + i) ≤ i × b_1) and one unit of its last digit more is repaid
+/// in 2577 instalments, the last of 19994309893071607244510.75242; next to the boundary the
+/// slow corner, one unit of the last nonzero decimal place lower, does not repay the loan, so
+/// FM-W022 is raised (Python `fractions`, the
+/// recurrence in closed form on exact rationals, bisected, `number_of_instalments` of
+/// `scripts/reference_loans.py`).
+#[test]
+fn fm_e021_names_the_amount_to_exceed_in_arrears() {
+    let run_loan = |instalment: &str| {
+        let input = json!({"principal": "819945763876112785388094.1", "periodic_rate": "0.02563",
+                           "timing": "ordinary", "instalment": instalment});
+        run("loans.number_of_instalments", &input.to_string())
+    };
+    let never = run_loan("21015209928144770689496.851783").unwrap_err();
+    assert_eq!(never.code(), "FM-E021");
+    assert!(
+        never
+            .to_string()
+            .contains("must exceed 21015209928144770689496.851783"),
+        "{never}"
+    );
+    let out =
+        run_loan("21015209928144770689496.851784").unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(
+        step(&out, "First amount owed, b_1")["value"],
+        "840960973804257556077590.9518"
+    );
+    assert_eq!(
+        step(&out, "Amount the instalment must exceed")["value"],
+        "21015209928144770689496.851783"
+    );
+    assert_eq!(out["value"]["number_of_instalments"], 2577);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "19994309893071607244510.75242"
+    );
+    assert_eq!(warning_codes(&out), ["FM-W022"]);
+}
+
+/// Fourth round of pull request #570, review blocking 2: n* is taken from the exact share of
+/// the instalment left after the interest in every case, so it is right next to the boundary
+/// too. 150 at 0.02563 in advance repaid by 3.748427795598802687128886636: the exact n* is
+/// 2538.7777103070489265102833354 (Python `decimal` at 90 digits on the share taken with
+/// `fractions`) and N is 2539; the form with the quotient P' / A rounded first showed
+/// 2547.6048.
+#[test]
+fn n_star_is_exact_next_to_the_boundary() {
+    let input = json!({"principal": "150", "periodic_rate": "0.02563", "timing": "due",
+                       "instalment": "3.748427795598802687128886636"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    let v = &out["value"];
+    let n_star = Decimal::from_str(v["exact_number_of_periods"].as_str().unwrap()).unwrap();
+    let expected = Decimal::from_str("2538.7777103070489265102833354").unwrap();
+    let unit = Decimal::from_str("0.0000000000000000000000001").unwrap();
+    assert!((n_star - expected).abs() <= unit, "{n_star}");
+    assert_eq!(v["number_of_instalments"], 2539);
+    let formula = step(&out, "Number of instalments")["formula"]
+        .as_str()
+        .unwrap();
+    assert!(formula.starts_with("⌈2538.777710307"), "{formula}");
+    assert!(
+        formula.contains("confirmed by the balance recurrence"),
+        "{formula}"
+    );
+}
+
+/// Numerical audit S1 of the fourth round: a loan of 9991 instalments next to the boundary.
+/// 150,000 in arrears at 0.0034469485218691528261124614 repaid by
+/// 517.04227828037353247786336849 took 67 seconds in a debug build: every probe of the search
+/// fell back to the exact powers, because A (1 + i) − i b_1 cancelled at the fixed width. The
+/// closed form takes that difference exactly, and the answer comes at once. The first k whose
+/// amount owed does not exceed the instalment is 9991 (the audit's reference, the recurrence on
+/// exact integers). Since the maintainer decisions of 2026-12-28 the interval of the number of
+/// instalments decides: n_lo = n_hi = 9990, so N = 9990 with the final adjustment, the last
+/// instalment 517.04227828045020955612703709 (Python `fractions`, `number_of_instalments` of
+/// `scripts/reference_loans.py`). n* is 9990.000000000000148: the instalment is that of 9990
+/// periods, given to 29 digits.
+#[test]
+fn a_long_loan_next_to_the_boundary_is_answered_at_once() {
+    let input = json!({"principal": "150000", "timing": "ordinary",
+                       "periodic_rate": "0.0034469485218691528261124614",
+                       "instalment": "517.04227828037353247786336849"});
+    let started = std::time::Instant::now();
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["number_of_instalments"], 9990);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "517.04227828045020955612703709"
+    );
+    // Generous for a debug build on a loaded machine; the call took 67 s before.
+    assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
+}
+
+/// Review of pull request #570 (missed mutants of `Amounts::closing` under `every_amount`): a
+/// balance of exactly zero before the last period is not below zero. 0.02 over 3 periods at a
+/// rate of zero, every amount rounded to the cent: the instalment is 0.02 / 3 rounded, 0.01,
+/// so the balances are 0.01, 0 and 0 and the last instalment is 0 (by hand).
+#[test]
+fn a_balance_of_zero_before_the_last_period_is_not_refused() {
+    let input = json!({"principal": "0.02", "periodic_rate": "0", "number_of_instalments": 3,
+                       "timing": "ordinary", "amortisation_type": "french",
+                       "rounding": {"decimal_places": 2, "mode": "half_up",
+                                    "applies_to": "every_amount"}});
+    let out = run("loans.amortisation_schedule", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let rows = out["value"]
+        .as_object()
+        .unwrap()
+        .values()
+        .find_map(Value::as_array)
+        .expect("the rows of the schedule");
+    let balances: Vec<&str> = rows
+        .iter()
+        .map(|r| r["outstanding_balance"].as_str().unwrap())
+        .collect();
+    assert_eq!(balances, ["0.01", "0", "0"]);
+    assert_eq!(rows[2]["instalment"], "0");
+}
+
+/// The codes of the warnings of a result.
+fn warning_codes(out: &Value) -> Vec<String> {
+    out["diagnostics"]["warnings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["code"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// Maintainer decisions of 2026-12-28 (SPEC-0009 R36 items 6 to 8): the number of instalments
+/// is decided on exact values, with no tolerance, from the interval of the fractional number of
+/// instalments of the instalments within e_A of the one given. 1000 at −5% in arrears repaid
+/// by 10^-28: b_1 = 950 and b_k = (b_(k−1) − 10^-28) × 0.95; the first k with b_k ≤ 10^-28 is
+/// 1334, with b_1334 = 1.9948 × 10^-29, shown 0. The instalment fills a decimal, so e_A is
+/// 1.5 × 10^-28 and the slow corner A − e_A is below zero and does not repay the loan: FM-W022,
+/// N = 1334 with no final adjustment; the fast corner gives n_lo = 1316 (Python `fractions`,
+/// `scripts/reference_loans.py`). With the tolerance of 10^-20 × principal the recurrence
+/// stopped at 898, with a final instalment of 9.9 × 10^-18.
+#[test]
+fn the_number_of_instalments_is_decided_with_no_tolerance() {
+    let input = json!({"principal": "1000", "periodic_rate": "-0.05", "timing": "ordinary",
+                       "instalment": "0.0000000000000000000000000001"});
+    let out = run("loans.number_of_instalments", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    let v = &out["value"];
+    assert_eq!(v["number_of_instalments"], 1334);
+    assert_eq!(v["final_instalment"], "0");
+    assert_eq!(step(&out, "Fast corner, n_lo")["value"], "1316");
+    assert_eq!(warning_codes(&out), ["FM-W022"]);
+    let message = out["diagnostics"]["warnings"][0]["message"]
+        .as_str()
+        .unwrap();
+    assert!(
+        message.contains("The slow corner, A − e_A at u_hi, does not repay the loan"),
+        "{message}"
+    );
+}
+
+/// The final adjustment (SPEC-0009 R36 item 6) and the counterexamples of the review of
+/// c7a10ca, expected values from `scripts/reference_loans.py` (Python `fractions`): the number
+/// of instalments, the final instalment as shown and whether FM-W022 is raised. 1016 at 5% in
+/// arrears repaid by 131.57 or 131.58 (two decimal places, e_A = 0.01): one whole number, 10,
+/// in the interval, so 10 instalments with the final adjustment, above the instalment with
+/// 131.57 (b_10 = 131.65361990372115234375) and below it with 131.58; by 131.5766481649 (the
+/// level instalment of 10 periods truncated) the same, b_10 = 131.57664816495034462237324219.
+/// The other loans have an instalment written to its units or tenths, so e_A is 1 or 0.1 and
+/// the slow corner A − e_A does not repay them: FM-W022, and the first k whose amount owed does
+/// not exceed the instalment.
+#[test]
+fn the_final_adjustment_and_the_counterexamples_of_the_review() {
+    let cases = [
+        (
+            "1016",
+            "0.05",
+            "ordinary",
+            "131.57",
+            10,
+            "131.65361990372115234375",
+            false,
+        ),
+        (
+            "1016",
+            "0.05",
+            "ordinary",
+            "131.58",
+            10,
+            "131.5378409783656640625",
+            false,
+        ),
+        (
+            "1016",
+            "0.05",
+            "ordinary",
+            "131.5766481649",
+            10,
+            "131.57664816495034462237324219",
+            false,
+        ),
+        ("2.21", "1", "ordinary", "3", 2, "2.84", true),
+        ("481.87", "1.5", "due", "289.2", 9, "283.6357421875", true),
+        ("313.24", "1.1", "due", "165", 7, "164.05162704", true),
+        ("0.9", "5", "due", "1", 1, "0.9", true),
+    ];
+    for (principal, rate, timing, instalment, count, last, warned) in cases {
+        let input = json!({"principal": principal, "periodic_rate": rate, "timing": timing,
+                           "instalment": instalment});
+        let out = run("loans.number_of_instalments", &input.to_string())
+            .unwrap_or_else(|e| panic!("{instalment}: {} {e}", e.code()));
+        assert_eq!(out["value"]["number_of_instalments"], count, "{instalment}");
+        assert_eq!(out["value"]["final_instalment"], last, "{instalment}");
+        assert_eq!(
+            warning_codes(&out) == ["FM-W022"],
+            warned,
+            "{instalment}: {:?}",
+            warning_codes(&out)
+        );
+    }
+    let input = json!({"principal": "1016", "periodic_rate": "0.05", "timing": "ordinary",
+                       "instalment": "131.57"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    assert_eq!(
+        step(
+            &out,
+            "Final adjustment (final instalment less the instalment)"
+        )["value"],
+        "0.08361990372115234375"
+    );
+    assert_eq!(step(&out, "Fast corner, n_lo")["value"], "10");
+    assert_eq!(step(&out, "Slow corner, n_hi")["value"], "10");
+}
+
+/// Auditor finding D1 of the review of c7a10ca: a periodic rate from a fractional power of a
+/// small growth over one year (a large negative rate) can be far more than half a unit of its
+/// last place from the exact rate, since the growth is rounded first. The interval of the rate
+/// bounds each rounding in its direction (SPEC-0009 R36 item 7), so the instalment of n periods
+/// at the exact rate, (1 + r / m)^(m / m') − 1 or e^(r / m') − 1 at 120 digits, gives back n:
+/// i P / (1 − (1 + i)^-n), divided by 1 + i in advance, rounded half to even to the digits a
+/// decimal holds (Python `decimal` and `fractions`). At c7a10ca each of these gave n + 1 with no
+/// warning (run of 2026-12-28 on a build of that commit).
+#[test]
+fn a_rate_from_a_small_growth_gives_back_its_number_of_instalments() {
+    for (rate, compounding, frequency, timing, instalment, n) in [
+        (
+            "-2.84507",
+            "four_monthly",
+            "quarterly",
+            "ordinary",
+            "108.33298245187381185820777712",
+            1,
+        ),
+        (
+            "-2.84507",
+            "four_monthly",
+            "quarterly",
+            "ordinary",
+            "10.588907190107556865429883474",
+            2,
+        ),
+        (
+            "-2.84507",
+            "four_monthly",
+            "quarterly",
+            "due",
+            "97.74407526176625499277789365",
+            2,
+        ),
+        (
+            "-4.44778",
+            "bimonthly",
+            "quarterly",
+            "ordinary",
+            "1.9830219066375643870362027068",
+            3,
+        ),
+        (
+            "-4.44778",
+            "bimonthly",
+            "quarterly",
+            "due",
+            "15.070389435862181044171190014",
+            3,
+        ),
+        (
+            "-3.29226",
+            "continuous",
+            "bimonthly",
+            "ordinary",
+            "577.69455589345580708683407118",
+            1,
+        ),
+    ] {
+        let input = json!({"principal": "1000", "rate": rate, "compounding": compounding,
+                           "payment_frequency": frequency, "timing": timing,
+                           "instalment": instalment});
+        let out = run("loans.number_of_instalments", &input.to_string())
+            .unwrap_or_else(|e| panic!("{rate}: {} {e}", e.code()));
+        assert_eq!(out["value"]["number_of_instalments"], n, "{input}");
+        assert!(warning_codes(&out).is_empty(), "{input}");
+    }
+}
+
+/// Auditor finding D3 of the review of c7a10ca: the `final_adjustment` of a fixed principal
+/// schedule is what its definition says, the last instalment less the balloon amount less the
+/// regular instalment of the period (its interest plus the constant principal portion), one
+/// exact sum rounded once. 999999999999999999999999999.7 at 0.0123456789 over 2 periods: the
+/// last instalment 506172839449999999999999999.85 is the sum of the interest
+/// 6172839449999999999999999.9981 and the principal 499999999999999999999999999.85 rounded to
+/// 28 significant digits, so the adjustment is 506172839449999999999999999.85 −
+/// 506172839449999999999999999.8481 = 0.0019 (by hand); it was 0, from the principal portion.
+#[test]
+fn the_final_adjustment_of_a_fixed_schedule_follows_its_definition() {
+    let input = json!({"principal": "999999999999999999999999999.7",
+                       "periodic_rate": "0.0123456789", "number_of_instalments": 2,
+                       "timing": "ordinary", "amortisation_type": "fixed_amortisation_schedule"});
+    let out = run("loans.amortisation_schedule", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["final_adjustment"], "0.0019");
+    assert_eq!(
+        step(&out, "Final adjustment")["formula"],
+        "506172839449999999999999999.85 − 0 − (6172839449999999999999999.9981 + \
+         499999999999999999999999999.85), the last instalment less the balloon amount less the \
+         regular instalment of the period"
+    );
+}
+
+/// Maintainer decision of 2026-12-28 (SPEC-0009 R36 item 7): e_A is one unit of the last
+/// nonzero decimal place of the instalment, the units for a whole number, as in practice. 1016 at 5%
+/// repaid by "131.5700000000" is the loan repaid by "131.57": 10 instalments, the last of
+/// 131.65361990372115234375; the ECMA-376 instalment with one zero more,
+/// "1037.0320893591521756520948290", is the instalment 1037.032089359152175652094829: 10
+/// instalments, the last of 1037.0320893591521756520948343 (`scripts/reference_loans.py`).
+#[test]
+fn trailing_zeros_of_the_instalment_change_nothing() {
+    for (input, count, last) in [
+        (
+            json!({"principal": "1016", "periodic_rate": "0.05", "timing": "ordinary",
+                   "instalment": "131.5700000000"}),
+            10,
+            "131.65361990372115234375",
+        ),
+        (
+            json!({"principal": "10000", "rate": "0.08", "compounding": "monthly",
+                   "payment_frequency": "monthly", "timing": "ordinary",
+                   "instalment": "1037.0320893591521756520948290"}),
+            10,
+            "1037.0320893591521756520948343",
+        ),
+    ] {
+        let out = run("loans.number_of_instalments", &input.to_string())
+            .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+        assert_eq!(out["value"]["number_of_instalments"], count, "{input}");
+        assert_eq!(out["value"]["final_instalment"], last, "{input}");
+        assert!(warning_codes(&out).is_empty(), "{input}");
+    }
+}
+
+/// Second review of d17f72f, finding 1: a rate whose growth over one year rounds to the
+/// smallest decimal still has an interval. 1000 at −6447% compounded continuously with monthly
+/// payments, repaid by 1000: the growth e^−64.47 shows as 10^-28, its rounding is as large as
+/// itself, and the engine bounded it from zero, so no interval existed and FM-W022 was raised,
+/// although one instalment repays the loan at any rate. Since defect D-R of the final audit of
+/// ade1d08 the periodic rate is e^(−64.47 / 12) − 1 = −0.9953574894859446532259289815, from
+/// the rate given (Python `decimal` at 90 digits), where the root of the rounded growth gave
+/// −0.9953584111663872211075899237, and its interval is that rate within one unit of its last
+/// place, above zero: n_lo = 1, n_hi = 0, one instalment of 4.6425105140553467740710185 =
+/// 1000 × (1 + i), no warning (`scripts/reference_loans.py` agrees). The steps show e_A = 1
+/// (an instalment written to its units) and the instalment of each corner as a number.
+#[test]
+fn a_rate_from_a_growth_at_the_precision_has_an_interval() {
+    let input = json!({"principal": "1000", "instalment": "1000", "timing": "ordinary",
+                       "rate": "-64.47", "compounding": "continuous",
+                       "payment_frequency": "monthly"});
+    let out = run("loans.number_of_instalments", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 1);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "4.6425105140553467740710185"
+    );
+    assert!(warning_codes(&out).is_empty(), "{:?}", warning_codes(&out));
+    assert_eq!(
+        step(&out, "Uncertainty of the instalment, e_A")["value"],
+        "1"
+    );
+    let fast = step(&out, "Fast corner, n_lo")["formula"].as_str().unwrap();
+    assert!(fast.contains("at A + e_A = 1001 and u_lo = "), "{fast}");
+    let slow = step(&out, "Slow corner, n_hi")["formula"].as_str().unwrap();
+    assert!(slow.contains("at A − e_A = 999 and u_hi = "), "{slow}");
+    assert_eq!(step(&out, "Slow corner, n_hi")["value"], "0");
+}
+
+/// e_A of an instalment whose digits fill a decimal is 1.5 units of its last place: the
+/// reading may have rounded it. 517.04227828037353247786336849 has 29 significant digits, so
+/// e_A = 1.5 × 10^-26 (by hand); 1010 has e_A = 1, the units of a whole number.
+#[test]
+fn the_uncertainty_of_the_instalment_is_shown() {
+    for (instalment, rate, principal, e_a) in [
+        (
+            "517.04227828037353247786336849",
+            "0.0034469485218691528261124614",
+            "150000",
+            "0.000000000000000000000000015",
+        ),
+        ("1010", "0.05", "10000", "1"),
+    ] {
+        let input = json!({"principal": principal, "periodic_rate": rate, "timing": "ordinary",
+                           "instalment": instalment});
+        let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+        assert_eq!(
+            step(&out, "Uncertainty of the instalment, e_A")["value"],
+            e_a,
+            "{instalment}"
+        );
+    }
+}
+
+/// Maintainer decision of 2026-12-29 (SPEC-0009 R36 item 7): an instalment is the amount it
+/// states, and zeros before the decimal point are significant. 424002 at 0.717% in arrears
+/// repaid by 20900: e_A = 1, the interval holds no whole number (n_lo = 23, n_hi = 22), so the
+/// plan of that exact amount: 23 instalments, the last of 40.147121276861403264287323931, no
+/// FM-W022 (`scripts/reference_loans.py`).
+#[test]
+fn an_instalment_rounded_to_hundreds_is_the_amount_it_states() {
+    let input = json!({"principal": "424002", "periodic_rate": "0.00717", "timing": "ordinary",
+                       "instalment": "20900"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    assert_eq!(out["value"]["number_of_instalments"], 23);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "40.147121276861403264287323931"
+    );
+    assert!(warning_codes(&out).is_empty());
+    assert_eq!(
+        step(&out, "Uncertainty of the instalment, e_A")["value"],
+        "1"
+    );
+}
+
+/// SPEC-0009 R36 item 6: the interval decides before the limit of 10000 instalments.
+/// 150000 at 0.01% in arrears repaid by 23.730341: the first k whose amount owed does not
+/// exceed the instalment is 10001, but n_lo = n_hi = 10000, so 10000 instalments with the
+/// final adjustment, the last of 23.732051547395352725505443541; repaid by 23.73 the interval
+/// does not decide (the slow corner needs more than 10000 instalments) and the first such k is
+/// 10001: FM-E001 (`scripts/reference_loans.py`).
+#[test]
+fn the_interval_decides_before_the_limit_of_instalments() {
+    let loan = |instalment: &str| {
+        let input = json!({"principal": "150000", "periodic_rate": "0.0001",
+                           "timing": "ordinary", "instalment": instalment});
+        run("loans.number_of_instalments", &input.to_string())
+    };
+    let out = loan("23.730341").unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 10000);
+    assert_eq!(
+        out["value"]["final_instalment"],
+        "23.732051547395352725505443541"
+    );
+    assert!(warning_codes(&out).is_empty());
+    assert_eq!(loan("23.73").unwrap_err().code(), "FM-E001");
+}
+
+/// F-E1 of the second audit of d17f72f: e_A, u_lo and u_hi are written exactly in the formulas
+/// of their steps, where a decimal cannot hold them. 1000 at −5% repaid by 10^-28 has
+/// e_A = 1.5 × 10^-28; 6% compounded monthly with monthly payments has i = 0.005 exactly and
+/// u_lo = 1.005 − 5 × 10^-29, u_hi = 1.005 + 5 × 10^-29 (by hand).
+#[test]
+fn the_uncertainty_and_the_rate_interval_are_written_exactly() {
+    let input = json!({"principal": "1000", "periodic_rate": "-0.05", "timing": "ordinary",
+                       "instalment": "0.0000000000000000000000000001"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    let e_a = step(&out, "Uncertainty of the instalment, e_A")["formula"]
+        .as_str()
+        .unwrap();
+    assert!(e_a.ends_with(": 0.00000000000000000000000000015"), "{e_a}");
+    let input = json!({"principal": "10000", "rate": "0.06", "compounding": "monthly",
+                       "payment_frequency": "monthly", "timing": "ordinary",
+                       "instalment": "608.44"});
+    let out = run("loans.number_of_instalments", &input.to_string()).unwrap();
+    for (label, exact) in [
+        (
+            "Lowest gross periodic rate, u_lo",
+            "1.00499999999999999999999999995",
+        ),
+        (
+            "Highest gross periodic rate, u_hi",
+            "1.00500000000000000000000000005",
+        ),
+    ] {
+        let formula = step(&out, label)["formula"].as_str().unwrap();
+        assert!(formula.ends_with(&format!(": {exact}")), "{formula}");
+    }
+}
+
+/// Mutation run of 4198f24 (`error.rs`, `FairmarkError::details`): the report of `FM-E021`
+/// names the instalment, the reason `range` and the fix with the interest of the first period.
+/// 1000 at 5% in arrears repaid by 50: the interest of the first period is
+/// i × b_1 / (1 + i) = 0.05 × 1050 / 1.05 = 50 (by hand), which the instalment does not
+/// exceed.
+#[test]
+fn a_loan_never_repaid_names_the_instalment_and_its_floor() {
+    let input = json!({"principal": "1000", "periodic_rate": "0.05", "timing": "ordinary",
+                       "instalment": "50"});
+    let error = run("loans.number_of_instalments", &input.to_string()).unwrap_err();
+    let report = serde_json::to_value(error.to_report()).unwrap();
+    assert_eq!(report["code"], "FM-E021", "{report}");
+    assert_eq!(report["pointer"], "/instalment", "{report}");
+    assert_eq!(report["reason"], "range", "{report}");
+    assert_eq!(
+        report["fix"], "raise `instalment` above 50, the interest of the first period",
+        "{report}"
+    );
+}
+
+/// Mutation run of 4198f24 (`number_of_instalments`): a slow corner that repays the loan but
+/// needs more than the 10000 instalments allowed is named as such in `FM-W022`, not as a slow
+/// corner that does not repay. 1000 at 0.1% in arrears repaid by 1.00005: the interest of the
+/// first period is 1, e_A = 0.00001, so the slow corner 1.00004 exceeds it; its fractional
+/// number of instalments is ln(1.00004 / 0.00004) / ln(1.001) = 10131.7 (by hand), beyond the
+/// limit, while the instalment given needs ln(1.00005 / 0.00005) / ln(1.001) = 9908.5, so 9909
+/// instalments with no final adjustment.
+#[test]
+fn a_slow_corner_beyond_the_limit_is_named_in_the_warning() {
+    let input = json!({"principal": "1000", "periodic_rate": "0.001", "timing": "ordinary",
+                       "instalment": "1.00005"});
+    let out = run("loans.number_of_instalments", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 9909);
+    assert_eq!(warning_codes(&out), ["FM-W022"]);
+    let message = out["diagnostics"]["warnings"][0]["message"]
+        .as_str()
+        .unwrap();
+    assert!(
+        message.contains(
+            "it cannot be decided by the interval of the inputs. The slow corner, A − e_A at \
+             u_hi, needs more than the 10000 instalments allowed."
+        ),
+        "{message}"
     );
 }

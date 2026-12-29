@@ -1,6 +1,6 @@
 ---
 source: methods/rates-real-nominal.md
-source_hash: a114211f705b
+source_hash: a6f61f7a79d2
 ---
 # Tassi reali e nominali (`rates.real_nominal`)
 
@@ -11,9 +11,13 @@ $r \cdot \pi$ e diventa rilevante quando l'inflazione è elevata. Serve a manten
 flussi e tassi di attualizzazione: flussi reali con un tasso reale, flussi nominali con un tasso
 nominale.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola (1 + r) / (1 + i) − 1 o (1 + r) × (1 + i) − 1 come
+un'unica espressione, senza arrotondare nulla prima, ciascuno in modo esatto e arrotondato una sola
+volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito e le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -70,6 +74,7 @@ assert nominal.rate == Decimal("0.0506")
 | --- | --- | --- |
 | Relazione | relazione di Fisher esatta, non l'approssimazione additiva | fissa |
 | Periodo | tasso e inflazione riferiti allo stesso periodo e alla stessa capitalizzazione | richiesto all'input |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Se il tasso e l'inflazione non si riferiscono allo stesso periodo, converti prima uno dei due
 con [`rates.convert`](rates-convert.md).
@@ -83,9 +88,9 @@ con [`rates.convert`](rates-convert.md).
 
 ## Precisione
 
-La relazione usa solo moltiplicazione, divisione e sottrazione. `to_nominal` è esatto;
-`to_real` arrotonda una sola volta, nella divisione finale. Rispetto a un calcolo indipendente
-a 60 cifre, i risultati concordano entro circa $10^{-24}$ in termini relativi o meglio. I casi
+La relazione è un'unica espressione razionale dei due input, calcolata in modo esatto e
+arrotondata una sola volta, con le metà alla cifra pari: il valore correttamente arrotondato, in
+entrambe le direzioni. I casi
 di riferimento sono verificati entro $10^{-19}$.
 
 ## Verificato con

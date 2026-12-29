@@ -28,5 +28,5 @@ conventions:
   - 'rate form (b)'
   - 'periodic rate: 0.02'
   - 'rounding: none'
-  - within 0.00000000000000000001 of an integer
-  - confirmed by the balance recurrence
+  - each found on exact values with no tolerance
+  - between its values at the fast corner

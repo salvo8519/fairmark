@@ -135,7 +135,7 @@ def amortisation_schedule(
     number_format: str | None = None,
 ) -> Result:
     """Amortisation schedule: one row per period with instalment, interest portion, principal
-    portion and outstanding balance, the totals and the final-period adjustment.
+    portion and outstanding balance, the totals and the final adjustment.
 
     ``amortisation_type`` is ``french`` (constant instalment), ``fixed_amortisation_schedule``
     (constant principal portion) or ``bullet`` (principal repaid with the last instalment).

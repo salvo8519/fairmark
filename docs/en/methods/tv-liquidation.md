@@ -7,9 +7,12 @@ it for ventures without continuity after N or with separable assets. Every line 
 input: `equity` when the liabilities listed include financial debt (the value is an equity
 value), `enterprise` when they exclude it (an enterprise value); there is no default.
 
-Method version: 2. Version 2 changes the contract, not the numbers: `null` is read as not given,
-decimal strings follow the number grammar published in the input schema and it marks the amount
-fields with `x-fairmark-unit`. See the [migration from 0.1.0-alpha.1](../reference/migration.md).
+Method version: 3. Version 3 computes the totals of the lines and the net liquidation value with the
+totals rule, each the exact sum of the values shown, each exactly and rounded once (issue #561; see
+the [migration guide](../reference/migration.md#every-shown-value-exact-and-rounded-once)). Version
+2 changes the contract, not the numbers: `null` is read as not given, decimal strings follow the
+number grammar published in the input schema and it marks the amount fields with `x-fairmark-unit`.
+See the [migration from 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -78,6 +81,7 @@ assert pairs.terminal_value == Decimal("700")
 | Tax on gains | given as an amount | fixed: not computed from a rate |
 | Negative net value | returned as is | fixed: no floor at zero |
 | Basis | enterprise or equity, declared; the liabilities listed must match it | none: must be given |
+| Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 ## Errors
 
@@ -89,7 +93,8 @@ assert pairs.terminal_value == Decimal("700")
 
 ## Accuracy
 
-Additions and subtractions of the given amounts: exact.
+Each total is the exact sum of the lines shown, rounded once, half to even (the totals rule);
+it is exact whenever a decimal holds it.
 
 ## Verified against
 

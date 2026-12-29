@@ -478,6 +478,25 @@ fn d27_series_a_value_beyond_the_range_names_the_base_value() {
     );
 }
 
+/// Numerical audit S3 of pull request #570: with `annual_compound` and periods that divide a
+/// year, the growth is converted as by `rates.convert`, which reported a growth whose base
+/// 1 + g exceeds the range at its own field, `/rate`, with no other pointer. The largest
+/// decimal, 2^96 − 1 = 79228162514264337593543950335, has 1 + g = 2^96, beyond the range: the
+/// report names the stated growth, the basis and the timeline.
+#[test]
+fn s3_series_a_growth_whose_base_is_beyond_the_range_names_the_stated_growth() {
+    let r = report(
+        "series.project",
+        &series("100", MAX, Some("annual_compound"), 4, "quarterly"),
+    );
+    assert_range_report(
+        "series.project",
+        &r,
+        &["/growth/constant/growth", "/growth_basis", "/timeline"],
+        RESULT_BEYOND_RANGE,
+    );
+}
+
 /// The effective annual growth of a bimonthly rate of 166666 is about 2 × 10^31: `null`, listed
 /// for each row, while the values fit.
 #[test]
@@ -513,12 +532,17 @@ fn d27_series_an_effective_annual_growth_beyond_the_range_is_not_computed() {
 }
 
 /// A number of periods beyond the range is more than the 10000 instalments allowed: the report
-/// of that limit, at the instalment; the principal one period before the first instalment
-/// beyond the range names the principal.
+/// of that limit, at the instalment; an amount of the loan beyond the range names the
+/// principal. At a rate of zero n* = P / A = 10^31 (1000 / 10^-28) and at a rate of −10^-28 it
+/// is −ln(1 + 10^-28 × b_1 / (10^-28 × (1 − 10^-28))) / ln(1 − 10^-28), about ln(10001) × 10^28
+/// = 9.2 × 10^28 with b_1 = 10000 × (1 − 10^-28) (Python `decimal` at 90 digits): both beyond
+/// the largest decimal, about 7.9 × 10^28. Since n* is taken from the exact share (fourth round
+/// of pull request #570), the share no longer exceeds the range by itself: 1000 at −5% repaid
+/// by 10^-28 has n* = 1333.2, within the range.
 #[test]
 fn d27_number_of_instalments_beyond_the_range() {
-    for rate in ["0", "-0.05"] {
-        let input = json!({"principal": "1000", "periodic_rate": rate,
+    for (principal, rate) in [("1000", "0"), ("10000", "-0.0000000000000000000000000001")] {
+        let input = json!({"principal": principal, "periodic_rate": rate,
                            "instalment": "0.0000000000000000000000000001", "timing": "ordinary"});
         let r = report("loans.number_of_instalments", &input);
         assert_eq!(r["code"], "FM-E001", "{r:#}");
@@ -642,7 +666,12 @@ fn d27_a_fisher_conversion_beyond_the_range_names_the_rate_and_the_inflation() {
     );
 }
 
-/// From the second scan: a linear growth step beyond the range names the linear rule.
+/// From the second scan: a linear rule from the largest decimal. Since version 4 (issue #561)
+/// each stated growth, from + (to − from) × j / steps, is computed exactly and rounded once: it
+/// lies between `from` and `to`, so it is never beyond the range (version 3 rounded
+/// (to − from) × j first, which left the range). The value of the first period,
+/// 100 × (1 + 0.8 × MAX − 0.1), is beyond it and names the base value, the rule and the
+/// timeline.
 #[test]
 fn d27_series_a_linear_step_beyond_the_range_names_the_rule() {
     let input = json!({
@@ -654,7 +683,7 @@ fn d27_series_a_linear_step_beyond_the_range_names_the_rule() {
     assert_range_report(
         "series.project",
         &r,
-        &["/growth/linear"],
+        &["/base_value", "/growth/linear", "/timeline"],
         RESULT_BEYOND_RANGE,
     );
 }

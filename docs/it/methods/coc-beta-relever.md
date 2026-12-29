@@ -1,6 +1,6 @@
 ---
 source: methods/coc-beta-relever.md
-source_hash: cd0b42a20af4
+source_hash: fd4cd0629109
 ---
 # Unlevering e relevering del beta (`coc.beta_relever`)
 
@@ -9,9 +9,13 @@ Converte un beta dalla forma unlevered (beta dell'attivo, o asset beta) alla for
 relevering del beta di settore o delle società comparabili al rapporto D/E obiettivo della
 società oggetto di valutazione, oppure per l'unlevering di un beta osservato.
 
-Versione del metodo: 2. La versione 2 modifica il contratto, non i numeri: `null` è letto come
-non fornito e le stringhe decimali seguono la grammatica dei numeri pubblicata nello schema di
-input. Vedi la [migrazione dalla 0.1.0-alpha.1](../reference/migration.md).
+Versione del metodo: 3. La versione 3 calcola il fattore di leva e il beta levered o unlevered, dal
+fattore di leva come lo mostra il suo passaggio, ciascuno in modo esatto e arrotondato una sola
+volta (issue #561; vedi la [guida alla
+migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
+versione 2 modifica il contratto, non i numeri: `null` è letto come non fornito e le stringhe
+decimali seguono la grammatica dei numeri pubblicata nello schema di input. Vedi la [migrazione
+dalla 0.1.0-alpha.1](../reference/migration.md).
 
 ## Formula
 
@@ -109,6 +113,7 @@ I passaggi mostrano il fattore di leva $k$ e il beta convertito.
 | --- | --- | --- |
 | Formula | Hamada, Harris-Pringle | nessuno: va scelta |
 | Beta del debito | qualsiasi valore | 0, debito privo di rischio |
+| Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 
@@ -119,8 +124,9 @@ I passaggi mostrano il fattore di leva $k$ e il beta convertito.
 
 ## Precisione
 
-Le formule sono razionali: i risultati sono esatti fino alle 28 cifre significative del tipo
-decimale. Applicando l'unlevering e poi il relevering alla stessa struttura si ottiene il beta
+Il fattore di leva e il beta sono calcolati ciascuno in modo esatto dai valori che i loro passaggi
+scrivono e arrotondati una sola volta, con le metà alla cifra pari: il valore correttamente
+arrotondato. Applicando l'unlevering e poi il relevering alla stessa struttura si ottiene il beta
 originale entro $10^{-26}$ (property test, entrambe le formule, con e senza beta del debito).
 
 ## Verificato con

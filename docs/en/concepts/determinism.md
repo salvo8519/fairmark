@@ -79,32 +79,36 @@ is guaranteed depends on the operation:
   output `year_fraction` is the same ratio rounded once, half to even, to at most 28 decimal
   places; under Actual/Actual (ISDA) across years the two fractions and the whole years are
   added exactly before that one rounding.
-- **Totals.** The totals that the explain shows line by line are the exact sum of the values
-  shown on their lines, rounded once, half to even (the totals rule, maintainer decision of
-  2026-12-25), in `dcf.fcff` (from version 7), `dcf.fcfe` (from version 5), `dcf.free_cash_flows`
-  (version 5), the `ratios.*` methods (`ratios.debt_service` version 6, the others version 5),
-  `tvm.npv` (version 5), `tvm.xnpv` (version 4), `tvm.present_value` (version 4),
-  `tvm.profitability_index` and `tvm.equivalent_annual_annuity`. A reader who adds the lines
-  shown exactly and rounds once gets the same digits; no partial sum is rounded, and none can
-  leave the decimal range when the total fits. In a DCF these totals are the present value of
-  the explicit flows, the value of operations, the total of the non-operating assets, the
+- **Totals and formulas.** Every total that the explain shows line by line and every closed
+  formula follow one rule (ADR 0019 decision 8; maintainer decisions of 2026-12-25 and
+  2026-12-26). A total that the explain shows line by line is the exact sum of the values shown
+  on its lines, rounded once, half to even (the totals rule): a reader who adds the lines shown
+  exactly and rounds once gets the same digits, and no partial sum is rounded or can leave the
+  decimal range when the total fits. A closed formula, such as CF_{N+1} / (r − g) or
+  (1 + r) / (1 + i) − 1, is computed exactly from the values its step writes and rounded once:
+  no operand is rounded first. A step of one operation is already rounded once, since the
+  addition, subtraction, multiplication and division of the decimal type are correctly rounded.
+  So every such step can be recomputed from what it writes. Each method names its totals and
+  its closed formulas in `explain.conventions`. In a DCF the totals are the present value of the
+  explicit flows, the value of operations, the total of the non-operating assets, the
   enterprise value, the net financial position, the totals of the debt-like items and of the
   non-controlling interests and the equity value, and in each period the EBIT after taxes, the
-  adjustments, the FCFF, the interest after taxes and the FCFE (SPEC-0001 R56); in the ratio
-  methods the margins, the sum of equity and non-current liabilities, the net financial
+  adjustments, the FCFF, the interest after taxes and the FCFE (SPEC-0001 R56); the terminal
+  value of a nested technique follows the rule of its technique (SPEC-0006 R11, R12); in the
+  ratio methods the margins, the sum of equity and non-current liabilities, the net financial
   position, the present value of CFADS and the headroom of a covenant, the tested value as
   shown minus the threshold or the reverse (SPEC-0007 R17); in the time value of money the net
   present value of `tvm.npv`, `tvm.xnpv`, `tvm.profitability_index` and
-  `tvm.equivalent_annual_annuity`, which is the same number in the last three as in `tvm.npv`,
+  `tvm.equivalent_annual_annuity`, which is the same number in the last two as in `tvm.npv`,
   and the total of `tvm.present_value` (SPEC-0016 R42). The function that the solvers of
   `tvm.irr`, `tvm.xirr` and the acquisition of a DCF set to zero is that net present value, so
   `npv_at_irr` is the `npv` of `tvm.npv` at the rate returned. Each total is one step that
   writes its lines: the present value of the explicit flows is the exact sum of the present
   values of the periods shown, and the value of operations the exact sum of that value and of
-  the present value of the terminal value. The rule does not yet reach the totals of a terminal
-  technique (for example the total assets of `tv.liquidation`, also when it is nested in a DCF),
-  the closed formulas of `tv.gordon` and `tv.h_model`, or the totals of the other methods not
-  named here: they follow their own arithmetic until issue #561 extends the rule to them.
+  the present value of the terminal value. The same rule holds in the terminal value
+  techniques, the loans, the cost of capital, the projection of a series and the reorganised
+  statements (issue #561): each methodology page lists the totals and the formulas of its
+  method.
 - **Sums of exact values.** A sum that is used to compute another result, not shown as a total
   of its lines, is the exact sum of the exact values of its terms, rounded once: the sums that
   `tvm.mirr` (version 4), `tvm.xmirr` and `tvm.profitability_index` show (`pv_negative_flows`,

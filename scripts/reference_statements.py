@@ -1586,6 +1586,9 @@ def statutory_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
             },
             "debt_like_items": dl,
             "debt_like_items_total": dl_total,
+            # SPEC-0005 R66: the reference adds at 50 digits, so every total is the exact sum
+            # of its lines and no rounding difference is applied.
+            "rounding_difference": known(ZERO),
             "total_sources": total_sources,
         },
         "excess_cash": cash_nfp,
@@ -2621,6 +2624,8 @@ def statutory_income_statement(inp: dict[str, Any], i: int) -> tuple[dict[str, A
         "interest_and_other_financial_charges": interest,
         "profit_before_tax": pbt,
         "income_taxes": taxes,
+        # SPEC-0005 R66: no rounding difference at 50 digits.
+        "rounding_difference": known(ZERO),
         "net_income": net_income,
         "reconciliations": {
             "operating_profit": reconciliation(op_lines, operating_profit),
@@ -2700,6 +2705,8 @@ def reclassified_income_statement(inp: dict[str, Any], i: int) -> tuple[dict[str
         "interest_and_other_financial_charges": f("interest_and_other_financial_charges"),
         "profit_before_tax": pbt,
         "income_taxes": f("income_taxes"),
+        # SPEC-0005 R66: no rounding difference at 50 digits.
+        "rounding_difference": known(ZERO),
         "net_income": net,
         "reconciliations": {
             "operating_profit": obj(None, statutory),
@@ -2881,6 +2888,8 @@ def reclassified_balance_sheet(inp: dict[str, Any], i: int) -> dict[str, Any]:
             },
             "debt_like_items": dl,
             "debt_like_items_total": dl.amount,
+            # SPEC-0005 R66: no rounding difference at 50 digits.
+            "rounding_difference": known(ZERO),
             "total_sources": ts,
         },
         "excess_cash": excess,

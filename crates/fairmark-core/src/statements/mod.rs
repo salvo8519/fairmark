@@ -420,8 +420,15 @@ pub struct Sources {
     pub debt_like_items: Option<Vec<BridgeClaim>>,
     /// Σ debt-like items, in currency units.
     pub debt_like_items_total: Option<Decimal>,
-    /// Equity + quasi-equity + net financial position + debt-like items, in currency units,
-    /// signed.
+    /// The rounding difference of the sources, in currency units, signed (SPEC-0005 R66): the
+    /// amount that makes `total_sources` equal `total_funds_invested` as shown when the lines
+    /// shown, each rounded once, do not add up to it in their last digit. Zero whenever a
+    /// decimal holds the sums of the year exactly, so zero for any statement in ordinary
+    /// amounts, and zero when `total_sources` or `total_funds_invested` is not computed: none
+    /// is applied then.
+    pub rounding_difference: Decimal,
+    /// Equity + quasi-equity + net financial position + debt-like items + the rounding
+    /// difference, in currency units, signed.
     pub total_sources: Option<Decimal>,
 }
 
@@ -572,7 +579,15 @@ pub struct IncomeStatement {
     pub profit_before_tax: Option<Decimal>,
     /// Item 20 as given, in currency units, signed (positive for a tax charge).
     pub income_taxes: Option<Decimal>,
-    /// Profit before tax − income taxes, in currency units, signed.
+    /// The rounding difference of net income, in currency units, signed (SPEC-0005 R66): the
+    /// amount that makes `net_income` equal the exact net income rounded once when the lines
+    /// shown, each rounded once, do not add up to it in their last digit. Zero whenever a
+    /// decimal holds the sums of the year exactly, so zero for any statement in ordinary
+    /// amounts, and zero when `net_income` is not computed: none is applied then.
+    pub rounding_difference: Decimal,
+    /// Profit before tax − income taxes + the rounding difference, in currency units, signed:
+    /// the exact net income rounded once, item 21 as given when the statement gives it (apart
+    /// from the lease restatements).
     pub net_income: Option<Decimal>,
     /// The reconciliations of `operating_profit` and `profit_before_financing_and_taxes` with
     /// A − B (statutory form only).
@@ -629,6 +644,9 @@ pub(crate) struct YearBody {
     pub adjustments_applied: Vec<AppliedAdjustment>,
     pub checks: BTreeMap<&'static str, Check>,
     pub not_computed: NotComputed,
+    /// The exact total funds invested and total sources, when both are computed: the relation
+    /// between two years compares their exact changes (R39, R65).
+    pub totals: Option<(crate::wide::Exact, crate::wide::Exact)>,
 }
 
 /// Conventions written while a year is computed.
@@ -925,10 +943,19 @@ fn request_conventions(input: &ReorganiseInput, order: &[usize], ex: &mut Explai
         "checks are exact, with no tolerance, listed in `diagnostics.checks`; a relation with a \
          side missing is reported as `not_checked` (R7, Decision 2)",
     );
+    ex.convention(
+        "each side of a check is the exact sum of the amounts given, never a sum rounded to the \
+         decimal type: a consistent statement is never refused and sides that differ are always \
+         refused (R65)",
+    );
+    ex.convention(crate::num::totals_convention(
+        "every aggregate, subtotal and change computed from amounts",
+    ));
     if statutory {
         ex.convention("amounts as presented in the statutory layouts (R3, Decision 3)");
     }
     income_statement::conventions(input, ex);
+    ex.convention(partial::ROUNDING_DIFFERENCE_CONVENTION);
     ex.convention(NFP_CONVENTION);
     esma::conventions(input, ex);
     if statutory {
@@ -1036,6 +1063,8 @@ fn years(
     let mut years = Vec::with_capacity(input.years.len());
     // R38: the entries not computed of each balance sheet, kept for the changes.
     let mut kept = Vec::with_capacity(input.years.len());
+    // R65: the exact totals of each balance sheet, kept for the relation of the changes.
+    let mut totals = Vec::with_capacity(input.years.len());
     // SPEC-0013 R9: the checks of the years, written after those of the pairs (pointer order).
     let mut year_checks = Vec::new();
     for (position, &i) in order.iter().enumerate() {
@@ -1100,6 +1129,7 @@ fn years(
         };
         let balance_sheet: Vec<NotComputedEntry> = balance_sheet.into_iter().map(named).collect();
         kept.push(balance_sheet.clone());
+        totals.push(body.totals);
         ex.not_computed(
             balance_sheet
                 .into_iter()
@@ -1131,11 +1161,13 @@ fn years(
         .iter()
         .zip(&order)
         .zip(&kept)
-        .map(|((output, &i), not_computed)| changes::YearRead {
+        .zip(&totals)
+        .map(|(((output, &i), not_computed), totals)| changes::YearRead {
             output,
             input: i,
             name: year_name(input, i),
             not_computed,
+            totals: totals.as_ref(),
         })
         .collect();
     let (changes, pair_checks) = changes::compute(input, &read, &mut ex)?;
@@ -1215,7 +1247,7 @@ impl Method for Reorganise {
         the balance sheet amounts between consecutive years; best effort: each output is computed when its inputs are given, otherwise null and listed in \
         `diagnostics.not_computed` with the missing input pointers; totals are checked exactly \
         (FM-E026), every relation listed in `diagnostics.checks`.";
-    const VERSION: &'static str = "5";
+    const VERSION: &'static str = "6";
 
     type Input = ReorganiseInput;
     type Output = ReorganiseOutput;

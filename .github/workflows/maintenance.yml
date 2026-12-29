@@ -39,6 +39,8 @@ jobs:
           # The first run with the newest compatible SDK patches (`mcp` 2.3.x): every input of
           # test_adapter_consistency.py through every MCP transport (ADR 0022).
           FAIRMARK_FULL_ADAPTER_MATRIX: "1"
+          # The full seeded sample of the round trip of SPEC-0009 AC3.
+          FAIRMARK_FULL_LOAN_SAMPLE: "1"
 
   audit:
     name: Security advisories
