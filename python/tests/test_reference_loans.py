@@ -802,9 +802,10 @@ def _rate_interval(form: dict[str, str], i: D) -> tuple[Fraction, Fraction] | No
 def test_ac3_an_instalment_rounded_to_its_last_digit_gives_back_its_number_of_instalments() -> None:
     """AC3 and AC31 (maintainer decisions of 2026-12-28, SPEC-0009 R36 items 6 to 8): the
     instalment of `loans.instalment`, rounded in any way to its last nonzero decimal place
-    (to nearest, down or up, at a random number of decimal places), gives back its number of instalments,
-    or the result carries FM-W022; the number of instalments, the final instalment and the
-    warning equal those of the exact reference (Python fractions, `scripts/reference_loans.py`).
+    (to nearest, down or up, at a random number of decimal places), gives back its number of
+    instalments, or the result carries FM-W022; the number of instalments, the final
+    instalment and the warning equal those of the exact reference (Python fractions,
+    `scripts/reference_loans.py`).
     Seeded loans, both timings, both rate forms, periodic rates from -5% to 300%, horizons from
     1 to 9999 periods: 60 on a pull request, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`."""
     rng = random.Random(570_283)
