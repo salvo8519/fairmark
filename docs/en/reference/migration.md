@@ -494,14 +494,21 @@ versions. Recomputing any step from what it writes now gives its value.
   roundings of its conversion; when the fractional number of instalments of that box holds one
   whole number, that number is the result and the final instalment is the exact amount owed
   there, above or below the instalment (1016 at 5% repaid by 131.57: 10 instalments, the last
-  of 131.65361990372115234375). An instalment of `loans.instalment` rounded in any way to its
-  last nonzero decimal place gives back its number of instalments, or the result carries the new
-  warning `FM-W022`, which means the number of instalments depends on the last digit of the
-  instalment; the result then stands for the instalment as given. A result can have one
-  instalment fewer than version 3 gave (150,000 at 0.0034469485218691528261124614 repaid by
-  517.04227828037353247786336849: 9990, was 9991). Trailing zeros of the instalment change
-  nothing: its uncertainty is one unit of its last nonzero decimal place (the units for a
-  whole number).
+  of 131.65361990372115234375). An instalment of `loans.instalment` rounded in any way to the
+  units digit or to a decimal place gives back its number of instalments, or the result carries
+  the new warning `FM-W022`, which means the number of instalments depends on the last digit of
+  the instalment; the result then stands for the instalment as given. An instalment rounded to
+  tens, hundreds or thousands is the exact amount it states (decision of 2026-12-29): the
+  result is the exact plan for that amount, whose last instalment is shorter or carries the
+  final adjustment (424,002 at 0.717% repaid by 20,900: 23 instalments, the last of
+  40.147121276861403264287323931). A result can have one instalment fewer than version 3 gave
+  (150,000 at 0.0034469485218691528261124614 repaid by 517.04227828037353247786336849: 9990,
+  was 9991). Trailing zeros of the instalment change nothing: its uncertainty is one unit of
+  its last nonzero decimal place, the units for a whole number, whose zeros before the decimal
+  point are significant, plus half a unit when its digits fill a decimal. The interval decides
+  before the limit of 10000 instalments: 150,000 at 0.01% repaid by 23.730341 takes 10000
+  instalments with the final adjustment, and `FM-E001` applies only when the interval does not
+  decide (repaid by 23.73).
 - **`loans.amortisation_schedule`: the balances, the final adjustment and the range.** Each
   closing balance is the principal less the principal portions so far, held exactly and rounded
   once; version 4 rounded each balance from the one before it. The principal portions add up to

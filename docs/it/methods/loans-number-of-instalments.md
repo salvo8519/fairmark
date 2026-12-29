@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 8a9d0042bdbc
+source_hash: 28d7b024e70e
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -82,15 +82,25 @@ dovuto non supera $A$. Quando $n_{hi} > n_{lo}$, oppure l'angolo lento non rimbo
 finanziamento (la sua rata non supera gli interessi del primo periodo) o richiede più di 10000
 rate, il numero delle rate dipende dall'ultima cifra della rata: il risultato è lo stesso
 primo $k$, senza conguaglio, e l'avvertenza `FM-W022` riporta $n_{lo}$ e $n_{hi}$ o il motivo.
+L'intervallo decide per primo: 150.000 allo 0,01% per periodo rimborsati con rate di
+23,730341 richiedono 10000 rate, l'ultima di 23,732051547395352725505443541, benché il primo
+$k$ sia 10001. Più di 10000 rate sono rifiutate con `FM-E001` solo quando l'intervallo non
+decide: con rate di 23,73 lo stesso finanziamento è rifiutato.
 
 I conteggi sono esatti perché il debito residuo ha il segno di $P - A\,V_k(u)$, con
 $V_k(u) = \sum_{t=e}^{k-1+e} u^{-t}$ il valore attuale di $k$ rate unitarie: è decrescente in
 $A$, crescente in $u$ per ogni $u > 0$ (anche sotto 1, per un tasso negativo) e decrescente in
 $k$, quindi un debito residuo che non è superiore a zero resta tale (SPEC-0009 R36 punto 6). Ne
 segue l'andata e ritorno: una rata di [`loans.instalment`](loans-instalment.md) per $n$
-periodi, arrotondata in qualsiasi modo alla sua ultima cifra (al più vicino, per difetto o per
-eccesso), è entro $e_A$ da quella esatta, quindi $n_{lo} \le n \le n_{hi}$: il risultato
-restituisce $n$, oppure riporta `FM-W022`. Per un tasso convertito, $u_{lo}$ e $u_{hi}$
+periodi, arrotondata in qualsiasi modo (al più vicino, per difetto o per eccesso) alla cifra
+delle unità o a una cifra decimale, è entro $e_A$ da quella esatta, quindi
+$n_{lo} \le n \le n_{hi}$: il risultato restituisce $n$, oppure riporta `FM-W022`. Una rata
+arrotondata in modo più grossolano, alle decine, alle centinaia o alle migliaia, è trattata
+come l'importo esatto che indica (decisione del maintainer del 2026-12-29): il risultato è il
+piano esatto per quell'importo, la cui ultima rata è più breve o porta il conguaglio finale,
+come nel piano di una banca costruito su una rata indicata. 424.002 allo 0,717% al mese con
+rata posticipata di 20.900 richiedono 23 rate, l'ultima di 40,147121276861403264287323931,
+senza avvertenze. Per un tasso convertito, $u_{lo}$ e $u_{hi}$
 limitano ogni arrotondamento della conversione nella sua direzione: metà di un'unità
 dell'ultima cifra di un tasso periodico che è un'unica espressione esatta del tasso fornito;
 altrimenti il fattore di crescita su un anno entro il suo arrotondamento, la sua radice ai due
@@ -149,7 +159,7 @@ Questa versione del metodo non accetta un balloon.
 | Forma del tasso | (a) tasso annuo con capitalizzazione e periodicità della rata, oppure (b) tasso periodico | esattamente una, obbligatoria |
 | Momento di pagamento | `ordinary`, `due` | nessuno: va scelto |
 | Numero delle rate | l'unico numero intero in $[n_{lo}, n_{hi}]$; altrimenti la prima rata il cui importo dovuto, tenuto in modo esatto dal $b_1$ esatto, non supera $A$; senza tolleranza; la ricerca parte da $\lceil n^* \rceil$ | fissa |
-| Incertezza degli input | $e_A$, un'unità dell'ultima cifra decimale diversa da zero della rata, le unità per un numero intero (zeri finali esclusi: 1010 ha $e_A = 1$), 1,5 unità quando le sue cifre riempiono un decimale; $u_{lo}$ e $u_{hi}$ dagli arrotondamenti di un tasso convertito; i passaggi "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" e "Slow corner, n_hi" li riportano | fissa, riportata |
+| Incertezza degli input | $e_A$, un'unità dell'ultima cifra decimale diversa da zero della rata, le unità per un numero intero (una rata è l'importo che indica: gli zeri prima della virgola sono significativi, quindi 1010 e 20900 hanno $e_A = 1$; gli zeri dopo la sua ultima cifra decimale diversa da zero sono ignorati), più mezza unità quando le sue cifre riempiono un decimale; $e_A$, $u_{lo}$ e $u_{hi}$ sono scritti esattamente nelle formule dei loro passaggi; $u_{lo}$ e $u_{hi}$ dagli arrotondamenti di un tasso convertito; i passaggi "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" e "Slow corner, n_hi" li riportano | fissa, riportata |
 | Conguaglio finale | quando l'intervallo contiene un solo numero intero, la rata finale è l'importo dovuto esatto a quel numero, superiore o inferiore ad $A$; il passaggio "Final adjustment (final instalment less the instalment)" lo riporta | fissa, riportata |
 | Ultima rata | importo dovuto alla sua data di pagamento, debito residuo esattamente zero: con il conguaglio finale superiore o inferiore ad $A$, altrimenti al massimo $A$ | fissa |
 | Tasso zero | $n^* = P / A$, mostrato come passaggio separato | applicato quando $i = 0$ |
@@ -165,6 +175,11 @@ viene dall'ultima cifra decimale diversa da zero della rata e dagli arrotondamen
 zeri finali non cambiano nulla: la rata di ECMA-376 scritta con uno zero in più,
 1037,0320893591521756520948290, richiede anch'essa 10 rate, e 131,5700000000 è 131,57.
 
+In un contratto di finanziamento il numero delle rate, il loro importo e la loro periodicità
+sono indicati dal contratto, come li riportano i fogli informativi del credito ai consumatori e
+del credito immobiliare. Questo metodo ricostruisce il numero delle rate da una rata, come
+verifica dell'analista; non sostituisce il piano del contratto.
+
 ## Avvertenze
 
 | Codice | Quando |
@@ -175,7 +190,7 @@ zeri finali non cambiano nulla: la rata di ECMA-376 scritta con uno zero in più
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Capitale pari a 0 o negativo, più di 10000 rate necessarie, forma di tasso incompleta o doppia, un campo `balloon_amount`, oppure un campo mancante o sconosciuto |
+| `FM-E001` | Capitale pari a 0 o negativo, più di 10000 rate necessarie quando l'intervallo non decide il numero, forma di tasso incompleta o doppia, un campo `balloon_amount`, oppure un campo mancante o sconosciuto |
 | `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r \le -m$, confrontato sul tasso così come fornito); il messaggio indica il campo, `/periodic_rate` o `/rate` |
 | `FM-E021` | La rata è pari a 0 o negativa, oppure non supera $i\,b_1/(1 + i)$, la quota interessi del primo periodo, dove $b_1$ è il primo importo dovuto ($P(1 + i)$ con rata posticipata, tenuto in modo esatto, quindi l'importo è $i\,P$; $P$ con rata anticipata), qualunque sia il segno del tasso: gli importi dovuti non scendono mai. Il confronto è esatto. Il messaggio e la correzione riportano quell'importo, calcolato in modo esatto e arrotondato verso zero, quindi un'unità in più della sua ultima cifra è accettata |
 | `FM-E008` | Con `reason` `range`: un tasso della forma (a) che non può essere convertito, su `/rate`, come in [`rates.convert`](rates-convert.md#errori); il primo importo dovuto con rata posticipata, $P(1 + i)$, o l'importo che la rata deve superare, $i\,b_1/(1 + i)$, oltre l'intervallo dei decimali, su `/principal`, con i campi del tasso e `/timing` in `pointers`. Un numero esatto di periodi oltre l'intervallo corrisponde al rifiuto di più di 10000 rate, `FM-E001` |

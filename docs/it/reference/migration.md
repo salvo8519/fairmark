@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: aab24bce4a2f
+source_hash: f83b62c7af73
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -526,14 +526,21 @@ qualsiasi passaggio da ciò che scrive ne dà ora il valore.
   di rate di quell'insieme contiene un solo numero intero, quel numero è il risultato e la rata
   finale è l'importo dovuto esatto in quel punto, superiore o inferiore alla rata (1016 al 5%
   rimborsati con rate di 131.57: 10 rate, l'ultima di 131.65361990372115234375). Una rata di
-  `loans.instalment` arrotondata in qualsiasi modo alla sua ultima cifra decimale diversa da zero
-  restituisce il suo numero di rate, oppure il risultato riporta la nuova avvertenza `FM-W022`, che
-  significa che il numero delle rate dipende dall'ultima cifra della rata; il risultato vale allora
-  per la rata così come fornita. Un risultato può avere una rata in meno di quanto dava la versione
-  3 (150.000 al tasso 0.0034469485218691528261124614 rimborsati con rate di
+  `loans.instalment` arrotondata in qualsiasi modo alla cifra delle unità o a una cifra decimale
+  restituisce il suo numero di rate, oppure il risultato riporta la nuova avvertenza `FM-W022`,
+  che significa che il numero delle rate dipende dall'ultima cifra della rata; il risultato vale
+  allora per la rata così come fornita. Una rata arrotondata alle decine, alle centinaia o alle
+  migliaia è l'importo esatto che indica (decisione del 2026-12-29): il risultato è il piano
+  esatto per quell'importo, la cui ultima rata è più breve o porta il conguaglio finale (424.002
+  allo 0,717% rimborsati con rate di 20.900: 23 rate, l'ultima di
+  40.147121276861403264287323931). Un risultato può avere una rata in meno di quanto dava la
+  versione 3 (150.000 al tasso 0.0034469485218691528261124614 rimborsati con rate di
   517.04227828037353247786336849: 9990, erano 9991). Gli zeri finali della rata non cambiano
-  nulla: la sua incertezza è un'unità della sua ultima cifra decimale diversa da zero (le unità
-  per un numero intero).
+  nulla: la sua incertezza è un'unità della sua ultima cifra decimale diversa da zero, le unità
+  per un numero intero, i cui zeri prima della virgola sono significativi, più mezza unità quando
+  le sue cifre riempiono un decimale. L'intervallo decide prima del limite di 10000 rate: 150.000
+  allo 0,01% rimborsati con rate di 23,730341 richiedono 10000 rate con il conguaglio finale, e
+  `FM-E001` si applica solo quando l'intervallo non decide (rate di 23,73).
 - **`loans.amortisation_schedule`: i debiti residui, il conguaglio finale e l'intervallo.** Ogni
   debito residuo di fine periodo è il capitale meno le quote capitale fino a quel periodo, tenuto
   in modo esatto e arrotondato una sola volta; la versione 4 arrotondava ogni debito residuo dal

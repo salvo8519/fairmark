@@ -74,15 +74,23 @@ $k$ whose amount owed does not exceed $A$. When $n_{hi} > n_{lo}$, or the slow c
 repay the loan (its instalment does not exceed the interest of the first period) or needs
 more than 10000 instalments, the number of instalments depends on the last digit of the
 instalment: the result is the same first $k$, with no adjustment, and warning `FM-W022` states
-$n_{lo}$ and $n_{hi}$ or the reason.
+$n_{lo}$ and $n_{hi}$ or the reason. The interval decides first: 150,000 at 0.01% a period
+repaid by 23.730341 takes 10000 instalments, the last of 23.732051547395352725505443541,
+although the first $k$ is 10001. More than 10000 instalments is refused with `FM-E001` only
+when the interval does not decide: repaid by 23.73, the same loan is refused.
 
 The counts are exact because the balance has the sign of $P - A\,V_k(u)$, with
 $V_k(u) = \sum_{t=e}^{k-1+e} u^{-t}$ the present value of $k$ instalments of one unit: it is
 decreasing in $A$, increasing in $u$ for every $u > 0$ (also below 1, for a negative rate) and
 decreasing in $k$, so once a balance is at most zero it stays so (SPEC-0009 R36 item 6). The
 round trip follows: an instalment of [`loans.instalment`](loans-instalment.md) for $n$ periods,
-rounded in any way to its last digit (to nearest, down or up), lies within $e_A$ of the exact
-one, so $n_{lo} \le n \le n_{hi}$: the result gives back $n$, or carries `FM-W022`. For a
+rounded in any way (to nearest, down or up) to the units digit or to a decimal place, lies
+within $e_A$ of the exact one, so $n_{lo} \le n \le n_{hi}$: the result gives back $n$, or
+carries `FM-W022`. An instalment rounded more coarsely, to tens, hundreds or thousands, is
+treated as the exact amount it states (maintainer decision of 2026-12-29): the result is the
+exact plan for that amount, whose last instalment is shorter or carries the final adjustment,
+as in a bank's plan built on a stated instalment. 424,002 at 0.717% a month in arrears repaid
+by 20,900 takes 23 instalments, the last of 40.147121276861403264287323931, with no warning. For a
 converted rate, $u_{lo}$ and $u_{hi}$ bound each rounding of the conversion in its direction:
 half a unit of the last place of a periodic rate that is one exact expression of the rate
 given; otherwise the growth over one year within its rounding, its root at both ends, each
@@ -141,7 +149,7 @@ A balloon amount is not accepted by this method version.
 | Rate form | (a) annual rate with compounding and payment frequency, or (b) periodic rate | exactly one, required |
 | Timing | `ordinary`, `due` | none: must be chosen |
 | Number of instalments | the one whole number in $[n_{lo}, n_{hi}]$; otherwise the first instalment whose amount owed, held exactly from the exact $b_1$, does not exceed $A$; no tolerance; the search starts at $\lceil n^* \rceil$ | fixed |
-| Uncertainty of the inputs | $e_A$, one unit of the last nonzero decimal place of the instalment, the units for a whole number (trailing zeros ignored: 1010 has $e_A = 1$), 1.5 units when its digits fill a decimal; $u_{lo}$ and $u_{hi}$ from the roundings of a converted rate; the steps "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" and "Slow corner, n_hi" show them | fixed, reported |
+| Uncertainty of the inputs | $e_A$, one unit of the last nonzero decimal place of the instalment, the units for a whole number (an instalment is the amount it states: zeros before the decimal point are significant, so 1010 and 20900 have $e_A = 1$; zeros after its last nonzero decimal place are ignored), plus half a unit when its digits fill a decimal; $e_A$, $u_{lo}$ and $u_{hi}$ are written exactly in the formulas of their steps; $u_{lo}$ and $u_{hi}$ from the roundings of a converted rate; the steps "Uncertainty of the instalment, e_A", "Lowest gross periodic rate, u_lo", "Highest gross periodic rate, u_hi", "Fast corner, n_lo" and "Slow corner, n_hi" show them | fixed, reported |
 | Final adjustment | when the interval holds one whole number, the final instalment is the exact amount owed at that number, above or below $A$; the step "Final adjustment (final instalment less the instalment)" shows it | fixed, reported |
 | Final instalment | amount owed on its payment date, balance exactly zero: with the final adjustment above or below $A$, otherwise at most $A$ | fixed |
 | Rate zero | $n^* = P / A$, shown as a separate step | applied when $i = 0$ |
@@ -157,6 +165,11 @@ last nonzero decimal place of the instalment and the roundings of the rate. Trai
 nothing: the ECMA-376 instalment written with one more zero, 1037.0320893591521756520948290,
 also takes 10 instalments, and 131.5700000000 is 131.57.
 
+In a loan contract the number of instalments, their amount and their frequency are stated by
+the contract, as the information sheets of consumer credit and mortgage credit show them. This
+method reconstructs the number of instalments from an instalment, as an analyst's check; it
+does not replace the plan of the contract.
+
 ## Warnings
 
 | Code | When |
@@ -167,7 +180,7 @@ also takes 10 instalments, and 131.5700000000 is 131.57.
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Principal 0 or negative, more than 10000 instalments needed, an incomplete or double rate form, a `balloon_amount` field, or a field missing or unknown |
+| `FM-E001` | Principal 0 or negative, more than 10000 instalments needed when the interval does not decide the number, an incomplete or double rate form, a `balloon_amount` field, or a field missing or unknown |
 | `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
 | `FM-E021` | The instalment is 0 or below, or does not exceed $i\,b_1/(1 + i)$, the interest of the first period, where $b_1$ is the first amount owed ($P(1 + i)$ in arrears, held exactly, so the amount is $i\,P$; $P$ in advance), whatever the sign of the rate: the amounts owed never fall. The comparison is exact. The message and the fix give that amount, computed exactly and rounded towards zero, so one unit of its last digit more is accepted |
 | `FM-E008` | With `reason` `range`: a rate of form (a) that cannot be converted, at `/rate`, as in [`rates.convert`](rates-convert.md#errors); the first amount owed in arrears, $P(1 + i)$, or the amount the instalment must exceed, $i\,b_1/(1 + i)$, beyond the decimal range, at `/principal`, with the rate fields and `/timing` in `pointers`. An exact number of periods beyond the range is the refusal of more than 10000 instalments, `FM-E001` |

@@ -210,12 +210,14 @@ able to state which one applies and see it in the audit trail.
   returns `FM-E021`; a `balloon_amount` field returns `FM-E001`; agreement with
   `numpy_financial.nper` on ten random loans. The round trip holds when the rounded instalment
   repays the loan and the interval of its number of instalments holds one whole number: the
-  instalment of `loans.instalment`, rounded in any way to its last nonzero decimal place (to
-  nearest, down or up; trailing zeros change nothing), gives back its number of instalments, or the
-  result carries `FM-W022` (`python/tests/test_reference_loans.py`: 60 seeded loans on a pull
-  request, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`, both timings, both rate forms, periodic rates
-  from −5% to 300% and one to 9999 instalments, against the exact reference of
-  `scripts/reference_loans.py`).
+  instalment of `loans.instalment`, rounded in any way (to nearest, down or up; trailing zeros
+  change nothing) to the units digit or to a decimal place, gives back its number of
+  instalments, or the result carries `FM-W022`. An instalment rounded to tens, hundreds or
+  thousands is the exact amount it states, and the result is the exact plan for that amount
+  (maintainer decision of 2026-12-29; `python/tests/test_reference_loans.py`: 60 seeded loans
+  on a pull request, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`, both timings, both rate forms,
+  periodic rates from −5% to 300% and one to 9999 instalments, against the exact reference of
+  `scripts/reference_loans.py`; 424002 at 0.717% repaid by 20900 gives 23 instalments).
 - **AC4** (R10, R11) — ECMA-376 worked examples, converted to this sign convention:
   payment 1000, rate 0.01, 12 periods, ordinary: 12682.50; present amount 500 and payment 200,
   rate 0.005, 10 periods, due: 2581.40; payment 2000, rate 0.11 / 12 (entered to 28 significant digits), 35 periods, due: 82846.25;
@@ -984,8 +986,13 @@ the product first.
      interval of the rate exists (item 7), the number of instalments is N0 with warning
      `FM-W022`, nothing is added, and the warning and the step "Number of instalments" state
      n_lo and n_hi or the reason. `explain` shows e_A, u_lo, u_hi, n_lo and n_hi with the
-     balances on each side of each count, the decision and the final adjustment; a convention
-     states the rule in words.
+     balances on each side of each count, the decision and the final adjustment; e_A, u_lo
+     and u_hi are written exactly in the formulas of their steps, their values rounded once
+     (second audit of d17f72f, F-E1); a convention states the rule in words. The interval
+     decides first: when n_lo = n_hi = n ≤ 10000 the result is n even if N0 is 10001 (150000
+     at 0.01% repaid by 23.730341: 10000 instalments with the final adjustment, the last of
+     23.732051547395352725505443541); more than the 10000 instalments allowed is `FM-E001`
+     only when the interval does not decide and N0 exceeds 10000 (repaid by 23.73).
      Proof. For u > 0 write r_k(A, u) = u^(k−1+e) (P − A V_k(u)), with
      V_k(u) = Σ_{t=e}^{k−1+e} u^(−t), the present value of k instalments of one unit. The
      factor u^(k−1+e) is above zero, so r_k has the sign of D_k(A, u) = P − A V_k(u).
@@ -1009,13 +1016,21 @@ the product first.
   7. The box. e_A is one unit of the last nonzero decimal place of the instalment value, the
      units for a whole number (maintainer decision of 2026-12-28): "131.570" and
      "131.5700000000" are 131.57, with the unit 0.01, and 1010 has the unit 1, as in practice.
-     An instalment rounded to nearest, truncated or rounded up to that place is within e_A of
-     the exact one. It comes from the value itself, never from the text of the input. When
-     the digits of the value fill a decimal (its last nonzero decimal place is the last one a
-     decimal holds), the reading may have rounded the value written (warning `FM-W001`) by up
-     to half a unit of that place, so half a unit is added: e_A = 1.5 units, computed as one
-     unit plus 5 units of the next place. For a rate given (form b), u_lo = u_hi = u. For
-     form (a), every rounding the conversion performs is bounded in its direction:
+     An instalment is an amount of money, read as exactly what it states (maintainer decision
+     of 2026-12-29): zeros before the decimal point are significant, so "20900" has e_A = 1.
+     The round trip holds for an instalment rounded in any way (to nearest, down or up) to the
+     units digit or to a decimal place, which is within e_A of the exact one. An instalment
+     rounded more coarsely, to tens, hundreds or thousands, is treated as the exact amount it
+     states: the result is the exact plan for that amount, whose last instalment is shorter or
+     carries the final adjustment, as in a bank's plan built on a stated instalment (424002 at
+     0.717% in arrears repaid by 20900: 23 instalments, the last of
+     40.147121276861403264287323931, no `FM-W022`). e_A comes from the value itself, never from
+     the text of the input. When the digits of the value fill a decimal (its last nonzero
+     decimal place is the last one a decimal holds), the reading may have rounded the value
+     written (warning `FM-W001`) by up to half a unit of that place, so half a unit is added:
+     e_A = 1.5 units, computed as one unit plus 5 units of the next place. For a rate given
+     (form b), u_lo = u_hi = u. For form (a), every rounding the conversion performs is
+     bounded in its direction:
      - when the rate per payment period is one exact expression of the rate given rounded
        once, a whole ratio of the compoundings (m a multiple of m') or the rate given divided
        by m' (equal compoundings), the exact rate is within half a unit of the last place of
