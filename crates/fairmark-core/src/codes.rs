@@ -837,6 +837,20 @@ pub const CATALOGUE: &[CodeEntry] = &[
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::NumberOfInstalmentsDependsOnLastDigit)
     },
+    CodeEntry {
+        fix: "Give the ratios at market values and declare `market_value`; keep `book_value` only \
+            where a convention prescribes it, as the justification says",
+        methods: methods!(
+            analyses,
+            "coc.beta_peers",
+            "coc.beta_relever",
+            "coc.cost_of_equity",
+            "coc.wacc"
+        ),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::BookValueCapitalStructure)
+    },
 ];
 
 /// The version of the catalogue schema, snapshotted as `schemas/codes/v<N>.json` (R18, decision
@@ -1246,9 +1260,9 @@ mod tests {
             ])
         );
         // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), 50 with FM-W021 (SPEC-0001
-        // Decision 28) and 51 with FM-W022 (SPEC-0009 R36 item 8), in the same unreleased
-        // version.
-        assert_eq!(CATALOGUE.len(), 51);
+        // Decision 28), 51 with FM-W022 (SPEC-0009 R36 item 8) and 52 with FM-W023 (SPEC-0003
+        // R19), in the same unreleased version.
+        assert_eq!(CATALOGUE.len(), 52);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]

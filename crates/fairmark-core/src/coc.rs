@@ -36,6 +36,217 @@ fn check_leverage(de: Decimal, field: &str) -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- declarations
+
+/// The basis on which the debt and the equity behind a ratio are measured (SPEC-0003 R11). A
+/// required declaration (ADR 0014, maintainer decision of 2026-12-29): it changes no number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RatioBasis {
+    /// Market values of debt and equity, as the sources of the methodology recommend.
+    MarketValue,
+    /// Book values of debt and equity, given only under a convention that prescribes them:
+    /// requires the justification and raises warning FM-W023.
+    BookValue,
+}
+
+impl RatioBasis {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::MarketValue => "market_value",
+            Self::BookValue => "book_value",
+        }
+    }
+}
+
+/// The capital structure that a ratio describes (SPEC-0003 R11). A required declaration: it
+/// changes no number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CapitalStructureReference {
+    /// The company's structure at the valuation date.
+    Current,
+    /// The structure the company is expected to keep over the forecast, from its financing
+    /// policy or the analyst's estimate.
+    Target,
+    /// The structure typical of comparable companies.
+    Industry,
+    /// The structure a specific buyer plans after the transaction.
+    PlannedByBuyer,
+    /// The structure implied by the values of debt and equity that the valuation itself
+    /// produces.
+    ImpliedByValuation,
+    /// A structure fixed by law, regulation, contract or the terms of the engagement: requires
+    /// `prescribed_reference`.
+    Prescribed,
+}
+
+impl CapitalStructureReference {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Target => "target",
+            Self::Industry => "industry",
+            Self::PlannedByBuyer => "planned_by_buyer",
+            Self::ImpliedByValuation => "implied_by_valuation",
+            Self::Prescribed => "prescribed",
+        }
+    }
+}
+
+/// The definition of the debt behind a ratio, the same as the debt subtracted in the bridge to
+/// equity (SPEC-0003 R11, decision Q5). A required declaration: it changes no number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DebtDefinition {
+    /// Financial debt before subtracting cash and cash equivalents.
+    Gross,
+    /// Financial debt less cash and cash equivalents.
+    Net,
+}
+
+impl DebtDefinition {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Gross => "gross",
+            Self::Net => "net",
+        }
+    }
+}
+
+/// The fix of a companion field that the declaration made does not use (R12, R13).
+const REMOVE_OR_CHANGE: &str = "remove the field, or change the declaration";
+
+/// A text given and not blank, trimmed; `None` when absent, empty or only white space.
+fn given_text(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// The declaration set of one ratio (SPEC-0003 R11 to R14), read from the input of a method:
+/// one definition of the checks and the conventions for the four methods that take one. The
+/// declarations are read only here, never by the arithmetic, so they change no number (R14).
+struct Declarations<'a> {
+    /// The pointer prefix of the set: empty at the input root, `/relever` in
+    /// `coc.cost_of_equity`.
+    prefix: &'static str,
+    /// The name of the basis field: `weight_basis` or `debt_to_equity_basis` (decision Q10).
+    basis_field: &'static str,
+    basis: RatioBasis,
+    justification: Option<&'a str>,
+    reference: CapitalStructureReference,
+    prescribed_reference: Option<&'a str>,
+    debt: DebtDefinition,
+}
+
+impl Declarations<'_> {
+    fn pointer(&self, field: &str) -> String {
+        format!("{}/{field}", self.prefix)
+    }
+
+    fn justification_field(&self) -> String {
+        format!("{}_justification", self.basis_field)
+    }
+
+    /// Every error of the set (R12, R13), recorded in `found` (ADR 0014 G5).
+    fn check(&self, found: &mut Found) {
+        let (basis, field) = (self.pointer(self.basis_field), self.justification_field());
+        let justification = self.pointer(&field);
+        match (self.basis, self.justification) {
+            (RatioBasis::BookValue, j) if given_text(j).is_none() => found.push(
+                FairmarkError::invalid(format!(
+                    "`{}` `book_value` requires `{field}`, the convention that prescribes \
+                     book values",
+                    self.basis_field
+                ))
+                .at(justification.clone(), Reason::Missing)
+                .between([justification, basis])
+                .fix(format!(
+                    "write `{field}`, the convention that prescribes book values, or give the \
+                     ratios at market values and declare `market_value`"
+                )),
+            ),
+            (RatioBasis::MarketValue, Some(_)) => found.push(
+                FairmarkError::invalid(format!(
+                    "`{field}` is used only with `{}` `book_value`",
+                    self.basis_field
+                ))
+                .at(justification.clone(), Reason::Requires)
+                .between([justification, basis])
+                .fix(REMOVE_OR_CHANGE),
+            ),
+            _ => {}
+        }
+        let reference = self.pointer("capital_structure_reference");
+        let prescribed = self.pointer("prescribed_reference");
+        match (self.reference, self.prescribed_reference) {
+            (CapitalStructureReference::Prescribed, r) if given_text(r).is_none() => found.push(
+                FairmarkError::invalid(
+                    "`capital_structure_reference` `prescribed` requires `prescribed_reference`",
+                )
+                .at(prescribed.clone(), Reason::Missing)
+                .between([prescribed, reference])
+                .fix(
+                    "write `prescribed_reference`: the law, regulation, contract clause or \
+                     engagement term that fixes the capital structure",
+                ),
+            ),
+            (r, Some(_)) if r != CapitalStructureReference::Prescribed => found.push(
+                FairmarkError::invalid(
+                    "`prescribed_reference` is used only with `capital_structure_reference` \
+                     `prescribed`",
+                )
+                .at(prescribed.clone(), Reason::Requires)
+                .between([prescribed, reference])
+                .fix(REMOVE_OR_CHANGE),
+            ),
+            _ => {}
+        }
+    }
+
+    /// The echo of every declaration in the conventions (R14) and, with `book_value`, warning
+    /// FM-W023 at the basis field (R19). Called after [`Declarations::check`] passed.
+    fn write(&self, ex: &mut Explain) {
+        let lead = if self.prefix.is_empty() {
+            ""
+        } else {
+            "relever: "
+        };
+        let mut basis = format!(
+            "{lead}{}: {}, declared (changes no number)",
+            self.basis_field,
+            self.basis.name()
+        );
+        if let Some(j) = given_text(self.justification) {
+            basis.push_str(&format!("; justification: {j}"));
+        }
+        ex.convention(basis);
+        let mut reference = format!(
+            "{lead}capital structure reference: {}, declared (changes no number)",
+            self.reference.name()
+        );
+        if let Some(r) = given_text(self.prescribed_reference) {
+            reference.push_str(&format!("; prescribed by: {r}"));
+        }
+        ex.convention(reference);
+        ex.convention(format!(
+            "{lead}debt definition: {}, declared (changes no number)",
+            self.debt.name()
+        ));
+        if self.basis == RatioBasis::BookValue {
+            ex.warn(
+                crate::diagnostics::WarningCode::BookValueCapitalStructure,
+                Some(self.pointer(self.basis_field)),
+                format!(
+                    "`{}` is `book_value`: the sources of the methodology recommend the weights \
+                     and the D/E at market values, so the result rests on the convention that \
+                     the justification states",
+                    self.basis_field
+                ),
+            );
+        }
+    }
+}
+
 // ---------------------------------------------------------------- beta
 
 /// Formula linking levered and unlevered beta.
@@ -198,7 +409,9 @@ pub struct BetaReleverInput {
     pub beta: Decimal,
     /// `relever` or `unlever`.
     pub direction: BetaDirection,
-    /// Debt-to-equity ratio D/E, decimal (0.5 = debt equal to half of equity), not negative.
+    /// Debt-to-equity ratio D/E, decimal (0.5 = debt equal to half of equity), not negative,
+    /// measured as `debt_to_equity_basis` and `debt_definition` declare, for the structure that
+    /// `capital_structure_reference` names.
     pub debt_to_equity: Decimal,
     /// Tax rate of the tax shield, decimal fraction from 0 to below 1.
     pub tax_rate: Decimal,
@@ -207,6 +420,37 @@ pub struct BetaReleverInput {
     /// Beta of debt, dimensionless. Default: 0 (risk-free debt).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_beta: Option<Decimal>,
+    /// The basis on which the debt and the equity of `debt_to_equity` are measured. A required
+    /// declaration: it changes no number and is echoed in the conventions.
+    pub debt_to_equity_basis: RatioBasis,
+    /// The convention that prescribes book values, text: required with `book_value`, refused
+    /// with `market_value`. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debt_to_equity_basis_justification: Option<String>,
+    /// The capital structure that `debt_to_equity` describes, in both directions. A required
+    /// declaration: it changes no number.
+    pub capital_structure_reference: CapitalStructureReference,
+    /// The law, regulation, contract clause or engagement term that fixes the structure, text:
+    /// required with `prescribed`, refused with any other reference. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prescribed_reference: Option<String>,
+    /// `gross` or `net` debt, the same definition as the debt subtracted in the bridge to
+    /// equity. A required declaration: it changes no number.
+    pub debt_definition: DebtDefinition,
+}
+
+impl BetaReleverInput {
+    fn declarations(&self) -> Declarations<'_> {
+        Declarations {
+            prefix: "",
+            basis_field: "debt_to_equity_basis",
+            basis: self.debt_to_equity_basis,
+            justification: self.debt_to_equity_basis_justification.as_deref(),
+            reference: self.capital_structure_reference,
+            prescribed_reference: self.prescribed_reference.as_deref(),
+            debt: self.debt_definition,
+        }
+    }
 }
 
 /// Output of `coc.beta_relever`.
@@ -235,6 +479,7 @@ fn check_beta_relever(input: &BetaReleverInput) -> Result<()> {
     let mut found = Found::new();
     found.check(check_leverage(input.debt_to_equity, "debt_to_equity"));
     found.check(check_fraction_below_one(input.tax_rate, "/tax_rate"));
+    input.declarations().check(&mut found);
     found.finish()
 }
 
@@ -247,6 +492,7 @@ pub fn beta_relever(input: &BetaReleverInput) -> Result<(BetaReleverOutput, Expl
     let mut ex = Explain::new(&format!(
         "{headline}; k = (1 − t) D/E (Hamada) or D/E (Harris-Pringle)"
     ));
+    input.declarations().write(&mut ex);
     formula_conventions(&mut ex, input.formula);
     ex.convention(crate::num::formulas_convention(match input.direction {
         BetaDirection::Relever => "the leverage factor and the levered beta",
@@ -467,7 +713,9 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
 pub struct Relever {
     /// Unlevered (asset) beta, dimensionless.
     pub unlevered_beta: Decimal,
-    /// Target debt-to-equity ratio D/E, decimal, not negative.
+    /// Debt-to-equity ratio D/E to relever at, decimal, not negative, measured as
+    /// `debt_to_equity_basis` and `debt_definition` declare, for the structure that
+    /// `capital_structure_reference` names.
     pub debt_to_equity: Decimal,
     /// Tax rate of the tax shield, decimal fraction from 0 to below 1.
     pub tax_rate: Decimal,
@@ -476,6 +724,37 @@ pub struct Relever {
     /// Beta of debt, dimensionless. Default: 0 (risk-free debt).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_beta: Option<Decimal>,
+    /// The basis on which the debt and the equity of `debt_to_equity` are measured. A required
+    /// declaration: it changes no number and is echoed in the conventions.
+    pub debt_to_equity_basis: RatioBasis,
+    /// The convention that prescribes book values, text: required with `book_value`, refused
+    /// with `market_value`. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debt_to_equity_basis_justification: Option<String>,
+    /// The capital structure that `debt_to_equity` describes. A required declaration: it
+    /// changes no number.
+    pub capital_structure_reference: CapitalStructureReference,
+    /// The law, regulation, contract clause or engagement term that fixes the structure, text:
+    /// required with `prescribed`, refused with any other reference. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prescribed_reference: Option<String>,
+    /// `gross` or `net` debt, the same definition as the debt subtracted in the bridge to
+    /// equity. A required declaration: it changes no number.
+    pub debt_definition: DebtDefinition,
+}
+
+impl Relever {
+    fn declarations(&self) -> Declarations<'_> {
+        Declarations {
+            prefix: "/relever",
+            basis_field: "debt_to_equity_basis",
+            basis: self.debt_to_equity_basis,
+            justification: self.debt_to_equity_basis_justification.as_deref(),
+            reference: self.capital_structure_reference,
+            prescribed_reference: self.prescribed_reference.as_deref(),
+            debt: self.debt_definition,
+        }
+    }
 }
 
 /// Input of `coc.cost_of_equity`.
@@ -497,7 +776,7 @@ pub struct CostOfEquityInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country_risk_premium: Option<Decimal>,
     /// Exposure of the company to the country risk (lambda), dimensionless, not negative.
-    /// Default: 1.
+    /// Default: 1. Given only with a `country_risk_premium` other than zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country_exposure: Option<Decimal>,
     /// Size premium, annual decimal fraction. Default: 0.
@@ -507,7 +786,8 @@ pub struct CostOfEquityInput {
     /// `specific_risk_justification` is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specific_risk_premium: Option<Decimal>,
-    /// Written reason for the specific risk premium, echoed in the audit trail.
+    /// Written reason for the specific risk premium, echoed in the audit trail. Given only with
+    /// a `specific_risk_premium` other than zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specific_risk_justification: Option<String>,
 }
@@ -564,6 +844,17 @@ fn country_exposure_error(lambda: Decimal) -> FairmarkError {
     .at("/country_exposure", Reason::Sign)
 }
 
+/// `FM-E001` `requires` (SPEC-0003 R13a): a companion field given without the premium it
+/// qualifies, absent or zero.
+fn companion_error(field: &str, premium: &str, what: &str) -> FairmarkError {
+    FairmarkError::invalid(format!(
+        "`{field}` is used only with a `{premium}` other than zero"
+    ))
+    .at(format!("/{field}"), Reason::Requires)
+    .between([format!("/{field}"), format!("/{premium}")])
+    .fix(format!("remove the field, or give a {what} other than zero"))
+}
+
 fn justification_error() -> FairmarkError {
     FairmarkError::invalid("a non-zero specific_risk_premium requires specific_risk_justification")
         .at("/specific_risk_justification", Reason::Missing)
@@ -582,7 +873,8 @@ enum BetaSource<'a> {
 struct CostOfEquityTerms<'a> {
     /// The form of the beta.
     beta: BetaSource<'a>,
-    /// The justification of the specific risk premium, trimmed; `None` when absent or blank.
+    /// The justification of the specific risk premium, trimmed; `None` when absent or blank,
+    /// and given only with a premium other than zero.
     justification: Option<&'a str>,
 }
 
@@ -599,6 +891,7 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'
     if let Some(r) = &input.relever {
         found.check(check_leverage(r.debt_to_equity, "relever.debt_to_equity"));
         found.check(check_fraction_below_one(r.tax_rate, "/relever/tax_rate"));
+        r.declarations().check(&mut found);
     }
     let crp = input.country_risk_premium.unwrap_or_default();
     if crp < Decimal::ZERO {
@@ -608,14 +901,25 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'
     if lambda < Decimal::ZERO {
         found.push(country_exposure_error(lambda));
     }
+    // R13a: no input is accepted without effect.
+    if input.country_exposure.is_some() && crp.is_zero() {
+        found.push(companion_error(
+            "country_exposure",
+            "country_risk_premium",
+            "country risk premium",
+        ));
+    }
     let specific = input.specific_risk_premium.unwrap_or_default();
-    let justification = input
-        .specific_risk_justification
-        .as_deref()
-        .map(str::trim)
-        .filter(|j| !j.is_empty());
+    let justification = given_text(input.specific_risk_justification.as_deref());
     if !specific.is_zero() && justification.is_none() {
         found.push(justification_error());
+    }
+    if specific.is_zero() && input.specific_risk_justification.is_some() {
+        found.push(companion_error(
+            "specific_risk_justification",
+            "specific_risk_premium",
+            "specific risk premium",
+        ));
     }
     found.finish()?;
     Ok(CostOfEquityTerms {
@@ -638,6 +942,7 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
             b
         }
         BetaSource::Relever(r) => {
+            r.declarations().write(&mut ex);
             formula_conventions(&mut ex, r.formula);
             ex.convention(crate::num::formulas_convention(
                 "the leverage factor and the levered beta",
@@ -680,15 +985,10 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
         input.specific_risk_premium,
         "specific risk premium",
     );
-    // A premium other than zero always has its justification (`check_cost_of_equity`).
+    // A justification is given only with a premium other than zero (`check_cost_of_equity`,
+    // SPEC-0003 R13a), and such a premium always has one.
     if let Some(j) = terms.justification {
-        ex.convention(if specific.is_zero() {
-            format!(
-                "specific risk justification given with a zero premium (recorded, not used): {j}"
-            )
-        } else {
-            format!("specific risk premium justification: {j}")
-        });
+        ex.convention(format!("specific risk premium justification: {j}"));
     }
     let rf = input.risk_free_rate;
     let erp = input.equity_risk_premium;
@@ -881,14 +1181,47 @@ pub struct WaccInput {
     pub pre_tax_cost_of_debt: Decimal,
     /// Tax rate of the tax shield, decimal fraction from 0 to below 1.
     pub tax_rate: Decimal,
-    /// Target debt-to-equity ratio D/E, decimal, not negative. Give exactly one of
-    /// `debt_to_equity` and `debt_weight`.
+    /// Debt-to-equity ratio D/E, decimal, not negative, measured as `weight_basis` and
+    /// `debt_definition` declare, for the structure that `capital_structure_reference` names.
+    /// Give exactly one of `debt_to_equity` and `debt_weight`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_to_equity: Option<Decimal>,
-    /// Target weight of debt D/(D + E), decimal fraction from 0 to below 1. Give exactly one of
-    /// `debt_to_equity` and `debt_weight`.
+    /// Weight of debt D/(D + E), decimal fraction from 0 to below 1, measured as `weight_basis`
+    /// and `debt_definition` declare, for the structure that `capital_structure_reference`
+    /// names. Give exactly one of `debt_to_equity` and `debt_weight`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_weight: Option<Decimal>,
+    /// The basis on which the debt and the equity behind the weights are measured. A required
+    /// declaration: it changes no number and is echoed in the conventions.
+    pub weight_basis: RatioBasis,
+    /// The convention that prescribes book values, text: required with `book_value`, refused
+    /// with `market_value`. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_basis_justification: Option<String>,
+    /// The capital structure that the weights describe. A required declaration: it changes no
+    /// number.
+    pub capital_structure_reference: CapitalStructureReference,
+    /// The law, regulation, contract clause or engagement term that fixes the structure, text:
+    /// required with `prescribed`, refused with any other reference. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prescribed_reference: Option<String>,
+    /// `gross` or `net` debt, the same definition as the debt subtracted in the bridge to
+    /// equity. A required declaration: it changes no number.
+    pub debt_definition: DebtDefinition,
+}
+
+impl WaccInput {
+    fn declarations(&self) -> Declarations<'_> {
+        Declarations {
+            prefix: "",
+            basis_field: "weight_basis",
+            basis: self.weight_basis,
+            justification: self.weight_basis_justification.as_deref(),
+            reference: self.capital_structure_reference,
+            prescribed_reference: self.prescribed_reference.as_deref(),
+            debt: self.debt_definition,
+        }
+    }
 }
 
 /// Output of `coc.wacc`.
@@ -923,7 +1256,7 @@ fn weights_form_error(input: &WaccInput) -> FairmarkError {
         .between(["/debt_to_equity", "/debt_weight"])
 }
 
-/// The target weights of `coc.wacc` in the form given.
+/// The weights of `coc.wacc` in the form given.
 enum WeightsForm {
     /// The debt-to-equity ratio D/E.
     DebtToEquity(Decimal),
@@ -949,6 +1282,7 @@ fn check_wacc(input: &WaccInput) -> Result<WeightsForm> {
     if let Some(w) = input.debt_weight {
         found.check(check_fraction_below_one(w, "/debt_weight"));
     }
+    input.declarations().check(&mut found);
     found.finish()?;
     form.ok_or(FairmarkError::Internal("weights of the WACC not checked"))
 }
@@ -965,11 +1299,12 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
     );
     let mut ex = Explain::new("WACC = E/V × ke + D/V × kd × (1 − t)");
     ex.convention(ANNUAL);
+    input.declarations().write(&mut ex);
     ex.convention(format!("tax rate of the tax shield {}", text(t)));
     // The weights, the implied ratio and the WACC (SPEC-0003 R8, R9).
     let (we, wd, de, wacc_formula) = match form {
         WeightsForm::DebtToEquity(de) => {
-            ex.convention(format!("target weights from D/E {de}", de = text(de)));
+            ex.convention(format!("weights from D/E {de}", de = text(de)));
             // R9: E/V = 1 / (1 + D/E), computed exactly and rounded once.
             let we = once(
                 &Exact::one()
@@ -1005,7 +1340,7 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
             (we, wd, de, formula)
         }
         WeightsForm::DebtWeight(w) => {
-            ex.convention(format!("target weights from D/(D + E) {w}", w = text(w)));
+            ex.convention(format!("weights from D/(D + E) {w}", w = text(w)));
             ex.step("Debt weight", "given", w);
             let we = sub(Decimal::ONE, w)?;
             ex.step("Equity weight", format!("1 − {w}", w = text(w)), we);
@@ -1063,7 +1398,9 @@ impl Method for CostOfEquity {
     const DESCRIPTION: &'static str =
         "Cost of equity from risk-free rate, levered or relevered beta and equity risk premium, \
         plus optional country, size and specific premia, each reported.";
-    const VERSION: &'static str = "3";
+    // Version 4 (SPEC-0003 R11 to R14, R13a, issue #577): the declarations of `relever`, and
+    // no input accepted without effect.
+    const VERSION: &'static str = "4";
     type Input = CostOfEquityInput;
     type Output = CostOfEquityOutput;
 
@@ -1085,7 +1422,8 @@ impl Method for BetaRelever {
     const DESCRIPTION: &'static str =
         "Converts an unlevered beta to a levered beta at a target D/E, or the reverse, with the \
         Hamada or Harris-Pringle formula and an optional debt beta.";
-    const VERSION: &'static str = "3";
+    // Version 4 (SPEC-0003 R11 to R14, issue #577): the declarations of the D/E.
+    const VERSION: &'static str = "4";
     type Input = BetaReleverInput;
     type Output = BetaReleverOutput;
 
@@ -1149,10 +1487,12 @@ impl Method for Wacc {
     const ID: &'static str = "coc.wacc";
     const TITLE: &'static str = "Weighted average cost of capital (WACC)";
     const DESCRIPTION: &'static str =
-        "WACC from cost of equity, cost of debt, tax rate and target weights (D/E or D/(D+E)).";
+        "WACC from cost of equity, cost of debt, tax rate and the weights (D/E or D/(D+E)), with \
+        the declared basis, capital structure and debt definition of the weights.";
     // Version 3 (SPEC-0003 R8, R9, issue #553): the D/E given is reported unchanged and the WACC
-    // is computed exactly and rounded once.
-    const VERSION: &'static str = "3";
+    // is computed exactly and rounded once. Version 4 (R11 to R14, issue #577): the
+    // declarations of the weights.
+    const VERSION: &'static str = "4";
     type Input = WaccInput;
     type Output = WaccOutput;
 
@@ -1172,6 +1512,40 @@ mod tests {
 
     fn d(s: &str) -> Decimal {
         Decimal::from_str(s).unwrap()
+    }
+
+    /// A `coc.wacc` input with the declarations of SPEC-0003 AC8 (market value, current,
+    /// gross); the struct update syntax gives the numbers.
+    fn declared_wacc() -> WaccInput {
+        WaccInput {
+            cost_of_equity: d("0.1"),
+            pre_tax_cost_of_debt: d("0.05"),
+            tax_rate: d("0.24"),
+            debt_to_equity: None,
+            debt_weight: None,
+            weight_basis: RatioBasis::MarketValue,
+            weight_basis_justification: None,
+            capital_structure_reference: CapitalStructureReference::Current,
+            prescribed_reference: None,
+            debt_definition: DebtDefinition::Gross,
+        }
+    }
+
+    /// A `coc.beta_relever` input with the declarations of SPEC-0003 AC8.
+    fn declared_beta_relever() -> BetaReleverInput {
+        BetaReleverInput {
+            beta: d("1"),
+            direction: BetaDirection::Relever,
+            debt_to_equity: d("0.5"),
+            tax_rate: d("0.24"),
+            formula: BetaFormula::Hamada,
+            debt_beta: None,
+            debt_to_equity_basis: RatioBasis::MarketValue,
+            debt_to_equity_basis_justification: None,
+            capital_structure_reference: CapitalStructureReference::Current,
+            prescribed_reference: None,
+            debt_definition: DebtDefinition::Gross,
+        }
     }
 
     /// ADR 0019 C4: the relevering and unlevering formulas and the leverage factor are written
@@ -1202,7 +1576,9 @@ mod tests {
         let out = crate::run(
             "coc.beta_relever",
             r#"{"beta": "0.850", "direction": "relever", "formula": "hamada",
-                "debt_to_equity": "0.60", "tax_rate": "0.240", "debt_beta": "0.10"}"#,
+                "debt_to_equity": "0.60", "tax_rate": "0.240", "debt_beta": "0.10",
+                "debt_to_equity_basis": "market_value",
+                "capital_structure_reference": "current", "debt_definition": "gross"}"#,
         )
         .unwrap();
         let formulas: Vec<&str> = out["explain"]["steps"]
@@ -1259,6 +1635,7 @@ mod tests {
             tax_rate: d("0.24"),
             debt_to_equity: Some(d("0.25")),
             debt_weight: None,
+            ..declared_wacc()
         };
         assert_eq!(wacc(&base).unwrap().0.debt_to_equity, d("0.25"));
         let by_weight = WaccInput {
@@ -1279,6 +1656,7 @@ mod tests {
             tax_rate: d("0.24"),
             debt_to_equity: debt_to_equity.map(d),
             debt_weight: debt_weight.map(d),
+            ..declared_wacc()
         })
         .unwrap()
     }
@@ -1293,8 +1671,9 @@ mod tests {
         }
         let (out, ex) = wacc_at(None, Some("0.3"));
         assert_eq!(out.debt_to_equity, d("0.4285714285714285714285714286"));
-        // A numerical change: version 3 (issue #553).
-        assert_eq!(Wacc::VERSION, "3");
+        // A numerical change in version 3 (issue #553); version 4 adds the declarations
+        // (issue #577) and changes no number.
+        assert_eq!(Wacc::VERSION, "4");
         let step = ex
             .steps
             .iter()
@@ -1361,6 +1740,7 @@ mod tests {
             tax_rate: d("0.24"),
             debt_to_equity: Some(d("0.5")),
             debt_weight: None,
+            ..declared_wacc()
         })
         .unwrap();
         assert_eq!(out.wacc, d("0.0707333333333333333333333333"));
@@ -1407,6 +1787,7 @@ mod tests {
             tax_rate: d("1"),
             formula: BetaFormula::Hamada,
             debt_beta: None,
+            ..declared_beta_relever()
         })
         .unwrap_err();
         assert_eq!(err.code(), "FM-E001");
@@ -1421,6 +1802,7 @@ mod tests {
             tax_rate: d("0.25"),
             debt_to_equity: Some(d("21000000000000000000000000000")),
             debt_weight: None,
+            ..declared_wacc()
         })
         .unwrap_err();
         assert_eq!(err.code(), "FM-E001");

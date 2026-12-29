@@ -2,6 +2,10 @@
   "minimal": {
     "source": "tests/golden/coc.beta_peers/three-peers-mean-harris-pringle.yaml",
     "input": {
+      "debt_to_equity_basis": "market_value",
+      "capital_structure_reference": "current",
+      "debt_definition": "gross",
+      "procedure": "unlever_each_then_aggregate",
       "formula": "harris_pringle",
       "statistic": "mean",
       "debt_beta": "0.1",
@@ -32,6 +36,10 @@
   "maximal": {
     "source": "tests/golden/coc.beta_peers/five-peers-median.yaml",
     "input": {
+      "debt_to_equity_basis": "market_value",
+      "capital_structure_reference": "current",
+      "debt_definition": "gross",
+      "procedure": "unlever_each_then_aggregate",
       "formula": "hamada",
       "statistic": "median",
       "target_debt_to_equity": "0.5",
