@@ -1200,3 +1200,28 @@ pub(crate) fn exchange_parts(
         derived: Some((field, value)),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `Checks::held` defers only the `FM-E008` of an amount that no decimal can show; any
+    /// other error is returned at once, even when an exact value exists, and nothing is
+    /// deferred (mutation run of 4198f24).
+    #[test]
+    fn only_an_amount_beyond_the_range_is_held() {
+        let mut checks = Checks::new("2024");
+        let held = checks.held(Err(FairmarkError::Overflow("addition")), || {
+            Some(Exact::one())
+        });
+        assert!(matches!(held, Ok(Partial::Beyond(_))), "{held:?}");
+        assert_eq!(checks.stop().unwrap_err().code(), "FM-E008");
+
+        let mut checks = Checks::new("2024");
+        let refused = checks.held(Err(FairmarkError::invalid("not a range error")), || {
+            Some(Exact::one())
+        });
+        assert_eq!(refused.unwrap_err().code(), "FM-E001");
+        assert!(checks.stop().is_ok());
+    }
+}

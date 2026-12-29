@@ -1339,14 +1339,14 @@ pub fn number_of_instalments(
         );
     }
     let slow_reason = match (&slow, n_hi) {
-        (None, _) => Some("the rate given cannot be bounded above zero".to_owned()),
+        (None, _) => Some("The rate given cannot be bounded above zero".to_owned()),
         (Some(slow), None) if !slow.amortises() => Some(
-            "the slow corner, A − e_A at u_hi, does not repay the loan (A − e_A does not exceed \
+            "The slow corner, A − e_A at u_hi, does not repay the loan (A − e_A does not exceed \
              the interest of the first period)"
                 .to_owned(),
         ),
         (Some(_), None) => Some(format!(
-            "the slow corner, A − e_A at u_hi, needs more than the {MAX_PERIODS} instalments \
+            "The slow corner, A − e_A at u_hi, needs more than the {MAX_PERIODS} instalments \
              allowed"
         )),
         _ => None,
@@ -1564,7 +1564,13 @@ fn first_repaid(
             step = step.saturating_mul(2);
         }
     }
-    while at - below > 1 {
+    // The gap halves at each step, so a gap of a `u32` closes in at most 32 steps: a fixed
+    // iteration cap (constitution I), and a defect that does not close it is an error, not a
+    // loop without end.
+    for _ in 0..u32::BITS {
+        if at - below <= 1 {
+            return Ok(Some(at));
+        }
         let middle = below + (at - below) / 2;
         if repaid(middle)? {
             at = middle;
@@ -1572,7 +1578,9 @@ fn first_repaid(
             below = middle;
         }
     }
-    Ok(Some(at))
+    Err(FairmarkError::Internal(
+        "loans: the bisection of the number of instalments did not close its gap",
+    ))
 }
 
 /// `value` rounded once towards zero to a decimal: the decimal nearest to it, less one unit of

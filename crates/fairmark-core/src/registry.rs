@@ -911,6 +911,25 @@ mod tests {
     use crate::reading::UNIT_ANNOTATION;
     use crate::test_profile::{count, pick, sample};
 
+    /// A refusal names the fields rounded as they were read only for an input the caller gave:
+    /// an input the engine builds (an analysis) comes from values already read and reported
+    /// (mutation run of 4198f24). The growth 0.0212345678901234567890123456789 has 31
+    /// significant digits and is rounded on reading; at a rate of 0.01 it is `FM-E004` at
+    /// `/growth`.
+    #[test]
+    fn only_the_input_of_the_caller_carries_the_reading_note() {
+        let input = r#"{"next_flow": "100", "rate": "0.01", "growth": "0.0212345678901234567890123456789"}"#;
+        let note = |source| {
+            dispatch("tv.gordon", input, source, &RunOptions::default())
+                .unwrap_err()
+                .details()
+                .note
+        };
+        let caller = note(Source::Caller).expect("a note for the caller");
+        assert!(caller.contains("warning FM-W001"), "{caller}");
+        assert_eq!(note(Source::Engine), None);
+    }
+
     /// SPEC-0008 R27: a definition shared by a result and the error report is kept once when
     /// both define the same schema; two schemas under one name are refused.
     #[test]

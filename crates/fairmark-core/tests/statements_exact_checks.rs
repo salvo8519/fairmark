@@ -783,3 +783,36 @@ fn an_error_with_no_field_names_every_amount_rounded_on_reading() {
         "{message}"
     );
 }
+
+/// R66 item 2 with a side that no decimal shows (written for the mutation run of 4198f24,
+/// `reclassified.rs`, whose mutant `||` gives the same refusal: proposed as equivalent): funds
+/// invested and sources are equal on exact values, M + 0.8 with
+/// M = 2^96 − 1, but only the sources can be shown. Fixed assets M − 1 and working capital 1.8
+/// give funds invested M + 0.8, which rounds beyond the range; the sources add equity
+/// M − 6 × 10^28 to a quasi-equity total and a net financial position of 3 × 10^28 + 0.4 each,
+/// shown as 3 × 10^28, so their sum shows M. A total of the sources is shown as funds invested
+/// only when both sides are shown: here neither tie nor rounding difference is applied, and the
+/// year ends with the `FM-E008` of the amount that cannot be shown (by hand).
+#[test]
+fn sources_are_not_tied_to_funds_invested_that_no_decimal_shows() {
+    let m: i128 = 79228162514264337593543950335;
+    let part: i128 = 30000000000000000000000000000;
+    let input = reclassified_year(
+        "balance_sheet",
+        json!({"operating_fixed_assets": (m - 1).to_string(),
+            "operating_working_capital": {"total": "1.8"}, "operating_provisions": "0",
+            "non_operating_assets": [], "equity": (m - 2 * part).to_string(),
+            "quasi_equity_items": [{"label": "q1", "value": part.to_string()},
+                {"label": "q2", "value": "0.4"}],
+            "net_financial_position": {"position": {"gross_debt": part.to_string(),
+                "cash": "0", "other_items": [{"name": "x", "amount": "0.4"}]}},
+            "debt_like_items": []}),
+    );
+    let error = run("statements.reorganise", &input).expect_err("beyond the range");
+    let report = serde_json::to_value(error.to_report()).unwrap();
+    assert_eq!(report["code"], "FM-E008", "{report}");
+    assert_eq!(
+        report["message"], "arithmetic overflow while computing addition",
+        "{report}"
+    );
+}

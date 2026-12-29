@@ -535,9 +535,11 @@ impl Direct {
             1 => format!("1 + {r}"),
             m => format!("1 + {r} / {m}"),
         };
-        let times = |m: u32, per_period: String| match (quote, m) {
-            (Quote::Nominal, m) if m > 1 => format!("{m} × ({per_period})"),
-            _ => per_period,
+        // A periodic target here has at least 2 periods a year: a periodic source to an annual
+        // target is a whole ratio, and continuous to annual is written below without m'.
+        let times = |m: u32, per_period: String| match quote {
+            Quote::Nominal => format!("{m} × ({per_period})"),
+            Quote::PerPeriod => per_period,
         };
         match (self.source, self.target) {
             (Some(m), Some(target)) => times(target, format!("({})^({m}/{target}) − 1", base(m))),
@@ -1558,6 +1560,29 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// `Direct` is only the conversion that no other rule gives: the same compounding and a
+    /// whole ratio are refused, every other pair is accepted (mutation run of 4198f24).
+    #[test]
+    fn a_direct_conversion_is_neither_a_whole_ratio_nor_the_same_compounding() {
+        let rate = d("0.05");
+        for (from, to, direct) in [
+            (Compounding::Monthly, Compounding::Monthly, false),
+            (Compounding::Monthly, Compounding::Quarterly, false),
+            (Compounding::Quarterly, Compounding::Annual, false),
+            (Compounding::Continuous, Compounding::Continuous, false),
+            (Compounding::Quarterly, Compounding::Monthly, true),
+            (Compounding::Annual, Compounding::Continuous, true),
+            (Compounding::Continuous, Compounding::Annual, true),
+            (Compounding::FourMonthly, Compounding::Quarterly, true),
+        ] {
+            assert_eq!(
+                Direct::of(rate, from, to).is_ok(),
+                direct,
+                "{from:?} -> {to:?}"
+            );
         }
     }
 

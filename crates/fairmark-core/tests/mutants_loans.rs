@@ -492,7 +492,7 @@ fn the_number_of_instalments_is_decided_with_no_tolerance() {
         .as_str()
         .unwrap();
     assert!(
-        message.contains("the slow corner, A − e_A at u_hi, does not repay the loan"),
+        message.contains("The slow corner, A − e_A at u_hi, does not repay the loan"),
         "{message}"
     );
 }
@@ -829,4 +829,51 @@ fn the_uncertainty_and_the_rate_interval_are_written_exactly() {
         let formula = step(&out, label)["formula"].as_str().unwrap();
         assert!(formula.ends_with(&format!(": {exact}")), "{formula}");
     }
+}
+
+/// Mutation run of 4198f24 (`error.rs`, `FairmarkError::details`): the report of `FM-E021`
+/// names the instalment, the reason `range` and the fix with the interest of the first period.
+/// 1000 at 5% in arrears repaid by 50: the interest of the first period is
+/// i × b_1 / (1 + i) = 0.05 × 1050 / 1.05 = 50 (by hand), which the instalment does not
+/// exceed.
+#[test]
+fn a_loan_never_repaid_names_the_instalment_and_its_floor() {
+    let input = json!({"principal": "1000", "periodic_rate": "0.05", "timing": "ordinary",
+                       "instalment": "50"});
+    let error = run("loans.number_of_instalments", &input.to_string()).unwrap_err();
+    let report = serde_json::to_value(error.to_report()).unwrap();
+    assert_eq!(report["code"], "FM-E021", "{report}");
+    assert_eq!(report["pointer"], "/instalment", "{report}");
+    assert_eq!(report["reason"], "range", "{report}");
+    assert_eq!(
+        report["fix"], "raise `instalment` above 50, the interest of the first period",
+        "{report}"
+    );
+}
+
+/// Mutation run of 4198f24 (`number_of_instalments`): a slow corner that repays the loan but
+/// needs more than the 10000 instalments allowed is named as such in `FM-W022`, not as a slow
+/// corner that does not repay. 1000 at 0.1% in arrears repaid by 1.00005: the interest of the
+/// first period is 1, e_A = 0.00001, so the slow corner 1.00004 exceeds it; its fractional
+/// number of instalments is ln(1.00004 / 0.00004) / ln(1.001) = 10131.7 (by hand), beyond the
+/// limit, while the instalment given needs ln(1.00005 / 0.00005) / ln(1.001) = 9908.5, so 9909
+/// instalments with no final adjustment.
+#[test]
+fn a_slow_corner_beyond_the_limit_is_named_in_the_warning() {
+    let input = json!({"principal": "1000", "periodic_rate": "0.001", "timing": "ordinary",
+                       "instalment": "1.00005"});
+    let out = run("loans.number_of_instalments", &input.to_string())
+        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
+    assert_eq!(out["value"]["number_of_instalments"], 9909);
+    assert_eq!(warning_codes(&out), ["FM-W022"]);
+    let message = out["diagnostics"]["warnings"][0]["message"]
+        .as_str()
+        .unwrap();
+    assert!(
+        message.contains(
+            "it cannot be decided by the interval of the inputs. The slow corner, A − e_A at \
+             u_hi, needs more than the 10000 instalments allowed."
+        ),
+        "{message}"
+    );
 }
