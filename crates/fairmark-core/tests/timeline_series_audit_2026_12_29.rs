@@ -598,6 +598,22 @@ fn the_range_comes_from_the_check_of_the_same_field() {
         at(&r, "/period_months")["expected"],
         json!(["a whole number of months, 1 or more"])
     );
+    // An error of the check at a field listed before (`/growth/...` before `/timeline/...`),
+    // with its own range and one accepted value: never taken for the number of periods.
+    let input = json!({"base_value": "1", "base_period": "period_0",
+        "growth": {"linear": {"from_growth": "-1", "to_growth": "0.1"}},
+        "timeline": {"periods": {"number_of_periods": -1}}});
+    let r = report("series.project", &input);
+    assert_eq!(
+        at(&r, "/growth/linear/from_growth")["expected"],
+        json!(["a growth greater than -1 (-100%)"]),
+        "{r:#}"
+    );
+    assert_eq!(
+        at(&r, "/timeline/periods/number_of_periods")["expected"],
+        json!(["a whole number from 1 to 10000"]),
+        "{r:#}"
+    );
     let input = json!({"base_value": "1,5", "base_period": "period_0",
         "growth": {"constant": {"growth": "0.1"}},
         "timeline": {"periods": {"number_of_periods": -1, "period_months": 0}}});
