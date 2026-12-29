@@ -681,3 +681,33 @@ fn ac41_no_text_claims_conformity() {
         assert_eq!(out["value"]["regime"], input["regime"], "{method}");
     }
 }
+
+// ---------------------------------------------------------------- R40, limits of the scale
+
+/// When the places of the principal raise the analytical scale above s0, the bound of R42 (c)
+/// is not guaranteed: an amount beyond the decimal range is `FM-E008`, whose fix names the
+/// amount and its places. 900000000000000000.1234567891 at 900% over 3 periods: X = 3 × P × 10
+/// = 2.7 × 10^19, q = 20, s0 = 8, raised to 10; the instalment, about 8.1 × 10^18, needs 29
+/// digits beyond 7.9 × 10^28 at 10 places (by hand).
+#[test]
+fn r40_an_amount_beyond_the_range_at_a_raised_scale_names_the_amount() {
+    for (method, extra) in [
+        (INSTALMENT, json!({})),
+        (SCHEDULE, json!({"amortisation_type": "french"})),
+    ] {
+        let mut input = json!({"principal": "900000000000000000.1234567891",
+                               "periodic_rate": "9", "number_of_instalments": 3,
+                               "timing": "ordinary", "regime": "analytical"});
+        for (k, v) in extra.as_object().unwrap() {
+            input[k] = v.clone();
+        }
+        let e = run(method, &input.to_string()).unwrap_err();
+        assert_eq!(e.code(), "FM-E008", "{method}");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        let fix = report["fix"].as_str().unwrap();
+        assert!(
+            fix.contains("raised from 8 by `principal` (10 decimal places)"),
+            "{method}: {fix}"
+        );
+    }
+}

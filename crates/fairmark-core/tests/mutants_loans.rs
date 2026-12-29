@@ -70,7 +70,7 @@ fn the_balloon_period_opens_with_the_previous_closing_balance() {
     for (n, formula) in [(3, "closing balance of period 2"), (1, "the principal")] {
         let input = json!({"principal": "1000", "periodic_rate": "0.01",
                            "number_of_instalments": n, "timing": "ordinary",
-                           "amortisation_type": "french", "balloon_amount": "100"});
+                           "amortisation_type": "french", "balloon_amount": "100", "regime": "analytical"});
         let out = run("loans.amortisation_schedule", &input.to_string()).unwrap();
         let label = format!("Period {n}: opening balance (balloon amount included)");
         assert_eq!(step(&out, &label)["formula"], formula, "{n}");
@@ -154,7 +154,7 @@ fn d27_an_overflow_that_rounding_does_not_cause_names_the_principal_first() {
     let input = json!({"principal": "70000000000000000000000000000", "periodic_rate": "0.5",
                        "number_of_instalments": 12, "timing": "ordinary",
                        "amortisation_type": "french",
-                       "rounding": {"decimal_places": 2, "mode": "half_up"}});
+                       "rounding": {"decimal_places": 2, "mode": "half_up", "applies_to": "constant_amount"}, "regime": "contractual"});
     let e = run("loans.amortisation_schedule", &input.to_string()).unwrap_err();
     assert_eq!(e.code(), "FM-E008");
     let report = serde_json::to_value(e.to_report()).unwrap();
@@ -198,7 +198,7 @@ fn d12_the_level_annuity_factor_reports_the_one_rounding() {
     }
     for (kind, expected) in [("french", 1), ("fixed_amortisation_schedule", 0)] {
         let input = json!({"principal": "10000", "periodic_rate": "0.01", "timing": "ordinary",
-                           "number_of_instalments": 12, "amortisation_type": kind});
+                           "number_of_instalments": 12, "amortisation_type": kind, "regime": "analytical"});
         let out = run("loans.amortisation_schedule", &input.to_string()).unwrap();
         assert_eq!(count(&out), expected, "{input}: {:#?}", conventions(&out));
     }
@@ -210,7 +210,7 @@ fn d12_the_level_annuity_factor_reports_the_one_rounding() {
 fn d27_an_overflow_with_a_balloon_names_the_balloon_amount() {
     let input = json!({"principal": "70000000000000000000000000000", "periodic_rate": "0.5",
                        "number_of_instalments": 12, "timing": "ordinary",
-                       "amortisation_type": "french", "balloon_amount": "1000"});
+                       "amortisation_type": "french", "balloon_amount": "1000", "regime": "analytical"});
     let e = run("loans.amortisation_schedule", &input.to_string()).unwrap_err();
     assert_eq!(e.code(), "FM-E008");
     let report = serde_json::to_value(e.to_report()).unwrap();
@@ -435,27 +435,24 @@ fn a_long_loan_next_to_the_boundary_is_answered_at_once() {
 /// Review of pull request #570 (missed mutants of `Amounts::closing` under `every_amount`): a
 /// balance of exactly zero before the last period is not below zero. 0.02 over 3 periods at a
 /// rate of zero, every amount rounded to the cent: the instalment is 0.02 / 3 rounded, 0.01,
-/// so the balances are 0.01, 0 and 0 and the last instalment is 0 (by hand).
+/// so the balances are 0.01, 0 and 0 and the last instalment is 0 (by hand). Version 6
+/// (SPEC-0009 Amendment B R54) refuses a last instalment that rounds to 0 with `FM-E023`; the
+/// refusal is that of the last row, not that of a balance below zero in period 2, which a
+/// mutant taking 0 for a balance below zero would give.
 #[test]
 fn a_balance_of_zero_before_the_last_period_is_not_refused() {
     let input = json!({"principal": "0.02", "periodic_rate": "0", "number_of_instalments": 3,
                        "timing": "ordinary", "amortisation_type": "french",
                        "rounding": {"decimal_places": 2, "mode": "half_up",
-                                    "applies_to": "every_amount"}});
-    let out = run("loans.amortisation_schedule", &input.to_string())
-        .unwrap_or_else(|e| panic!("{} {e}", e.code()));
-    let rows = out["value"]
-        .as_object()
-        .unwrap()
-        .values()
-        .find_map(Value::as_array)
-        .expect("the rows of the schedule");
-    let balances: Vec<&str> = rows
-        .iter()
-        .map(|r| r["outstanding_balance"].as_str().unwrap())
-        .collect();
-    assert_eq!(balances, ["0.01", "0", "0"]);
-    assert_eq!(rows[2]["instalment"], "0");
+                                    "applies_to": "every_amount"}, "regime": "contractual"});
+    let e = run("loans.amortisation_schedule", &input.to_string()).unwrap_err();
+    assert_eq!(e.code(), "FM-E023");
+    let message = e.to_string();
+    assert!(
+        message.contains("the last principal portion (0) or instalment (0)"),
+        "{message}"
+    );
+    assert!(!message.contains("would become negative"), "{message}");
 }
 
 /// The codes of the warnings of a result.
@@ -648,11 +645,16 @@ fn a_rate_from_a_small_growth_gives_back_its_number_of_instalments() {
 /// 6172839449999999999999999.9981 and the principal 499999999999999999999999999.85 rounded to
 /// 28 significant digits, so the adjustment is 506172839449999999999999999.85 −
 /// 506172839449999999999999999.8481 = 0.0019 (by hand); it was 0, from the principal portion.
+/// Version 6: the same numbers under `contractual` with `constant_amount` to 2 places (the
+/// principal portion is exact to the cent; under `analytical` the scale of this principal is 1).
 #[test]
 fn the_final_adjustment_of_a_fixed_schedule_follows_its_definition() {
     let input = json!({"principal": "999999999999999999999999999.7",
                        "periodic_rate": "0.0123456789", "number_of_instalments": 2,
-                       "timing": "ordinary", "amortisation_type": "fixed_amortisation_schedule"});
+                       "timing": "ordinary", "amortisation_type": "fixed_amortisation_schedule",
+                       "regime": "contractual",
+                       "rounding": {"decimal_places": 2, "mode": "half_up",
+                                    "applies_to": "constant_amount"}});
     let out = run("loans.amortisation_schedule", &input.to_string()).unwrap();
     assert_eq!(out["value"]["final_adjustment"], "0.0019");
     assert_eq!(

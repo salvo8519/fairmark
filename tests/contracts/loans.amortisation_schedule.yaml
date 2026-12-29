@@ -8,6 +8,7 @@ extreme_inputs:
   number_of_instalments: 10000
   timing: ordinary
   amortisation_type: french
+  regime: analytical
 - principal: MAX
   periodic_rate: '-0.999999999'
   number_of_instalments: 10000
@@ -18,6 +19,8 @@ extreme_inputs:
   rounding:
     decimal_places: 6
     mode: half_up
+    applies_to: every_amount
+  regime: contractual
 - principal: MAX
   rate: MAX
   compounding: continuous
@@ -25,6 +28,16 @@ extreme_inputs:
   number_of_instalments: 10000
   timing: ordinary
   amortisation_type: bullet
+  regime: analytical
+# Amendment B R46: payments in advance, with interest in advance and the maturity row.
+- principal: MAX
+  periodic_rate: '-0.9'
+  number_of_instalments: 10000
+  timing: due
+  amortisation_type: french
+  principal_grace_periods: 9998
+  balloon_amount: '1'
+  regime: analytical
 conventions:
 - input:
     principal: '200000'
@@ -34,12 +47,13 @@ conventions:
     number_of_instalments: 10
     timing: ordinary
     amortisation_type: french
+    regime: analytical
   expect:
   - payments in arrears
   - 'amortisation type: french'
   - 'rate form (a)'
   - 'periodic rate: 0.08'
-  - 'rounding: none (default)'
+  - 'rounding: the scale of the analytical regime, 21 decimal places, half_even'
   - 'principal grace periods: 0 (default)'
   - 'balloon amount: 0 (default)'
   - opening balance
@@ -54,6 +68,8 @@ conventions:
     rounding:
       decimal_places: 2
       mode: half_even
+      applies_to: constant_amount
+    regime: contractual
   expect:
   - 'amortisation type: fixed_amortisation_schedule'
   - 'rounding: 2 decimal places, half_even, applied to the principal portion'
@@ -67,11 +83,13 @@ conventions:
     rounding:
       decimal_places: 2
       mode: half_up
+      applies_to: constant_amount
+    regime: contractual
   expect:
   - 'amortisation type: bullet'
   - rounding does not change a bullet schedule
-# SPEC-0009 Amendment A, R29 and AC25: the rounding of every amount, the default of
-# `applies_to`, and the evaluation of the periodic rate of R27.
+# SPEC-0009 Amendment A, R29 and AC25: the rounding of every amount and the evaluation of the
+# periodic rate of R27 (the default of `applies_to` is removed by Amendment B, R39).
 - input:
     principal: '50000'
     rate: '0.05'
@@ -84,6 +102,7 @@ conventions:
       decimal_places: 2
       mode: half_up
       applies_to: every_amount
+    regime: contractual
   expect:
   - 'rounding: 2 decimal places, half_up, applied to every amount: the instalment and the interest portion of each period; the last instalment absorbs the residual'
   - 'the exact quotient 0.05 / 12, not the rounded periodic rate'
@@ -98,6 +117,7 @@ conventions:
       decimal_places: 2
       mode: half_even
       applies_to: every_amount
+    regime: contractual
   expect:
   - 'applied to every amount: the interest portion of each period'
   - 'the periodic rate as given (0.025)'
@@ -113,6 +133,7 @@ conventions:
       decimal_places: 2
       mode: half_up
       applies_to: every_amount
+    regime: contractual
   expect:
   - 'applied to every amount: the principal portion and the interest portion of each period'
   - 'the periodic rate as the engine holds it'
@@ -125,19 +146,8 @@ conventions:
     rounding:
       decimal_places: 2
       mode: half_up
-  expect:
-  - 'default: `/rounding/applies_to` not given'
-  - 'rounding: 2 decimal places, half_up, applied to the instalment (applies_to: constant_amount, default)'
-- input:
-    principal: '60000'
-    periodic_rate: '0.01'
-    number_of_instalments: 12
-    timing: ordinary
-    amortisation_type: french
-    rounding:
-      decimal_places: 2
-      mode: half_up
       applies_to: constant_amount
+    regime: contractual
   expect:
   - 'rounding: 2 decimal places, half_up, applied to the instalment (applies_to: constant_amount, given)'
 # SPEC-0009 Amendment B R43 (AC41): the regime, the scale and its derivation, the order of
@@ -151,7 +161,7 @@ conventions:
     regime: analytical
   expect:
   - 'analytical: every amount at one common scale of 24 decimal places derived from the principal, half_even, not a currency unit'
-  - 'X = 3300, q = 4, s0 = 24'
+  - 'X = 3300 (3 × 1000 × (1 + 0.1)), q = 4, s0 = 24'
   - 'interest of each period on its opening balance first, rounded once; principal portion by difference; closing balance by difference; the last principal portion repays the opening balance'
   - 'the residual of the closing, the sum of the principal portions less the principal, is 0'
 - input:

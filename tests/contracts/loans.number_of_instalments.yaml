@@ -52,4 +52,4 @@ conventions:
     regime: analytical
   expect:
   - 'analytical: every amount at one common scale of 20 decimal places derived from the principal, half_even, not a currency unit'
-  - 'X = 11000000, q = 8, s0 = 20'
+  - 'X = 11000000 (10000 × 1000 × (1 + 0.1)), q = 8, s0 = 20'

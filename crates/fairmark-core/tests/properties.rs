@@ -1871,12 +1871,14 @@ fn within_ac14(value: i128, principal: i128) -> bool {
 /// portions telescope and only the last one, the last opening balance, carries a rounding.
 /// Version 4 rounded each balance from the one before it, and no row repaid that residual.
 /// Measured on this sample and asserted (code review T19, S4: the figures of
-/// `loans-amortisation-schedule.md`): at most 2.2 × 10^-27 of the principal, in 118 of the 512
-/// loans a difference other than zero (246 in version 4).
+/// `loans-amortisation-schedule.md`): at most 2.2 × 10^-27 of the principal, in 27 of the 512
+/// loans a difference other than zero (version 6: the analytical loans close exactly; 118 in
+/// version 5, 246 in version 4).
 #[test]
 fn schedule_principal_portions_sum_to_the_principal() {
     use fairmark_core::loans::{
-        AmortisationScheduleInput, AmortisationType, RoundingMode, ScheduleRounding,
+        AmortisationScheduleInput, AmortisationType, RoundingAppliesTo, RoundingMode,
+        ScheduleRounding,
     };
     let kind = prop_oneof![
         Just(AmortisationType::French),
@@ -1932,7 +1934,17 @@ fn schedule_principal_portions_sum_to_the_principal() {
                 amortisation_type: kind,
                 principal_grace_periods: grace,
                 balloon_amount: balloon,
-                rounding,
+                // Amendment B: a rounding is the contractual regime with `constant_amount`;
+                // without one, the analytical regime, whose sums are exact.
+                regime: Some(if rounding.is_some() {
+                    Regime::Contractual
+                } else {
+                    Regime::Analytical
+                }),
+                rounding: rounding.map(|r| ScheduleRounding {
+                    applies_to: Some(RoundingAppliesTo::ConstantAmount),
+                    ..r
+                }),
             };
             let output = match loans::amortisation_schedule(&input) {
                 Ok((output, _)) => output,
@@ -1981,8 +1993,10 @@ fn schedule_principal_portions_sum_to_the_principal() {
     );
     let (differing, above_measured) = (differing.into_inner(), above_measured.into_inner());
     assert_eq!(stats.passed, 512, "{stats:?}");
+    // Version 6 (SPEC-0009 Amendment B): the loans without rounding are analytical, whose sums
+    // are exact; the 27 that differ are all under `constant_amount` (version 5: 118).
     assert_eq!(
-        differing, 118,
+        differing, 27,
         "loans whose principal portions do not sum to the principal"
     );
     assert_eq!(

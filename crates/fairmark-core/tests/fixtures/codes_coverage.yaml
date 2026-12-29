@@ -21,7 +21,7 @@
 - {method: tvm.annuity, code: FM-E003, why: a rate of -100%, input: {payment: '1', rate: '-1', periods: 3, timing: due}}
 - {method: tvm.perpetuity, code: FM-E003, why: a rate of -100%, input: {payment: '1', rate: '-1', timing: ordinary}}
 - {method: rates.real_nominal, code: FM-E003, why: an inflation of -100%, input: {rate: '0.05', inflation: '-1', direction: to_real}}
-- {method: loans.amortisation_schedule, code: FM-E003, why: a periodic rate of -100%, input: {principal: '60000', periodic_rate: '-1', number_of_instalments: 12, timing: ordinary, amortisation_type: french}}
+- {method: loans.amortisation_schedule, code: FM-E003, why: a periodic rate of -100%, input: {principal: '60000', periodic_rate: '-1', number_of_instalments: 12, timing: ordinary, amortisation_type: french, regime: analytical}}
 - {method: tv.limited_horizon, code: FM-E003, why: a rate of -100%, input: {flow: '100', rate: '-1', periods: 10}}
 - {method: tv.compare, code: FM-E003, why: a rate of -100% for a limited horizon, input: {rate: '-1', basis: enterprise, techniques: [{tv.limited_horizon: {flow: '100', periods: 10}}]}}
 - {method: tv.compare, code: FM-E004, why: a growth above the rate, input: {rate: '0.10', basis: enterprise, techniques: [{tv.gordon: {growth: '0.12', next_flow: '100'}}]}}

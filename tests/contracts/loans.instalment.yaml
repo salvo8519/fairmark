@@ -65,7 +65,7 @@ conventions:
     regime: analytical
   expect:
   - 'analytical: every amount at one common scale of 24 decimal places derived from the principal, half_even, not a currency unit'
-  - 'X = 3300, q = 4, s0 = 24'
+  - 'X = 3300 (3 × 1000 × (1 + 0.1)), q = 4, s0 = 24'
   - 'interest of each period on its opening balance first, rounded once; principal portion by difference; closing balance by difference; the last principal portion repays the opening balance'
 - input:
     principal: '1000'

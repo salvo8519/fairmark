@@ -199,7 +199,7 @@ One task per commit, scope `loans`.
   R6 unchanged) with its conventions, scale step and `FM-W024` (R43, R50). Done when the
   instalment golden cases of T40 and T42, AC37 and the instalment part of AC36 pass [R38, R40,
   R41, R43, R44, R50]
-- [ ] T45 `loans.amortisation_schedule` version 6: `every_amount` and the analytical regime on
+- [x] T45 `loans.amortisation_schedule` version 6: `every_amount` and the analytical regime on
   the one code path (R41), `constant_amount` unchanged and `applies_to` required under
   `contractual` (R39), rows in advance (R46), interest in advance and the maturity row (R47), R21
   and R32 under `analytical` (R41), a last instalment of 0 refused (R54), `FM-W024` (R50), the

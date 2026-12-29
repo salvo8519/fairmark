@@ -35,12 +35,28 @@ fn num(v: &Value) -> Decimal {
 }
 
 fn schedule(input: &Value) -> Result<Value, fairmark_core::FairmarkError> {
-    run(METHOD, &input.to_string())
+    run(METHOD, &with_regime(input).to_string())
+}
+
+/// SPEC-0009 Amendment B R38 and the mapping of its migration: these tests of Amendment A give
+/// `rounding`, the contractual regime, with `applies_to` `constant_amount` where versions 4 and
+/// 5 applied it by default; an input without it is the analytical regime. A regime given is
+/// kept as it is.
+fn with_regime(input: &Value) -> Value {
+    let mut input = input.clone();
+    if input.get("regime").is_none() {
+        let rounded = input.get("rounding").is_some_and(Value::is_object);
+        input["regime"] = json!(if rounded { "contractual" } else { "analytical" });
+        if rounded && input["rounding"].get("applies_to").is_none() {
+            input["rounding"]["applies_to"] = json!("constant_amount");
+        }
+    }
+    input
 }
 
 /// The error of an input the method must refuse; a schedule returned is reported in one line.
 fn refused(method: &str, input: &Value) -> fairmark_core::FairmarkError {
-    match run(method, &input.to_string()) {
+    match run(method, &with_regime(input).to_string()) {
         Ok(_) => panic!("{input}: a result was returned, an error was expected"),
         Err(e) => e,
     }
@@ -288,11 +304,12 @@ fn ac22_french_final_adjustments_differ_within_the_propagated_bound() {
     assert!(compared * 2 > total, "only {compared} of {total} compared");
 }
 
-/// AC23 and R30: every existing golden case of the method gives the same `value` without
-/// `applies_to` and with `applies_to: constant_amount`; `meta.defaults_applied` lists
-/// `/rounding/applies_to` exactly when `rounding` is given without it.
+/// AC23 and R30 restated for version 6 (Amendment B R39, AC40): `rounding.applies_to` has no
+/// default under `contractual`. Every golden case of the method gives it with its rounding,
+/// lists no default in `meta.defaults_applied`, and without it is refused with `FM-E001` at
+/// `/rounding/applies_to`, naming both modes.
 #[test]
-fn ac23_version_3_inputs_give_the_same_value() {
+fn ac23_applies_to_has_no_default_in_version_6() {
     let mut checked = 0;
     for file in common::golden_files() {
         let case: Value = serde_norway::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
@@ -300,43 +317,40 @@ fn ac23_version_3_inputs_give_the_same_value() {
             continue;
         }
         let input = case["input"].clone();
+        if let Ok(out) = run(METHOD, &input.to_string()) {
+            assert_eq!(out["meta"]["defaults_applied"], json!([]), "{file:?}");
+        }
+        if input["regime"] != "contractual" {
+            continue;
+        }
         let Some(rounding) = input.get("rounding").filter(|r| r.is_object()) else {
-            if let Ok(out) = schedule(&input) {
-                assert_eq!(out["meta"]["defaults_applied"], json!([]), "{file:?}");
-            }
             continue;
         };
-        if rounding.get("applies_to").is_some() {
+        if rounding.get("applies_to").is_none() || rounding.get("mode").is_none() {
             continue;
         }
-        let mut explicit = input.clone();
-        explicit["rounding"]["applies_to"] = json!("constant_amount");
-        match (schedule(&input), schedule(&explicit)) {
-            (Ok(a), Ok(b)) => {
-                assert_eq!(a["value"], b["value"], "{file:?}");
-                let pointers = |out: &Value| -> Vec<Value> {
-                    out["meta"]["defaults_applied"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|e| e["pointer"].clone())
-                        .collect()
-                };
-                assert_eq!(pointers(&a), [json!("/rounding/applies_to")], "{file:?}");
-                assert!(pointers(&b).is_empty(), "{file:?}");
-                let entry = &a["meta"]["defaults_applied"][0];
-                assert_eq!(entry["value"], json!("constant_amount"));
-                assert!(
-                    entry["reason"].as_str().unwrap().contains("version 3"),
-                    "{entry}"
-                );
-                checked += 1;
-            }
-            (Err(a), Err(b)) => assert_eq!(a.code(), b.code(), "{file:?}"),
-            (a, b) => panic!("{file:?}: {:?} against {:?}", a.is_ok(), b.is_ok()),
-        }
+        let mut without = input.clone();
+        without["rounding"]
+            .as_object_mut()
+            .unwrap()
+            .remove("applies_to");
+        let e = run(METHOD, &without.to_string()).unwrap_err();
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        let entry = report["errors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["pointer"] == "/rounding/applies_to")
+            .unwrap_or_else(|| panic!("{file:?}: {report:#}"));
+        assert_eq!(entry["code"], "FM-E001");
+        assert_eq!(entry["reason"], "missing");
+        assert_eq!(
+            entry["expected"],
+            json!(["constant_amount", "every_amount"])
+        );
+        checked += 1;
     }
-    assert!(checked >= 6, "only {checked} rounded golden cases compared");
+    assert!(checked >= 20, "only {checked} rounded golden cases checked");
 }
 
 /// AC18: with `constant_amount` the bullet case of the tie gives the interest of version 3,
@@ -541,22 +555,12 @@ fn ac25_conventions_name_the_rounding_and_the_rate() {
         "{all}"
     );
     let given = json!({"decimal_places": 2, "mode": "half_up", "applies_to": "constant_amount"});
-    let all = base(given, form_b.clone(), "french");
+    let all = base(given.clone(), form_b.clone(), "french");
     assert!(
         all.contains("rounding: 2 decimal places, half_up, applied to the instalment (applies_to: constant_amount, given)"),
         "{all}"
     );
-    let default = json!({"decimal_places": 2, "mode": "half_up"});
-    let all = base(default.clone(), form_b.clone(), "french");
-    assert!(
-        all.contains("rounding: 2 decimal places, half_up, applied to the instalment (applies_to: constant_amount, default)"),
-        "{all}"
-    );
-    assert!(
-        all.contains("default: `/rounding/applies_to` not given"),
-        "{all}"
-    );
-    let all = base(default, form_b, "bullet");
+    let all = base(given, form_b, "bullet");
     assert!(
         all.contains("rounding does not change a bullet schedule"),
         "{all}"
@@ -822,7 +826,8 @@ fn g_s1_an_analysis_gives_the_reading_fix_of_its_method() {
             "periodic_rate": "0.01", "number_of_instalments": 12, "timing": "ordinary",
             "amortisation_type": "french",
             "rounding": {"decimal_places": 2, "mode": "half_up",
-                         "applies_to": "every_amount"}},
+                         "applies_to": "every_amount"},
+            "regime": "contractual"},
         "variable_pointer": "/periodic_rate",
         "output_pointer": "/totals/interest",
         "target": "60",
