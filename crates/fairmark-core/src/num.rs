@@ -204,13 +204,30 @@ mod tests {
         let ends = [
             (Decimal::MIN, Decimal::MAX),
             (Decimal::MAX, Decimal::MIN),
-            (Decimal::from_str("-0.9999999999999999999999999999").unwrap(), Decimal::MAX),
-            (Decimal::MAX, Decimal::from_str("0.0000000000000000000000000001").unwrap()),
+            (
+                Decimal::from_str("-0.9999999999999999999999999999").unwrap(),
+                Decimal::MAX,
+            ),
+            (
+                Decimal::MAX,
+                Decimal::from_str("0.0000000000000000000000000001").unwrap(),
+            ),
         ];
         for (from, to) in ends {
-            for (j, m) in [(1, 1), (1, 3), (2, 3), (1, 7), (6, 7), (9_999, 10_000), (1, 10_000)] {
+            for (j, m) in [
+                (1, 1),
+                (1, 3),
+                (2, 3),
+                (1, 7),
+                (6, 7),
+                (9_999, 10_000),
+                (1, 10_000),
+            ] {
                 let g = linear_step(from, to, j, m).unwrap();
-                assert!(g >= from.min(to) && g <= from.max(to), "{from} {to} {j}/{m}: {g}");
+                assert!(
+                    g >= from.min(to) && g <= from.max(to),
+                    "{from} {to} {j}/{m}: {g}"
+                );
             }
         }
     }

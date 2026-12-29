@@ -42,7 +42,6 @@ fn schedule(field: &str, value: Value) -> Value {
     input
 }
 
-
 /// An error entry carries a structured `fix`, the same text as the fix its message ends with
 /// (R24, ADR 0014 G5).
 fn fix_as_in_message(entry: &Value) {
@@ -244,7 +243,11 @@ fn every_method_states_the_range_of_its_own_whole_number_fields() {
         "timing": "ordinary", "rounding": {"decimal_places": -1, "mode": "half_up"}});
     let r = report("loans.instalment", &loan);
     let entry = at(&r, "/rounding/decimal_places");
-    assert_eq!(entry["expected"], json!(["a whole number from 0 to 6"]), "{entry:#}");
+    assert_eq!(
+        entry["expected"],
+        json!(["a whole number from 0 to 6"]),
+        "{entry:#}"
+    );
     assert_eq!(entry["reason"], "range");
 }
 
@@ -313,7 +316,8 @@ fn no_period_fits_describes_a_number_of_periods() {
 /// A schedule whose period 3 ends after 2199-12-31: at most 2 periods fit (R7).
 #[test]
 fn some_periods_fit_states_their_number() {
-    let input = json!({"start_date": "2199-06-30", "frequency": "quarterly", "number_of_periods": 3});
+    let input =
+        json!({"start_date": "2199-06-30", "frequency": "quarterly", "number_of_periods": 3});
     let r = report("dates.schedule", &input);
     let entry = at(&r, "/number_of_periods");
     assert_eq!(entry["code"], "FM-E009");
@@ -425,7 +429,9 @@ fn period_one_shows_the_first_grown_value() {
     input["timeline"]["periods"]["number_of_periods"] = json!(2);
     let two = steps_of(&input);
     assert_eq!(
-        two.iter().filter(|(l, _, _)| l == "Value of period 2").count(),
+        two.iter()
+            .filter(|(l, _, _)| l == "Value of period 2")
+            .count(),
         1
     );
     // The number of steps does not grow with the number of periods.

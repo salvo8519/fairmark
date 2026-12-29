@@ -1226,7 +1226,10 @@ fn reading_errors(
     refused.extend(replaced.iter().filter_map(|t| pointer(t)));
     for error in errors {
         let error = with_enumeration_values(renamed(error, &renames), &value, &walk);
-        let as_read = reads.then_some((repairs.as_slice(), replaced.as_slice()));
+        let as_read = reads.then_some(AsRead {
+            repairs: &repairs,
+            replaced: &replaced,
+        });
         let error = whole_number_range(error, &value, as_read, &walk, reading);
         let d = error.details();
         // An error met before the reading found that its object is refused as a whole (a
@@ -1439,11 +1442,22 @@ impl WholeNumberField {
         match (self.maximum, beyond) {
             (Some(max), _) => format!("a whole number from {} to {max}", self.minimum),
             (None, Some(Beyond::Above)) => {
-                format!("a whole number from {} to {}", self.minimum, self.type_maximum)
+                format!(
+                    "a whole number from {} to {}",
+                    self.minimum, self.type_maximum
+                )
             }
             (None, _) => format!("a whole number of {} or more", self.minimum),
         }
     }
+}
+
+/// The refused values of an input that reads once they are replaced, as the method's own checks
+/// read it ([`repaired`]).
+#[derive(Clone, Copy)]
+struct AsRead<'a> {
+    repairs: &'a [(Vec<String>, Option<Reason>)],
+    replaced: &'a [Vec<String>],
 }
 
 /// A whole number refused by `serde` at a whole-number field, below 0 or above the largest
@@ -1451,7 +1465,7 @@ impl WholeNumberField {
 /// range of the Rust type (SPEC-0010 R3, R7, R24; audit of 2026-12-29, issue #600): the
 /// accepted values and the fix of the method's own check of the field, which states one range
 /// per field (maintainer decision of 2026-12-21). That check is run on the input as the method
-/// reads it ([`repaired`], given by `as_read`), with the field set to the nearest value its type holds on the same
+/// reads it ([`AsRead`]), with the field set to the nearest value its type holds on the same
 /// side: 0 for a negative number, the largest value for a larger number; for a value of another
 /// kind, 0 and then the largest value. When the check accepts that value, or the input cannot be
 /// read, the range of the schema is stated. The condition and its code are those of the
@@ -1459,7 +1473,7 @@ impl WholeNumberField {
 fn whole_number_range(
     error: FairmarkError,
     value: &Value,
-    as_read: Option<(&[(Vec<String>, Option<Reason>)], &[Vec<String>])>,
+    as_read: Option<AsRead<'_>>,
     walk: &UnknownKeys<'_>,
     reading: &Reading<'_>,
 ) -> FairmarkError {
@@ -1491,8 +1505,8 @@ fn whole_number_range(
         Some(Beyond::Above) => &[field.type_maximum],
         None => &[0, field.type_maximum],
     };
-    let method = as_read.and_then(|(repairs, replaced)| {
-        let input = repaired(value, repairs, replaced, walk)?;
+    let method = as_read.and_then(|r| {
+        let input = repaired(value, r.repairs, r.replaced, walk)?;
         substitutes.iter().find_map(|&substitute| {
             let mut input = input.clone();
             *input.pointer_mut(&at)? = Value::from(substitute);
