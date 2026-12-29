@@ -316,12 +316,12 @@ fn resolve_basis(
         return Ok(if compound {
             (
                 Conversion::CompoundRoot { compounding },
+                // What is computed, and nothing that reads as the equivalent rate of
+                // `rates.convert` divided by m (audit of 2026-12-29, finding 6).
                 format!(
                     "growth basis: `annual_compound` (given); each annual rate g becomes the rate \
                      per {p}-month period that compounds to g over a year, (1 + g)^(1/{m}) − 1, \
-                     the power of the exact base 1 + g rounded once, as the rate per period of \
-                     `rates.convert` to {} computes it",
-                    compounding.label()
+                     the root of the exact base 1 + g computed directly and rounded once"
                 ),
             )
         } else {

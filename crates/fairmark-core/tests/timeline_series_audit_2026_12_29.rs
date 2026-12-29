@@ -333,3 +333,26 @@ fn a_one_month_tenor_is_written_in_the_singular() {
     let text = out["explain"].to_string();
     assert!(!text.contains(" 1 months"), "{text}");
 }
+
+// ------------------------------------------ finding 6: the annual_compound convention
+
+/// The convention says what is computed, the root of the exact base rounded once, and does not
+/// invite dividing the equivalent rate of `rates.convert` by m (R13 as amended).
+#[test]
+fn the_compound_convention_states_the_root_without_a_division() {
+    let input = series(
+        json!({"constant": {"growth": "0.12"}}),
+        Some("annual_compound"),
+        json!({"periods": {"number_of_periods": 12, "frequency": "monthly"}}),
+    );
+    let out = run("series.project", &input.to_string()).unwrap();
+    let conventions = out["explain"]["conventions"].as_array().unwrap();
+    let basis = conventions
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|c| c.starts_with("growth basis:"))
+        .unwrap();
+    assert!(basis.contains("(1 + g)^(1/12) − 1"), "{basis}");
+    assert!(basis.contains("rounded once"), "{basis}");
+    assert!(!basis.contains("rates.convert"), "{basis}");
+}
