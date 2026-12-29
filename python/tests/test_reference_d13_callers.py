@@ -91,7 +91,9 @@ def decimal(rng: random.Random, low: int, high: int, places: int) -> D:
 
 
 def test_rates_convert_roots_and_logarithms_are_within_one_unit() -> None:
-    """`rates::equivalent_rate`: `m * (g^(1/m) - 1)` and `ln g` of the reported growth."""
+    """`rates::equivalent_rate` (`rates::Direct`, SPEC-0015 decision D34): from the rate given,
+    never from the reported growth, `m * ((1 + r)^(1/m) - 1)` and `ln(1 + r)` from annual
+    compounding, `m * (e^(r/m) - 1)` from continuous compounding."""
     rng = random.Random(SEED)
     for _ in range(SAMPLE):
         rate = decimal(rng, -9, 10, rng.choice([2, 6, 12, 20, 27])) / 10
@@ -100,14 +102,17 @@ def test_rates_convert_roots_and_logarithms_are_within_one_unit() -> None:
         if source == target:
             continue
         out = run("rates.convert", {"rate": str(rate), "from": source, "to": target})["value"]
-        growth = D(out["annual_growth_factor"])
         what = f"{rate} from {source} to {target}"
-        if target == "continuous":
-            with localcontext(REFERENCE):
-                assert_within_one_unit(what, out["rate"], growth.ln())
-        else:
-            m = PERIODIC[target]
-            assert_within_one_unit(what, out["rate"], root_less_one(growth, m, m))
+        with localcontext(REFERENCE):
+            if target == "continuous":
+                exact = (1 + rate).ln()
+            elif source == "annual":
+                m = PERIODIC[target]
+                exact = root_less_one(1 + rate, m, m)
+            else:
+                m = PERIODIC[target]
+                exact = m * ((rate / m).exp() - 1)
+        assert_within_one_unit(what, out["rate"], exact)
 
 
 def test_rates_convert_continuous_growth_is_within_one_unit() -> None:
