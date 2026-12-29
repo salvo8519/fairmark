@@ -1,0 +1,17 @@
+method: loans.instalment
+description: "Contractual instalment in advance with a balloon amount of 100 at t = 2 (AC47)"
+source: >
+  Exact-rational reference of SPEC-0009 Amendment B, scripts/reference_loans.py (Python
+  fractions, task T39, written from R38 to R54 without reading the Rust code); R44 (R6
+  unchanged: the balloon amount is paid at t = n in addition to the instalments); hand
+  derivation 'french in advance with a balloon amount, 2 periods' of Amendment B: (1000 - 100 /
+  1.21) / (1 + 1 / 1.1) = 111000 / 231 rounded half_up to 480.52, the value of version 5.
+  Tolerance 0.
+input: { principal: "1000", periodic_rate: "0.1", number_of_instalments: 2, timing: "due", balloon_amount: "100", rounding: { decimal_places: 2, mode: "half_up" }, regime: "contractual" }
+expect:
+  instalment: "480.52"
+  total_paid: "1061.04"
+  total_interest: "61.04"
+  regime: "contractual"
+  scale: "2"
+tolerance: "0"

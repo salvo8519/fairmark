@@ -156,7 +156,7 @@ One task per commit, scope `loans`.
   below the precision of a decimal (R54); the condition of `FM-W024`. Done when it reproduces
   the eight hand derivations of Amendment B exactly, present values included, and the values of
   AC56 (a test in `python/tests/test_reference_loans.py` asserts them) [R40 to R50, R54]
-- [ ] T40 [P] New golden cases from the reference, tolerance 0, each source naming the
+- [x] T40 [P] New golden cases from the reference, tolerance 0, each source naming the
   requirement and the hand derivation (and, for the cases in advance with interest in advance,
   "a Fairmark convention, derived from the financial equivalence of R48; readings in Palestini,
   sections 4.3 and 4.5.1, and Pratelli, lecture 12"):

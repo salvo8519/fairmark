@@ -1,0 +1,11 @@
+method: loans.number_of_instalments
+description: "An unknown regime: FM-E001 at /regime (AC40)"
+source: >
+  SPEC-0009 Amendment B R38 and R39 (AC40): the regime is required, with no default; contractual
+  requires rounding with its places and mode, analytical refuses rounding. The error code is
+  part of the specification.
+input: { principal: "1000", periodic_rate: "0.01", instalment: "100", timing: "ordinary", regime: "banking" }
+expect_error: FM-E001
+expect_error_report:
+  /pointer: /regime
+  /reason: enum

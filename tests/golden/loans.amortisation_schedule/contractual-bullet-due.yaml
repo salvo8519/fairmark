@@ -1,0 +1,44 @@
+method: loans.amortisation_schedule
+description: "Contractual bullet schedule in advance, interest in advance and a maturity row at time 3 (AC46)"
+source: >
+  Exact-rational reference of SPEC-0009 Amendment B, scripts/reference_loans.py (Python
+  fractions, task T39, written from R38 to R54 without reading the Rust code); R47 items 2 and 3
+  and R48; hand derivation 'bullet in advance, 3 periods, both regimes' of Amendment B, present
+  value 1000 in the exact plan; a Fairmark convention, derived from the financial equivalence of
+  R48; readings in Palestini, sections 4.3 and 4.5.1, and Pratelli, lecture 12. Tolerance 0:
+  every amount is a whole multiple of 10^-2.
+input: { principal: "1000", periodic_rate: "0.1", number_of_instalments: 3, timing: "due", amortisation_type: "bullet", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" }, regime: "contractual" }
+expect:
+  regime: "contractual"
+  scale: "2"
+  /rows/0/period: "1"
+  /rows/0/time: "0"
+  /rows/0/instalment: "90.91"
+  /rows/0/interest_portion: "90.91"
+  /rows/0/principal_portion: "0"
+  /rows/0/outstanding_balance: "1000"
+  /rows/1/period: "2"
+  /rows/1/time: "1"
+  /rows/1/instalment: "90.91"
+  /rows/1/interest_portion: "90.91"
+  /rows/1/principal_portion: "0"
+  /rows/1/outstanding_balance: "1000"
+  /rows/2/period: "3"
+  /rows/2/time: "2"
+  /rows/2/instalment: "90.91"
+  /rows/2/interest_portion: "90.91"
+  /rows/2/principal_portion: "0"
+  /rows/2/outstanding_balance: "1000"
+  /rows/3/period: "4"
+  /rows/3/time: "3"
+  /rows/3/instalment: "1000"
+  /rows/3/interest_portion: "0"
+  /rows/3/principal_portion: "1000"
+  /rows/3/outstanding_balance: "0"
+  /totals/instalments: "1272.73"
+  /totals/interest: "272.73"
+  /totals/principal: "1000"
+  final_adjustment: "0"
+tolerance: "0"
+expect_counts:
+  /rows: "4"
