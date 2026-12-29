@@ -2,10 +2,18 @@ method: loans.number_of_instalments
 description: "The instalment of the ECMA-376 example (28 digits) gives n* = 10 (AC3)"
 source: >
   Independent 50-digit reference, scripts/reference_loans.py; n* equals 10 within 1e-15 because
-  the instalment is given to 28 significant digits.
-input: { principal: "10000", rate: "0.08", compounding: "monthly", payment_frequency: "monthly", instalment: "1037.032089359152175652094829", timing: "ordinary" }
+  the instalment is given to 28 significant digits. Version 5 (SPEC-0009 Amendment B, R45):
+  the count is the mathematical one, N0 = 11, since ten instalments leave an exact amount owed
+  of about 5.27e-24 at the held periodic rate 0.0066666666666666666666666667; the final
+  instalment is that residual times 1 + i, about 5.3039026e-24, rounded once to a decimal; the
+  interval with e_A = 5e-25 (scale 24) has n_lo = n_hi = 10 = N0 - 1, hence FM-W025 (the
+  contract has 10 instalments, the last of 1037.0320893591521756520948343). Exact-rational
+  reference of Amendment B (Python fractions, task T39); approved golden change of 2026-12-29.
+input: { principal: "10000", rate: "0.08", compounding: "monthly", payment_frequency: "monthly", instalment: "1037.032089359152175652094829", timing: "ordinary", regime: "analytical" }
 expect:
   exact_number_of_periods: "10"
-  number_of_instalments: "10"
-  final_instalment: "1037.032089359152175652094832"
+  number_of_instalments: "11"
+  final_instalment: "0.0000000000000000000000053039"
 tolerance: "0.000000000000001"
+expect_warnings:
+  FM-W025 /instalment: {}

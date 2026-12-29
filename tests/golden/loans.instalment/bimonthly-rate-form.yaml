@@ -4,7 +4,7 @@ source: >
   Independent 50-digit reference, scripts/reference_loans.py; the same expected value as
   bimonthly-periodic-rate-form.yaml, the equivalent form (b) (SPEC-0009 AC12a). When the
   compounding equals the payment frequency the periodic rate is exactly rate / 6.
-input: { principal: "20000", rate: "0.06", compounding: "bimonthly", payment_frequency: "bimonthly", number_of_instalments: 18, timing: "ordinary" }
+input: { principal: "20000", rate: "0.06", compounding: "bimonthly", payment_frequency: "bimonthly", number_of_instalments: 18, timing: "ordinary", regime: "analytical" }
 expect:
   instalment: "1219.640957906026491510032792"
   periodic_rate: "0.01"

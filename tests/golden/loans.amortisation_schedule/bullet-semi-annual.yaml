@@ -4,7 +4,7 @@ source: >
   Independent 50-digit reference, scripts/reference_loans.py; hand check: interest 2500 every
   period, the principal with the last instalment (102500), total interest 15000. Exact values,
   tolerance 0.
-input: { principal: "100000", rate: "0.05", compounding: "semi_annual", payment_frequency: "semi_annual", number_of_instalments: 6, timing: "ordinary", amortisation_type: "bullet" }
+input: { principal: "100000", rate: "0.05", compounding: "semi_annual", payment_frequency: "semi_annual", number_of_instalments: 6, timing: "ordinary", amortisation_type: "bullet", regime: "analytical" }
 expect:
   /rows/0/instalment: "2500"
   /rows/0/interest_portion: "2500"

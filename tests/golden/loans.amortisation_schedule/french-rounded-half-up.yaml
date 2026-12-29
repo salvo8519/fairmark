@@ -3,7 +3,7 @@ description: "French, 25000 at 7.25% monthly, 48 instalments rounded to the cent
 source: >
   Independent 50-digit reference, scripts/reference_loans.py; interest portions are not
   rounded, the last instalment carries the final adjustment.
-input: { principal: "25000", rate: "0.0725", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 48, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up" } }
+input: { principal: "25000", rate: "0.0725", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 48, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "constant_amount" }, regime: "contractual" }
 expect:
   /rows/0/instalment: "601.56"
   /rows/0/interest_portion: "151.041666666666666666666667"

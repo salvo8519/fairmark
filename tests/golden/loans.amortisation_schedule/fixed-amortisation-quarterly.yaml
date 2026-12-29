@@ -4,7 +4,7 @@ source: >
   Independent 50-digit reference, scripts/reference_loans.py; every value is a terminating
   decimal (principal portion 15000, interest 0.015 x opening balance), so the tolerance is 0.
   Hand check: total interest 225 x (8 + 7 + ... + 1) = 8100.
-input: { principal: "120000", rate: "0.06", compounding: "quarterly", payment_frequency: "quarterly", number_of_instalments: 8, timing: "ordinary", amortisation_type: "fixed_amortisation_schedule" }
+input: { principal: "120000", rate: "0.06", compounding: "quarterly", payment_frequency: "quarterly", number_of_instalments: 8, timing: "ordinary", amortisation_type: "fixed_amortisation_schedule", regime: "analytical" }
 expect:
   /rows/0/instalment: "16800"
   /rows/0/interest_portion: "1800"

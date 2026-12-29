@@ -5,7 +5,7 @@ source: >
   the exact rational A = P (1 + i)^n i / ((1 + i)^n - 1), rounded once. Computed with Python
   fractions.Fraction from that formula (exact powers): A is just below 3249.45, so it rounds half
   up to 3249.4, the auditor's reproduction. Total paid 418 x 3249.4. Exact values, tolerance 0.
-input: { principal: "38780.88077336188052893302069", periodic_rate: "0.08379", number_of_instalments: 418, timing: "ordinary", rounding: { decimal_places: 1, mode: "half_up" } }
+input: { principal: "38780.88077336188052893302069", periodic_rate: "0.08379", number_of_instalments: 418, timing: "ordinary", rounding: { decimal_places: 1, mode: "half_up" }, regime: "contractual" }
 expect:
   instalment: "3249.4"
   total_paid: "1358249.2"

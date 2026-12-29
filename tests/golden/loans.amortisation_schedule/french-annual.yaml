@@ -4,7 +4,7 @@ source: >
   Independent 50-digit reference, scripts/reference_loans.py, period recurrence of R13 and R20;
   the instalment k is at time k; without rounding the final adjustment is zero up to the
   arithmetic.
-input: { principal: "200000", rate: "0.08", compounding: "annual", payment_frequency: "annual", number_of_instalments: 10, timing: "ordinary", amortisation_type: "french" }
+input: { principal: "200000", rate: "0.08", compounding: "annual", payment_frequency: "annual", number_of_instalments: 10, timing: "ordinary", amortisation_type: "french", regime: "analytical" }
 expect:
   /rows/0/period: "1"
   /rows/0/time: "1"

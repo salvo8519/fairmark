@@ -17,7 +17,7 @@ source: >
   portions and balances unrounded, against the printed figures with a tolerance of 0.005. A
   strict cent-by-cent schedule would differ by one cent in rows 3 to 6 (25,931.26, 17,501.35,
   8,859.38, final payment 9,082.25, total interest 4,493.45).
-input: { principal: "50000", rate: "0.05", compounding: "quarterly", payment_frequency: "semi_annual", number_of_instalments: 6, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up" } }
+input: { principal: "50000", rate: "0.05", compounding: "quarterly", payment_frequency: "semi_annual", number_of_instalments: 6, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "constant_amount" }, regime: "contractual" }
 expect:
   /rows/0/instalment: "9082.24"
   /rows/0/interest_portion: "1257.81"

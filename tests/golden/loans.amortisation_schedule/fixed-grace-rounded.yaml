@@ -4,7 +4,7 @@ source: >
   Independent 50-digit reference, scripts/reference_loans.py; 60000 / 9 = 6666.666... rounds to
   6666.67; the last principal portion is 60000 - 8 x 6666.67 = 6666.64, final adjustment -0.03.
   Exact values, tolerance 0.
-input: { principal: "60000", periodic_rate: "0.01", number_of_instalments: 12, timing: "ordinary", amortisation_type: "fixed_amortisation_schedule", principal_grace_periods: 3, rounding: { decimal_places: 2, mode: "half_even" } }
+input: { principal: "60000", periodic_rate: "0.01", number_of_instalments: 12, timing: "ordinary", amortisation_type: "fixed_amortisation_schedule", principal_grace_periods: 3, rounding: { decimal_places: 2, mode: "half_even", applies_to: "constant_amount" }, regime: "contractual" }
 expect:
   /rows/0/instalment: "600"
   /rows/0/interest_portion: "600"

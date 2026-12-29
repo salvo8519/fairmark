@@ -8,7 +8,7 @@ source: >
   the Rust code; reference and engine change by the same author, so the independent check of
   these values is the numerical audit of the pull request). Every value is a whole multiple of
   0.01: compared exactly, tolerance 0.
-input: { principal: "1001", periodic_rate: "0.005", number_of_instalments: 2, timing: "ordinary", amortisation_type: "bullet", rounding: { decimal_places: 2, mode: "half_even", applies_to: "every_amount" } }
+input: { principal: "1001", periodic_rate: "0.005", number_of_instalments: 2, timing: "ordinary", amortisation_type: "bullet", rounding: { decimal_places: 2, mode: "half_even", applies_to: "every_amount" }, regime: "contractual" }
 expect:
   /rows/0/instalment: "5"
   /rows/0/interest_portion: "5"

@@ -7,6 +7,7 @@ source: 'SPEC-0009 R1a, R2, R19 (each condition is FM-E001) and ADR 0014 G5 (eve
   under ADR 0014 G5 (by pointer, then code, then message): /number_of_instalments, /periodic_rate,
   /principal, /rounding/decimal_places. Written from the spec and the ADR, not from the engine''s output.'
 input:
+  regime: contractual
   principal: '0'
   number_of_instalments: 0
   timing: ordinary

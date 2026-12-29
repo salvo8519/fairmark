@@ -2,10 +2,14 @@ method: loans.instalment
 description: "Ten-year monthly loan with a balloon of 50000 paid with the last instalment (AC2)"
 source: >
   Independent 50-digit reference, scripts/reference_loans.py, closed form of R6 with the
-  balloon discounted over n periods.
-input: { principal: "250000", rate: "0.054", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 120, timing: "ordinary", balloon_amount: "50000" }
+  balloon discounted over n periods. Version 6 (SPEC-0009 Amendment B, regime analytical,
+  scale s = 20 from X = 120 x 250000 x 1.0045 = 30135000): total_paid = 120 x the instalment
+  rounded once to 20 places + 50000 and total_interest = total_paid - 250000, exact, from the
+  exact-rational reference of Amendment B (Python fractions, task T39); approved golden change
+  of 2026-12-29.
+input: { principal: "250000", rate: "0.054", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 120, timing: "ordinary", balloon_amount: "50000", regime: "analytical" }
 expect:
   instalment: "2385.628841161130442705771712"
-  total_paid: "336275.460939335653124692605474"
-  total_interest: "86275.460939335653124692605474"
+  total_paid: "336275.4609393356531246924"
+  total_interest: "86275.4609393356531246924"
 tolerance: "0.00000000000000000001"

@@ -7,9 +7,11 @@ source: >
   2026-11-08: small negative rates returned n + 1 instalments, an internal error or a false
   limit error. Tolerance 1e-20: n* is accurate to about 1e-24 here, the final instalment to
   about 1e-21.
-input: { principal: "100000", periodic_rate: "-0.000000001", instalment: "83.33328329167666665972722198", timing: "ordinary" }
+input: { principal: "100000", periodic_rate: "-0.000000001", instalment: "83.33328329167666665972722198", timing: "ordinary", regime: "analytical" }
 expect:
   number_of_instalments: "1200"
   exact_number_of_periods: "1200"
   final_instalment: "83.33328329167666665972722"
 tolerance: "0.00000000000000000001"
+expect_warnings:
+  FM-W024 /periodic_rate: {}
