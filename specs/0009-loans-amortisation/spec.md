@@ -1866,7 +1866,7 @@ reading the Rust code) and agree with the hand derivations above; comparison is 
   0.001739192908556241331787973 repaid by 212.2480531; n = 10000, X = 10000 × 48394.12… =
   483941206.…, q = 9, s0 = 19, places(A) = 7, so s = 19 and e_A = 5 × 10^−20) under
   `analytical` has N0 = 291 instalments, as in version 4, and the final instalment
-  2.6896843895113554987789211189, the exact amount owed of AC29 rounded once to a decimal (R45:
+  2.6896843895113554987789218262, the exact amount owed of AC29 rounded once to a decimal (R45:
   not to the grid), below the instalment, with neither `FM-W025` nor `FM-W022`. On the seeded
   sample of AC3 both regimes give the N0, n_lo, n_hi, `FM-W025`, `FM-W022` and final instalment
   of the exact reference with the e_A of R45.
@@ -1947,7 +1947,8 @@ reading the Rust code) and agree with the hand derivations above; comparison is 
   1016 at 5% in arrears repaid by 131.57: N0 = 11, final instalment
   0.08361990372115234375 × 1.05 = 0.0878008989072099609375 (version 4: 10, the last of
   131.65361990372115234375); repaid by 131.5766481649: N0 = 11, final instalment
-  0.0000000000528618534919042995 (version 4: 10, the last of 131.57664816495034462237324219);
+  5.2861853491904296875 × 10^−11 rounded once, 0.0000000000528618534919042969 (version 4: 10,
+  the last of 131.57664816495034462237324219);
   150,000 at 0.0034469485218691528261124614 repaid by 517.04227828037353247786336849: N0 =
   9991, final instalment about 7.694 × 10^−11 (version 4: 9990, the last of
   517.04227828045020955612703709). The loans of AC31 whose last amount owed was at most the
@@ -2061,21 +2062,26 @@ reading the Rust code) and agree with the hand derivations above; comparison is 
   version 5** (decision D1; read on `main`, not edited; the new values come from the exact
   reference of T39, the figures below are from the files and by hand):
   - `recompute-ecma-376.yaml`: `number_of_instalments` 10 → 11; `final_instalment`
-    1037.032089359152175652094832 → (b_10 − A) × (1 + 0.08 / 12), about 3.02 × 10^−24 (b_10
-    exceeds the instalment 1037.032089359152175652094829 by about 3 × 10^−24);
+    1037.032089359152175652094832 → (b_10 − A) × (1 + i), about 5.3039026 × 10^−24, shown
+    0.0000000000000000000000053039 (b_10 = 1037.0320893591521756520948343 exceeds the instalment
+    1037.032089359152175652094829 by about 5.27 × 10^−24 at the periodic rate held,
+    0.0066666666666666666666666667; the file showed b_10 rounded as …832);
     `exact_number_of_periods` stays within its tolerance of 10^−15 of 10; new `FM-W025` "10
-    instalments, the last of 1037.032089359152175652094832";
+    instalments, the last of 1037.0320893591521756520948343";
   - `small-negative-rate-minus-1e-9-1200-due.yaml`: `number_of_instalments` 1200 → 1201;
-    `final_instalment` 83.333283375009950034737176 → b_1200 − A, about 4.0 × 10^−24 (in
-    advance; b_1200 exceeds the instalment 83.33328337500995003473717201 by about
-    4 × 10^−24); new `FM-W025` "1200 instalments, the last of 83.333283375009950034737176";
+    `final_instalment` 83.333283375009950034737176 → b_1201 = b_1200 − A, about
+    4.1886035 × 10^−24, shown 0.0000000000000000000000041886 (in advance; b_1200 =
+    83.3332833750099500347371762 exceeds the instalment 83.33328337500995003473717201 by that
+    amount); new `FM-W025` "1200 instalments, the last of 83.3332833750099500347371762";
   - to be decided by the reference, since the printed final instalment does not show whether it
     exceeds the instalment at the 24th decimal and beyond:
     `small-negative-rate-minus-1e-9-1200-ordinary.yaml` (final 83.33328329167666665972722,
     instalment 83.33328329167666665972722198) and
     `small-negative-rate-minus-1e-11-10000-due.yaml` (final 9.99999950005000832833375,
     instalment 9.999999500050008328333750125): unchanged if the exact final instalment is at
-    most the instalment, otherwise count + 1 as above;
+    most the instalment, otherwise count + 1 as above. Decided by the exact reference (task T38,
+    2026-12-29): both unchanged, the exact final instalments 83.33328329167666665972722048 and
+    9.999999500050008328333749611 being below their instalments;
   - unchanged in value: `rate-zero.yaml` (4, the last of 100), `non-integer-arrears.yaml`
     (4, the last of 750.01008), `non-integer-advance.yaml` (33, the last of
     382.129833686207456997729139), `small-negative-rate-minus-1e-11-10000-ordinary.yaml`
