@@ -827,8 +827,8 @@ evaluates these methods.
 
 ### Sources (amendment)
 Every source below comes from the literature review of 2026-12-27 and was read there, and was
-checked again by the source verification of 2026-12-29, unless its status says "to verify".
-Ids:
+checked again by the source verification of 2026-12-29. Only verified sources are cited
+(maintainer instruction of 2026-12-29): a source not verified is not listed. Ids:
 
 - **D-CH8**: A. Damodaran, *Investment Valuation*, chapter 8 "Estimating Risk Parameters and
   Costs of Financing", author's web chapter; the file prints no edition ("2nd edition" rests on
@@ -883,15 +883,11 @@ Ids:
 | BI-04 | p. 9 | "valore corrente" or a target optimal ratio (R11, R21.1) | verified |
 | BI-04 | p. 10 | beta as the mean of comparables (R15) | verified |
 | CFA-26 | Advanced Topics summary | target structure may differ from current (R11) | verified |
-| Damodaran, *Investment Valuation*, 3rd ed. | pp. 197, 219 | as D-CH8 | to verify |
-| Koller et al., chapter 15 | to verify | order of procedure 1 (R21.9) | to verify |
-| CFA curriculum, Level I and II | to verify | pure-play beta; target weights | to verify |
-| PIV 2015 final text; PIV 2026 | to verify | numbering of the draft paragraphs | to verify |
 
 "verified, draft": read in the exposure draft only; the final paragraph numbers differ and are
 not mapped. "B section": the row supports the literature review, not a page statement of this
 amendment. The page of `coc.beta_peers` cites only the "verified" rows; procedure 1 is
-presented without a source claim until a source that states its order is read (R21.9).
+presented as a procedure Fairmark offers, with no source and no argument attributed (R21.9).
 The worked example of D-CH8 (Vans Shoes, printed pp. 26 to 28, not p. 23) is **not** a golden
 source for `aggregate_then_unlever`: it unlevers at a simple-average D/E (Table 8.2,
 "Average (Simple)", 75.04%) with an effective tax rate (25.95%), and version 4 offers only
