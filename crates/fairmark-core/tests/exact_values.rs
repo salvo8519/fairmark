@@ -317,14 +317,14 @@ fn final_instalment_is_the_exact_recurrence() {
     let out = ok(
         "loans.number_of_instalments",
         &json!({"principal": "48310.1", "periodic_rate": "0.001739192908556241331787973",
-                "instalment": "212.2480531", "timing": "ordinary"}),
+                "instalment": "212.2480531", "timing": "ordinary", "regime": "analytical"}),
     );
     assert_eq!(out["value"]["number_of_instalments"], 291);
     assert_eq!(
         at(&out, "/value/final_instalment"),
         d("2.6896843895113554987789218262")
     );
-    assert_eq!(version(&out), "4");
+    assert_eq!(version(&out), "5");
     // n* from the exact share of the instalment left after the interest on b_1 as shown,
     // (A (1 + i) − i b_1) / (A (1 + i)): 290.01266149845910318574575130 (Python `decimal` at 90
     // digits on the share taken with `fractions`), within one unit of the last digit. With
@@ -347,13 +347,13 @@ fn schedule_totals_follow_the_totals_rule() {
         &json!({"principal": "726069002117942170573040437.0",
                 "periodic_rate": "0.017481125915488220415882927",
                 "number_of_instalments": 11, "timing": "ordinary",
-                "amortisation_type": "french"}),
+                "amortisation_type": "french", "regime": "analytical"}),
     );
     assert_eq!(
         at(&out, "/value/totals/principal"),
         d("726069002117942170573040437")
     );
-    assert_eq!(version(&out), "5");
+    assert_eq!(version(&out), "6");
     states_the_rounding(&out, "totals rule: the final adjustment");
 }
 
@@ -364,22 +364,26 @@ fn schedule_totals_follow_the_totals_rule() {
 /// last principal portion 150000 − 1197 × A = 125.20868113522537562604340104 (Python
 /// `fractions`), so the principal portions add up to 150000 exactly. Version 4 rounded each
 /// balance from the one before it and its portions added up to the principal only within
-/// 2.6 × 10^-21, outside AC14.
+/// 2.6 × 10^-21, outside AC14. Version 6 (SPEC-0009 Amendment B): the loan without rounding is
+/// analytical, at the scale 19 (X = 1200 × 150000 = 1.8 × 10^8, q = 9): A =
+/// 125.208681135225375626, the balance after period 600 75125.208681135225375652 and the last
+/// principal portion 125.208681135225375678, every amount exact at that scale
+/// (`schedule_exact` of `scripts/reference_loans.py`).
 #[test]
 fn schedule_balances_are_exact_and_portions_add_up_to_the_principal() {
     let out = ok(
         "loans.amortisation_schedule",
         &json!({"principal": "150000", "periodic_rate": "0", "number_of_instalments": 1200,
                 "timing": "ordinary", "amortisation_type": "french",
-                "principal_grace_periods": 2}),
+                "principal_grace_periods": 2, "regime": "analytical"}),
     );
     assert_eq!(
         at(&out, "/value/rows/599/outstanding_balance"),
-        d("75125.208681135225375626043403")
+        d("75125.208681135225375652")
     );
     assert_eq!(
         at(&out, "/value/rows/1199/principal_portion"),
-        d("125.20868113522537562604340104")
+        d("125.208681135225375678")
     );
     assert_eq!(at(&out, "/value/totals/principal"), d("150000"));
     states_the_rounding(&out, "closed formulas: each closing balance");

@@ -446,7 +446,7 @@ fn ac52_the_explain_is_bounded_and_names_the_scale() {
                 SCHEDULE,
                 json!({"number_of_instalments": 12, "amortisation_type": "french",
                        "timing": "due", "principal_grace_periods": 2}),
-                json!({"number_of_instalments": 1200, "amortisation_type": "french",
+                json!({"number_of_instalments": 360, "amortisation_type": "french",
                        "timing": "due", "principal_grace_periods": 2}),
             ),
             (

@@ -958,9 +958,9 @@ fn fisher_round_trip() {
 }
 
 /// loans.instalment then loans.number_of_instalments returns the number of instalments, with a
-/// final instalment equal to the instalment within the engine's balance tolerance (1e-20 ×
-/// principal, documented in the method), at positive, zero, tiny and small negative periodic
-/// rates (SPEC-0009).
+/// final instalment equal to the instalment within 1e-20 × principal, or one more with the tiny
+/// residual of the rounding (SPEC-0009 R45), at positive, zero, tiny and small negative
+/// periodic rates.
 #[test]
 fn instalment_round_trip() {
     let rate = prop_oneof![
@@ -1001,22 +1001,42 @@ fn instalment_round_trip() {
                 periodic_rate: Some(i),
                 instalment: a.instalment,
                 timing,
+                rounding: None,
+                regime: Some(Regime::Analytical),
             })
             .map_err(|e| TestCaseError::fail(format!("number_of_instalments failed: {e}")))?;
-            prop_assert_eq!(
-                back.number_of_instalments,
-                n,
-                "i {} instalment {}",
-                i,
-                a.instalment
-            );
-            let balance_tol = principal * d("1e-20");
-            prop_assert!(
-                (back.final_instalment - a.instalment).abs() <= balance_tol,
-                "final {} vs instalment {}",
-                back.final_instalment,
-                a.instalment
-            );
+            // The round trip of version 5 (SPEC-0009 R45): n, with a final instalment equal to
+            // the instalment, when the analytical instalment was rounded up; n + 1, with a final
+            // instalment that is the tiny residual of the rounding, when it was rounded down.
+            // The final instalment differs from the instalment by (A − A*) × s_n(1 + i) × (1 + i)
+            // at most, A within one unit of its scale of A* (R45): one unit × n × (1 + i)^n.
+            let growth = (0..n).fold(Decimal::ONE, |g, _| {
+                g.checked_mul(Decimal::ONE + i.max(Decimal::ZERO))
+                    .unwrap_or(Decimal::MAX)
+            });
+            let balance_tol =
+                (principal * d("1e-20")).max(Decimal::new(1, a.scale) * Decimal::from(n) * growth);
+            if back.number_of_instalments == n {
+                prop_assert!(
+                    (back.final_instalment - a.instalment).abs() <= balance_tol,
+                    "final {} vs instalment {}",
+                    back.final_instalment,
+                    a.instalment
+                );
+            } else {
+                prop_assert_eq!(
+                    back.number_of_instalments,
+                    n + 1,
+                    "i {} instalment {}",
+                    i,
+                    a.instalment
+                );
+                prop_assert!(
+                    back.final_instalment <= balance_tol,
+                    "final {} of the residual",
+                    back.final_instalment
+                );
+            }
             Ok(())
         },
     );

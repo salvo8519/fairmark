@@ -1226,7 +1226,8 @@ fn check_instalment(input: &InstalmentInput) -> Result<()> {
         .as_ref()
         .filter(|_| input.regime != Some(Regime::Analytical))
     {
-        found.check(r.validate());
+        // Checked unless the regime refuses the rounding.
+        found.check(r.validate().map_err(|e| e.reads([REGIME])));
     }
     found.check(check_rate_form(&RateForm {
         rate: input.rate,
@@ -1352,6 +1353,9 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
 /// Input of `loans.number_of_instalments`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+// `regime` is required: optional only in Rust, so that its absence is reported with the other
+// input errors and a fix that names both regimes (R38).
+#[schemars(extend("required" = ["principal", "instalment", "timing", "regime"]))]
 pub struct NumberOfInstalmentsInput {
     /// Amount borrowed, in currency units, greater than zero.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -1373,11 +1377,24 @@ pub struct NumberOfInstalmentsInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub periodic_rate: Option<Decimal>,
     /// Constant instalment, in currency units; it must exceed the interest of the first period.
+    /// Under `contractual` it has at most `rounding.decimal_places` decimal places.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub instalment: Decimal,
     /// `ordinary` (in arrears: instalment k at the end of period k) or `due` (in advance: at the
     /// beginning of period k).
     pub timing: AnnuityTiming,
+    /// How the instalment was rounded, its decimal places and mode: required under `regime`
+    /// `contractual`, refused under `analytical`. It sets the uncertainty e_A of the
+    /// instalment, half a unit of its decimal places, which decides only the notice FM-W025 and
+    /// the warning FM-W022, never the count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rounding: Option<Rounding>,
+    /// `contractual` (the instalment is an amount rounded to `rounding`) or `analytical` (an
+    /// amount of the analytical regime, at its scale, rounded `half_even`). Required, no
+    /// default; the count and the final instalment are the same in both regimes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Regime")]
+    pub regime: Option<Regime>,
 }
 
 /// Output of `loans.number_of_instalments`.
@@ -1387,23 +1404,56 @@ pub struct NumberOfInstalmentsOutput {
     pub periodic_rate: Decimal,
     /// Exact number of periods n* that repays the loan with the given instalment, in periods.
     pub exact_number_of_periods: Decimal,
-    /// Number of instalments (a count of payment periods), from 1 to 10000: the one whole
-    /// number in the interval of the number of instalments of every instalment within one unit
-    /// of its last nonzero decimal place (the units for a whole number) and every rate the rate
-    /// given allows; otherwise the
-    /// first instalment whose amount owed does not exceed the instalment (SPEC-0009 R36).
+    /// Number of instalments (a count of payment periods), from 1 to 10000: N0, the first
+    /// instalment whose exact amount owed does not exceed the instalment, the mathematical
+    /// count; the contractual reading, when the last instalment is only the residual of the
+    /// declared rounding, is the notice FM-W025 (SPEC-0009 R45).
     pub number_of_instalments: u32,
-    /// Amount of the last instalment, in currency units: the amount owed on its payment date,
-    /// so that the outstanding balance is exactly zero. With the final adjustment (one whole
-    /// number in the interval) it can be above or below the instalment; otherwise it is at most
-    /// the instalment.
+    /// Amount of the last instalment, in currency units: the exact amount owed on its payment
+    /// date, at most the instalment and above zero, rounded once to a decimal, so that the
+    /// outstanding balance is exactly zero.
     pub final_instalment: Decimal,
+    /// The regime used, as given.
+    pub regime: Regime,
+    /// The decimal places the instalment is declared with: `rounding.decimal_places`
+    /// (`contractual`) or the analytical scale derived with 10000 instalments (`analytical`).
+    pub scale: u32,
 }
 
 /// Every input error of `number_of_instalments`, without computing (ADR 0014 G5).
 fn check_number_of_instalments(input: &NumberOfInstalmentsInput) -> Result<()> {
     let mut found = Found::new();
     found.check(check_principal(input.principal));
+    check_regime(input.regime, input.rounding.is_some(), &mut found);
+    if let Some(r) = input
+        .rounding
+        .as_ref()
+        .filter(|_| input.regime != Some(Regime::Analytical))
+    {
+        let valid = found.check(r.validate().map_err(|e| e.reads([REGIME])));
+        // R45 item 1: the instalment is an amount at the declared decimal places.
+        let given = places_of(input.instalment);
+        if valid && given > r.decimal_places {
+            found.push(
+                FairmarkError::invalid(format!(
+                    "`instalment` ({a}) has {given} decimal places, more than \
+                     `rounding.decimal_places` ({d}): under `regime` `contractual` the \
+                     instalment is an amount rounded to the declared places",
+                    a = text(input.instalment),
+                    d = r.decimal_places
+                ))
+                .at("/instalment", Reason::Range)
+                .between(["/instalment", "/rounding/decimal_places"])
+                // Checked when the regime takes the rounding and the rounding is valid.
+                .reads([REGIME, "/rounding/mode"])
+                .fix(format!(
+                    "give `instalment` to {} decimal places, or declare the places it has in \
+                     `rounding.decimal_places`",
+                    r.decimal_places
+                )),
+            );
+        }
+    }
     found.check(check_rate_form(&RateForm {
         rate: input.rate,
         compounding: input.compounding,
@@ -1420,9 +1470,10 @@ pub fn number_of_instalments(
     let (p, a) = (input.principal, input.instalment);
     let mut ex = Explain::new(
         "n* = −ln((A (1 + i) − i b_1) / (A (1 + i))) / ln(1 + i), b_1 = P (1 + i) (ordinary) or \
-         P (due); n* = P / A when i = 0; N from the balance recurrence b_k = (b_(k−1) − A) \
-         (1 + i) and the interval [n_lo, n_hi] of the instalments within e_A and the rates the \
-         rate given allows",
+         P (due); n* = P / A when i = 0; N0 = the first k whose exact amount owed b_k, from the \
+         balance recurrence b_k = (b_(k−1) − A) (1 + i), does not exceed A; the interval \
+         [n_lo, n_hi] of the instalments within e_A and the rates the rate given allows decides \
+         only the notice FM-W025 and the warning FM-W022",
     );
     ex.convention(timing_convention(input.timing));
     let form = RateForm {
@@ -1432,25 +1483,48 @@ pub fn number_of_instalments(
         periodic_rate: input.periodic_rate,
     };
     let (i, conversion, interval) = periodic_rate_bounded(&form, &mut ex)?;
-    ex.convention("rounding: none (the instalment is used as given)");
+    negative_rate_warning(&form, i, &mut ex);
+    // R40, R45: the declaration of the instalment, its places; the analytical scale uses
+    // 10000 instalments, the most allowed, so that e_A is known before the count.
+    let (regime, grid) = regime_grid(
+        input.regime,
+        input.rounding.as_ref(),
+        p,
+        i,
+        MAX_PERIODS,
+        &[("principal", p), ("instalment", a)],
+        &mut ex,
+    )?;
+    ex.convention(format!(
+        "{ORDER_OF_COMPUTATION}, in the schedule this count belongs to \
+         (`loans.amortisation_schedule`)"
+    ));
+    ex.convention(format!(
+        "e_A = 10^-{places} / 2 = {e_a}, from the declared rounding: half a unit of the {places} \
+         decimal places of {source}, never from the digits of the instalment",
+        e_a = declared_uncertainty(grid.places)
+            .exact_text(INTERVAL_PLACES)
+            .ok_or(FairmarkError::Internal("loans: e_A as text"))?,
+        places = grid.places,
+        source = match regime {
+            Regime::Contractual => "`rounding`, rounded to nearest by its mode",
+            Regime::Analytical => "the analytical scale, rounded half_even",
+        }
+    ));
     ex.convention(
-        "number of instalments (maintainer decisions of 2026-12-28 and 2026-12-29): the \
-         instalment is the amount it states; every instalment within e_A of it, e_A one unit \
-         of its last nonzero decimal place (the units for a whole number: 20900 has e_A = 1), \
-         plus half a unit when its digits fill a decimal, since the reading may then have \
-         rounded it, and every rate the rate given allows, from u_lo to u_hi, repays the loan \
-         in a fractional number of \
-         instalments that lies between its values at the fast corner (A + e_A, u_lo) and the \
-         slow corner (A − e_A, u_hi); n_lo is the first k whose balance at the fast corner is \
-         at most zero and n_hi the last k whose balance at the slow corner is at least zero, \
-         each found on exact values with no tolerance; when n_lo = n_hi that number is the \
-         number of instalments and the final instalment carries the final adjustment, above or \
-         below the instalment; when n_hi < n_lo, and with warning FM-W022 when n_hi > n_lo or \
-         the slow corner does not repay the loan within the instalments allowed, the number of \
-         instalments is the first k whose amount owed does not exceed the instalment; the \
-         interval decides first, and more than 10000 instalments is FM-E001 only when it does \
-         not decide; e_A, u_lo and u_hi are written exactly in the formulas of their steps, and \
-         their values are rounded once",
+        "number of instalments (SPEC-0009 R45, decision D1): N0, the first k whose exact \
+         amount owed does not exceed the instalment, the smallest whole number not below the \
+         exact number of periods n*, whatever the interval; every instalment within e_A of the \
+         one given and every rate the rate given allows, from u_lo to u_hi, repays the loan in \
+         a fractional number of instalments between its values at the fast corner (A + e_A, \
+         u_lo) and the slow corner (A − e_A, u_hi); n_lo is the first k whose balance at the \
+         fast corner is at most zero and n_hi the last k whose balance at the slow corner is at \
+         least zero, each found on exact values with no tolerance; when n_lo = n_hi = N0 − 1 \
+         the notice FM-W025 gives the contractual reading, N0 − 1 instalments with the final \
+         adjustment; when the interval holds more than one whole number or its slow corner \
+         does not repay the loan within the instalments allowed, the warning FM-W022; e_A, u_lo \
+         and u_hi are written exactly in the formulas of their steps, and their values are \
+         rounded once",
     );
     ex.convention(num::formulas_convention(
         "the first amount owed b_1, held exactly in the recurrence, the balances at the corners \
@@ -1464,9 +1538,9 @@ pub fn number_of_instalments(
          above it repays the loan",
     );
     ex.convention(
-        "final instalment: the amount owed on its payment date, so that the outstanding balance \
-         is exactly zero; with the final adjustment it can be above the instalment, otherwise \
-         it is never above it",
+        "final instalment: the exact amount owed on its payment date, at most the instalment \
+         and above zero, rounded once to a decimal (not to the grid of the regime), so that the \
+         outstanding balance is exactly zero",
     );
     // A periodic rate whose base 1 + i exceeds the decimal range, at the rate field given
     // (SPEC-0015 decision D27); form (a) is refused by the conversion first (decision D19).
@@ -1638,7 +1712,7 @@ pub fn number_of_instalments(
     // (A + e_A, u_lo) and the slow corner (A − e_A, u_hi). n_lo, the first k whose balance at
     // the fast corner is at most zero, and n_hi, the last k whose balance at the slow corner
     // is at least zero, are the whole numbers at its ends.
-    let e_a = instalment_uncertainty(a);
+    let e_a = declared_uncertainty(grid.places);
     let at_text = |value: &Exact| {
         value
             .exact_text(INTERVAL_PLACES)
@@ -1653,18 +1727,16 @@ pub fn number_of_instalments(
     };
     let fast_a = at_places(Exact::of(a).add(&e_a), true)?;
     let slow_a = at_places(Exact::of(a).sub(&e_a), false)?;
-    let significant = a.normalize().scale();
     ex.step(
         "Uncertainty of the instalment, e_A",
         format!(
-            "one unit of the last nonzero decimal place of the instalment, the units for a whole \
-             number ({significant} decimal places, trailing zeros ignored){}: {}",
-            if fills_a_decimal(a) {
-                ", plus half a unit, since its digits fill a decimal and the reading may have \
-                 rounded it"
-            } else {
-                ""
+            "half a unit of the {} declared decimal places ({}): 10^-{} / 2 = {}",
+            grid.places,
+            match regime {
+                Regime::Contractual => "`rounding.decimal_places`",
+                Regime::Analytical => "the analytical scale",
             },
+            grid.places,
             at_text(&e_a)?
         ),
         shown_exact(&e_a)?,
@@ -1751,44 +1823,74 @@ pub fn number_of_instalments(
         (Some(lo), Some(hi)) if hi < lo => Decision::None,
         _ => Decision::Several,
     };
-    let count = match decision {
-        Decision::One(n) => n,
-        Decision::None | Decision::Several => plain,
+    // R45: the count is always N0; the interval decides only the notice and the warning.
+    let count = plain;
+    let contract = match decision {
+        Decision::One(n) if n + 1 == count => Some(n),
+        _ => None,
+    };
+    // The contractual reading, the exact amount owed at N0 − 1 rounded once (R45 item 1).
+    let contract_last = match contract {
+        Some(n) => Some(shown(&main.owed(p, n, false)).map_err(&beyond)?),
+        None => None,
     };
     if count > MAX_PERIODS {
-        return Err(too_many());
+        let reading = match (contract, contract_last) {
+            (Some(n), Some(last)) => format!(
+                "; with the final adjustment the contract has {n} instalments, the last of {}: \
+                 see loans.amortisation_schedule",
+                text(last)
+            ),
+            _ => String::new(),
+        };
+        return Err(FairmarkError::invalid(format!(
+            "with this `instalment` the loan needs more than the {MAX_PERIODS} instalments \
+             allowed (n* = {exact_text}){reading}: raise `instalment`"
+        ))
+        .at("/instalment", Reason::Range)
+        .fix("raise `instalment`"));
     }
-    let owed = shown(&main.owed(p, count, false)).map_err(&beyond)?;
+    let owed_exact = main.owed(p, count, false);
+    let owed = shown(&owed_exact).map_err(&beyond)?;
     let lo_text = n_lo.map_or("none".to_owned(), |n| n.to_string());
     let hi_text = n_hi.map_or("none".to_owned(), |n| n.to_string());
+    if let (Some(n), Some(last)) = (contract, contract_last) {
+        ex.warn(
+            WarningCode::LastInstalmentIsRoundingResidual,
+            Some("/instalment".to_owned()),
+            format!(
+                "The last instalment, {count}, is only the residual of the declared rounding of \
+                 `instalment`: n_lo = n_hi = {n}; with the final adjustment the contract has {n} \
+                 instalments, the last of {last}; the number of instalments returned is the \
+                 mathematical one, {count}. See loans.amortisation_schedule for the plan of the \
+                 contract.",
+                last = text(last)
+            ),
+        );
+    }
     if matches!(decision, Decision::Several) {
         let condition = match &slow_reason {
             Some(reason) => format!("{reason}."),
             None => format!(
-                "The instalments within e_A of it, one unit of its last nonzero decimal place{} \
+                "The instalments within e_A of it, half a unit of its declared decimal places \
                  ({}), and the rates the rate given allows repay the loan in a fractional number \
                  of instalments whose interval holds more than one whole number: n_lo = \
                  {lo_text} and n_hi = {hi_text}.",
-                if fills_a_decimal(a) {
-                    " plus half a unit, since its digits fill a decimal"
-                } else {
-                    ""
-                },
                 at_text(&e_a)?
             ),
         };
         let reason = match &slow_reason {
-            Some(_) => "it cannot be decided by the interval of the inputs",
-            None => "the interval of the inputs holds more than one whole number",
+            Some(_) => "it cannot be decided by the interval of the declaration",
+            None => "the interval of the declaration holds more than one whole number",
         };
         ex.warn(
             WarningCode::NumberOfInstalmentsDependsOnLastDigit,
             Some("/instalment".to_owned()),
             format!(
-                "The number of instalments depends on the last digit of `instalment`: \
-                 {reason}. {condition} The result is the number of instalments of the \
-                 instalment as given, {plain}, with no final adjustment, and it stands for \
-                 that instalment only."
+                "The number of instalments, {count}, is the mathematical one, but the \
+                 declaration does not determine it: {reason}. {condition} Declare how the \
+                 instalment was rounded: `regime` `contractual` with its \
+                 `rounding.decimal_places` and `rounding.mode`."
             ),
         );
     }
@@ -1812,36 +1914,25 @@ pub fn number_of_instalments(
                 )
             },
             decided = match decision {
-                Decision::One(n) => format!(
-                    "n_lo = n_hi = {n}: the interval holds one whole number, the number of \
-                     instalments, with the final adjustment"
-                ),
+                Decision::One(n) if contract.is_some() =>
+                    format!("n_lo = n_hi = {n} = N0 − 1: notice FM-W025, the contractual reading"),
+                Decision::One(n) => format!("n_lo = n_hi = {n} = N0: no diagnostic"),
                 Decision::None => format!(
-                    "n_hi = {hi_text} < n_lo = {lo_text}: the interval holds no whole number, \
-                     so the first k whose amount owed does not exceed the instalment"
+                    "n_hi = {hi_text} < n_lo = {lo_text}: the interval holds no whole number, no \
+                     diagnostic"
                 ),
                 Decision::Several => match &slow_reason {
-                    Some(reason) => format!(
-                        "n_lo = {lo_text}, n_hi = {hi_text}. {reason}: warning FM-W022, so the \
-                         first k whose amount owed does not exceed the instalment"
-                    ),
+                    Some(reason) =>
+                        format!("n_lo = {lo_text}, n_hi = {hi_text}. {reason}: warning FM-W022"),
                     None => format!(
                         "n_lo = {lo_text} < n_hi = {hi_text}: the interval holds more than one \
-                         whole number, warning FM-W022, so the first k whose amount owed does \
-                         not exceed the instalment"
+                         whole number, warning FM-W022"
                     ),
                 },
             }
         ),
         Decimal::from(count),
     );
-    if matches!(decision, Decision::One(_)) {
-        ex.step(
-            "Final adjustment (final instalment less the instalment)",
-            format!("b_{count} − {}", operand(a)),
-            shown(&main.owed(p, count, true)).map_err(&beyond)?,
-        );
-    }
     ex.step(
         "Final instalment (amount owed on its payment date)",
         format!(
@@ -1852,12 +1943,31 @@ pub fn number_of_instalments(
         ),
         owed,
     );
+    if owed.is_zero() {
+        // R54: the exact final instalment is above zero (r_(N0−1) > 0); shown 0 only below the
+        // precision of a decimal, and the count is not changed.
+        ex.step(
+            "Final instalment below the precision of a decimal",
+            format!(
+                "b_{count} = (A (1 + i) − left × (1 + i)^({count} − 1)) / i, exact, is above zero \
+                 and below half a unit of the 28th decimal place: shown 0"
+            ),
+            owed,
+        );
+        ex.convention(format!(
+            "final instalment below the precision of a decimal: the exact amount owed b_{count} \
+             is above zero and below half a unit of the 28th decimal place, so it is shown 0; \
+             the number of instalments, {count}, is not changed"
+        ));
+    }
     Ok((
         NumberOfInstalmentsOutput {
             periodic_rate: i,
             exact_number_of_periods: exact,
             number_of_instalments: count,
             final_instalment: owed,
+            regime,
+            scale: grid.places,
         },
         ex,
     ))
@@ -1892,26 +2002,12 @@ fn shown(owed: &Owed) -> Result<Decimal> {
         ))
 }
 
-/// True when the digits of `a` fill a decimal: its last nonzero decimal place is the last one a
-/// decimal holds, so the reading may have rounded the value written (warning FM-W001).
-fn fills_a_decimal(a: Decimal) -> bool {
-    num::unit_in_the_last_place(a) == Decimal::new(1, a.normalize().scale())
-}
-
-/// e_A (maintainer decision of 2026-12-28; SPEC-0009 R36 item 7): one unit of the last
-/// nonzero decimal place of the instalment, the units for a whole number (1010 has e_A = 1,
-/// 131.570 has 0.01, as in practice), so that an instalment rounded in any way to that place
-/// (to nearest, down or up) is within e_A of the exact one; plus half a unit, 5 units of the
-/// next place, when its digits fill a decimal, since the reading may then have rounded the
-/// value written by up to half a unit of that place.
-fn instalment_uncertainty(a: Decimal) -> Exact {
-    let places = a.normalize().scale();
-    let unit = Exact::unit_of_place(places);
-    if fills_a_decimal(a) {
-        unit.add(&Exact::unit_of_place(places + 1).mul(&Exact::of(Decimal::from(5))))
-    } else {
-        unit
-    }
+/// e_A of version 5 (SPEC-0009 R45, decision C2): half a unit of the declared decimal places,
+/// 10^-places / 2, from the declaration of the regime (`rounding.decimal_places` or the
+/// analytical scale), never from the digits of the instalment. Both modes offered round to
+/// nearest, so the exact instalment is within half a unit.
+fn declared_uncertainty(places: u32) -> Exact {
+    Exact::unit_of_place(places + 1).mul(&Exact::of(Decimal::from(5)))
 }
 
 /// The smallest `k` from 1 to `limit` for which `repaid(k)` holds, `None` when there is none.
@@ -2312,7 +2408,12 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
         .as_ref()
         .filter(|_| input.regime != Some(Regime::Analytical))
     {
-        found.check(r.places_and_mode().validate());
+        // Checked unless the regime refuses the rounding.
+        found.check(
+            r.places_and_mode()
+                .validate()
+                .map_err(|e| e.reads([REGIME])),
+        );
         if r.applies_to.is_none() {
             found.push(
                 FairmarkError::invalid(
@@ -2325,6 +2426,7 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
                         .to_owned(),
                 )
                 .at(APPLIES_TO, Reason::Missing)
+                .reads([REGIME])
                 .expected(["constant_amount", "every_amount"])
                 .fix(
                     "give `rounding.applies_to`: `constant_amount` (only the constant amount \
@@ -2425,7 +2527,7 @@ fn check_places(pointer: &'static str, amount: Decimal, places: u32) -> Result<(
     ))
     .at(pointer, Reason::Range)
     .between([pointer, "/rounding/decimal_places"])
-    .reads([APPLIES_TO])
+    .reads([APPLIES_TO, REGIME])
     .fix(format!(
         "give `{}` to {places} decimal places, or raise `rounding.decimal_places` (up to \
          {MAX_DECIMAL_PLACES})",
@@ -3427,9 +3529,7 @@ impl Openings {
         let whole = units.limbs().iter().rev().fold(Exact::zero(), |sum, limb| {
             sum.mul(&two_64).add(&Exact::of(Decimal::from(*limb)))
         });
-        let sum = whole
-            .div(&Exact::of(Decimal::TEN).powi(*places))
-            .ok_or(FairmarkError::Overflow("net rounding of interest"))?;
+        let sum = whole.mul(&Exact::unit_of_place(*places));
         let shown = match units.to_decimal(false, *places) {
             Some(shown) => text(shown).to_string(),
             None => "Σ opening balances (beyond the decimal range, held exactly)".to_owned(),
@@ -3843,7 +3943,12 @@ impl Method for NumberOfInstalments {
     const DESCRIPTION: &'static str =
         "Number of instalments needed to repay a loan with a given instalment, the exact number \
         of periods and the final instalment.";
-    const VERSION: &'static str = "4";
+    // Version 5 (SPEC-0009 Amendment B, R45, R50, R54): the required `regime` and, under
+    // `contractual`, `rounding`; the count is always the mathematical one, N0, with its exact
+    // final instalment; e_A from the declaration decides only FM-W025 and FM-W022; the output
+    // fields `regime` and `scale`, FM-W024 at a negative rate. Version 4 (issue #561 and the
+    // maintainer decisions of 2026-12-28): the interval of the number of instalments.
+    const VERSION: &'static str = "5";
     type Input = NumberOfInstalmentsInput;
     type Output = NumberOfInstalmentsOutput;
 
@@ -3860,29 +3965,16 @@ impl Method for NumberOfInstalments {
 mod tests {
     use super::*;
 
-    /// `fills_a_decimal` is true when the last nonzero decimal place of a value is the last one
-    /// a decimal holds: 517.04227828037353247786336849 (29 digits) and 10^-28 fill it; 131.57,
-    /// 131.570, 1010 and 1037.032089359152175652094829 (28 digits, one more fits) do not. Its
-    /// e_A follows: 1.5 units of the last place, or one unit.
+    /// AC53 (SPEC-0009 R45): e_A is half a unit of the declared decimal places, whatever the
+    /// digits of the instalment: 10^-2 / 2 = 0.005, 10^0 / 2 = 0.5, 10^-28 / 2 = 5 × 10^-29.
+    /// No function of version 5 reads the last nonzero decimal place of the instalment.
     #[test]
-    fn fills_a_decimal_and_the_uncertainty_of_the_instalment() {
-        let d = |s: &str| s.parse::<Decimal>().unwrap();
-        for full in [
-            "517.04227828037353247786336849",
-            "0.0000000000000000000000000001",
-        ] {
-            assert!(fills_a_decimal(d(full)), "{full}");
-        }
-        for room in ["131.57", "131.570", "1010", "1037.032089359152175652094829"] {
-            assert!(!fills_a_decimal(d(room)), "{room}");
-        }
-        let text = |s: &str| instalment_uncertainty(d(s)).exact_text(40).unwrap();
-        assert_eq!(text("131.570"), "0.01");
-        assert_eq!(text("1010"), "1");
-        assert_eq!(
-            text("517.04227828037353247786336849"),
-            "0.000000000000000000000000015"
-        );
+    fn the_uncertainty_of_the_instalment_comes_from_the_declaration() {
+        let text = |places: u32| declared_uncertainty(places).exact_text(40).unwrap();
+        assert_eq!(text(2), "0.005");
+        assert_eq!(text(0), "0.5");
+        assert_eq!(text(6), "0.0000005");
+        assert_eq!(text(28), "0.00000000000000000000000000005");
     }
 
     /// `first_repaid` is the smallest k that is repaid, from any candidate, and none when no
@@ -4199,6 +4291,8 @@ mod tests {
             periodic_rate: Some(Decimal::ZERO),
             instalment: d("300"),
             timing: AnnuityTiming::Due,
+            rounding: None,
+            regime: Some(Regime::Analytical),
         })
         .unwrap();
         assert_eq!(
@@ -4208,14 +4302,50 @@ mod tests {
         assert!(ex.steps.iter().any(|s| s.label.contains("rate zero")));
     }
 
-    /// AC3: the number of instalments recomputes n from the unrounded instalment, both timings,
-    /// and the final instalment equals the instalment.
+    /// The round trip of version 5 (R45): the analytical instalment of n periods gives back n,
+    /// with a final instalment equal to the instalment within `tolerance`, when it was rounded
+    /// up; or n + 1 when it was rounded down, with a final instalment that is the tiny residual
+    /// of the rounding and the notice FM-W025 naming n (or FM-W022 when the interval does not
+    /// decide).
+    fn assert_round_trip(
+        out: &NumberOfInstalmentsOutput,
+        ex: &Explain,
+        n: u32,
+        a: Decimal,
+        tolerance: Decimal,
+        label: &str,
+    ) {
+        let codes: Vec<&str> = ex
+            .diagnostics()
+            .warnings
+            .iter()
+            .map(|w| w.code.code())
+            .collect();
+        if out.number_of_instalments == n {
+            assert!(!codes.contains(&"FM-W025"), "{label}: {codes:?}");
+            assert!((out.final_instalment - a).abs() < tolerance, "{label}");
+        } else {
+            assert_eq!(out.number_of_instalments, n + 1, "{label}");
+            assert!(
+                codes.contains(&"FM-W025") || codes.contains(&"FM-W022"),
+                "{label}: {codes:?}"
+            );
+            assert!(
+                out.final_instalment < tolerance,
+                "{label}: {}",
+                out.final_instalment
+            );
+        }
+    }
+
+    /// AC3 restated for version 5 (R45): the number of instalments of the analytical
+    /// instalment, both timings, is n or n + 1 by the round trip of R45.
     #[test]
     fn number_of_instalments_inverts_the_instalment() {
         for timing in [AnnuityTiming::Ordinary, AnnuityTiming::Due] {
             for n in [1, 7, 60, 360] {
                 let (a, _) = instalment(&loan(n, timing)).unwrap();
-                let (out, _) = number_of_instalments(&NumberOfInstalmentsInput {
+                let (out, ex) = number_of_instalments(&NumberOfInstalmentsInput {
                     principal: d("20000"),
                     rate: Some(d("0.06")),
                     compounding: Some(Compounding::Monthly),
@@ -4223,13 +4353,14 @@ mod tests {
                     periodic_rate: None,
                     instalment: a.instalment,
                     timing,
+                    rounding: None,
+                    regime: Some(Regime::Analytical),
                 })
                 .unwrap();
-                assert_eq!(out.number_of_instalments, n, "{timing:?} {n}");
                 let gap = (out.exact_number_of_periods - Decimal::from(n)).abs();
                 assert!(gap < d("1e-15"), "{timing:?} {n}: {gap}");
-                let diff = (out.final_instalment - a.instalment).abs();
-                assert!(diff < d("1e-15"), "{timing:?} {n}: {diff}");
+                let label = format!("{timing:?} {n}");
+                assert_round_trip(&out, &ex, n, a.instalment, d("1e-15"), &label);
             }
         }
     }
@@ -4548,9 +4679,9 @@ mod tests {
         assert!(out.rows[11].outstanding_balance.is_zero());
     }
 
-    /// B1 (audit 2026-11-08): small rates of either sign give back exactly the number of
-    /// instalments of the instalment computed for it, never n + 1, an internal error or a false
-    /// limit error.
+    /// B1 (audit 2026-11-08), restated for version 5 (R45): small rates of either sign give back
+    /// the number of instalments of the instalment computed for it by the round trip, never an
+    /// internal error or a false limit error.
     #[test]
     fn small_rates_give_back_their_number_of_instalments() {
         for i in [
@@ -4569,7 +4700,7 @@ mod tests {
                     input.payment_frequency = None;
                     input.periodic_rate = Some(d(i));
                     let (a, _) = instalment(&input).unwrap();
-                    let (out, _) = number_of_instalments(&NumberOfInstalmentsInput {
+                    let result = number_of_instalments(&NumberOfInstalmentsInput {
                         principal: input.principal,
                         rate: None,
                         compounding: None,
@@ -4577,15 +4708,29 @@ mod tests {
                         periodic_rate: Some(d(i)),
                         instalment: a.instalment,
                         timing,
-                    })
-                    .unwrap_or_else(|e| panic!("{i} {n} {timing:?}: {e}"));
-                    assert_eq!(out.number_of_instalments, n, "{i} {timing:?}");
+                        rounding: None,
+                        regime: Some(Regime::Analytical),
+                    });
+                    // R45 (Migration impact): an instalment rounded down over 10000 periods
+                    // needs N0 = 10001, beyond the limit: FM-E001, naming the 10000 instalments
+                    // of the contractual reading.
+                    let (out, ex) = match result {
+                        Err(e) if n == MAX_PERIODS && e.code() == "FM-E001" => {
+                            let message = e.to_string();
+                            assert!(
+                                message.contains(
+                                    "with the final adjustment the contract has 10000 instalments"
+                                ),
+                                "{i} {timing:?}: {message}"
+                            );
+                            continue;
+                        }
+                        other => other.unwrap_or_else(|e| panic!("{i} {n} {timing:?}: {e}")),
+                    };
                     assert!((out.exact_number_of_periods - Decimal::from(n)).abs() < d("1e-15"));
-                    let gap = (out.final_instalment - a.instalment).abs();
-                    assert!(
-                        gap < d("1e-18") * input.principal,
-                        "{i} {n} {timing:?}: {gap}"
-                    );
+                    let label = format!("{i} {n} {timing:?}");
+                    let tolerance = d("1e-18") * input.principal;
+                    assert_round_trip(&out, &ex, n, a.instalment, tolerance, &label);
                 }
             }
         }

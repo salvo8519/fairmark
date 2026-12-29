@@ -7,27 +7,31 @@ extreme_inputs:
   periodic_rate: MAX
   instalment: MAX
   timing: due
+  regime: analytical
 - principal: MAX
   periodic_rate: '-0.999999999'
   instalment: MAX
   timing: ordinary
+  regime: analytical
 - principal: '1'
   rate: MAX
   compounding: annual
   payment_frequency: monthly
   instalment: MIN
   timing: ordinary
+  regime: analytical
 conventions:
 - input:
     principal: '3000'
     periodic_rate: '0.02'
     instalment: '800'
     timing: ordinary
+    regime: analytical
   expect:
   - payments in arrears
   - 'rate form (b)'
   - 'periodic rate: 0.02'
-  - 'rounding: none'
+  - 'analytical: every amount at one common scale of 20 decimal places'
   - each found on exact values with no tolerance
   - between its values at the fast corner
 # SPEC-0009 Amendment B R43 and R45 (AC41, AC53).
@@ -42,7 +46,7 @@ conventions:
       mode: half_up
   expect:
   - 'contractual: every amount rounded to 2 decimal places, half_up, as chosen by the analyst'
-  - 'e_A = 0.01 / 2 = 0.005, from the declared rounding'
+  - 'e_A = 10^-2 / 2 = 0.005, from the declared rounding'
   - 'with the final adjustment the contract has 3 instalments, the last of 402.1259'
 - input:
     principal: '1000'

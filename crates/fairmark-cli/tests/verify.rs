@@ -41,7 +41,7 @@ fn verify(name: &str, stored: &Value, input: &Value) -> (bool, Value) {
 }
 
 fn loan() -> Value {
-    json!({"principal": "3000", "periodic_rate": "0.01", "timing": "ordinary", "instalment": "760"})
+    json!({"principal": "3000", "periodic_rate": "0.01", "timing": "ordinary", "instalment": "760", "regime": "analytical"})
 }
 
 #[test]

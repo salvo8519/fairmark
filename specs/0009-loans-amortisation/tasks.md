@@ -205,7 +205,7 @@ One task per commit, scope `loans`.
   and R32 under `analytical` (R41), a last instalment of 0 refused (R54), `FM-W024` (R50), the
   conventions and steps of R43 and R53. Done when the schedule golden cases, AC38, AC39, AC45 to
   AC50 and AC52 pass [R39, R41, R42, R46 to R50, R53, R54]
-- [ ] T46 `loans.number_of_instalments` version 5: the regimes, `rounding` under `contractual`,
+- [x] T46 `loans.number_of_instalments` version 5: the regimes, `rounding` under `contractual`,
   the scale with n = 10000, the count always N0 with its exact final instalment rounded once to
   a decimal (R45, decision D1), the interval with e_A from the declaration deciding only
   `FM-W025` (with X) and `FM-W022` (its fix the declaration), the final instalment below the

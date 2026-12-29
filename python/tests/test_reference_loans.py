@@ -67,6 +67,7 @@ def test_instalments_and_terms_match_the_reference() -> None:
                 "number_of_instalments": n,
                 "timing": timing,
                 "balloon_amount": str(balloon),
+                "regime": "analytical",
                 **form,
             },
         )
@@ -76,12 +77,22 @@ def test_instalments_and_terms_match_the_reference() -> None:
             payment = (want * D("1.03")).quantize(D("0.01"))
             term = fm.run(
                 "loans.number_of_instalments",
-                {"principal": str(principal), "instalment": str(payment), "timing": timing, **form},
+                {
+                    "principal": str(principal),
+                    "instalment": str(payment),
+                    "timing": timing,
+                    "regime": "contractual",
+                    "rounding": {"decimal_places": 2, "mode": "half_even"},
+                    **form,
+                },
             )
-            expected = ref.number_of_instalments(principal, i, payment, timing)
+            held = Fraction(term.value["periodic_rate"])
+            interval = _rate_interval(form, term.value["periodic_rate"])
+            expected = ref.number_of_instalments_v5(
+                Fraction(principal), held, Fraction(payment), timing, 2, interval
+            )
             assert term.number_of_instalments == expected.count
-            assert abs(term.exact_number_of_periods - expected.exact) < TOL
-            assert abs(term.final_instalment - expected.final) < D("1e-15")
+            assert Fraction(term.final_instalment) == expected.final
 
 
 @pytest.mark.parametrize("kind", ["french", "fixed_amortisation_schedule", "bullet"])
@@ -728,14 +739,20 @@ def test_s3_final_instalment_against_the_exact_recurrence() -> None:
                 "instalment": str(a),
                 "periodic_rate": str(i),
                 "timing": timing,
+                "regime": "analytical",
             },
         )
-        expected = ref.number_of_instalments(principal, i, a, timing)
+        expected = ref.number_of_instalments_v5(
+            Fraction(principal), Fraction(i), Fraction(a), timing
+        )
         assert out.number_of_instalments == expected.count, (principal, i, a, timing)
+        # The final instalment is the exact amount owed rounded once (R45).
+        assert Fraction(out.final_instalment) == expected.final, (principal, i, a, timing)
         with localcontext(EIGHTY):
-            unit = D(1).scaleb(out.final_instalment.as_tuple().exponent)
-            error = abs(out.final_instalment - expected.final)
-            assert error <= unit / 2, (principal, i, a, timing, error)
+            error = abs(
+                out.final_instalment
+                - D(expected.final_exact.numerator) / expected.final_exact.denominator
+            )
             worst_relative = max(worst_relative, error / principal)
         longest_seen = max(longest_seen, expected.count)
     print(f"\nS3 final instalment: {FINALS} loans, worst {worst_relative:.2E} of the principal")
@@ -756,14 +773,13 @@ def test_s3_final_instalment_of_10000_periods_at_a_small_negative_rate() -> None
             "instalment": str(a),
             "periodic_rate": str(i),
             "timing": "due",
+            "regime": "analytical",
         },
     )
-    expected = ref.number_of_instalments(principal, i, a, "due")
+    expected = ref.number_of_instalments_v5(Fraction(principal), Fraction(i), Fraction(a), "due")
     assert out.number_of_instalments == expected.count == 10_000
     assert out.final_instalment == D("9.999999500050008328333749611")
-    with localcontext(EIGHTY):
-        error = abs(out.final_instalment - expected.final)
-        assert error <= D("1e-27"), error
+    assert Fraction(out.final_instalment) == expected.final
 
 
 FULL_LOAN_SAMPLE = "FAIRMARK_FULL_LOAN_SAMPLE"
@@ -800,16 +816,16 @@ def _rate_interval(form: dict[str, str], i: D) -> tuple[Fraction, Fraction] | No
 
 
 def test_ac3_an_instalment_rounded_to_its_last_digit_gives_back_its_number_of_instalments() -> None:
-    """AC3 and AC31 (maintainer decisions of 2026-12-28, SPEC-0009 R36 items 6 to 8): the
-    instalment of `loans.instalment`, rounded in any way to its last nonzero decimal place
-    (to nearest, down or up, at a random number of decimal places), gives back its number of
-    instalments, or the result carries FM-W022; the number of instalments, the final
-    instalment and the warning equal those of the exact reference (Python fractions,
-    `scripts/reference_loans.py`).
+    """AC3 and AC31 restated for version 5 (SPEC-0009 R45, AC42, AC56): the instalment of
+    `loans.instalment`, rounded in any way (to nearest, down or up, at a random number of
+    decimal places) and given back under `analytical`, gives the number of instalments N0, the
+    final instalment and the diagnostics FM-W025 and FM-W022 of the exact reference
+    (`number_of_instalments_v5`, Python fractions, `scripts/reference_loans.py`); the round trip
+    with its exact conditions is AC43, below.
     Seeded loans, both timings, both rate forms, periodic rates from -5% to 300%, horizons from
     1 to 9999 periods: 60 on a pull request, 520 with `FAIRMARK_FULL_LOAN_SAMPLE=1`."""
     rng = random.Random(570_283)
-    returned = warned = refused = skipped = 0
+    returned = warned = noticed = refused = skipped = 0
     principals = ["150", "10000", "250000.37", "829357.22", "1000000000000000000000"]
     count = 520 if full_loan_sample() else 60
     for _ in range(count):
@@ -834,7 +850,13 @@ def test_ac3_an_instalment_rounded_to_its_last_digit_gives_back_its_number_of_in
         try:
             given = fm.run(
                 "loans.instalment",
-                {"principal": str(principal), "number_of_instalments": n, "timing": timing, **form},
+                {
+                    "principal": str(principal),
+                    "number_of_instalments": n,
+                    "timing": timing,
+                    "regime": "analytical",
+                    **form,
+                },
             )
         except fm.FairmarkError:
             # A loan that loans.instalment refuses (an instalment beyond the decimal range):
@@ -848,34 +870,46 @@ def test_ac3_an_instalment_rounded_to_its_last_digit_gives_back_its_number_of_in
         if a <= 0:
             continue
         written = format(a, "f")
-        payload = {"principal": str(principal), "instalment": written, "timing": timing, **form}
+        payload = {
+            "principal": str(principal),
+            "instalment": written,
+            "timing": timing,
+            "regime": "analytical",
+            **form,
+        }
         try:
             out = fm.run("loans.number_of_instalments", payload)
         except fm.FairmarkError as error:
             assert error.code in ("FM-E021", "FM-E001"), (payload, error)
             i = given.value["periodic_rate"]
-            expected = ref.number_of_instalments(principal, Fraction(i), written, timing)
+            expected = ref.number_of_instalments_v5(
+                Fraction(principal), Fraction(i), Fraction(written), timing
+            )
             # The reference never repays it within the 10000 instalments allowed either.
-            assert expected.count > 10_000, (payload, expected)
+            assert expected.error == error.code, (payload, expected)
             refused += 1
             continue
         i = out.value["periodic_rate"]
         interval = _rate_interval(form, i)
-        expected = ref.number_of_instalments(principal, Fraction(i), written, timing, interval)
+        expected = ref.number_of_instalments_v5(
+            Fraction(principal), Fraction(i), Fraction(written), timing, None, interval
+        )
         codes = [w["code"] for w in out.warnings]
         assert out.number_of_instalments == expected.count, (payload, n, expected)
         # The final instalment is the exact one rounded once to the nearest decimal.
-        shown = Fraction(out.final_instalment)
-        assert abs(shown - Fraction(expected.final)) <= ref.ulp(shown) / 2, (payload, expected)
+        assert Fraction(out.final_instalment) == expected.final, (payload, expected)
         assert ("FM-W022" in codes) == expected.depends_on_last_digit, (payload, codes)
+        assert ("FM-W025" in codes) == expected.notice, (payload, codes)
+        noticed += expected.notice
         if expected.depends_on_last_digit:
             warned += 1
         else:
-            # The round trip: the interval holds n, so it is the number of instalments.
-            assert out.number_of_instalments == n, (payload, n)
             returned += 1
-    print(f"\nAC3: {returned} returned, {warned} FM-W022, {refused} refused, {skipped} skipped")
-    assert returned >= count // 2 and warned > 0 and refused > 0, (returned, warned, refused)
+    print(
+        f"\nAC3: {returned} without FM-W022 ({noticed} with FM-W025), {warned} FM-W022, "
+        f"{refused} refused, {skipped} skipped"
+    )
+    assert returned >= count // 2 and noticed > 0 and refused > 0, (returned, noticed, refused)
     assert skipped <= count // 10, (skipped, count)
 
 
@@ -1239,7 +1273,12 @@ def test_ac34_the_analytical_instalment_is_the_regular_instalment_of_its_schedul
         level = fm.run("loans.instalment", common)
         plan = fm.run("loans.amortisation_schedule", {**common, "amortisation_type": "french"})
         assert level.value["scale"] == plan.value["scale"], common
-        assert level.instalment == D(plan.rows[0]["instalment"]), common
+        # The first row is the regular instalment, but the only row of one period in arrears
+        # also repays the balloon amount.
+        first = D(plan.rows[0]["instalment"])
+        if n == 1 and timing == "ordinary":
+            first -= D(balloon)
+        assert level.instalment == first, common
         want = ref.instalment_exact(Fraction(principal), Fraction(rate), n, timing, F(balloon))
         assert Fraction(level.instalment) == want.instalment, common
 

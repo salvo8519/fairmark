@@ -15,17 +15,17 @@ Independence from the engine, by construction:
   annuity factor of `tvm.annuity`);
 - the future value uses `((1 + r)^n - 1) / r` (the engine accumulates the annuity factor);
 - schedules follow the period recurrence of R12 to R20 row by row;
-- the number of instalments (R36, maintainer decisions of 2026-12-28) is decided in Python
-  fractions on the sign of the balance after k instalments, at the instalment used and at the
-  two corners of the box of the instalment as written and the rates allowed, by integers
-  (`_balance_sign`), not by the closed form with the fixed point of the engine.
+- the number of instalments (version 5, Amendment B R45) is decided in Python fractions on the
+  sign of the balance after k instalments, at the instalment used and at the two corners of
+  the box of the declared instalment and the rates allowed, by integers (`_balance_sign`), not
+  by the closed form with the fixed point of the engine.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from decimal import ROUND_CEILING, ROUND_HALF_EVEN, ROUND_HALF_UP, Context, localcontext
+from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Context, localcontext
 from decimal import Decimal as D
 from fractions import Fraction
 from functools import wraps
@@ -94,28 +94,6 @@ def instalment(
 
 
 # ---------------------------------------------------------------- number of instalments (R8)
-@dataclass
-class Term:
-    """The number of instalments of a loan, as SPEC-0009 R36 decides it."""
-
-    #: n* at 50 digits.
-    exact: D
-    #: The number of instalments; above 10000 the refusal FM-E001.
-    count: int
-    #: The final instalment, exact to 80 digits (the amount owed on its payment date).
-    final: D
-    #: The final adjustment, final instalment less the instalment, exact; None when the
-    #: interval of the number of instalments holds no single whole number.
-    adjustment: Fraction | None = None
-    #: True for warning FM-W022: the interval holds two whole numbers or more, or its slow
-    #: corner does not repay the loan within the instalments allowed.
-    depends_on_last_digit: bool = False
-    #: The whole numbers at the ends of the interval: n_lo at the fast corner, n_hi at the slow
-    #: corner (None when the slow corner does not repay the loan within the limit).
-    n_lo: int | None = None
-    n_hi: int | None = None
-
-
 LIMIT = 10_000
 
 
@@ -168,76 +146,6 @@ def _first(predicate: Callable[[int], bool], start: int, limit: int) -> int | No
 def amortises(p: Fraction, a: Fraction, u: Fraction, e: int) -> bool:
     """The amounts owed fall at every instalment: A > 0 and A u > (u - 1) b_1, b_1 = P u^e."""
     return a > 0 and u > 0 and a * u > (u - 1) * p * u**e
-
-
-def instalment_uncertainty(a: Fraction) -> Fraction:
-    """e_A (maintainer decision of 2026-12-28): one unit of the last nonzero decimal place of the
-    instalment, the units for a whole number (1010 has the unit 1; 131.570 and 131.57 have
-    0.01), plus half a
-    unit when its digits fill a decimal, since such a value may have been rounded as it was
-    read (FM-W001)."""
-    places = 0
-    while (a * 10**places).denominator != 1:
-        places += 1
-    unit = Fraction(1, 10**places)
-    return unit + unit / 2 if ulp(a) == unit else unit
-
-
-def number_of_instalments(
-    principal: D,
-    i: D | Fraction,
-    a: D | str,
-    timing: str,
-    rate_interval: tuple[Fraction, Fraction] | None = None,
-) -> Term:
-    """loans.number_of_instalments by SPEC-0009 R36 (maintainer decisions of 2026-12-28), in
-    Python fractions. `a` is the instalment as the engine reads it, a decimal that a decimal of
-    the engine holds (text or Decimal); `rate_interval` bounds the gross periodic rate the
-    inputs allow, u_lo and u_hi (None for a rate given: u itself). The fractional number of
-    instalments of every instalment within e_A of the one given and every rate in the
-    interval lies between its
-    values at the fast corner (A + e_A, u_lo) and the slow corner (A - e_A, u_hi); n_lo, the
-    first k whose balance at the fast corner is at most zero, and n_hi, the last k whose
-    balance at the slow corner is at least zero, are the whole numbers at its ends."""
-    text = a if isinstance(a, str) else format(a, "f")
-    a_d = D(text)
-    with localcontext(CONTEXT):
-        i_d = D(i.numerator) / D(i.denominator) if isinstance(i, Fraction) else D(i)
-        if i_d == 0:
-            exact = principal / a_d
-        else:
-            p_eff = principal if timing == "ordinary" else principal / (1 + i_d)
-            share = 1 - i_d * p_eff / a_d
-            if share <= 0:
-                # The instalment does not exceed the interest: never repaid (FM-E021).
-                return Term(D("Infinity"), LIMIT + 2, D(0))
-            exact = -share.ln() / (1 + i_d).ln()
-    p, a_f, u = _fraction(principal), Fraction(a_d), 1 + _fraction(i)
-    e = 1 if timing == "ordinary" else 0
-    start = min(max(int(exact.to_integral_value(rounding=ROUND_CEILING)), 1), LIMIT + 1)
-
-    def first_not_above(a_x: Fraction, u_x: Fraction) -> int | None:
-        return _first(lambda k: _balance_sign(p, a_x, u_x, k, e) <= 0, start, LIMIT + 1)
-
-    def last_not_below(a_x: Fraction, u_x: Fraction) -> int | None:
-        below = _first(lambda k: _balance_sign(p, a_x, u_x, k, e) < 0, start, LIMIT + 1)
-        return None if below is None else below - 1
-
-    plain = first_not_above(a_f, u)
-    if plain is None:
-        return Term(exact, LIMIT + 2, D(0))
-    e_a = instalment_uncertainty(a_f)
-    u_lo, u_hi = rate_interval or (u, u)
-    slow_a = a_f - e_a
-    n_lo = first_not_above(a_f + e_a, u_lo)
-    n_hi = last_not_below(slow_a, u_hi) if amortises(p, slow_a, u_hi, e) else None
-    if n_hi is None or n_lo is None or n_hi > n_lo:
-        final = _owed(p, a_f, u, plain, e)
-        return Term(exact, plain, _decimal(final), None, True, n_lo, n_hi)
-    if n_hi < n_lo:
-        return Term(exact, plain, _decimal(_owed(p, a_f, u, plain, e)), None, False, n_lo, n_hi)
-    final = _owed(p, a_f, u, n_lo, e)
-    return Term(exact, n_lo, _decimal(final), final - a_f, False, n_lo, n_hi)
 
 
 def _root(x: Fraction, m: int, up: bool) -> Fraction:
