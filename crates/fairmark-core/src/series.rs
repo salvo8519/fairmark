@@ -250,12 +250,14 @@ fn resolve_basis(
     basis: Option<GrowthBasis>,
     length: Option<PeriodLength>,
 ) -> Result<(Conversion, String)> {
-    let at = |detail: String| {
+    // Every error carries its fix, the text its message ends with (R24, ADR 0014 G5).
+    let at = |detail: String, fix: String| {
         FairmarkError::InvalidInputAt {
             pointer: "/growth_basis".to_owned(),
-            detail,
+            detail: format!("{detail}; {fix}"),
         }
         .because(Reason::Requires)
+        .fix(fix)
     };
     let Some(length) = length else {
         return match basis {
@@ -267,11 +269,12 @@ fn resolve_basis(
                     given_or_absent(basis)
                 ),
             )),
-            Some(b) => Err(at(format!(
-                "`{}` needs a period length: give `frequency` or `period_months` in \
-                 `/timeline/periods`, or use `per_period` with rates per period",
-                basis_name(b)
-            ))),
+            Some(b) => Err(at(
+                format!("`{}` needs a period length", basis_name(b)),
+                "give `frequency` or `period_months` in `/timeline/periods`, or use \
+                 `per_period` with rates per period"
+                    .to_owned(),
+            )),
         };
     };
     let p = length.months();
@@ -287,10 +290,13 @@ fn resolve_basis(
     }
     let Some(basis) = basis else {
         // Not given: a missing field, not a field given without another (final review).
-        return Err(at(format!(
-            "required: the timeline has {p}-month periods, so the growth rates must be read \
-             either per period or as annual rates; {BASIS_FIX}"
-        ))
+        return Err(at(
+            format!(
+                "required: the timeline has {p}-month periods, so the growth rates must be read \
+                 either per period or as annual rates"
+            ),
+            BASIS_FIX.to_owned(),
+        )
         .because(Reason::Missing));
     };
     if basis == GrowthBasis::PerPeriod {
@@ -348,12 +354,17 @@ fn resolve_basis(
             )
         });
     }
-    Err(at(format!(
-        "`{}` is not defined for {p}-month periods: an annual rate converts only when the \
-         months per period divide 12 or are a multiple of 12; use `per_period` with rates per \
-         {p}-month period, or a period length that divides 12 or is a multiple of 12",
-        basis_name(basis)
-    )))
+    Err(at(
+        format!(
+            "`{}` is not defined for {p}-month periods: an annual rate converts only when the \
+             months per period divide 12 or are a multiple of 12",
+            basis_name(basis)
+        ),
+        format!(
+            "use `per_period` with rates per {p}-month period, or a period length that divides \
+             12 or is a multiple of 12"
+        ),
+    ))
 }
 
 fn basis_name(b: GrowthBasis) -> &'static str {
@@ -499,16 +510,17 @@ fn stated_rates(rule: &GrowthRule, steps: u32, n: u32, base: BasePeriod) -> Resu
                          periods have {steps} growth steps, into periods 2 to {n}"
                     ),
                 };
+                let fix = format!("give {steps} rates");
                 return Err(FairmarkError::InvalidInputAt {
                     pointer: "/growth/per_period/growth_rates".to_owned(),
                     detail: format!(
-                        "expected {steps} rates, one per growth step, got {}: {why}; give \
-                         {steps} rates",
+                        "expected {steps} rates, one per growth step, got {}: {why}; {fix}",
                         p.growth_rates.len()
                     ),
                 }
                 .because(Reason::Length)
-                .expected([format!("{steps} rates")]));
+                .expected([format!("{steps} rates")])
+                .fix(fix));
             }
             Ok(p.growth_rates
                 .iter()
