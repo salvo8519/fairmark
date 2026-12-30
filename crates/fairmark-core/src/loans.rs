@@ -1309,8 +1309,8 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
             _ => e,
         }
     };
-    let level = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)
-        .map_err(beyond)?;
+    let level =
+        level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex).map_err(beyond)?;
     let a = round_regular(&level, Some(grid), "instalment", &mut ex).map_err(beyond)?;
     // n × A + B, computed exactly and rounded once (ADR 0019 decision 8).
     let total_paid = num::once(
