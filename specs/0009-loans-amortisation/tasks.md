@@ -128,7 +128,7 @@ pass, and the full `just check` is the condition of T50 (maintainer decision of 
 One task per commit, scope `loans`.
 
 ### Before any test
-- [ ] T38 Golden change lists, no file edited (`test-engineer`, reported to the orchestrator;
+- [x] T38 Golden change lists, no file edited (`test-engineer`, reported to the orchestrator;
   decision B1). Two exact lists over every file of `tests/golden/loans.instalment/`,
   `loans.amortisation_schedule/` and `loans.number_of_instalments/`: (1) the files whose inputs
   change (the required `regime` and its value; under `contractual` in the schedule,
@@ -184,7 +184,7 @@ One task per commit, scope `loans`.
   behaviour [AC34, AC36 to AC38, AC41 to AC43, AC48, AC50, AC52 to AC57]
 
 ### Approved golden changes
-- [ ] T42 The changes of T38 that the maintainer approved, made by the orchestrator with git
+- [x] T42 The changes of T38 that the maintainer approved, made by the orchestrator with git
   (never by a subagent), the authorisation (files and date) in the commit message, label
   `numerical-change`. Done when the diff of `tests/golden/` contains exactly the approved files
   [R52]
