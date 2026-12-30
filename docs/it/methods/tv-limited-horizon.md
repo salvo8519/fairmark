@@ -1,6 +1,6 @@
 ---
 source: methods/tv-limited-horizon.md
-source_hash: e1221309210f
+source_hash: a0e13cdb0e2e
 ---
 # Valore terminale con orizzonte finito (`tv.limited_horizon`)
 
@@ -87,7 +87,7 @@ assert long.terminal_value == Decimal("1000")
 | Profilo del flusso | costante, oppure crescente a `growth` | costante |
 | Numero di periodi | input esplicito | nessuno: va fornito |
 | Tempistica | fine dei periodi da N + 1 a N + n; valore residuo in N + n | fissa |
-| Valore residuo | fornito, oppure 0 | 0, riportato come default |
+| Valore residuo | fornito, oppure 0 | 0, elencato in `meta.defaults_applied` |
 
 ## Errori
 

@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-irr.md
-source_hash: de6dbaf4cfb6
+source_hash: 4edaa15847e9
 ---
 # Tasso interno di rendimento (`tvm.irr`)
 
@@ -122,6 +122,10 @@ preferisci il VAN al costo del capitale, oppure [`tvm.mirr`](tvm-mirr.md).
 | --- | --- | --- |
 | `cash_flows` | Flussi di cassa, il primo in $t = 0$; almeno uno positivo e uno negativo | obbligatorio |
 | `guess` | Punto di partenza del metodo di Newton, frazione decimale per periodo, maggiore di −1 (−100%) | `0.10` |
+
+Un valore predefinito applicato a un campo non fornito è elencato in `meta.defaults_applied` e
+riportato per primo in `explain.conventions` (si veda
+[tracciabilità del calcolo](../concepts/audit-trail.md)).
 
 ## Output
 

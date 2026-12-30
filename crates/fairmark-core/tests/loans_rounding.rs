@@ -290,10 +290,20 @@ fn ac22_french_final_adjustments_differ_within_the_propagated_bound() {
 
 /// AC23 and R30: every existing golden case of the method gives the same `value` without
 /// `applies_to` and with `applies_to: constant_amount`; `meta.defaults_applied` lists
-/// `/rounding/applies_to` exactly when `rounding` is given without it.
+/// `/rounding/applies_to` exactly when `rounding` is given without it. The other defaults of the
+/// method (the grace periods and the balloon amount, issue #604) are not counted here.
 #[test]
 fn ac23_version_3_inputs_give_the_same_value() {
     let mut checked = 0;
+    let rounding_defaults = |out: &Value| -> Vec<Value> {
+        out["meta"]["defaults_applied"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["pointer"].as_str().unwrap().starts_with("/rounding"))
+            .cloned()
+            .collect()
+    };
     for file in common::golden_files() {
         let case: Value = serde_norway::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
         if case["method"] != METHOD {
@@ -302,7 +312,7 @@ fn ac23_version_3_inputs_give_the_same_value() {
         let input = case["input"].clone();
         let Some(rounding) = input.get("rounding").filter(|r| r.is_object()) else {
             if let Ok(out) = schedule(&input) {
-                assert_eq!(out["meta"]["defaults_applied"], json!([]), "{file:?}");
+                assert!(rounding_defaults(&out).is_empty(), "{file:?}");
             }
             continue;
         };
@@ -315,16 +325,14 @@ fn ac23_version_3_inputs_give_the_same_value() {
             (Ok(a), Ok(b)) => {
                 assert_eq!(a["value"], b["value"], "{file:?}");
                 let pointers = |out: &Value| -> Vec<Value> {
-                    out["meta"]["defaults_applied"]
-                        .as_array()
-                        .unwrap()
+                    rounding_defaults(out)
                         .iter()
                         .map(|e| e["pointer"].clone())
                         .collect()
                 };
                 assert_eq!(pointers(&a), [json!("/rounding/applies_to")], "{file:?}");
                 assert!(pointers(&b).is_empty(), "{file:?}");
-                let entry = &a["meta"]["defaults_applied"][0];
+                let entry = &rounding_defaults(&a)[0];
                 assert_eq!(entry["value"], json!("constant_amount"));
                 assert!(
                     entry["reason"].as_str().unwrap().contains("version 3"),

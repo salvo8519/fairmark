@@ -28,7 +28,7 @@ use super::{
     ValueDriverOutput, NOT_DISCOUNTED,
 };
 use crate::error::{FairmarkError, Reason, Result};
-use crate::explain::Explain;
+use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::check_not_empty;
 use crate::method::Method;
 
@@ -581,12 +581,31 @@ impl Method for Compare {
     type Input = CompareInput;
     type Output = CompareOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_compare(input)
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         compare(input)
+    }
+
+    /// The defaults of each technique's terms not given (the growth and the residual value of
+    /// `tv.limited_horizon`), at their pointers in `techniques`: reported, not written into the
+    /// input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        input
+            .techniques
+            .iter()
+            .enumerate()
+            .flat_map(|(i, entry)| match &entry.0 {
+                Technique::LimitedHorizon(terms) => super::limited_horizon::defaults(
+                    &terms.growth,
+                    &terms.residual_value,
+                    &format!("/techniques/{i}/{}", LimitedHorizon::ID),
+                ),
+                _ => Vec::new(),
+            })
+            .collect()
     }
 }
 

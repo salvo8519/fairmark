@@ -65,7 +65,8 @@ r = fm.tvm.xnpv("0.09", flows)
 assert round(r.xnpv, 2) == Decimal("2086.65")
 assert abs(r.xnpv - Decimal("2086.64760203153662166361")) < Decimal("1e-15")
 print(r.valuation_date)  # 2008-01-01, the earliest flow date
-print(r.conventions[0])  # day count: Actual/365 (Fixed), ... (default, ECMA-376)
+print([d["pointer"] for d in r.defaults_applied])
+# ['/valuation_date', '/day_count', '/compounding']
 
 # The same flows valued six months earlier.
 early = fm.tvm.xnpv("0.09", flows, valuation_date="2007-07-01")
@@ -83,6 +84,9 @@ Dates are ISO 8601 strings or `datetime.date` objects; the flows may be in any o
 | `valuation_date` | Date at which the value is computed; no flow may precede it | earliest flow date |
 | `day_count` | `act_365_fixed`, `act_360`, `act_act_isda`, `thirty_360` or `thirty_e_360` | `act_365_fixed` |
 | `compounding` | `annual`, `semi_annual`, `four_monthly` (3 a year), `quarterly`, `bimonthly` (every two months, 6 a year), `monthly` or `continuous` | `annual` |
+
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
 
 ## Outputs
 

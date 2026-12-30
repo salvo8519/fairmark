@@ -79,7 +79,8 @@ r = fm.coc.cost_of_equity(
 )
 # 0.035 + 1.1 × 0.055 + 0.02 × 0.5 + 0.02 + 0.01
 assert r.cost_of_equity == Decimal("0.1355")
-print(r.conventions[-1])  # specific risk premium justification: Dependence on two ...
+print(next(c for c in r.conventions if c.startswith("specific risk premium justification")))
+# specific risk premium justification: Dependence on two customers for 60% of revenue
 
 relevered = fm.coc.cost_of_equity(
     "0.03",
@@ -116,6 +117,9 @@ assert (
 | `size_premium` | Size premium, annual decimal fraction | `0` |
 | `specific_risk_premium` | Company-specific risk premium, annual decimal fraction | `0` |
 | `specific_risk_justification` | Written reason for the specific premium; required when the premium is not zero, refused when the premium is absent or zero | none |
+
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
 
 ## Outputs
 

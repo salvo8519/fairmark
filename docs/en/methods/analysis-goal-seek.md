@@ -131,6 +131,9 @@ interpolation steps) with the rate, the enterprise value and the residual of eac
 | `tolerance` | Absolute tolerance on the output, in the output's units, greater than 0 | `0.000000001` |
 | `max_iterations` | Largest number of evaluations after the two bracket ends, from 1 to 1,000 | `100` |
 
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
+
 Choose the tolerance in the output's units. For an enterprise value in euro, the default of
 $10^{-9}$ euro is far below any meaningful amount; for an output that is a rate, it is
 $10^{-7}$ percentage points. A tolerance of $\varepsilon$ on the output fixes the variable to

@@ -111,6 +111,9 @@ false` and a convention. When the rate is ambiguous, prefer NPV at the cost of c
 | `cash_flows` | Cash flows, the first at $t = 0$; at least one positive and one negative | required |
 | `guess` | Starting point for Newton's method, decimal fraction per period, greater than −1 (−100%) | `0.10` |
 
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
+
 ## Outputs
 
 | Field | Meaning |

@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-future-value.md
-source_hash: b55eb1e59639
+source_hash: 1b0486b70a6e
 ---
 # Valore futuro (`tvm.future_value`)
 
@@ -87,7 +87,7 @@ print(overdrawn.conventions[1])  # sign convention: amounts of the same sign acc
 | --- | --- | --- |
 | Momento di pagamento | posticipato, anticipato | nessuno: va scelto |
 | Segno | lo stesso segno si accumula, un importo negativo è un prelievo | fissa |
-| Importo attuale, pagamento | qualsiasi importo | 0 ciascuno, riportato come default; non entrambi omessi |
+| Importo attuale, pagamento | qualsiasi importo | 0 ciascuno, elencato in `meta.defaults_applied`; non entrambi omessi |
 | Tasso zero | limite $PV + n\,A$, mostrato come passaggio separato | applicato quando $r = 0$ |
 | Data del valore futuro | $t = n$ per entrambi i momenti di pagamento | fissa |
 

@@ -80,7 +80,7 @@ assert long.terminal_value == Decimal("1000")
 | Flow profile | constant, or growing at `growth` | constant |
 | Number of periods | explicit input | none: must be given |
 | Timing | end of periods N + 1 to N + n; residual value at N + n | fixed |
-| Residual value | given, or 0 | 0, reported as default |
+| Residual value | given, or 0 | 0, listed in `meta.defaults_applied` |
 
 ## Errors
 

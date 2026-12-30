@@ -93,7 +93,8 @@ balloon = fm.loans.instalment(
 )
 assert balloon.instalment == Decimal("2385.63")
 assert balloon.total_paid == Decimal("336275.60")  # 120 x 2385.63 + 50000
-print(balloon.conventions[-2])  # rounding: 2 decimal places, half_up, applied to the instalment
+print(next(c for c in balloon.conventions if c.startswith("rounding")))
+# rounding: 2 decimal places, half_up, applied to the instalment
 
 # The same loan with the periodic rate given directly (form b).
 same = fm.loans.instalment(20000, 36, periodic_rate="0.005", timing="ordinary")
@@ -132,7 +133,7 @@ assert same.instalment == again.instalment
 | Rate form | (a) annual rate with compounding and payment frequency, or (b) periodic rate | exactly one, required |
 | Periodic rate (form a) | rate per payment period of the equivalent rate with compounding equal to the payment frequency, one exact expression of the rate given rounded once: $(1 + r/m)^{k} - 1$, `rate` / $p$, $(1 + r/m)^{m/p} - 1$ or $e^{r/p} - 1$ | fixed |
 | Timing | `ordinary`: instalment $k$ at the end of period $k$; `due`: at the beginning | none: must be chosen |
-| Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, reported as default |
+| Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, listed in `meta.defaults_applied` |
 | Rounding | none, or 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit), applied once to the exact instalment | none |
 | Rate zero | limit form $(P - B) / n$, shown as a separate step | applied when $i = 0$ |
 | Arithmetic | the instalment is one exact rational rounded once; the annuity factor and the present value of the balloon amount shown (and in form (a) the conversion of the rate) are each computed exactly and rounded once to a decimal, a tie to the even last digit | fixed, reported |

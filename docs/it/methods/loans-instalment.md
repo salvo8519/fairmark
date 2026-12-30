@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: edd5893a3b29
+source_hash: 83dc6f83d22d
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -103,7 +103,8 @@ balloon = fm.loans.instalment(
 )
 assert balloon.instalment == Decimal("2385.63")
 assert balloon.total_paid == Decimal("336275.60")  # 120 x 2385.63 + 50000
-print(balloon.conventions[-2])  # rounding: 2 decimal places, half_up, applied to the instalment
+print(next(c for c in balloon.conventions if c.startswith("rounding")))
+# rounding: 2 decimal places, half_up, applied to the instalment
 
 # Lo stesso finanziamento con il tasso periodico indicato direttamente (forma b).
 same = fm.loans.instalment(20000, 36, periodic_rate="0.005", timing="ordinary")
@@ -142,7 +143,7 @@ assert same.instalment == again.instalment
 | Forma del tasso | (a) tasso annuo con capitalizzazione e periodicità della rata, oppure (b) tasso periodico | esattamente una, obbligatoria |
 | Tasso periodico (forma a) | tasso per periodo di pagamento del tasso equivalente con capitalizzazione pari alla periodicità della rata, un'espressione esatta del tasso fornito arrotondata una sola volta: $(1 + r/m)^{k} - 1$, `rate` / $p$, $(1 + r/m)^{m/p} - 1$ o $e^{r/p} - 1$ | fissa |
 | Momento di pagamento | `ordinary`: rata $k$ alla fine del periodo $k$; `due`: all'inizio | nessuno: va scelto |
-| Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, riportato come default |
+| Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, elencato in `meta.defaults_applied` |
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari), applicato una sola volta alla rata esatta | nessuno |
 | Tasso zero | forma limite $(P - B) / n$, mostrata come passaggio separato | applicata quando $i = 0$ |
 | Aritmetica | la rata è un unico razionale esatto arrotondato una sola volta; il fattore di rendita e il valore attuale del balloon mostrati (e nella forma (a) la conversione del tasso) sono ciascuno calcolati in modo esatto e arrotondati una sola volta a un decimale, con le metà alla cifra pari | fissa, riportata |

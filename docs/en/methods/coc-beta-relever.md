@@ -110,6 +110,9 @@ assert u.beta == Decimal("0.8586206896551724137931034483")
 | `prescribed_reference` | The rule or contract clause that fixes the structure; required with `prescribed`, refused with any other reference | none |
 | `debt_definition` | `gross` or `net`: the same definition as the debt subtracted in the bridge to equity | required |
 
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
+
 The tax rate is the one the analyst considers deductible for the tax shield; the engine applies
 no tax-specific logic (for Italian companies, whether IRAP is included is decided in the rate
 passed). Harris-Pringle does not use it, but it is still validated and reported.

@@ -1,6 +1,6 @@
 ---
 source: methods/coc-beta-relever.md
-source_hash: 5841d380c2a6
+source_hash: 0bf56a37bab7
 ---
 # Unlevering e relevering del beta (`coc.beta_relever`)
 
@@ -116,6 +116,10 @@ assert u.beta == Decimal("0.8586206896551724137931034483")
 | `capital_structure_reference` | `current`, `target`, `industry`, `planned_by_buyer`, `implied_by_valuation` o `prescribed`: la struttura che `debt_to_equity` descrive, in entrambe le direzioni | obbligatorio |
 | `prescribed_reference` | La norma o la clausola contrattuale che fissa la struttura; obbligatoria con `prescribed`, rifiutata con ogni altro riferimento | nessuno |
 | `debt_definition` | `gross` o `net`: la stessa definizione del debito sottratto nel passaggio all'equity value | obbligatorio |
+
+Un valore predefinito applicato a un campo non fornito è elencato in `meta.defaults_applied` e
+riportato per primo in `explain.conventions` (si veda
+[tracciabilità del calcolo](../concepts/audit-trail.md)).
 
 L'aliquota fiscale è quella che l'analista considera deducibile ai fini dello scudo fiscale; il
 motore non applica alcuna logica fiscale specifica (per le società italiane, l'inclusione

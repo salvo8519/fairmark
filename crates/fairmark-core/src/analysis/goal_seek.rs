@@ -12,7 +12,7 @@ use super::{
 };
 use crate::diagnostics::Diagnostics;
 use crate::error::{FairmarkError, Found, Result};
-use crate::explain::Explain;
+use crate::explain::{DefaultApplied, Explain};
 use crate::method::Method;
 use crate::num::{sub, text};
 use crate::solver::{brent, Point};
@@ -30,8 +30,14 @@ fn default_tolerance() -> Decimal {
     DEFAULT_TOLERANCE.parse().expect("valid constant")
 }
 
-fn default_max_iterations() -> u32 {
-    DEFAULT_MAX_ITERATIONS
+/// The default tolerance, for the schema: [`DEFAULT_TOLERANCE`].
+fn schema_tolerance() -> Option<Decimal> {
+    Some(default_tolerance())
+}
+
+/// The default number of iterations, for the schema: [`DEFAULT_MAX_ITERATIONS`].
+fn schema_max_iterations() -> Option<u32> {
+    Some(DEFAULT_MAX_ITERATIONS)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -59,11 +65,25 @@ pub struct GoalSeekInput {
     pub bracket: [Decimal; 2],
     /// Absolute tolerance on the output, in the output's units, greater than 0. Default:
     /// 0.000000001.
-    #[serde(default = "default_tolerance")]
-    pub tolerance: Decimal,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Decimal", default = "schema_tolerance")]
+    pub tolerance: Option<Decimal>,
     /// Largest number of evaluations after the two bracket ends, from 1 to 1000. Default: 100.
-    #[serde(default = "default_max_iterations")]
-    pub max_iterations: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "u32", default = "schema_max_iterations")]
+    pub max_iterations: Option<u32>,
+}
+
+impl GoalSeekInput {
+    /// The tolerance, given or [`DEFAULT_TOLERANCE`].
+    fn tolerance(&self) -> Decimal {
+        self.tolerance.unwrap_or_else(default_tolerance)
+    }
+
+    /// The largest number of iterations, given or [`DEFAULT_MAX_ITERATIONS`].
+    fn max_iterations(&self) -> u32 {
+        self.max_iterations.unwrap_or(DEFAULT_MAX_ITERATIONS)
+    }
 }
 
 /// Output of `analysis.goal_seek`.
@@ -127,20 +147,20 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
             .at("/bracket", crate::error::Reason::Range),
         );
     }
-    if input.tolerance <= Decimal::ZERO {
+    if input.tolerance() <= Decimal::ZERO {
         found.push(
             FairmarkError::InvalidInput(format!(
                 "tolerance must be greater than 0 (got {})",
-                text(input.tolerance)
+                text(input.tolerance())
             ))
             .at("/tolerance", crate::error::Reason::Range),
         );
     }
-    if !(1..=MAX_ITERATIONS_LIMIT).contains(&input.max_iterations) {
+    if !(1..=MAX_ITERATIONS_LIMIT).contains(&input.max_iterations()) {
         found.push(
             FairmarkError::InvalidInput(format!(
                 "max_iterations must be between 1 and {MAX_ITERATIONS_LIMIT} (got {})",
-                input.max_iterations
+                input.max_iterations()
             ))
             .at("/max_iterations", crate::error::Reason::Range)
             .expected([format!("a whole number from 1 to {MAX_ITERATIONS_LIMIT}")])
@@ -158,7 +178,7 @@ fn check(input: &GoalSeekInput) -> Result<Inner> {
         &mut found,
     );
     found.check(check_output(&input.output, "/output_pointer"));
-    let needed = 2 + u64::from(input.max_iterations);
+    let needed = 2 + u64::from(input.max_iterations());
     match (&inner, variable) {
         // The base input as the search first evaluates it: with the variable at the low end.
         (Some(inner), Some(true)) => {
@@ -181,7 +201,7 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     let base = base_value(&input.base_input);
     let [low, high] = input.bracket;
     // R5: the most evaluations this request can need, checked before the first one.
-    inner.reserve(2 + u64::from(input.max_iterations), &base)?;
+    inner.reserve(2 + u64::from(input.max_iterations()), &base)?;
 
     // One entry per evaluation, in the order of the solver's trace: (output, inner value).
     let mut values: Vec<(Decimal, Value)> = Vec::new();
@@ -202,8 +222,8 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
         },
         low,
         high,
-        input.tolerance,
-        input.max_iterations,
+        input.tolerance(),
+        input.max_iterations(),
     )?;
 
     if values.len() != root.trace.len() {
@@ -250,7 +270,7 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
             text(root.x),
             input.output,
             text(root.fx),
-            text(input.tolerance),
+            text(input.tolerance()),
             achieved = text(achieved)
         ),
         root.x,
@@ -292,8 +312,8 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     );
     ex.convention(format!(
         "stop when |output − target| ≤ {} (absolute, in output units){}",
-        text(input.tolerance),
-        if input.tolerance == default_tolerance() {
+        text(input.tolerance()),
+        if input.tolerance() == default_tolerance() {
             ", the default"
         } else {
             ""
@@ -301,8 +321,8 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
     ));
     ex.convention(format!(
         "at most {} iterations after the two bracket ends{}",
-        input.max_iterations,
-        if input.max_iterations == DEFAULT_MAX_ITERATIONS {
+        input.max_iterations(),
+        if input.max_iterations() == DEFAULT_MAX_ITERATIONS {
             ", the default"
         } else {
             ""
@@ -322,7 +342,7 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
             achieved,
             residual: root.fx,
             iterations: root.iterations,
-            tolerance: input.tolerance,
+            tolerance: input.tolerance(),
             solved_input,
             inner_value,
         },
@@ -345,12 +365,36 @@ impl Method for GoalSeek {
     type Input = GoalSeekInput;
     type Output = GoalSeekOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         goal_seek(input)
+    }
+
+    /// The tolerance and the largest number of iterations not given, filled in with their
+    /// documented defaults (issue #604): the schema states them with the `default` keyword, so
+    /// the canonical input, and `meta.input_hash`, held them already.
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        let mut defaults = Vec::new();
+        if input.tolerance.is_none() {
+            input.tolerance = schema_tolerance();
+            defaults.push(DefaultApplied::new(
+                "/tolerance",
+                serde_json::json!(DEFAULT_TOLERANCE),
+                "the documented absolute tolerance of the goal seek, in the output's units (SPEC-0008)",
+            ));
+        }
+        if input.max_iterations.is_none() {
+            input.max_iterations = schema_max_iterations();
+            defaults.push(DefaultApplied::new(
+                "/max_iterations",
+                serde_json::json!(DEFAULT_MAX_ITERATIONS),
+                "the documented iteration cap of the goal seek, after the two bracket ends (SPEC-0008)",
+            ));
+        }
+        defaults
     }
 
     fn evaluated_method(input: &Self::Input) -> Option<&str> {

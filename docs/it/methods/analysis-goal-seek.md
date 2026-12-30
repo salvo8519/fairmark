@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-goal-seek.md
-source_hash: 3ff84fa196d8
+source_hash: 147a76eeeef9
 ---
 # Ricerca obiettivo (`analysis.goal_seek`)
 
@@ -147,6 +147,10 @@ l'enterprise value e il residuo di ciascuna.
 | `bracket` | `[low, high]` con low < high: l'intervallo di ricerca della variabile, nell'unità di misura della variabile | obbligatorio |
 | `tolerance` | Tolleranza assoluta sull'output, nell'unità di misura dell'output, maggiore di 0 | `0.000000001` |
 | `max_iterations` | Numero massimo di valutazioni dopo i due estremi dell'intervallo, da 1 a 1.000 | `100` |
+
+Un valore predefinito applicato a un campo non fornito è elencato in `meta.defaults_applied` e
+riportato per primo in `explain.conventions` (si veda
+[tracciabilità del calcolo](../concepts/audit-trail.md)).
 
 Scegli la tolleranza nell'unità di misura dell'output. Per un enterprise value in euro, il
 default di $10^{-9}$ euro è molto al di sotto di qualsiasi importo significativo; per un output
