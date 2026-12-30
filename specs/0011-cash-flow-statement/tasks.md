@@ -20,7 +20,7 @@ rewrites AC5 and R11; T1 to T14 follow it. AC22 is covered in T4.
       version 6 on `main`.
 
 ## Tests (write first, they must fail)
-- [ ] T1 Independent reference `scripts/reference_cash_flows.py`: Python `fractions` and
+- [x] T1 Independent reference `scripts/reference_cash_flows.py`: Python `fractions` and
       `decimal` at 50 digits, written from the requirements and Appendices A and B of the
       spec, never from the Rust code. It holds the synthetic two-year company once (ordinary
       layout, on the structure of OIC 10 Schema 1 of December 2016, every number its own, both
