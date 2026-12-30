@@ -2002,8 +2002,10 @@ fn cash_flows_company() -> Value {
 
 /// A valid input of `statements.cash_flows` drawn around the company: the 2024 amounts of
 /// tangible assets, inventories, receivables, current financial assets, provisions, financial
-/// debt, trade payables and cash moved by up to ± 100000, the equity rebalancing the year
-/// (given as its total only); the movements kept or dropped, the classification either.
+/// debt, trade payables and cash each moved by up to ± 50% of itself (`moves` in units of
+/// 1 / 200000 of the amount), the equity rebalancing the year
+/// (given as its total only); the movements kept (except loans and disposals) or dropped, the
+/// classification either.
 fn cash_flows_input(
     moves: [i64; 8],
     keep_movements: bool,
@@ -2024,7 +2026,7 @@ fn cash_flows_input(
     ];
     let mut amounts = [0i64; 8];
     for (n, ((pointer, value), delta)) in base.iter().zip(moves).enumerate() {
-        amounts[n] = value + delta;
+        amounts[n] = value + delta * value / 200_000;
         *bs.pointer_mut(pointer).unwrap() = Value::from(amounts[n].to_string());
     }
     // Receivables keep their trade part within them; payables are financial debt, shareholder
@@ -2039,7 +2041,15 @@ fn cash_flows_input(
     let obj = bs.as_object_mut().unwrap();
     obj.remove("total_assets");
     obj.remove("total_liabilities_and_equity");
-    if !keep_movements {
+    if keep_movements {
+        // The movements that must agree with the balance sheets drawn are left out: loans
+        // (R10, their difference is the change in debt) and disposals (a gross investment
+        // below zero is refused).
+        let m = input["movements"][0].as_object_mut().unwrap();
+        for key in ["loans_raised", "loans_repaid", "disposals"] {
+            m.remove(key);
+        }
+    } else {
         input.as_object_mut().unwrap().remove("movements");
     }
     if by_source {

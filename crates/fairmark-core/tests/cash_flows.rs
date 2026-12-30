@@ -16,7 +16,6 @@ use rust_decimal::Decimal;
 use serde_json::{json, Value};
 
 const METHOD: &str = "statements.cash_flows";
-const LATER: &str = "/years/1/statutory";
 
 /// The input of a golden case of this method.
 fn golden(name: &str) -> Value {
@@ -279,10 +278,12 @@ fn ac12_inputs_below_the_floor_are_refused_with_fm_e027() {
         .remove("income_statement");
     let e = refused(&no_profit);
     assert_eq!(e["code"], "FM-E027");
+    // The profit is the reorganised net income (Amendment A7): the sets are the inputs that
+    // complete it, so that the fix resolves the error.
     assert!(
         e["missing_any_of"]
             .to_string()
-            .contains("/years/1/statutory/income_statement/profit_or_loss_for_the_year"),
+            .contains("\"/years/1/statutory/income_statement\""),
         "{e}"
     );
 }
@@ -387,58 +388,64 @@ fn loans_raised_and_repaid_reconcile_with_the_change_in_debt() {
 
 // ---------------------------------------------------------------- AC14
 
-/// AC14: item 20 not given: `income_taxes`, line 1 and A are not computed; the change in cash
-/// is.
+/// The value of line `id` of `section` of pair `p`.
+fn line_of(out: &Value, p: usize, section: &str, id: &str) -> Option<Decimal> {
+    dec(&line_at(out, p, section, id).1["value"])
+}
+
+/// AC14: item 20 not given for 2025 (the three-year company): `income_taxes`, line 1 and A of
+/// the second pair are not computed; its change in cash is, and the first pair is complete.
 #[test]
 fn ac14_income_taxes_missing() {
-    let mut input = company();
-    let inc = input["years"][1]["statutory"]["income_statement"]
+    let mut input = golden("three-years");
+    input["years"][2]["statutory"]["income_statement"]
         .as_object_mut()
-        .unwrap();
-    inc.remove("income_taxes");
+        .unwrap()
+        .remove("income_taxes");
     let out = run(&input);
-    assert_eq!(line(&out, "operating_activities", "income_taxes"), None);
+    assert_eq!(
+        line_of(&out, 1, "operating_activities", "income_taxes"),
+        None
+    );
+    let (n, _) = line_at(&out, 1, "operating_activities", "income_taxes");
     let e = not_computed(
         &out,
-        &value_pointer(&out, "operating_activities", "income_taxes"),
+        &format!("/value/pairs/1/operating_activities/lines/{n}/value"),
     );
     assert_eq!(e["reason_code"], "missing_input");
     assert!(e["missing_any_of"]
         .to_string()
-        .contains(&format!("{LATER}/income_statement/income_taxes")));
-    assert_eq!(
-        dec(&out["value"]["pairs"][0]["operating_activities"]["line_1"]),
-        None
-    );
-    assert_eq!(total(&out, "operating_activities"), None);
-    assert_eq!(
-        dec(&out["value"]["pairs"][0]["change_in_cash"]),
-        d("120000")
-    );
-    assert_eq!(check(&out, "change_in_cash_equals_flows"), "not_checked");
+        .contains("/years/2/statutory/income_statement/income_taxes"));
+    let pair = &out["value"]["pairs"][1];
+    assert!(pair["operating_activities"]["line_1"].is_null());
+    assert!(pair["operating_activities"]["total"].is_null());
+    assert_eq!(dec(&pair["change_in_cash"]), d("80000"));
+    assert!(!out["value"]["pairs"][0]["operating_activities"]["total"].is_null());
 }
 
-/// AC14: C15 not given: `dividends_received` and A are not computed.
+/// AC14: C15 not given for 2025: `dividends_received` and A of the second pair are not
+/// computed.
 #[test]
 fn ac14_dividends_missing() {
-    let mut input = company();
-    input["years"][1]["statutory"]["income_statement"]
+    let mut input = golden("three-years");
+    input["years"][2]["statutory"]["income_statement"]
         .as_object_mut()
         .unwrap()
         .remove("income_from_equity_investments");
     let out = run(&input);
     assert_eq!(
-        line(&out, "operating_activities", "dividends_received"),
+        line_of(&out, 1, "operating_activities", "dividends_received"),
         None
     );
+    let (n, _) = line_at(&out, 1, "operating_activities", "dividends_received");
     let e = not_computed(
         &out,
-        &value_pointer(&out, "operating_activities", "dividends_received"),
+        &format!("/value/pairs/1/operating_activities/lines/{n}/value"),
     );
     assert!(e["missing_any_of"]
         .to_string()
-        .contains("income_from_equity_investments"));
-    assert_eq!(total(&out, "operating_activities"), None);
+        .contains("/years/2/statutory/income_statement/income_from_equity_investments"));
+    assert!(out["value"]["pairs"][1]["operating_activities"]["total"].is_null());
 }
 
 /// AC14: the trade part of receivables not given in 2023: the trade receivables line is not
@@ -729,7 +736,10 @@ fn ac15_conventions_determinism_and_no_boolean() {
 #[test]
 fn ac18_identical_balance_sheets_give_zero_changes() {
     let mut input = company();
-    let earlier = input["years"][0]["statutory"]["balance_sheet"].clone();
+    let mut earlier = input["years"][0]["statutory"]["balance_sheet"].clone();
+    // The equity of 2023 with the profit of the 2024 income statement in A.IX.
+    earlier["equity"]["profit_or_loss_for_the_year"] = json!("260000");
+    earlier["equity"]["other_reserves"] = json!("400000");
     input["years"][1]["statutory"]["balance_sheet"] = earlier;
     input["movements"] = json!([]);
     let out = run(&input);
@@ -823,15 +833,15 @@ fn ac18_no_golden_result_is_not_defined() {
 /// One change of the income statement of 2024.
 type Setter<'a> = dyn Fn(&mut serde_json::Map<String, Value>) + 'a;
 
-/// AC19 (R26): C17-bis given and not zero, and derived from its parts and not zero, give the
+/// AC19 (R26), on the 2025 income statement of the three-year company: C17-bis given and not zero, and derived from its parts and not zero, give the
 /// warning once; given as zero, derived as zero, and neither given nor derivable give none; the
 /// limitation is stated in all five cases. The income statement stays consistent: a C17-bis of
 /// 1000 raises the profit before tax to 329000 and the taxes to 69000.
 #[test]
 fn ac19_the_exchange_warning() {
     let with = |set: &Setter<'_>| {
-        let mut input = company();
-        let inc = input["years"][1]["statutory"]["income_statement"]
+        let mut input = golden("three-years");
+        let inc = input["years"][2]["statutory"]["income_statement"]
             .as_object_mut()
             .unwrap();
         set(inc);
@@ -878,7 +888,7 @@ fn ac19_the_exchange_warning() {
         let out = with(set);
         let found = warnings(&out)
             .iter()
-            .filter(|(c, p)| c == "FM-W027" && p == "/value/pairs/0")
+            .filter(|(c, p)| c == "FM-W027" && p == "/value/pairs/1")
             .count();
         assert_eq!(found, *count, "case {n}");
         assert!(
@@ -892,40 +902,22 @@ fn ac19_the_exchange_warning() {
 
 // ---------------------------------------------------------------- AC20
 
-/// AC20 (R19; Open question 23): a negative depreciation and amortisation as reorganised, and
-/// a negative interest expense, give the free cash flow lines and both free cash flows null with
-/// `not_applicable`; the statement is complete and nothing is refused. The income statements
-/// stay consistent: B10 a, b of −20000 lowers the costs by 170000 (profit before tax 498000,
-/// taxes 238000); C17 of −5000 raises the profit before tax to 373000 (taxes 113000).
+/// AC20 (R19; Open question 23): `statements.reorganise` refuses a negative depreciation and
+/// amortisation and a negative C17 in both forms (`FM-E001`, sign), so no input reaches the
+/// free cash flow lines with either negative; the rule of R19 is tested on the lines themselves
+/// in the unit tests of `statements/cash_flows.rs`. Here: the refusal comes from the reading of
+/// the year, as in `statements.reorganise`.
 #[test]
-fn ac20_negative_lines_of_the_free_cash_flows() {
-    let mut da = company();
-    let inc = &mut da["years"][1]["statutory"]["income_statement"];
-    inc["depreciation_and_write_downs"]["depreciation_and_amortisation"] = json!("-20000");
-    inc["depreciation_and_write_downs"]["total"] = json!("-6000");
-    inc["profit_before_tax"] = json!("498000");
-    inc["income_taxes"] = json!("238000");
-    let mut interest = company();
-    let inc = &mut interest["years"][1]["statutory"]["income_statement"];
-    inc["interest_and_other_financial_charges"] = json!("-5000");
-    inc["profit_before_tax"] = json!("373000");
-    inc["income_taxes"] = json!("113000");
-    for (input, what) in [(da, "depreciation"), (interest, "interest")] {
-        let out = run(&input);
-        let pair = &out["value"]["pairs"][0];
-        for key in [
-            "free_cash_flow_lines",
-            "free_cash_flow_to_firm",
-            "free_cash_flow_to_equity",
-        ] {
-            assert!(pair[key].is_null(), "{what} {key}");
-            let e = not_computed(&out, &format!("/value/pairs/0/{key}"));
-            assert_eq!(e["reason_code"], "not_applicable", "{what} {key}");
-            assert!(e["reason"].as_str().unwrap().contains("negative"), "{e}");
-            assert!(e["missing_any_of"].as_array().unwrap().is_empty());
-        }
-        assert!(!pair["operating_activities"]["total"].is_null(), "{what}");
-        assert_identity(&out);
+fn ac20_negative_lines_are_refused_by_the_reorganisation() {
+    for field in [
+        "depreciation_and_amortisation",
+        "interest_and_other_financial_charges",
+    ] {
+        let mut input = golden("reclassified-totals");
+        input["years"][1]["reclassified"]["income_statement"][field] = json!("-5000");
+        let e = refused(&input);
+        assert_eq!(e["code"], "FM-E001", "{field}");
+        assert_eq!(e["reason"], "sign", "{field}");
     }
 }
 
@@ -994,6 +986,9 @@ fn ac22_intercompany_financing_is_financing() {
         json!({"counterparty": "parents", "maturity": "within_one_year"}),
     ));
     input["years"][1]["statutory"]["balance_sheet"]["payables"]["to_parents"] = json!("40000");
+    let m = input["movements"][0].as_object_mut().unwrap();
+    m.remove("loans_raised");
+    m.remove("loans_repaid");
     let out = run(&input);
     assert_eq!(
         line(&out, "financing_activities", "change_in_financial_debt"),

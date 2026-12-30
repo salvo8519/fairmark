@@ -20,7 +20,8 @@ fn dec(v: &Value) -> Option<Decimal> {
     v.as_str().map(|s| Decimal::from_str(s).unwrap())
 }
 
-/// A statutory year with every balance sheet aggregate given and an income statement of zeros.
+/// A statutory year with every balance sheet aggregate given and every income statement item
+/// zero.
 fn year(date: &str, tangible: &str, c3: &str, cash: &str, debt: &str, equity: &str) -> Value {
     json!({
         "label": &date[..4],
@@ -45,12 +46,20 @@ fn year(date: &str, tangible: &str, c3: &str, cash: &str, debt: &str, equity: &s
                 "accruals_and_deferred_income": {"total": "0"}
             },
             "income_statement": {
+                "revenue": "0", "change_in_product_inventories": "0",
+                "own_work_capitalised": "0", "other_revenue_and_income": "0",
+                "purchases": "0", "services": "0", "use_of_third_party_assets": "0",
+                "personnel_costs": "0",
                 "depreciation_and_write_downs": {"depreciation_and_amortisation": "0",
                     "write_downs_of_fixed_assets": "0", "write_downs_of_receivables": "0"},
+                "change_in_raw_material_inventories": "0", "provisions_for_risks": "0",
+                "other_provisions": "0", "other_operating_expenses": "0",
                 "income_from_equity_investments": "0",
                 "other_financial_income": "0",
                 "interest_and_other_financial_charges": "0",
-                "value_adjustments_of_financial_assets": "0",
+                "exchange_gains_and_losses": "0",
+                "revaluations_of_financial_assets": "0",
+                "write_downs_of_financial_assets": "0",
                 "income_taxes": "0",
                 "profit_or_loss_for_the_year": "0"
             }
