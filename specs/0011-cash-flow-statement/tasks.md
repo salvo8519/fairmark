@@ -12,7 +12,7 @@ full `just check` is the condition of T14. Commits cite the requirement ids, for
 Tier of the pull request: Substantial (a new method and its contract).
 
 ## Before the work
-- [ ] T0 The spec is `Approved` and pull request #570 (issue #561) is merged (Open question
+- [x] T0 The spec is `Approved` and pull request #570 (issue #561) is merged (Open question
       25). Done: the status line of `spec.md` says so and `statements.reorganise` is at
       version 6 on `main`.
 
