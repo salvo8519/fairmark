@@ -9,7 +9,7 @@ use super::{
     check_growth_cap, checked, domain, on, rate_convention, Checked, GrowthCapCheck, NOT_DISCOUNTED,
 };
 use crate::error::{self, FairmarkError, Result};
-use crate::explain::Explain;
+use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{
     check_growth, check_rate, periods_guidance, periods_in_range, periods_message, MAX_PERIODS,
 };
@@ -43,6 +43,37 @@ pub struct LimitedHorizonInput {
     /// absent. A growth above the cap is reported, not refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub growth_cap: Option<Decimal>,
+}
+
+/// The growth of the flow when none is given: 0, a constant flow.
+const DEFAULT_GROWTH: Decimal = Decimal::ZERO;
+/// The residual value at N + n when none is given: 0, nothing is left at the end.
+const DEFAULT_RESIDUAL_VALUE: Decimal = Decimal::ZERO;
+
+/// The growth and the residual value not given, below `at` (the root of the terms), reported
+/// and not written into the input (issue #604). Shared with `tv.compare`.
+pub(crate) fn defaults(
+    growth: &Option<Decimal>,
+    residual_value: &Option<Decimal>,
+    at: &str,
+) -> Vec<DefaultApplied> {
+    [
+        DefaultApplied::decimal_when_absent(
+            growth,
+            &format!("{at}/growth"),
+            DEFAULT_GROWTH,
+            "constant flow: the flow does not grow unless a growth is given",
+        ),
+        DefaultApplied::decimal_when_absent(
+            residual_value,
+            &format!("{at}/residual_value"),
+            DEFAULT_RESIDUAL_VALUE,
+            "no residual value: nothing is left at the end of the horizon unless a value is given",
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// The terms of `tv.limited_horizon` inside `tv.compare`: the rate and the growth cap are
@@ -112,7 +143,7 @@ pub(crate) fn check(input: &LimitedHorizonInput) -> Checked {
     if let Err(e) = check_rate(r, "rate") {
         errors.push(on("rate")(e));
     }
-    if let Err(e) = check_growth(input.growth.unwrap_or_default(), "growth") {
+    if let Err(e) = check_growth(input.growth.unwrap_or(DEFAULT_GROWTH), "growth") {
         errors.push(on("growth")(e));
     }
     checked(errors)
@@ -148,7 +179,7 @@ fn size_inputs(input: &LimitedHorizonInput, flows: bool, residual: bool) -> Vec<
 pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOutput, Explain)> {
     check(input).map_err(super::into_error)?;
     let (cf, r, n) = (input.flow, input.rate, input.periods);
-    let g = input.growth.unwrap_or_default();
+    let g = input.growth.unwrap_or(DEFAULT_GROWTH);
     let beyond = |flows: bool, residual: bool| {
         move |e: FairmarkError| match e {
             FairmarkError::Overflow(_) => {
@@ -168,15 +199,18 @@ pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOut
         "flows at the end of periods N + 1 to N + {n} ({n} periods, explicit), then the \
         residual value"
     ));
-    ex.convention(match input.growth {
-        Some(g) => format!("flow grows by {g} per period (given)", g = text(g)),
-        None => "flow grows by 0 per period (default: constant flow)".to_owned(),
-    });
-    let rv = input.residual_value.unwrap_or_default();
-    ex.convention(match input.residual_value {
-        Some(rv) => format!("residual value at N + {n}: {rv} (given)", rv = text(rv)),
-        None => format!("residual value at N + {n}: 0 (default)"),
-    });
+    // A growth or a residual value not given is reported once, by the shared "default:"
+    // convention (issue #604).
+    if let Some(g) = input.growth {
+        ex.convention(format!("flow grows by {g} per period (given)", g = text(g)));
+    }
+    let rv = input.residual_value.unwrap_or(DEFAULT_RESIDUAL_VALUE);
+    if let Some(rv) = input.residual_value {
+        ex.convention(format!(
+            "residual value at N + {n}: {rv} (given)",
+            rv = text(rv)
+        ));
+    }
     rate_convention(&mut ex, r);
     ex.steps.extend(factor_steps);
     let flows = annuity_present_value(cf, r, g, n, AnnuityTiming::Ordinary)?
@@ -232,12 +266,18 @@ impl Method for LimitedHorizon {
     type Input = LimitedHorizonInput;
     type Output = LimitedHorizonOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check(input).map_err(super::into_error)
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         limited_horizon(input)
+    }
+
+    /// The growth and the residual value not given: reported, not written into the input
+    /// (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        defaults(&input.growth, &input.residual_value, "")
     }
 }
 

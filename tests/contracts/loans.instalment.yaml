@@ -36,7 +36,7 @@ conventions:
   - 'payment frequency: monthly'
   - 'periodic rate: 0.0066666666666666666666666667'
   - 'rounding: none'
-  - 'balloon amount: 0 (default)'
+  - 'default: `/balloon_amount` not given'
 - input:
     principal: '1'
     periodic_rate: '0'

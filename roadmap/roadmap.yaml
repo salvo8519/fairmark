@@ -345,6 +345,7 @@ milestones:
           - { issue: 580, title: "Loan schedules in two named regimes, contractual and analytical, with exact identities", spec: "0009", status: open }
           - { issue: 582, title: "One sign notation in every explain step: a negative operand in parentheses", status: open }
           - { issue: 600, title: "Timeline and series methods pass their audit and review: error reports and spec wording", spec: "0010", status: done }
+          - { issue: 604, title: "Every documented default the engine fills is listed in meta.defaults_applied", status: open }
       - title: "Release readiness for v0.1"
         labels: []
         tasks:

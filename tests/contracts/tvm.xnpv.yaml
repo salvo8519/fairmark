@@ -22,7 +22,8 @@ conventions:
   - Actual/365 (Fixed)
   - (default, ECMA-376)
   - annual compounding
-  - earliest flow date (default
+  - 'default: `/valuation_date` not given, set to'
+  - the earliest flow date
 - input:
     rate: '0.1'
     day_count: act_360

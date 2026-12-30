@@ -18,9 +18,17 @@ use serde_json::{json, Value};
 mod common;
 
 /// The outcome of `run` in the shape of [`direct`]: the value and explain, or the error report.
+/// The conventions of the defaults applied ("default: ...") are left out: `Method::run_typed`
+/// puts them first, around the calculation that a direct call runs alone (issue #604).
 fn outcome(method: &str, input: &Value) -> Value {
     match run(method, &input.to_string()) {
-        Ok(out) => json!({"value": out["value"], "explain": out["explain"]}),
+        Ok(out) => {
+            let mut explain = out["explain"].clone();
+            if let Some(conventions) = explain["conventions"].as_array_mut() {
+                conventions.retain(|c| !c.as_str().is_some_and(|c| c.starts_with("default: ")));
+            }
+            json!({"value": out["value"], "explain": explain})
+        }
         Err(e) => json!({"error": serde_json::to_value(e.to_report()).unwrap()}),
     }
 }

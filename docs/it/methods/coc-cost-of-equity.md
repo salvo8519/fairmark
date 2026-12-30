@@ -1,6 +1,6 @@
 ---
 source: methods/coc-cost-of-equity.md
-source_hash: b40ac2b20d60
+source_hash: 95c726acb390
 ---
 # Costo del capitale proprio (`coc.cost_of_equity`)
 
@@ -90,7 +90,8 @@ r = fm.coc.cost_of_equity(
 )
 # 0.035 + 1.1 × 0.055 + 0.02 × 0.5 + 0.02 + 0.01
 assert r.cost_of_equity == Decimal("0.1355")
-print(r.conventions[-1])  # specific risk premium justification: Dependence on two ...
+print(next(c for c in r.conventions if c.startswith("specific risk premium justification")))
+# specific risk premium justification: Dependence on two customers for 60% of revenue
 
 relevered = fm.coc.cost_of_equity(
     "0.03",
@@ -127,6 +128,10 @@ assert (
 | `size_premium` | Premio dimensionale, frazione decimale annua | `0` |
 | `specific_risk_premium` | Premio per il rischio specifico della società, frazione decimale annua | `0` |
 | `specific_risk_justification` | Motivazione scritta del premio per il rischio specifico; obbligatoria quando il premio è diverso da zero, rifiutata quando il premio manca o è zero | nessuno |
+
+Un valore predefinito applicato a un campo non fornito è elencato in `meta.defaults_applied` e
+riportato per primo in `explain.conventions` (si veda
+[tracciabilità del calcolo](../concepts/audit-trail.md)).
 
 ## Output
 

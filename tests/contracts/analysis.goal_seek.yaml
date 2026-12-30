@@ -35,8 +35,10 @@ conventions:
   - inner method tvm.npv version 5
   - Brent's method
   - bracket [0, 1] given by the caller; no automatic search
-  - "stop when |output − target| ≤ 0.000000001 (absolute, in output units), the default"
-  - at most 100 iterations after the two bracket ends, the default
+  - "stop when |output − target| ≤ 0.000000001 (absolute, in output units)"
+  - 'default: `/tolerance` not given'
+  - at most 100 iterations after the two bracket ends
+  - 'default: `/max_iterations` not given'
   - the variable is written into the inner input as a decimal string
   - "evaluation order: low end, high end, then one evaluation per iteration"
   - if the output meets the tolerance at both bracket ends, low is returned

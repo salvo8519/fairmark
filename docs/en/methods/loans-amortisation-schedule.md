@@ -225,8 +225,8 @@ The rate forms are described in [`loans.instalment`](loans-instalment.md).
 | Rate form | (a) annual rate with compounding and payment frequency, or (b) periodic rate | exactly one, required |
 | Timing | in arrears: instalment $k$ at time $k$ | required, `ordinary` only |
 | Amortisation type | `french`, `fixed_amortisation_schedule`, `bullet` | required |
-| Principal grace period | 0 to $n - 1$ interest-only periods | 0, reported as default |
-| Balloon amount | $0 \le B < P$, repaid with the last instalment | 0, reported as default |
+| Principal grace period | 0 to $n - 1$ interest-only periods | 0, listed in `meta.defaults_applied` |
+| Balloon amount | $0 \le B < P$, repaid with the last instalment | 0, listed in `meta.defaults_applied` |
 | Rounding | none, or 0 to 6 decimal places with `half_up` or `half_even`, on the instalment (`french`) or the principal portion (`fixed_amortisation_schedule`) | none |
 | Rounding applies to | `constant_amount` (the amount above only) or `every_amount` (also the interest portion of each period; the last instalment absorbs the residual) | `constant_amount` when `rounding` is given, reported as default |
 | Interest of a period | periodic rate × opening balance (compound interest); not rounded, or with `every_amount` rounded once from the exact product (the exact quotient $r / m$ in form (a) when the compounding equals the payment frequency) | fixed, reported |

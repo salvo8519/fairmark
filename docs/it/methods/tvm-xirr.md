@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xirr.md
-source_hash: 6f44d6157f8c
+source_hash: 9cf8f21fd3b2
 ---
 # Tasso interno di rendimento di flussi datati (`tvm.xirr`)
 
@@ -117,6 +117,10 @@ $s = 1$ l'unicità del tasso è dimostrata.
 | `day_count` | `act_365_fixed`, `act_360`, `act_act_isda`, `thirty_360` oppure `thirty_e_360` | `act_365_fixed` |
 | `compounding` | Capitalizzazione del tasso restituito: `annual`, `semi_annual`, `four_monthly` (3 all'anno), `quarterly`, `bimonthly` (ogni due mesi, 6 all'anno), `monthly` oppure `continuous` | `annual` |
 | `guess` | Punto di partenza del metodo di Newton, frazione decimale annua nella capitalizzazione del risultato, maggiore di $-m$, con $m$ il numero di periodi di capitalizzazione all'anno (−1 annuale, −2 semestrale, −3 quadrimestrale, −4 trimestrale, −6 ogni due mesi, −12 mensile; nessun limite con la capitalizzazione continua) | `0.10` |
+
+Un valore predefinito applicato a un campo non fornito è elencato in `meta.defaults_applied` e
+riportato per primo in `explain.conventions` (si veda
+[tracciabilità del calcolo](../concepts/audit-trail.md)).
 
 ## Output
 

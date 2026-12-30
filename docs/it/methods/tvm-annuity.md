@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-annuity.md
-source_hash: 499ac8207ebe
+source_hash: 4401cebde693
 ---
 # Rendita (`tvm.annuity`)
 
@@ -69,7 +69,9 @@ growing = fm.tvm.annuity(1000, "0.08", 20, timing="ordinary", growth="0.03")
 assert abs(ordinary.present_value - Decimal("7721.73492918481251282906")) < Decimal("1e-15")
 assert abs(due.present_value - Decimal("8107.82167564405313847052")) < Decimal("1e-15")
 assert abs(growing.present_value - Decimal("12250.04144458699209117333")) < Decimal("1e-15")
-print(ordinary.conventions[1])  # payment grows by 0 per period (default: level payments)
+print(ordinary.conventions[0])
+# default: `/growth` not given, set to "0": level payments: the payment does not grow unless
+# a growth is given
 
 # Caso limite tasso = crescita: n P / (1 + r).
 limit = fm.tvm.annuity(1000, "0.06", 15, timing="ordinary", growth="0.06")
@@ -99,7 +101,7 @@ assert round(limit.present_value, 20) == Decimal("14150.94339622641509433962")
 | Convenzione | Opzioni | Default |
 | --- | --- | --- |
 | Collocazione temporale | posticipata, anticipata | nessuno: deve essere scelta |
-| Crescita | qualsiasi tasso superiore a −100% | 0, riportato come default |
+| Crescita | qualsiasi tasso superiore a −100% | 0, elencato in `meta.defaults_applied` |
 | Tasso uguale alla crescita | limite $n / (1 + r)$, mostrato come passaggio separato | applicato quando $r = g$ |
 | Data del valore futuro | $t = n$ per entrambe le collocazioni | fissa |
 

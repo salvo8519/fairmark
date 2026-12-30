@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: ea2f15c04fbf
+source_hash: 04ecdfa3c833
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -235,8 +235,8 @@ Le forme del tasso sono descritte in [`loans.instalment`](loans-instalment.md).
 | Forma del tasso | (a) tasso annuo con capitalizzazione e periodicità della rata, oppure (b) tasso periodico | esattamente una, obbligatoria |
 | Momento di pagamento | rata posticipata: rata $k$ al tempo $k$ | obbligatorio, solo `ordinary` |
 | Tipo di ammortamento | `french`, `fixed_amortisation_schedule`, `bullet` | obbligatorio |
-| Preammortamento | da 0 a $n - 1$ periodi di soli interessi | 0, riportato come default |
-| Balloon | $0 \le B < P$, rimborsato con l'ultima rata | 0, riportato come default |
+| Preammortamento | da 0 a $n - 1$ periodi di soli interessi | 0, elencato in `meta.defaults_applied` |
+| Balloon | $0 \le B < P$, rimborsato con l'ultima rata | 0, elencato in `meta.defaults_applied` |
 | Arrotondamento | nessuno, oppure da 0 a 6 decimali con `half_up` o `half_even`, sulla rata (`french`) o sulla quota capitale (`fixed_amortisation_schedule`) | nessuno |
 | Arrotondamento applicato a | `constant_amount` (solo l'importo sopra) o `every_amount` (anche la quota interessi di ogni periodo; l'ultima rata assorbe il residuo) | `constant_amount` quando `rounding` è fornito, riportato come default |
 | Interessi di un periodo | tasso periodico × debito residuo iniziale (regime di interesse composto); non arrotondati, oppure con `every_amount` arrotondati una sola volta dal prodotto esatto (il quoziente esatto $r / m$ nella forma (a) quando la capitalizzazione coincide con la periodicità della rata) | fissa, riportata |

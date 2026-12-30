@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-xnpv.md
-source_hash: c2f966b28f1f
+source_hash: f6ccb2ece7f0
 ---
 # Valore attuale netto di flussi datati (`tvm.xnpv`)
 
@@ -74,7 +74,8 @@ r = fm.tvm.xnpv("0.09", flows)
 assert round(r.xnpv, 2) == Decimal("2086.65")
 assert abs(r.xnpv - Decimal("2086.64760203153662166361")) < Decimal("1e-15")
 print(r.valuation_date)  # 2008-01-01, la data del primo flusso
-print(r.conventions[0])  # day count: Actual/365 (Fixed), ... (default, ECMA-376)
+print([d["pointer"] for d in r.defaults_applied])
+# ['/valuation_date', '/day_count', '/compounding']
 
 # Gli stessi flussi valutati sei mesi prima.
 early = fm.tvm.xnpv("0.09", flows, valuation_date="2007-07-01")
@@ -93,6 +94,10 @@ qualsiasi ordine.
 | `valuation_date` | Data alla quale è calcolato il valore; nessun flusso può precederla | data del primo flusso |
 | `day_count` | `act_365_fixed`, `act_360`, `act_act_isda`, `thirty_360` oppure `thirty_e_360` | `act_365_fixed` |
 | `compounding` | `annual`, `semi_annual`, `four_monthly` (3 all'anno), `quarterly`, `bimonthly` (ogni due mesi, 6 all'anno), `monthly` oppure `continuous` | `annual` |
+
+Un valore predefinito applicato a un campo non fornito è elencato in `meta.defaults_applied` e
+riportato per primo in `explain.conventions` (si veda
+[tracciabilità del calcolo](../concepts/audit-trail.md)).
 
 ## Output
 

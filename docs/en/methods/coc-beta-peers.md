@@ -158,6 +158,9 @@ assert sector.unlevered_betas is None
 | `prescribed_reference` | The rule or contract clause that fixes the structure; required with `prescribed`, refused with any other reference | none |
 | `debt_definition` | `gross` or `net`, the same for the comparables, the target and the bridge to equity | required |
 
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
+
 A field of the other procedure is refused (`FM-E001`, reason `requires`), never ignored. The
 declarations are those of [`coc.wacc`](coc-wacc.md#declared-capital-structure); they change no
 number.

@@ -106,6 +106,9 @@ further rates in pairs cannot be excluded. With $s = 1$ the rate is proven uniqu
 | `compounding` | Compounding of the returned rate: `annual`, `semi_annual`, `four_monthly` (3 a year), `quarterly`, `bimonthly` (every two months, 6 a year), `monthly` or `continuous` | `annual` |
 | `guess` | Starting point for Newton's method, annual decimal fraction in the compounding of the result, greater than $-m$, with $m$ the compounding periods a year (−1 annual, −2 semi-annual, −3 four-monthly, −4 quarterly, −6 bimonthly, −12 monthly; no bound for continuous) | `0.10` |
 
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
+
 ## Outputs
 
 | Field | Meaning |

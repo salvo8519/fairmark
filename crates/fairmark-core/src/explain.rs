@@ -145,6 +145,37 @@ impl DefaultApplied {
         }
     }
 
+    /// The documented default of the optional field at `pointer` when `given` is `None`, `None`
+    /// when the field is given (ADR 0014 G3, issue #604). For a default that the field's
+    /// description states, the schema having no `default` keyword: the method computes with
+    /// `value`, the input is left as given, so `meta.input_hash` does not change. `value` is
+    /// written as it would be in the input (a decimal as its text, an enumeration as its name).
+    pub(crate) fn when_absent<T, V: Serialize>(
+        given: &Option<T>,
+        pointer: &str,
+        value: &V,
+        reason: &str,
+    ) -> Option<Self> {
+        given.is_none().then(|| {
+            Self::new(
+                pointer,
+                serde_json::to_value(value).unwrap_or_default(),
+                reason,
+            )
+        })
+    }
+
+    /// [`DefaultApplied::when_absent`] for a decimal field: `value` is written as its canonical
+    /// text, as a decimal is written in the input.
+    pub(crate) fn decimal_when_absent(
+        given: &Option<Decimal>,
+        pointer: &str,
+        value: Decimal,
+        reason: &str,
+    ) -> Option<Self> {
+        Self::when_absent(given, pointer, &crate::num::text(value).to_string(), reason)
+    }
+
     /// True for a field filled in because it was not given; false for the default destination
     /// of an item that was given.
     pub fn is_field(&self) -> bool {

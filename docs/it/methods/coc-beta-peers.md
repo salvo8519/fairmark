@@ -1,6 +1,6 @@
 ---
 source: methods/coc-beta-peers.md
-source_hash: b2de00c3b523
+source_hash: 3fae990e618c
 ---
 # Beta da società comparabili (`coc.beta_peers`)
 
@@ -166,6 +166,10 @@ assert sector.unlevered_betas is None
 | `capital_structure_reference` | La struttura che `target_debt_to_equity` descrive: `current`, `target`, `industry`, `planned_by_buyer`, `implied_by_valuation` o `prescribed` | obbligatorio |
 | `prescribed_reference` | La norma o la clausola contrattuale che fissa la struttura; obbligatoria con `prescribed`, rifiutata con ogni altro riferimento | nessuno |
 | `debt_definition` | `gross` o `net`, la stessa per le comparabili, la società e il passaggio all'equity value | obbligatorio |
+
+Un valore predefinito applicato a un campo non fornito è elencato in `meta.defaults_applied` e
+riportato per primo in `explain.conventions` (si veda
+[tracciabilità del calcolo](../concepts/audit-trail.md)).
 
 Un campo dell'altra procedura è rifiutato (`FM-E001`, motivo `requires`), mai ignorato. Le
 dichiarazioni sono quelle di [`coc.wacc`](coc-wacc.md#struttura-finanziaria-dichiarata); non

@@ -67,7 +67,7 @@ r = fm.coc.beta_relever(
     **declared,
 )
 assert r.beta == Decimal("1.104")
-assert "debt beta 0 (default: risk-free debt)" in r.conventions
+assert [d["pointer"] for d in r.defaults_applied] == ["/debt_beta"]
 
 # Harris-Pringle with a debt beta of 0.2: 0.8 + (0.8 − 0.2) × 0.5
 hp = fm.coc.beta_relever(
@@ -109,6 +109,9 @@ assert u.beta == Decimal("0.8586206896551724137931034483")
 | `capital_structure_reference` | `current`, `target`, `industry`, `planned_by_buyer`, `implied_by_valuation` or `prescribed`: the structure `debt_to_equity` describes, in both directions | required |
 | `prescribed_reference` | The rule or contract clause that fixes the structure; required with `prescribed`, refused with any other reference | none |
 | `debt_definition` | `gross` or `net`: the same definition as the debt subtracted in the bridge to equity | required |
+
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
 
 The tax rate is the one the analyst considers deductible for the tax shield; the engine applies
 no tax-specific logic (for Italian companies, whether IRAP is included is decided in the rate

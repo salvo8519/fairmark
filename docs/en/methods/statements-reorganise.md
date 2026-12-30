@@ -853,7 +853,8 @@ is not checked, but a sum already larger than the loans' is refused (`FM-E026`).
 
 ## Adjustments
 
-Each adjustment is one entry per year it applies to, with `kind`, `date` (the date of that
+Each adjustment is one entry per year it applies to, with `kind` (which selects the adjustment
+and the fields it takes; the input schema describes each value), `date` (the date of that
 year), `label` and `reason` (not blank, repeated in the entry of each year), the fields of its
 kind and `amount`. A year with no entry has no such adjustment. `kind`, `label` and `date`
 identify an entry: two entries with the same three are `FM-E001` `duplicate`, and a `date`

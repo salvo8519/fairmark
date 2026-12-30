@@ -1502,7 +1502,7 @@ impl Method for Xmirr {
             defaults.push(DefaultApplied::new(
                 DAY_COUNT,
                 serde_json::to_value(DEFAULT_DAY_COUNT).unwrap_or_default(),
-                "the day count of ECMA-376 XNPV and XIRR, as tvm.xnpv and tvm.xirr",
+                crate::tvm::DAY_COUNT_REASON,
             ));
         }
         if input.compounding.is_none() {
@@ -1510,7 +1510,7 @@ impl Method for Xmirr {
             defaults.push(DefaultApplied::new(
                 COMPOUNDING,
                 serde_json::to_value(DEFAULT_COMPOUNDING).unwrap_or_default(),
-                "effective annual rates, as ECMA-376 XNPV and XIRR, tvm.xnpv and tvm.xirr",
+                crate::tvm::COMPOUNDING_REASON,
             ));
         }
         defaults

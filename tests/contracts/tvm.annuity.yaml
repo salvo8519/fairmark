@@ -21,4 +21,4 @@ conventions:
     timing: due
   expect:
   - annuity due
-  - grows by 0 per period (default
+  - 'default: `/growth` not given'

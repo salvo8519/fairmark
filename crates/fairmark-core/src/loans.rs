@@ -576,9 +576,24 @@ fn check_principal(principal: Decimal) -> Result<()> {
     Ok(())
 }
 
+/// The balloon amount when none is given: 0, the loan is fully amortised.
+const DEFAULT_BALLOON: Decimal = Decimal::ZERO;
+/// The principal grace periods when none are given: 0, principal repaid from the first period.
+const DEFAULT_GRACE_PERIODS: u32 = 0;
+
+/// The balloon amount not given, reported and not written into the input (issue #604).
+fn balloon_default(given: &Option<Decimal>) -> Option<DefaultApplied> {
+    DefaultApplied::decimal_when_absent(
+        given,
+        "/balloon_amount",
+        DEFAULT_BALLOON,
+        "no balloon: the instalments repay the whole principal",
+    )
+}
+
 /// The balloon amount with its convention; `FM-E020` outside 0 ≤ B < P (R7, R17).
 fn balloon(principal: Decimal, balloon: Option<Decimal>, ex: &mut Explain) -> Result<Decimal> {
-    let b = balloon.unwrap_or_default();
+    let b = balloon.unwrap_or(DEFAULT_BALLOON);
     if b < Decimal::ZERO || b >= principal {
         return Err(FairmarkError::BalloonOutOfRange(format!(
             "`balloon_amount` must be at least 0 and below `principal` ({principal}); got {b}",
@@ -588,13 +603,13 @@ fn balloon(principal: Decimal, balloon: Option<Decimal>, ex: &mut Explain) -> Re
         .at("/balloon_amount", Reason::Range)
         .between(["/balloon_amount", "/principal"]));
     }
-    ex.convention(match balloon {
-        Some(v) => format!(
+    // Not given: reported once, by the shared "default:" convention (issue #604).
+    if let Some(v) = balloon {
+        ex.convention(format!(
             "balloon amount: {v} (given), paid with the last instalment",
             v = text(v)
-        ),
-        None => "balloon amount: 0 (default)".to_owned(),
-    });
+        ));
+    }
     Ok(b)
 }
 
@@ -1938,7 +1953,9 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
         }
     }
     let n = input.number_of_instalments;
-    let g = input.principal_grace_periods.unwrap_or_default();
+    let g = input
+        .principal_grace_periods
+        .unwrap_or(DEFAULT_GRACE_PERIODS);
     if g >= n && instalments_valid && !grace_checked {
         found.push(
             FairmarkError::GracePeriodOutOfRange(format!(
@@ -2053,7 +2070,9 @@ fn schedule(
     check_amortisation_schedule(input)?;
     let kind = input.amortisation_type;
     let (p, n) = (input.principal, input.number_of_instalments);
-    let g = input.principal_grace_periods.unwrap_or_default();
+    let g = input
+        .principal_grace_periods
+        .unwrap_or(DEFAULT_GRACE_PERIODS);
     let every = input.rounding.filter(ScheduleRounding::every_amount);
     let mut ex = Explain::new(if every.is_some() {
         "interest_k = round(i × opening balance_k), rounded once from the exact product; \
@@ -2089,10 +2108,12 @@ fn schedule(
         balloon(p, input.balloon_amount, &mut ex)?
     };
     if kind != AmortisationType::Bullet {
-        ex.convention(match input.principal_grace_periods {
-            Some(v) => format!("principal grace periods: {v} (given), interest only"),
-            None => "principal grace periods: 0 (default)".to_owned(),
-        });
+        // Not given: reported once, by the shared "default:" convention (issue #604).
+        if let Some(v) = input.principal_grace_periods {
+            ex.convention(format!(
+                "principal grace periods: {v} (given), interest only"
+            ));
+        }
     }
     let interest = match every {
         Some(r) => {
@@ -2938,6 +2959,11 @@ impl Method for Instalment {
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         instalment(input)
     }
+
+    /// The balloon amount not given: reported, not written into the input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        balloon_default(&input.balloon_amount).into_iter().collect()
+    }
 }
 
 /// `loans.amortisation_schedule`: see the methodology page.
@@ -2966,22 +2992,34 @@ impl Method for AmortisationSchedule {
         amortisation_schedule(input)
     }
 
-    /// `rounding.applies_to` not given with `rounding`: `constant_amount`, the behaviour of
-    /// version 3 (R23). Nothing is filled in without `rounding`.
+    /// The grace periods and the balloon amount not given, except with `bullet`, which takes
+    /// neither: reported, not written into the input (issue #604). `rounding.applies_to` not
+    /// given with `rounding`: `constant_amount`, the behaviour of version 3 (R23), filled in.
+    /// Nothing is filled in without `rounding`.
     fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
-        match &mut input.rounding {
-            Some(r) if r.applies_to.is_none() => {
+        let mut defaults = Vec::new();
+        if input.amortisation_type != AmortisationType::Bullet {
+            defaults.extend(DefaultApplied::when_absent(
+                &input.principal_grace_periods,
+                "/principal_grace_periods",
+                &DEFAULT_GRACE_PERIODS,
+                "no grace period: principal is repaid from the first period",
+            ));
+            defaults.extend(balloon_default(&input.balloon_amount));
+        }
+        if let Some(r) = &mut input.rounding {
+            if r.applies_to.is_none() {
                 r.applies_to = default_applies_to();
-                vec![DefaultApplied::new(
+                defaults.push(DefaultApplied::new(
                     APPLIES_TO,
                     serde_json::json!(RoundingAppliesTo::ConstantAmount.name()),
                     "the behaviour of loans.amortisation_schedule version 3: only the amount the \
                      schedule type keeps constant is rounded, interest portions are not \
                      (SPEC-0009 R19, R23)",
-                )]
+                ));
             }
-            _ => Vec::new(),
         }
+        defaults
     }
 
     /// Under `every_amount` the principal and the balloon amount hold at most `decimal_places`
@@ -3422,10 +3460,12 @@ mod tests {
             "periodic rate: 0.005",
             "rounding: none (default); the instalment is computed with 28 to 29 significant \
              digits, not rounded",
-            "balloon amount: 0 (default)",
         ] {
             assert!(all.contains(text), "missing '{text}' in {all}");
         }
+        // A balloon amount not given is reported by the shared "default:" convention, which
+        // `Method::run_typed` adds (issue #604), not by the calculation.
+        assert!(!all.contains("balloon amount: 0"), "{all}");
         assert!(ex.steps.iter().any(|s| s.label == "Periodic rate"));
     }
 

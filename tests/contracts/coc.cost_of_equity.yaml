@@ -27,8 +27,8 @@ conventions:
   expect:
   - annual effective
   - levered beta 1 (given)
-  - size premium 0 (default)
-  - country exposure (lambda) 1 (default)
+  - 'default: `/size_premium` not given'
+  - 'default: `/country_exposure` not given'
 - input:
     risk_free_rate: '0.03'
     equity_risk_premium: '0.05'

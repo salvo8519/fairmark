@@ -60,6 +60,7 @@
             },
             "kind": {
               "const": "non_operating_asset",
+              "description": "The kind of adjustment, required: `non_operating_asset` selects this adjustment (B.I, B.II, C.II or C.III to non-operating assets) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -106,6 +107,7 @@
             },
             "kind": {
               "const": "financial_receivable",
+              "description": "The kind of adjustment, required: `financial_receivable` selects this adjustment (C.II to the net financial position (other financial asset)) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -156,6 +158,7 @@
             },
             "kind": {
               "const": "operating_cash",
+              "description": "The kind of adjustment, required: `operating_cash` selects this adjustment (Cash of the net financial position to operating working capital) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -201,6 +204,7 @@
             },
             "kind": {
               "const": "accrued_interest",
+              "description": "The kind of adjustment, required: `accrued_interest` selects this adjustment (E to the net financial position (other financial liability)) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -246,6 +250,7 @@
             },
             "kind": {
               "const": "tax_instalments",
+              "description": "The kind of adjustment, required: `tax_instalments` selects this adjustment (Payables D to debt-like items) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -296,6 +301,7 @@
             },
             "kind": {
               "const": "non_current_trade_payables",
+              "description": "The kind of adjustment, required: `non_current_trade_payables` selects this adjustment (Payables D to the net financial position (other financial liability)) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -355,6 +361,7 @@
             },
             "kind": {
               "const": "debt_like_provision",
+              "description": "The kind of adjustment, required: `debt_like_provision` selects this adjustment (Provisions B or C to debt-like items) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -401,6 +408,7 @@
             },
             "kind": {
               "const": "dividends_declared",
+              "description": "The kind of adjustment, required: `dividends_declared` selects this adjustment (Equity to debt-like items) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -464,6 +472,7 @@
             },
             "kind": {
               "const": "lease",
+              "description": "The kind of adjustment, required: `lease` selects this adjustment (Financial-method restatement of a lease) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -555,6 +564,7 @@
             },
             "kind": {
               "const": "investing",
+              "description": "The kind of adjustment, required: `investing` selects this adjustment (A5 or B14 to the investing result) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -612,6 +622,7 @@
             },
             "kind": {
               "const": "non_recurring",
+              "description": "The kind of adjustment, required: `non_recurring` selects this adjustment (An income statement aggregate to the non-recurring result) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -662,6 +673,7 @@
             },
             "kind": {
               "const": "intercompany_financing",
+              "description": "The kind of adjustment, required: `intercompany_financing` selects this adjustment (Payables to a group company to the gross debt of the net financial position) and the fields it takes.",
               "type": "string"
             },
             "label": {
@@ -1103,6 +1115,7 @@
           "description": "Parts with their destinations, summing to B.III of the year.",
           "properties": {
             "split": {
+              "description": "The parts of B.III of the year, each an amount in currency units with its\ndestination; their amounts sum to B.III of the year.",
               "items": {
                 "$ref": "#/$defs/FinancialFixedAssetsPart"
               },
@@ -2376,6 +2389,7 @@
           "description": "Parts with their destinations, summing to the loans of the year.",
           "properties": {
             "split": {
+              "description": "The parts of the shareholder loans (D.3) of the year, each an amount in currency\nunits with its destination; their amounts sum to the loans of the year.",
               "items": {
                 "$ref": "#/$defs/ShareholderLoansPart"
               },

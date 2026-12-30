@@ -1,6 +1,6 @@
 ---
 source: methods/tvm-perpetuity.md
-source_hash: 317445eed619
+source_hash: 554b160a4b33
 ---
 # Rendita perpetua (`tvm.perpetuity`)
 
@@ -49,7 +49,9 @@ assert round(gordon.present_value, 20) == Decimal("1666.66666666666666666667")
 
 due = fm.tvm.perpetuity(100, "0.08", timing="due")
 assert due.present_value == Decimal("1350")
-print(due.conventions[-1])  # payment grows by 0 per period (default: level payments)
+print(due.conventions[0])
+# default: `/growth` not given, set to "0": level payments: the payment does not grow unless
+# a growth is given
 
 try:
     fm.tvm.perpetuity(100, "0.05", timing="ordinary", growth="0.05")
@@ -78,7 +80,7 @@ except fm.FairmarkError as err:
 | Convenzione | Opzioni | Default |
 | --- | --- | --- |
 | Collocazione temporale | posticipata, anticipata | nessuno: deve essere scelta |
-| Crescita | superiore a −100% e inferiore al tasso | 0, riportato come default |
+| Crescita | superiore a −100% e inferiore al tasso | 0, elencato in `meta.defaults_applied` |
 | Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 Il tasso e la crescita sono per periodo e devono riferirsi allo stesso periodo e alla stessa

@@ -41,7 +41,9 @@ assert round(gordon.present_value, 20) == Decimal("1666.66666666666666666667")
 
 due = fm.tvm.perpetuity(100, "0.08", timing="due")
 assert due.present_value == Decimal("1350")
-print(due.conventions[-1])  # payment grows by 0 per period (default: level payments)
+print(due.conventions[0])
+# default: `/growth` not given, set to "0": level payments: the payment does not grow unless
+# a growth is given
 
 try:
     fm.tvm.perpetuity(100, "0.05", timing="ordinary", growth="0.05")
@@ -70,7 +72,7 @@ except fm.FairmarkError as err:
 | Convention | Options | Default |
 | --- | --- | --- |
 | Timing | ordinary, due | none: must be chosen |
-| Growth | above −100% and below the rate | 0, reported as default |
+| Growth | above −100% and below the rate | 0, listed in `meta.defaults_applied` |
 | Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 The rate and the growth are per period and must use the same period and compounding.

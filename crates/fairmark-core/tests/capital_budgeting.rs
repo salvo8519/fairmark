@@ -1486,10 +1486,7 @@ fn d3_the_starting_point_of_the_acquisition_irr_is_fixed() {
         &with_price(dcf_base(), "1400", Some("enterprise")),
     );
     assert!(has_convention(&out, "Newton starting point: 0.1 (fixed)"));
-    assert!(!has_convention(
-        &out,
-        "Newton starting point: 0.1 (default)"
-    ));
+    assert!(!has_convention(&out, "default: `/guess`"));
 }
 
 // ---------------------------------------------------------------- second review of #496

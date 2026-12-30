@@ -105,6 +105,9 @@ except fm.FairmarkError as err:
 | `growth_cap` | Upper bound for the perpetual growth, decimal fraction per period, shared | none, reported as absent |
 | `techniques` | List of `{"<method id>": {terms}}`, at least one; a technique may appear more than once | required |
 
+A default applied to a field not given is listed in `meta.defaults_applied` and reported
+first in `explain.conventions` (see [audit trail](../concepts/audit-trail.md)).
+
 ## Outputs
 
 | Field | Meaning |

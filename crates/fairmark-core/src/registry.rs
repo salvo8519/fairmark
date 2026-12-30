@@ -1826,6 +1826,23 @@ mod tests {
         );
     }
 
+    /// The fields left to their default that an error still names, each with the rule that
+    /// asks for it. SPEC-0003 AC13b prevails (decision of 2026-12-30, issue #604): an error about
+    /// the relation between two fields names both, even when one is left at its default, so a
+    /// companion field refused with `requires` names its premium, given or not.
+    const NAMED_DEFAULTS: &[(&str, &str, &str)] = &[
+        (
+            "coc.cost_of_equity",
+            "/country_risk_premium",
+            "SPEC-0003 AC13b: the premium the country exposure needs",
+        ),
+        (
+            "coc.cost_of_equity",
+            "/specific_risk_premium",
+            "SPEC-0003 AC13b: the premium the justification needs",
+        ),
+    ];
+
     /// Review round 6: every field an error names is one the user can act on. Its pointer and
     /// pointers are declared reads of the error (so the reading can skip it beside a refused
     /// field), and each of them either exists in the input the user sent or is a field the
@@ -1926,8 +1943,13 @@ mod tests {
                             if x.pointer(p).is_some() {
                                 continue;
                             }
-                            // Finding 3: a field left to its default is never named.
-                            if defaults.iter().any(|d| d == p) {
+                            // Finding 3: a field left to its default is never named, except
+                            // the premia that SPEC-0003 AC13b names as the other side of a
+                            // companion field refused (`NAMED_DEFAULTS`).
+                            let named_default = NAMED_DEFAULTS
+                                .iter()
+                                .any(|(m, f, _)| *m == id && *f == p && reason == "requires");
+                            if defaults.iter().any(|d| d == p) && !named_default {
                                 failures.push(format!(
                                     "{name} {id}: {} {reason} names {p}, left to its default",
                                     entry["code"]
@@ -3810,7 +3832,7 @@ mod tests {
 
     /// The defaults applied without a `default` keyword, each with its reason. ADR 0014 G3: the
     /// keyword is the real default or is absent.
-    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 6] = [
+    const DEFAULTS_WITHOUT_KEYWORD: &[(&str, &str, &str)] = &[
         (
             "dcf.fcfe",
             "/stages/*/projection",
@@ -3845,7 +3867,70 @@ mod tests {
             "the default is the amount zero, reported and never written into the input, while \
              the field is an object (gross debt, cash, other items) that no amount satisfies",
         ),
+        ("coc.beta_relever", "/debt_beta", STATED_IN_WORDS),
+        ("coc.beta_peers", "/debt_beta", STATED_IN_WORDS),
+        ("coc.cost_of_equity", "/relever/debt_beta", STATED_IN_WORDS),
+        (
+            "coc.cost_of_equity",
+            "/country_risk_premium",
+            STATED_IN_WORDS,
+        ),
+        ("coc.cost_of_equity", "/country_exposure", STATED_IN_WORDS),
+        ("coc.cost_of_equity", "/size_premium", STATED_IN_WORDS),
+        (
+            "coc.cost_of_equity",
+            "/specific_risk_premium",
+            STATED_IN_WORDS,
+        ),
+        ("loans.instalment", "/balloon_amount", STATED_IN_WORDS),
+        (
+            "loans.amortisation_schedule",
+            "/balloon_amount",
+            STATED_IN_WORDS,
+        ),
+        (
+            "loans.amortisation_schedule",
+            "/principal_grace_periods",
+            STATED_IN_WORDS,
+        ),
+        ("tv.limited_horizon", "/growth", STATED_IN_WORDS),
+        ("tv.limited_horizon", "/residual_value", STATED_IN_WORDS),
+        (
+            "tv.compare",
+            "/techniques/*/tv.limited_horizon/growth",
+            STATED_IN_WORDS,
+        ),
+        (
+            "tv.compare",
+            "/techniques/*/tv.limited_horizon/residual_value",
+            STATED_IN_WORDS,
+        ),
+        ("tvm.annuity", "/growth", STATED_IN_WORDS),
+        ("tvm.perpetuity", "/growth", STATED_IN_WORDS),
+        ("tvm.future_value", "/present_value", STATED_IN_WORDS),
+        ("tvm.future_value", "/payment", STATED_IN_WORDS),
+        ("tvm.irr", "/guess", STATED_IN_WORDS),
+        ("tvm.xirr", "/day_count", STATED_IN_WORDS),
+        ("tvm.xirr", "/compounding", STATED_IN_WORDS),
+        ("tvm.xirr", "/guess", STATED_IN_WORDS),
+        ("tvm.xnpv", "/day_count", STATED_IN_WORDS),
+        ("tvm.xnpv", "/compounding", STATED_IN_WORDS),
+        (
+            "tvm.xnpv",
+            "/valuation_date",
+            "the value depends on the input: the earliest date of the cash flows",
+        ),
     ];
+
+    /// Why the defaults stated only in the description of an input schema published before
+    /// issue #604 have no keyword: adding one to that version is a constraint change
+    /// (`scripts/schema_snapshots.py`), which takes a new method version; SPEC-0014 R6 asks for
+    /// the keyword in every new input schema, so it comes with the next version of the method.
+    /// The default is reported and not written into the input, so `meta.input_hash` is
+    /// unchanged.
+    const STATED_IN_WORDS: &str =
+        "stated in the description of a schema version published before issue #604: the \
+         keyword comes with the next method version (SPEC-0014 R6)";
 
     /// `pointer` written as a path of [`properties_of`]: array indices as `*`.
     fn path_of(pointer: &str) -> String {

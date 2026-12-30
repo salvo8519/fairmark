@@ -82,7 +82,7 @@ print(overdrawn.conventions[1])  # sign convention: amounts of the same sign acc
 | --- | --- | --- |
 | Timing | ordinary, due | none: must be chosen |
 | Sign | same sign accumulates, negative is a withdrawal | fixed |
-| Present value, payment | any amount | 0 each, reported as default; not both omitted |
+| Present value, payment | any amount | 0 each, listed in `meta.defaults_applied`; not both omitted |
 | Rate zero | limit $PV + n\,A$, shown as a separate step | applied when $r = 0$ |
 | Date of the future value | $t = n$ for both timings | fixed |
 

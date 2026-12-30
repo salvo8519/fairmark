@@ -10,13 +10,29 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{FairmarkError, Found, Reason, Result};
-use crate::explain::Explain;
+use crate::explain::{DefaultApplied, Explain};
 use crate::input_checks::{check_fraction_below_one, check_not_empty};
 use crate::method::Method;
 use crate::num::{div, mul, once, operand, quotient, sub, text, total};
 use crate::wide::{Exact, ROUNDING_CONVENTION};
 
 const ANNUAL: &str = "all rates are annual effective rates (decimal fractions)";
+
+/// Default beta of debt: 0, debt free of systematic risk (SPEC-0003).
+const DEFAULT_DEBT_BETA: Decimal = Decimal::ZERO;
+/// Default country risk, size and specific risk premia: 0, no premium (SPEC-0003).
+const DEFAULT_PREMIUM: Decimal = Decimal::ZERO;
+/// Default exposure to the country risk (lambda): 1, the full premium (SPEC-0003).
+const DEFAULT_COUNTRY_EXPOSURE: Decimal = Decimal::ONE;
+/// Why the debt beta defaults to 0.
+const DEBT_BETA_REASON: &str =
+    "risk-free debt: the debt bears no systematic risk, the common practice of the Hamada and \
+     Harris-Pringle relations";
+
+/// The documented default of the debt beta at `pointer`, when it is not given (issue #604).
+fn debt_beta_default(given: &Option<Decimal>, pointer: &str) -> Option<DefaultApplied> {
+    DefaultApplied::decimal_when_absent(given, pointer, DEFAULT_DEBT_BETA, DEBT_BETA_REASON)
+}
 
 /// The JSON pointer of a field named as in the messages: `peers[0].tax_rate` is
 /// `/peers/0/tax_rate`.
@@ -473,16 +489,15 @@ pub struct BetaReleverOutput {
     pub beta: Decimal,
 }
 
+/// The debt beta used: a given one is echoed; one not given is the default, reported once by
+/// the shared "default:" convention (issue #604).
 fn debt_beta_convention(ex: &mut Explain, bd: Option<Decimal>) -> Decimal {
     match bd {
         Some(b) => {
             ex.convention(format!("debt beta {b} (given)", b = text(b)));
             b
         }
-        None => {
-            ex.convention("debt beta 0 (default: risk-free debt)");
-            Decimal::ZERO
-        }
+        None => DEFAULT_DEBT_BETA,
     }
 }
 
@@ -1361,16 +1376,15 @@ pub struct CostOfEquityOutput {
     pub levered_beta: Decimal,
 }
 
+/// The premium used: a given one is echoed; one not given is the default, reported once by the
+/// shared "default:" convention (issue #604).
 fn premium(ex: &mut Explain, value: Option<Decimal>, name: &str) -> Decimal {
     match value {
         Some(v) => {
             ex.convention(format!("{name} {v} (given)", v = text(v)));
             v
         }
-        None => {
-            ex.convention(format!("{name} 0 (default)"));
-            Decimal::ZERO
-        }
+        None => DEFAULT_PREMIUM,
     }
 }
 
@@ -1455,11 +1469,11 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'
         found.check(check_fraction_below_one(r.tax_rate, "/relever/tax_rate"));
         r.declarations().check(&mut found);
     }
-    let crp = input.country_risk_premium.unwrap_or_default();
+    let crp = input.country_risk_premium.unwrap_or(DEFAULT_PREMIUM);
     if crp < Decimal::ZERO {
         found.push(country_risk_premium_error(crp));
     }
-    let lambda = input.country_exposure.unwrap_or(Decimal::ONE);
+    let lambda = input.country_exposure.unwrap_or(DEFAULT_COUNTRY_EXPOSURE);
     if lambda < Decimal::ZERO {
         found.push(country_exposure_error(lambda));
     }
@@ -1471,7 +1485,7 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'
             "country risk premium",
         ));
     }
-    let specific = input.specific_risk_premium.unwrap_or_default();
+    let specific = input.specific_risk_premium.unwrap_or(DEFAULT_PREMIUM);
     let justification = given_text(input.specific_risk_justification.as_deref());
     if !specific.is_zero() && justification.is_none() {
         found.push(justification_error());
@@ -1536,10 +1550,8 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
             ));
             l
         }
-        None => {
-            ex.convention("country exposure (lambda) 1 (default)");
-            Decimal::ONE
-        }
+        // Not given: the default, reported once by the shared "default:" convention (#604).
+        None => DEFAULT_COUNTRY_EXPOSURE,
     };
     let size = premium(&mut ex, input.size_premium, "size premium");
     let specific = premium(
@@ -1958,12 +1970,52 @@ impl Method for CostOfEquity {
     type Input = CostOfEquityInput;
     type Output = CostOfEquityOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_cost_of_equity(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         cost_of_equity(input)
+    }
+
+    /// The premia, the country exposure and the debt beta of `relever` not given: reported,
+    /// not written into the input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        let premium = |given: &Option<Decimal>, pointer: &str, reason: &str| {
+            DefaultApplied::decimal_when_absent(given, pointer, DEFAULT_PREMIUM, reason)
+        };
+        [
+            input
+                .relever
+                .as_ref()
+                .and_then(|r| debt_beta_default(&r.debt_beta, "/relever/debt_beta")),
+            premium(
+                &input.country_risk_premium,
+                "/country_risk_premium",
+                "no country risk premium: the company is exposed to no country risk beyond \
+                 that of the market of the equity risk premium",
+            ),
+            DefaultApplied::decimal_when_absent(
+                &input.country_exposure,
+                "/country_exposure",
+                DEFAULT_COUNTRY_EXPOSURE,
+                "full exposure to the country risk premium (lambda 1), the plain CAPM addition",
+            ),
+            premium(
+                &input.size_premium,
+                "/size_premium",
+                "no size premium: none is added unless the analyst gives one",
+            ),
+            premium(
+                &input.specific_risk_premium,
+                "/specific_risk_premium",
+                "no company-specific risk premium: none is added unless the analyst gives one, \
+                 with its justification",
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }
 
@@ -1981,12 +2033,19 @@ impl Method for BetaRelever {
     type Input = BetaReleverInput;
     type Output = BetaReleverOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_beta_relever(input)
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         beta_relever(input)
+    }
+
+    /// The debt beta not given: reported, not written into the input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        debt_beta_default(&input.debt_beta, "/debt_beta")
+            .into_iter()
+            .collect()
     }
 }
 
@@ -2006,12 +2065,19 @@ impl Method for BetaPeers {
     type Input = BetaPeersInput;
     type Output = BetaPeersOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_beta_peers(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         beta_peers(input)
+    }
+
+    /// The debt beta not given: reported, not written into the input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        debt_beta_default(&input.debt_beta, "/debt_beta")
+            .into_iter()
+            .collect()
     }
 }
 
@@ -2028,7 +2094,7 @@ impl Method for CostOfDebt {
     type Input = CostOfDebtInput;
     type Output = CostOfDebtOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_cost_of_debt(input).map(|_| ())
     }
 
@@ -2053,7 +2119,7 @@ impl Method for Wacc {
     type Input = WaccInput;
     type Output = WaccOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_wacc(input).map(|_| ())
     }
 

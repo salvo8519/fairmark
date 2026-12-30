@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::dates::{Date, DayCount};
 use crate::diagnostics::NotComputed;
 use crate::error::{self, rate_field, FairmarkError, Found, Reason, Result};
-use crate::explain::{Explain, Step};
+use crate::explain::{DefaultApplied, Explain, Step};
 use crate::input_checks::{check_compounded_rate, check_growth, check_periods, check_rate};
 use crate::method::Method;
 use crate::num;
@@ -393,6 +393,23 @@ pub struct IrrOutput {
 /// Starting point of Newton's method when no guess is given: 10% per period (ADR 0008).
 pub(crate) const DEFAULT_GUESS: Decimal = Decimal::from_parts(10, 0, 0, false, 2);
 
+/// The growth of the payment of an annuity or a perpetuity when none is given: 0, level
+/// payments.
+const DEFAULT_GROWTH: Decimal = Decimal::ZERO;
+
+/// The present value and the payment of `tvm.future_value` when not given: 0, none.
+const DEFAULT_AMOUNT: Decimal = Decimal::ZERO;
+
+/// The growth of the payment not given, reported and not written into the input (issue #604).
+fn growth_default(growth: &Option<Decimal>) -> Option<DefaultApplied> {
+    DefaultApplied::decimal_when_absent(
+        growth,
+        "/growth",
+        DEFAULT_GROWTH,
+        "level payments: the payment does not grow unless a growth is given",
+    )
+}
+
 /// Every input error of `irr`, without computing (ADR 0014 G5); the guess it checked.
 fn check_irr(input: &IrrInput) -> Result<Decimal> {
     let cfs = &input.cash_flows;
@@ -516,14 +533,11 @@ pub(crate) fn check_guess(guess: Decimal, compounding: Compounding) -> Result<()
     }
 }
 
-/// The starting point of Newton's method, reported with whether it is the default.
+/// The starting point of Newton's method when given; the default is reported once, by the
+/// shared "default:" convention of `/guess` (issue #604).
 pub(crate) fn guess_convention(ex: &mut Explain, guess: Option<Decimal>) {
-    match guess {
-        Some(g) => ex.convention(format!("Newton starting point: {g} (given)", g = text(g))),
-        None => ex.convention(format!(
-            "Newton starting point: {DEFAULT_GUESS} (default)",
-            DEFAULT_GUESS = text(DEFAULT_GUESS)
-        )),
+    if let Some(g) = guess {
+        ex.convention(format!("Newton starting point: {g} (given)", g = text(g)));
     }
 }
 
@@ -1460,6 +1474,27 @@ pub(crate) const DEFAULT_DAY_COUNT: DayCount = DayCount::Act365Fixed;
 /// The compounding of the dated methods when none is given: annual, the ECMA-376 default.
 pub(crate) const DEFAULT_COMPOUNDING: Compounding = Compounding::Annual;
 
+/// Why the dated methods default to [`DEFAULT_DAY_COUNT`].
+pub(crate) const DAY_COUNT_REASON: &str = "the day count of ECMA-376 XNPV and XIRR";
+
+/// Why the dated methods default to [`DEFAULT_COMPOUNDING`].
+pub(crate) const COMPOUNDING_REASON: &str = "effective annual rates, as ECMA-376 XNPV and XIRR";
+
+/// The day count and the compounding of a dated method not given, reported and not written
+/// into the input (issue #604).
+fn dated_defaults(dc: &Option<DayCount>, c: &Option<Compounding>) -> [Option<DefaultApplied>; 2] {
+    [
+        DefaultApplied::when_absent(dc, "/day_count", &DEFAULT_DAY_COUNT, DAY_COUNT_REASON),
+        DefaultApplied::when_absent(c, "/compounding", &DEFAULT_COMPOUNDING, COMPOUNDING_REASON),
+    ]
+}
+
+/// The starting point of Newton's method not given, reported and not written into the input
+/// (issue #604).
+fn guess_default(guess: &Option<Decimal>, reason: &str) -> Option<DefaultApplied> {
+    DefaultApplied::decimal_when_absent(guess, "/guess", DEFAULT_GUESS, reason)
+}
+
 /// Reports day count and compounding, marking ECMA-376 defaults, and returns them.
 fn dated_conventions(
     ex: &mut Explain,
@@ -1520,13 +1555,11 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
     let axis = Some(time_axis(&input.cash_flows, input.valuation_date, dc)?);
     let axis = axis.ok_or(FairmarkError::Internal("time axis not checked"))?;
     let v = axis.valuation_date;
-    ex.convention(match input.valuation_date {
-        Some(_) => format!("valuation date {v} (given)"),
-        None => format!(
-            "valuation date {v}: earliest flow date (default; ECMA-376 uses the first listed \
-             flow and rejects earlier ones, which gives the same value whenever it is valid)"
-        ),
-    });
+    // Not given: the earliest flow date, reported once by the shared "default:" convention
+    // (issue #604).
+    if input.valuation_date.is_some() {
+        ex.convention(format!("valuation date {v} (given)"));
+    }
     let mut flows = Vec::with_capacity(axis.times.len());
     let mut formulas = axis.formulas.iter();
     let mut sum = PresentValueSum::default();
@@ -2084,10 +2117,14 @@ pub(crate) fn sum_label(label: &str, below_precision: bool) -> String {
 /// Largest number of annuity payments accepted; defined once with the shared input checks.
 pub use crate::input_checks::MAX_PERIODS;
 
-fn growth_convention(growth: Option<Decimal>) -> String {
-    match growth {
-        Some(g) => format!("payment grows by {g} per period (given)", g = text(g)),
-        None => "payment grows by 0 per period (default: level payments)".to_owned(),
+/// The growth of the payment when given; the default is reported once, by the shared
+/// "default:" convention of `/growth` (issue #604).
+fn growth_convention(ex: &mut Explain, growth: Option<Decimal>) {
+    if let Some(g) = growth {
+        ex.convention(format!(
+            "payment grows by {g} per period (given)",
+            g = text(g)
+        ));
     }
 }
 
@@ -2279,7 +2316,11 @@ pub(crate) fn annuity_present_value(
 
 /// Every input error of `annuity`, without computing (ADR 0014 G5).
 fn check_annuity(input: &AnnuityInput) -> Result<()> {
-    let (r, g, n) = (input.rate, input.growth.unwrap_or_default(), input.periods);
+    let (r, g, n) = (
+        input.rate,
+        input.growth.unwrap_or(DEFAULT_GROWTH),
+        input.periods,
+    );
     // Every input error is reported (ADR 0014 G5), in the order of the checks.
     let mut found = Found::new();
     found.check(check_periods(n, "/periods"));
@@ -2302,7 +2343,11 @@ fn annuity_size_inputs(input: &AnnuityInput) -> Vec<&'static str> {
 }
 
 pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
-    let (r, g, n) = (input.rate, input.growth.unwrap_or_default(), input.periods);
+    let (r, g, n) = (
+        input.rate,
+        input.growth.unwrap_or(DEFAULT_GROWTH),
+        input.periods,
+    );
     check_annuity(input)?;
     let size = annuity_size_inputs(input);
     // A value beyond the decimal range is refused for its own size (R13).
@@ -2320,7 +2365,7 @@ pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
         AnnuityTiming::Ordinary => "ordinary annuity: payments at the end of each period",
         AnnuityTiming::Due => "annuity due: payments at the beginning of each period",
     });
-    ex.convention(growth_convention(input.growth));
+    growth_convention(&mut ex, input.growth);
     ex.convention("future value at t = n for both timings");
     ex.steps.extend(steps);
     let annuity = annuity_of(r, g, n, input.timing);
@@ -2398,7 +2443,7 @@ pub struct PerpetuityOutput {
 
 /// Every input error of `perpetuity`, without computing (ADR 0014 G5).
 fn check_perpetuity(input: &PerpetuityInput) -> Result<()> {
-    let (r, g) = (input.rate, input.growth.unwrap_or_default());
+    let (r, g) = (input.rate, input.growth.unwrap_or(DEFAULT_GROWTH));
     // Every input error is reported (ADR 0014 G5); the growth is compared with the rate only
     // when both are valid.
     let mut found = Found::new();
@@ -2430,14 +2475,14 @@ fn check_perpetuity(input: &PerpetuityInput) -> Result<()> {
 }
 
 pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)> {
-    let (r, g) = (input.rate, input.growth.unwrap_or_default());
+    let (r, g) = (input.rate, input.growth.unwrap_or(DEFAULT_GROWTH));
     check_perpetuity(input)?;
     let mut ex = Explain::new("PV = P / (r − g); × (1 + r) if due");
     ex.convention(match input.timing {
         AnnuityTiming::Ordinary => "first payment at the end of the first period",
         AnnuityTiming::Due => "first payment immediately (perpetuity due)",
     });
-    ex.convention(growth_convention(input.growth));
+    growth_convention(&mut ex, input.growth);
     // A value beyond the decimal range names the payment, the rate and the growth given
     // (SPEC-0015 decision D27).
     let size: &[&str] = if input.growth.is_some() {
@@ -2603,8 +2648,8 @@ fn future_value_text(input: &FutureValueInput) -> String {
     if r.is_zero() {
         return format!(
             "{} + {n} × {}",
-            text(pv.unwrap_or_default()),
-            text(pmt.unwrap_or_default())
+            text(pv.unwrap_or(DEFAULT_AMOUNT)),
+            text(pmt.unwrap_or(DEFAULT_AMOUNT))
         );
     }
     let mut terms = Vec::with_capacity(2);
@@ -2638,22 +2683,21 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
          amount is a withdrawal (not the cash-flow sign convention of spreadsheets)",
     );
     ex.convention("rate per period, no annual-rate conversion; value at t = n for both timings");
-    ex.convention(match input.present_value {
-        Some(v) => format!("present value: {v} (given)", v = text(v)),
-        None => "present value: 0 (default)".to_owned(),
-    });
-    ex.convention(match input.payment {
-        Some(v) => format!("payment: {v} (given)", v = text(v)),
-        None => "payment: 0 (default)".to_owned(),
-    });
+    // An amount not given is reported once, by the shared "default:" convention (#604).
+    if let Some(v) = input.present_value {
+        ex.convention(format!("present value: {v} (given)", v = text(v)));
+    }
+    if let Some(v) = input.payment {
+        ex.convention(format!("payment: {v} (given)", v = text(v)));
+    }
     // The whole future value is one rational expression of the inputs, computed exactly and
     // rounded once: no term or power is rounded first, so a value is refused for its own
     // size only (SPEC-0015 R11, R13) and nothing cancels at a negative rate (R12).
     let size = future_value_size_inputs(input);
     let (fv, below_precision) =
         annuity_value(annuity_of(r, Decimal::ZERO, n, input.timing).future_value(
-            input.present_value.unwrap_or_default(),
-            input.payment.unwrap_or_default(),
+            input.present_value.unwrap_or(DEFAULT_AMOUNT),
+            input.payment.unwrap_or(DEFAULT_AMOUNT),
         ))
         .map_err(rate_field("/rate", None))?
         .ok_or_else(|| error::beyond_range("/periods", &size))?;
@@ -2692,7 +2736,7 @@ impl Method for Npv {
     type Input = NpvInput;
     type Output = NpvOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_npv(input)
     }
 
@@ -2719,12 +2763,22 @@ impl Method for Irr {
     type Input = IrrInput;
     type Output = IrrOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_irr(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         irr(input)
+    }
+
+    /// The guess not given: reported, not written into the input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        guess_default(
+            &input.guess,
+            "the starting point of Newton's method of ECMA-376 IRR",
+        )
+        .into_iter()
+        .collect()
     }
 }
 
@@ -2741,7 +2795,7 @@ impl Method for PresentValue {
     type Input = PresentValueInput;
     type Output = PresentValueOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_present_value(input).map(|_| ())
     }
 
@@ -2763,12 +2817,32 @@ impl Method for Xnpv {
     type Input = XnpvInput;
     type Output = XnpvOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_xnpv(input)
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         xnpv(input)
+    }
+
+    /// The valuation date, the day count and the compounding not given: reported, not written
+    /// into the input (issue #604). The valuation date is the earliest flow date.
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        let earliest = input.cash_flows.iter().map(|f| f.date).min();
+        let valuation = earliest.and_then(|date| {
+            DefaultApplied::when_absent(
+                &input.valuation_date,
+                "/valuation_date",
+                &date,
+                "the earliest flow date: ECMA-376 XNPV values at the first flow, which gives \
+                 the same value whenever that flow is the earliest",
+            )
+        });
+        let [day_count, compounding] = dated_defaults(&input.day_count, &input.compounding);
+        [valuation, day_count, compounding]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 }
 
@@ -2790,12 +2864,26 @@ impl Method for Xirr {
     type Input = XirrInput;
     type Output = XirrOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_xirr(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         xirr(input)
+    }
+
+    /// The day count, the compounding and the guess not given: reported, not written into the
+    /// input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        let [day_count, compounding] = dated_defaults(&input.day_count, &input.compounding);
+        let guess = guess_default(
+            &input.guess,
+            "the starting point of Newton's method of ECMA-376 XIRR",
+        );
+        [day_count, compounding, guess]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 }
 
@@ -2812,7 +2900,7 @@ impl Method for Mirr {
     type Input = MirrInput;
     type Output = MirrOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_mirr(input)
     }
 
@@ -2833,12 +2921,17 @@ impl Method for Annuity {
     type Input = AnnuityInput;
     type Output = AnnuityOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_annuity(input)
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         annuity(input)
+    }
+
+    /// The growth not given: reported, not written into the input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        growth_default(&input.growth).into_iter().collect()
     }
 }
 
@@ -2855,12 +2948,38 @@ impl Method for FutureValue {
     type Input = FutureValueInput;
     type Output = FutureValueOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_future_value(input)
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         future_value(input)
+    }
+
+    /// The present value or the payment not given: reported, not written into the input
+    /// (issue #604). With neither given the input is refused.
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        if input.present_value.is_none() && input.payment.is_none() {
+            return Vec::new();
+        }
+        let amount = |given: &Option<Decimal>, pointer: &str, reason: &str| {
+            DefaultApplied::decimal_when_absent(given, pointer, DEFAULT_AMOUNT, reason)
+        };
+        [
+            amount(
+                &input.present_value,
+                "/present_value",
+                "no amount at t = 0: only the payments accumulate",
+            ),
+            amount(
+                &input.payment,
+                "/payment",
+                "no periodic payment: only the present value accumulates",
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }
 
@@ -2876,12 +2995,17 @@ impl Method for Perpetuity {
     type Input = PerpetuityInput;
     type Output = PerpetuityOutput;
 
-    fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
+    fn validate(input: &Self::Input, _defaults: &[DefaultApplied]) -> Result<()> {
         check_perpetuity(input)
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
         perpetuity(input)
+    }
+
+    /// The growth not given: reported, not written into the input (issue #604).
+    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
+        growth_default(&input.growth).into_iter().collect()
     }
 }
 

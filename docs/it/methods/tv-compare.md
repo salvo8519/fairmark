@@ -1,6 +1,6 @@
 ---
 source: methods/tv-compare.md
-source_hash: f0703da22dc7
+source_hash: 708cd54d46a3
 ---
 # Confronto tra tecniche di valore terminale (`tv.compare`)
 
@@ -112,6 +112,10 @@ except fm.FairmarkError as err:
 | `basis` | `enterprise` oppure `equity`, comune a tutti i valori terminali confrontati | obbligatorio |
 | `growth_cap` | Limite alla crescita perpetua, frazione decimale per periodo, comune | nessuno, riportato come assente |
 | `techniques` | Elenco di `{"<id del metodo>": {termini}}`, almeno uno; una tecnica può comparire più volte | obbligatorio |
+
+Un valore predefinito applicato a un campo non fornito è elencato in `meta.defaults_applied` e
+riportato per primo in `explain.conventions` (si veda
+[tracciabilità del calcolo](../concepts/audit-trail.md)).
 
 ## Output
 

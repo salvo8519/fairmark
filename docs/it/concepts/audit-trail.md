@@ -1,6 +1,6 @@
 ---
 source: concepts/audit-trail.md
-source_hash: 87d232ad7a15
+source_hash: ed6ebfddf37f
 ---
 # La tracciabilità del calcolo (audit trail)
 
@@ -102,6 +102,29 @@ dell'envelope 2):
   valore predefinito documentato: `pointer` è il pointer della voce, `value` la destinazione, e la
   convenzione riporta "assigned to" invece di "not given, set to" (R8 di SPEC-0005, si veda
   [`statements.reorganise`](../methods/statements-reorganise.md#valori-predefiniti)).
+
+  Ogni metodo elenca ogni valore predefinito documentato che applica (issue #604). Un valore
+  predefinito che lo schema di input indica con la parola chiave `default` è scritto nell'input
+  coperto da `meta.input_hash`. Un valore predefinito indicato solo nella descrizione del campo è
+  riportato e non scritto nell'input, quindi `meta.input_hash` resta quello di quando il campo non
+  era elencato: il beta del debito di `coc.beta_relever`, `coc.beta_peers` e di `relever` in
+  `coc.cost_of_equity` (0); il premio per il rischio paese (0), l'esposizione al rischio paese
+  (1), il premio dimensionale (0) e il premio per il rischio specifico (0) di
+  `coc.cost_of_equity`; la crescita di `tvm.annuity` e `tvm.perpetuity` (0); il valore attuale e
+  la rata di `tvm.future_value` (0, quando l'altro è fornito); il valore iniziale (`guess`) di
+  `tvm.irr` e `tvm.xirr` (0,1); la convenzione di calcolo dei giorni (`act_365_fixed`) e la
+  capitalizzazione (`annual`) di `tvm.xnpv` e `tvm.xirr`; la data di valutazione di `tvm.xnpv`
+  (la data del flusso meno recente); la crescita e il valore residuo di `tv.limited_horizon` (0), anche
+  in `tv.compare`; il balloon (`balloon_amount`) di `loans.instalment` e
+  `loans.amortisation_schedule` e i periodi di preammortamento di quest'ultimo (0, non con
+  `bullet`, che non li prevede). Una sola regola vale per ogni metodo: un valore predefinito è
+  elencato quando lo schema lo indica come valore, con la parola chiave `default` o come
+  "Default: <valore>" nella descrizione del campo, compreso un elenco vuoto quando la
+  descrizione indica `[]` come valore (gli elenchi dei metodi DCF); un valore predefinito indicato
+  come "nessuno" non assegna nulla e non è elencato, perché la sua assenza significa che il campo
+  non è usato (un limite alla crescita, un arrotondamento, le rettifiche di
+  `statements.reorganise`). Le convenzioni proprie del metodo non ripetono un valore
+  predefinito: un valore non fornito è riportato una sola volta, dalla sua riga "default:".
 
 Le etichette dei passaggi sono in inglese, perché fanno parte dell'output del motore. In
 Python, `result.steps`, `result.conventions`, `result.diagnostics` e `result.meta` contengono la
