@@ -15,3 +15,5 @@ expect:
 tolerance: "0.00000000000000000001"
 expect_warnings:
   FM-W024 /periodic_rate: {}
+expect_counts:
+  warnings: "1"
