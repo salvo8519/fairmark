@@ -35,7 +35,7 @@ rewrites AC5 and R11; T1 to T14 follow it. AC22 is covered in T4.
       (AC6), `lease-restatement.yaml` (AC7), `revaluation.yaml` (AC8). New files only.
 - [x] T3 [P] Golden chain `chain-dcf-free-cash-flows.yaml` (AC11): the free cash flow lines of
       AC1 passed unchanged to `dcf.free_cash_flows`; the case without `free_cash_flow_taxes`.
-- [ ] T4 [P] Rust tests `crates/fairmark-core/tests/cash_flows.rs`: the contract test of AC3;
+- [x] T4 [P] Rust tests `crates/fairmark-core/tests/cash_flows.rs`: the contract test of AC3;
       the floor and the error cases (AC12, AC13); one case per row of the computability table
       and per documented default (AC14); explain, conventions and recomputation of every step
       (AC15); zero, absent and leases not restated (AC18); the exchange warning with C17-bis
