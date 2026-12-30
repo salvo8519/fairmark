@@ -1989,3 +1989,227 @@ fn schedule_principal_portions_sum_to_the_principal() {
         "loans beyond 2.2 × 10^-27 of the principal"
     );
 }
+
+// ---------------------------------------------------------------- statements.cash_flows
+
+/// The synthetic company of SPEC-0011 AC1 (`tests/golden/statements.cash_flows/`).
+fn cash_flows_company() -> Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/golden/statements.cash_flows/synthetic-ordinary.yaml");
+    let case: Value = serde_norway::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    case["input"].clone()
+}
+
+/// A valid input of `statements.cash_flows` drawn around the company: the 2024 amounts of
+/// tangible assets, inventories, receivables, current financial assets, provisions, financial
+/// debt, trade payables and cash moved by up to ± 100000, the equity rebalancing the year
+/// (given as its total only); the movements kept or dropped, the classification either.
+fn cash_flows_input(
+    moves: [i64; 8],
+    keep_movements: bool,
+    by_source: bool,
+    rate_percent: u32,
+) -> Value {
+    let mut input = cash_flows_company();
+    let bs = &mut input["years"][1]["statutory"]["balance_sheet"];
+    let base: [(&str, i64); 8] = [
+        ("/tangible_assets/total", 900_000),
+        ("/inventories", 330_000),
+        ("/receivables/total", 760_000),
+        ("/current_financial_assets", 40_000),
+        ("/provisions/total", 70_000),
+        ("/payables/financial_debt/total", 650_000),
+        ("/payables/trade", 380_000),
+        ("/cash", 240_000),
+    ];
+    let mut amounts = [0i64; 8];
+    for (n, ((pointer, value), delta)) in base.iter().zip(moves).enumerate() {
+        amounts[n] = value + delta;
+        *bs.pointer_mut(pointer).unwrap() = Value::from(amounts[n].to_string());
+    }
+    // Receivables keep their trade part within them; payables are financial debt, shareholder
+    // loans, trade payables and 60000 of other payables.
+    bs["receivables"]["trade"] = Value::from((amounts[2] - 110_000).to_string());
+    let payables = amounts[5] + 100_000 + amounts[6] + 60_000;
+    bs["payables"]["total"] = Value::from(payables.to_string());
+    let assets =
+        120_000 + amounts[0] + 170_000 + amounts[1] + amounts[2] + amounts[3] + amounts[7] + 25_000;
+    let liabilities = amounts[4] + 150_000 + payables + 45_000;
+    bs["equity"] = serde_json::json!({"total": (assets - liabilities).to_string()});
+    let obj = bs.as_object_mut().unwrap();
+    obj.remove("total_assets");
+    obj.remove("total_liabilities_and_equity");
+    if !keep_movements {
+        input.as_object_mut().unwrap().remove("movements");
+    }
+    if by_source {
+        input["classification"]["interest_and_dividends"] = Value::from("by_source");
+    }
+    input["free_cash_flow_taxes"]["notional_tax_rate"] =
+        Value::from(format!("0.{rate_percent:02}"));
+    input
+}
+
+fn cash_flows_strategy() -> impl Strategy<Value = ([i64; 8], bool, bool, u32)> {
+    (
+        proptest::array::uniform8(-100_000i64..100_000),
+        any::<bool>(),
+        any::<bool>(),
+        0u32..60,
+    )
+}
+
+fn amount_at(out: &Value, pointer: &str) -> Option<Decimal> {
+    out.pointer(pointer)
+        .and_then(Value::as_str)
+        .map(|s| Decimal::from_str(s).unwrap())
+}
+
+/// SPEC-0011 AC9 (R16, R17) and AC2: on random valid inputs, A + B + C equals the change in
+/// cash and the reconciliation equals minus the change in the net financial position of
+/// `statements.reorganise`, both checks reconciled when every side is computed; and the change
+/// in cash does not depend on the classification.
+#[test]
+fn spec0011_ac9_the_statement_reconciles_with_cash_and_net_financial_position() {
+    check(
+        "spec0011_ac9",
+        64,
+        0x0011_0009,
+        cash_flows_strategy(),
+        |(moves, keep, by_source, rate)| {
+            let input = cash_flows_input(moves, keep, by_source, rate);
+            let out = fairmark_core::run("statements.cash_flows", &input.to_string())
+                .map_err(|e| TestCaseError::fail(format!("{e}")))?;
+            let at = |p: &str| amount_at(&out, &format!("/value/pairs/0{p}"));
+            let sections = [
+                at("/operating_activities/total"),
+                at("/investing_activities/total"),
+                at("/financing_activities/total"),
+            ];
+            let statuses: Vec<(String, String)> = out["diagnostics"]["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| {
+                    (
+                        c["id"].as_str().unwrap().to_owned(),
+                        c["status"].as_str().unwrap().to_owned(),
+                    )
+                })
+                .collect();
+            let status = |id: &str| {
+                statuses
+                    .iter()
+                    .find(|(i, _)| i == id)
+                    .map(|(_, s)| s.clone())
+                    .unwrap()
+            };
+            if sections.iter().all(Option::is_some) {
+                let sum: Decimal = sections.iter().map(|s| s.unwrap()).sum();
+                prop_assert_eq!(Some(sum), at("/change_in_cash"));
+                prop_assert_eq!(status("change_in_cash_equals_flows"), "reconciled");
+            } else {
+                prop_assert_eq!(status("change_in_cash_equals_flows"), "not_checked");
+            }
+            let mut reorganise = serde_json::json!({});
+            for key in ["years", "amounts_unit", "treatments", "adjustments"] {
+                if let Some(v) = input.get(key) {
+                    reorganise[key] = v.clone();
+                }
+            }
+            let r = fairmark_core::run("statements.reorganise", &reorganise.to_string()).unwrap();
+            let change = amount_at(&r, "/value/changes/0/change_in_net_financial_position");
+            match at("/net_financial_position_reconciliation/total") {
+                Some(total) => {
+                    prop_assert_eq!(Some(-total), change);
+                    prop_assert_eq!(status("net_financial_position_reconciles"), "reconciled");
+                }
+                None => prop_assert_eq!(status("net_financial_position_reconciles"), "not_checked"),
+            }
+            let mut other = input.clone();
+            other["classification"]["interest_and_dividends"] =
+                Value::from(if by_source { "operating" } else { "by_source" });
+            let out2 = fairmark_core::run("statements.cash_flows", &other.to_string()).unwrap();
+            prop_assert_eq!(
+                &out["value"]["pairs"][0]["change_in_cash"],
+                &out2["value"]["pairs"][0]["change_in_cash"]
+            );
+            Ok(())
+        },
+    );
+}
+
+/// SPEC-0011 AC10 (R18): the free cash flow to the firm of `dcf.free_cash_flows` from the free
+/// cash flow lines, with a notional rate, equals operating profit × (1 − rate) − (change in
+/// invested capital − non-cash changes), exactly, for a non-negative operating profit; the
+/// non-cash changes are the revaluations given less the write-downs of fixed assets outside
+/// depreciation and amortisation.
+#[test]
+fn spec0011_ac10_free_cash_flow_to_the_firm_is_nopat_less_the_investment() {
+    check(
+        "spec0011_ac10",
+        64,
+        0x0011_0010,
+        cash_flows_strategy(),
+        |(moves, keep, by_source, rate)| {
+            let input = cash_flows_input(moves, keep, by_source, rate);
+            let out = fairmark_core::run("statements.cash_flows", &input.to_string()).unwrap();
+            let pair = &out["value"]["pairs"][0];
+            let lines = &pair["free_cash_flow_lines"];
+            let ebit = amount_at(lines, "/ebit").unwrap();
+            prop_assume!(ebit >= Decimal::ZERO);
+            let fcff = amount_at(pair, "/free_cash_flow_to_firm").unwrap();
+            let mut reorganise = serde_json::json!({});
+            for key in ["years", "amounts_unit", "treatments", "adjustments"] {
+                if let Some(v) = input.get(key) {
+                    reorganise[key] = v.clone();
+                }
+            }
+            let r = fairmark_core::run("statements.reorganise", &reorganise.to_string()).unwrap();
+            let dic = amount_at(&r, "/value/changes/0/change_in_invested_capital").unwrap();
+            let non_cash = pair["non_cash_transactions"]["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|l| match l["id"].as_str() {
+                    Some("revaluations_of_fixed_assets") => amount_at(l, "/value"),
+                    Some("write_downs_of_fixed_assets") => amount_at(l, "/value").map(|v| -v),
+                    _ => None,
+                })
+                .sum::<Decimal>();
+            let t = Decimal::from(rate) / Decimal::from(100);
+            prop_assert_eq!(fcff, ebit * (Decimal::ONE - t) - (dic - non_cash));
+            Ok(())
+        },
+    );
+}
+
+/// SPEC-0011 AC6 (R3): with three years, the sum of the changes in cash equals the cash of the
+/// last year minus the cash of the first, whatever the cash of the middle year.
+#[test]
+fn spec0011_ac6_changes_in_cash_add_up_over_the_years() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/golden/statements.cash_flows/three-years.yaml");
+    let case: Value = serde_norway::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    check(
+        "spec0011_ac6",
+        32,
+        0x0011_0006,
+        -100_000i64..100_000,
+        |delta| {
+            let mut input = case["input"].clone();
+            let bs = &mut input["years"][1]["statutory"]["balance_sheet"];
+            bs["cash"] = Value::from((240_000 + delta).to_string());
+            bs["equity"] = serde_json::json!({"total": (1_130_000 + delta).to_string()});
+            let obj = bs.as_object_mut().unwrap();
+            obj.remove("total_assets");
+            obj.remove("total_liabilities_and_equity");
+            let out = fairmark_core::run("statements.cash_flows", &input.to_string()).unwrap();
+            let sum: Decimal = (0..2)
+                .map(|p| amount_at(&out, &format!("/value/pairs/{p}/change_in_cash")).unwrap())
+                .sum();
+            prop_assert_eq!(sum, Decimal::from(320_000 - 120_000));
+            Ok(())
+        },
+    );
+}

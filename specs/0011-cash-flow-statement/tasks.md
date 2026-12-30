@@ -41,7 +41,7 @@ rewrites AC5 and R11; T1 to T14 follow it. AC22 is covered in T4.
       (AC15); zero, absent and leases not restated (AC18); the exchange warning with C17-bis
       given, derived, zero and absent (AC19); a negative depreciation or interest expense as
       reorganised (AC20); the ESMA inputs accepted with no effect on any line (AC21).
-- [ ] T5 [P] Rust tests `crates/fairmark-core/tests/cash_flows_exact.rs` (AC16, AC17), expected
+- [x] T5 [P] Rust tests `crates/fairmark-core/tests/cash_flows_exact.rs` (AC16, AC17), expected
       values from Python `fractions` recorded in the test; properties in
       `crates/fairmark-core/tests/properties.rs` (AC2, AC6, AC9, AC10).
 
