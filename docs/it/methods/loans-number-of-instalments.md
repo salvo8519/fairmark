@@ -1,6 +1,6 @@
 ---
 source: methods/loans-number-of-instalments.md
-source_hash: 5fd7bfde9c5e
+source_hash: fd5464bd58c6
 ---
 # Numero delle rate (`loans.number_of_instalments`)
 
@@ -138,6 +138,7 @@ metodo rifiutano non sono contati. Un numero diverso da $n$ o $n + 1$ si present
 | --- | --- | --- | --- | --- | --- | --- |
 | analytical | 448 | 180 | 12 | 256 | 180 | 12 |
 | contractual, 2 decimali, half_even | 428 | 139 | 69 | 227 | 151 | 50 |
+
 Per un tasso convertito, $u_{lo}$ e $u_{hi}$ limitano l'unico arrotondamento del tasso
 periodico, che è un'espressione esatta del tasso fornito arrotondata una sola volta: mezza
 unità della sua ultima cifra per una potenza intera o una divisione, correttamente arrotondate;
@@ -150,6 +151,23 @@ punto 7).
 
 Il tasso periodico si ricava come in [`loans.instalment`](loans-instalment.md): un tasso annuo
 nominale con capitalizzazione e periodicità della rata, oppure un tasso periodico.
+
+### Garanzie con un tasso negativo
+
+Con un tasso periodico negativo il risultato è calcolato così come fornito, con l'avvertenza
+`FM-W024`. Le garanzie, una per una:
+
+- il numero delle rate è $N_0$, il primo $k$ il cui importo dovuto esatto non supera la rata:
+  vale, perché il debito residuo è decrescente in $k$ per ogni $u > 0$, anche sotto 1;
+- $n_{lo} \le N_0 \le n_{hi} + 1$: vale;
+- la rata finale è l'importo dovuto esatto, al massimo pari alla rata e maggiore di zero: vale;
+- $n^*$ entro un'unità della sua ultima cifra: vale (misurato con tassi fino a −2,99% per
+  periodo, [Precisione](#precisione));
+- una rata che non supera gli interessi del primo periodo è rifiutata con `FM-E021`: vale,
+  qualunque sia il segno del tasso;
+- l'andata e ritorno restituisce $n$ o $n + 1$: vale senza segnalazioni o con `FM-W025`; un
+  numero diverso da $n$ o $n + 1$ si presenta solo con `FM-W022` (per esempio una rata
+  inferiore a un'unità dei suoi decimali con un tasso negativo).
 
 ## Esempio
 
@@ -209,7 +227,7 @@ Questa versione del metodo non accetta un balloon.
 | `number_of_instalments` | $N_0$, da 1 a 10000: la prima rata il cui importo dovuto esatto non supera la rata, $\lceil n^* \rceil$ confermato dalla ricorrenza |
 | `final_instalment` | Importo dell'ultima rata, che porta il debito residuo a zero: l'importo dovuto esatto alla sua data di pagamento, al massimo pari alla rata e maggiore di zero, arrotondato una sola volta a un decimale (non ai decimali del regime); 0 solo sotto la precisione di un decimale, con il suo passaggio |
 | `regime` | Il regime utilizzato |
-| `scale` | I decimali dichiarati della rata: `rounding.decimal_places`, oppure la scala analitica |
+| `scale` | I decimali del piano a cui questo numero di rate appartiene: `rounding.decimal_places`, oppure la scala analitica; la rata finale è esatta, arrotondata una sola volta a un decimale |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -226,8 +244,8 @@ Questa versione del metodo non accetta un balloon.
 | Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 In un contratto di finanziamento il numero delle rate, il loro importo e la loro periodicità
-sono indicati dal contratto, come li riportano i fogli informativi del credito ai consumatori e
-del credito immobiliare. Questo metodo ricostruisce il numero delle rate da una rata, come
+sono indicati dal contratto, come li riporta il Prospetto informativo europeo standardizzato del
+credito immobiliare (direttiva 2014/17/UE, allegato II, parte B, sezioni 6 e 7). Questo metodo ricostruisce il numero delle rate da una rata, come
 verifica dell'analista; non sostituisce il piano del contratto: lo danno l'avviso `FM-W025` e
 [`loans.amortisation_schedule`](loans-amortisation-schedule.md).
 
@@ -235,7 +253,7 @@ verifica dell'analista; non sostituisce il piano del contratto: lo danno l'avvis
 
 | Codice | Quando |
 | --- | --- |
-| `FM-W022` | Il numero restituito è quello matematico, ma la dichiarazione non lo determina: l'intervallo contiene più di un numero intero, $n_{hi} > n_{lo}$ (1000 al −5% rimborsati con rate di $10^{-28}$, regime analitico: $n_{lo} = 1326$, $n_{hi} = 1346$), oppure il suo angolo lento non rimborsa il finanziamento o richiede più di 10000 rate (1000 allo 0,1% rimborsati con rate di 1,00005 dichiarate a 5 decimali). Correzione: dichiarare come la rata è stata arrotondata, `regime` `contractual` con i suoi `rounding.decimal_places` e `rounding.mode` |
+| `FM-W022` | Il numero restituito è quello matematico, ma la dichiarazione non lo determina: l'intervallo contiene più di un numero intero, $n_{hi} > n_{lo}$ (1000 al −5% rimborsati con rate di $10^{-28}$, regime analitico: $n_{lo} = 1326$, $n_{hi} = 1346$), oppure il suo angolo lento non rimborsa il finanziamento o richiede più di 10000 rate (1000 allo 0,1% rimborsati con rate di 1,00005 dichiarate a 5 decimali). Indicazione per regime: in regime `contractual` il numero vale per la rata così come dichiarata, e nessun'altra dichiarazione restringe l'intervallo; in regime `analytical` una rata di al massimo 6 decimali che il contratto arrotonda si dichiara con `regime` `contractual` e i suoi `rounding.decimal_places` e `rounding.mode`, altrimenti il numero vale per la rata così come fornita |
 | `FM-W024` | Il tasso periodico è inferiore a zero: gli interessi sono inferiori a zero, e un valore attuale a quel tasso pesa gli importi successivi più di quelli precedenti; il risultato è calcolato così come fornito |
 | `FM-W025` | L'ultima rata è solo il residuo dell'arrotondamento dichiarato: con il conguaglio finale il contratto ha una rata in meno, la cui ultima rata è indicata nel messaggio; vedi `loans.amortisation_schedule` per il piano del contratto |
 
@@ -243,7 +261,7 @@ verifica dell'analista; non sostituisce il piano del contratto: lo danno l'avvis
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Capitale pari a 0 o negativo, più di 10000 rate necessarie ($N_0$ superiore a 10000; il messaggio indica la lettura contrattuale quando l'intervallo ne dà una), forma di tasso incompleta o doppia, un campo `balloon_amount`, `regime` mancante o sconosciuto, `rounding` mancante in regime `contractual` o fornito in regime `analytical`, una rata con più decimali di `rounding.decimal_places`, oppure un campo mancante o sconosciuto |
+| `FM-E001` | Capitale pari a 0 o negativo, più di 10000 rate necessarie ($N_0$ superiore a 10000; il messaggio indica la lettura contrattuale quando l'intervallo ne dà una), forma di tasso incompleta o doppia, un campo `balloon_amount`, `regime` mancante o sconosciuto, `rounding` mancante in regime `contractual` o fornito in regime `analytical`, una rata con più decimali di `rounding.decimal_places` (con più di 6 decimali la correzione suggerisce `regime` `analytical`), oppure un campo mancante o sconosciuto |
 | `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r \le -m$, confrontato sul tasso così come fornito); il messaggio indica il campo, `/periodic_rate` o `/rate` |
 | `FM-E021` | La rata è pari a 0 o negativa, oppure non supera $i\,b_1/(1 + i)$, la quota interessi del primo periodo, dove $b_1$ è il primo importo dovuto ($P(1 + i)$ con rata posticipata, tenuto in modo esatto, quindi l'importo è $i\,P$; $P$ con rata anticipata), qualunque sia il segno del tasso: gli importi dovuti non scendono mai. Il confronto è esatto. Il messaggio e la correzione riportano quell'importo, calcolato in modo esatto e arrotondato verso zero, quindi un'unità in più della sua ultima cifra è accettata |
 | `FM-E008` | Con `reason` `range`: un tasso della forma (a) che non può essere convertito, su `/rate`, come in [`rates.convert`](rates-convert.md#errori); il primo importo dovuto con rata posticipata, $P(1 + i)$, o l'importo che la rata deve superare, $i\,b_1/(1 + i)$, oltre l'intervallo dei decimali, su `/principal`, con i campi del tasso e `/timing` in `pointers`. Un numero esatto di periodi oltre l'intervallo corrisponde al rifiuto di più di 10000 rate, `FM-E001` |

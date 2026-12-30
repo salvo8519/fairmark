@@ -45,7 +45,7 @@ conventions:
       decimal_places: 2
       mode: half_up
   expect:
-  - 'contractual: every amount rounded to 2 decimal places, half_up, as chosen by the analyst'
+  - 'contractual: the instalment declared rounded to 2 decimal places, half_up, as chosen by the analyst; scale: the decimal places of the schedule this count belongs to; the final instalment is exact, rounded once to a decimal'
   - 'e_A = 10^-2 / 2 = 0.005, from the declared rounding'
   - 'with the final adjustment the contract has 3 instalments, the last of 402.1259'
 - input:

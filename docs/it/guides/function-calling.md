@@ -1,6 +1,6 @@
 ---
 source: guides/function-calling.md
-source_hash: c8de271fff5f
+source_hash: 00268edb32e9
 ---
 # Function calling
 
@@ -155,11 +155,12 @@ ogni valore separatamente; la definizione del tool trasforma l'elenco in un semp
 aggiunge alla descrizione del campo il significato di ogni valore, così nulla va perso:
 
 ```text
-`french` (constant instalment), `fixed_amortisation_schedule` (constant principal portion)
-or `bullet` (principal repaid with the last instalment). Values: `french` (Constant
-instalment (French amortisation, "ammortamento alla francese")); `fixed_amortisation_schedule`
-(Constant principal portion ("ammortamento all'italiana")); `bullet` (Interest only; the full
-principal is repaid with the last instalment).
+`french` (constant instalment), `fixed_amortisation_schedule` (constant principal
+portion) or `bullet` (principal repaid at t = n: with the last instalment in arrears, in
+the maturity row in advance). Values: `french` (Constant instalment (French amortisation,
+"ammortamento alla francese")); `fixed_amortisation_schedule` (Constant principal portion
+("ammortamento all'italiana")); `bullet` (Interest only; the full principal is repaid at
+t = n: with the last instalment in arrears, in the maturity row in advance).
 ```
 
 ## Esempi

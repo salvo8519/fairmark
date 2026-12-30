@@ -1375,7 +1375,8 @@ regime; the regime and the scale in the result; warning `FM-W024`.
   2. the warning `FM-W022` WHEN the interval does not determine the count: it holds more than
      one whole number (n_hi > n_lo), or its slow corner does not repay the loan (A − e_A ≤ 0, or
      not above the interest of the first period at u_hi, or more than 10000 instalments); it
-     stands on the same mathematical result and its fix suggests the declaration (below);
+     stands on the same mathematical result, and its guidance depends on the regime (decision 1
+     of 2026-12-30);
   3. nothing WHEN n_lo = n_hi = N0, or n_hi < n_lo.
   Proof that these cases are exhaustive. By R36 item 6, r_k is decreasing in A and in k and
   increasing in u, so r_k(A + e_A, u_lo) ≤ r_k(A, u) ≤ r_k(A − e_A, u_hi) for every k. So
@@ -1573,8 +1574,9 @@ regime; the regime and the scale in the result; warning `FM-W024`.
 - **R50** (decisions 3 and B12) — WHEN the periodic rate as the method uses it is below zero, in
   `loans.instalment`, `loans.amortisation_schedule` or `loans.number_of_instalments`, in either
   timing and either regime, THE ENGINE SHALL compute the result as given and add one warning
-  `FM-W024` at the rate field (`/periodic_rate`, or `/rate` with `/compounding` and
-  `/payment_frequency` in `pointers` in form (a)). Its message states the periodic rate and only
+  `FM-W024` at the rate field (`/periodic_rate`, or `/rate` in form (a), whose message names
+  `compounding` and `payment_frequency`: a warning has one pointer; decision 2 of 2026-12-30).
+  Its message states the periodic rate and only
   what changes: the interest is below zero, so the total interest is below zero and, in a
   schedule, a principal portion exceeds its instalment wherever the interest is below zero; in
   a present value at that rate the discount factors are above 1, so later amounts weigh more
@@ -2275,3 +2277,26 @@ points below; the maintainer decided them the same day.
     (Regulation (EC) No 1103/97 among them) are removed; each statement keeps its verified
     sources or becomes a Fairmark convention. `numpy_financial` stays where it is a cross-check
     tool (an oracle), not the source of a rule.
+
+### Decisions of the orchestrator of 2026-12-30 on the code review of pull request #603
+The code review of pull request #603 asked for a decision on the points below; the orchestrator
+decided them on 2026-12-30.
+1. **R45, text of `FM-W022`** (amends the wording "its fix suggests the declaration" of R45 item
+   2 and of C2): the guidance of the warning depends on the regime. Under `contractual` the
+   message states that the count stands for the instalment as declared and that no other
+   declaration narrows the interval. Under `analytical` it suggests `regime` `contractual` with
+   the places of the instalment only when the instalment has at most 6 decimal places (the
+   largest `rounding.decimal_places`); otherwise it states that the count stands for the
+   instalment as given. The catalogue entry, its Italian translation and the references say the
+   same.
+2. **R50, the pointer of `FM-W024`** (amends "with `/compounding` and `/payment_frequency` in
+   `pointers`"): a warning carries one `pointer`, the rate field given; in form (a) the message
+   names `compounding` and `payment_frequency`. The guarantees at a negative rate are written as
+   "hold as at a non-negative rate (exactly under `analytical` and `every_amount`, within
+   10^−26 of the principal under `constant_amount`)".
+3. **R43, the scale under `contractual`**: the result states what is rounded, instead of
+   refusing an input. In `loans.instalment`, `scale` is the decimal places of the instalment;
+   a balloon amount given with more places, and the totals that include it, keep those places,
+   and the convention says so. In `loans.number_of_instalments`, `scale` is the decimal places
+   of the schedule the count belongs to; the final instalment is exact, rounded once to a
+   decimal.

@@ -46,7 +46,7 @@
       "description": "The regime used, as given."
     },
     "scale": {
-      "description": "The decimal places the instalment is declared with: `rounding.decimal_places`\n(`contractual`) or the analytical scale derived with 10000 instalments (`analytical`).",
+      "description": "The decimal places of the schedule this count belongs to: `rounding.decimal_places`\n(`contractual`) or the analytical scale derived with 10000 instalments (`analytical`);\nthe final instalment is exact, rounded once to a decimal.",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"

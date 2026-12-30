@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 833f50d1248d
+source_hash: '695949223433'
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -63,7 +63,7 @@ I nomi sono quelli del regolamento europeo sulle segnalazioni del credito (Regol
 | --- | --- | --- |
 | `french` | la rata: il totale di capitale e interessi è uguale in ogni rata | ammortamento alla francese (a rata costante) |
 | `fixed_amortisation_schedule` | la quota capitale: il capitale rimborsato in ogni rata è uguale | ammortamento all'italiana (a quota capitale costante) |
-| `bullet` | solo gli interessi: l'intero capitale si rimborsa con l'ultima rata | bullet (rimborso integrale del capitale con l'ultima rata) |
+| `bullet` | solo gli interessi: l'intero capitale si rimborsa a $t = n$, con l'ultima rata posticipata, nella riga di scadenza con rate anticipate | bullet (rimborso integrale del capitale con l'ultima rata) |
 
 ## Regimi e modalità
 
@@ -124,7 +124,8 @@ indica la propria nelle convenzioni.
 ## Formula
 
 Con il tasso periodico $i$, $n$ rate (l'intera durata), $g$ periodi iniziali di soli interessi
-(preammortamento) e un balloon $B$ rimborsato con l'ultima rata, ogni periodo $k$ parte dal
+(preammortamento) e un balloon $B$ rimborsato a $t = n$ (con l'ultima rata posticipata, nella
+riga di scadenza con rate anticipate), ogni periodo $k$ parte dal
 debito residuo iniziale $D_{k-1}$ ($D_0 = P$):
 
 $$
@@ -154,14 +155,17 @@ l'ultima rata, al netto del balloon, e la rata ordinaria di quel periodo è ripo
 `final_adjustment` (conguaglio finale): assorbe l'arrotondamento accumulato, un multiplo intero
 dell'unità della griglia in regime `analytical` e con `every_amount`.
 
-**Arrotondamento in regime `contractual`.** L'arrotondamento si applica all'importo che il tipo
-mantiene costante, così che il tipo conservi il suo significato: la rata di un piano alla
-francese, la quota capitale di un piano all'italiana. L'importo arrotondato è il suo valore
-esatto arrotondato una sola volta: la rata razionale esatta di
-[`loans.instalment`](loans-instalment.md), oppure $(P - B) / (n - g)$ per la quota capitale; mai
-un decimale a 28 cifre arrotondato una seconda volta. Con `applies_to` pari a
-`constant_amount` le quote interessi non sono arrotondate e un piano bullet, che non
-ha importi costanti oltre ai propri interessi, non è modificato dall'arrotondamento.
+**Arrotondamento dell'importo costante.** In entrambi i regimi l'importo che il tipo mantiene
+costante è arrotondato una sola volta, così che il tipo conservi il suo significato: la rata di
+un piano alla francese, la quota capitale di un piano all'italiana. L'importo arrotondato è il
+suo valore esatto arrotondato una sola volta alla griglia del regime (i decimali di `rounding`
+in regime `contractual`, la scala $s$ in regime `analytical`): la rata razionale esatta di
+[`loans.instalment`](loans-instalment.md) sugli $n - g$ periodi di ammortamento (divisa per
+$1 + i$ con rate anticipate), oppure $(P - B) / (n - g)$ per la quota capitale
+($(P - B\,v) / (n - g)$ con rate anticipate); mai un decimale a 28 cifre arrotondato una seconda
+volta. In regime `contractual` con `applies_to` pari a `constant_amount` le quote interessi non
+sono arrotondate e un piano bullet, che non ha importi costanti oltre ai propri interessi, non
+è modificato dall'arrotondamento.
 
 Con `applies_to` pari a `every_amount` è arrotondata anche la quota interessi di ogni periodo,
 con gli stessi decimali $d$ e la stessa modalità, e gli importi che ne derivano cambiano di

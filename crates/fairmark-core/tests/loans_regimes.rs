@@ -711,3 +711,49 @@ fn r40_an_amount_beyond_the_range_at_a_raised_scale_names_the_amount() {
         );
     }
 }
+
+/// R21 and R41 (review of pull request #603, B1): a last principal portion or instalment of zero
+/// or below under `analytical` is refused like every other analytical refusal, at
+/// `/number_of_instalments` with `/regime` in `pointers`, since the scale is derived. 1E-28 at
+/// −60% over one period in arrears: the scale is 28, the interest −0.6 × 10^-28 rounds half even
+/// to −1 × 10^-28 and the last instalment is 0.
+#[test]
+fn b1_an_analytical_last_instalment_of_zero_points_at_the_number_of_instalments() {
+    let input = json!({"principal": "1E-28", "periodic_rate": "-0.6", "number_of_instalments": 1,
+                       "timing": "ordinary", "amortisation_type": "french",
+                       "regime": "analytical"});
+    let e = run(SCHEDULE, &input.to_string()).unwrap_err();
+    assert_eq!(e.code(), "FM-E023");
+    let report = serde_json::to_value(e.to_report()).unwrap();
+    assert_eq!(report["pointer"], "/number_of_instalments");
+    assert_eq!(
+        report["pointers"],
+        json!(["/number_of_instalments", "/regime"])
+    );
+    let message = report["message"].as_str().unwrap();
+    assert!(message.contains("analytical scale"), "{message}");
+    assert!(message.contains("would be zero or negative"), "{message}");
+}
+
+/// R45 item 1 (review of pull request #603, S7): an instalment with more places than any
+/// `rounding` can declare (6) is refused under `contractual`, and the fix suggests `regime`
+/// `analytical`; with at most 6 places it asks to declare them.
+#[test]
+fn s7_an_instalment_beyond_six_places_points_to_the_analytical_regime() {
+    let fix = |instalment: &str| {
+        let input = json!({"principal": "1000", "periodic_rate": "0.1", "instalment": instalment,
+                           "timing": "ordinary", "regime": "contractual",
+                           "rounding": {"decimal_places": 2, "mode": "half_up"}});
+        let e = run(TERM, &input.to_string()).unwrap_err();
+        assert_eq!(e.code(), "FM-E001");
+        let report = serde_json::to_value(e.to_report()).unwrap();
+        assert_eq!(report["pointer"], "/instalment");
+        report["fix"].as_str().unwrap().to_owned()
+    };
+    let long = fix("402.1148036");
+    assert!(long.contains("use `regime` `analytical`"), "{long}");
+    assert!(long.contains("7 decimal places"), "{long}");
+    let short = fix("402.115");
+    assert!(short.contains("declare the places it has"), "{short}");
+    assert!(!short.contains("analytical"), "{short}");
+}

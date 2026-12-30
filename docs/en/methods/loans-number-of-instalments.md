@@ -64,14 +64,11 @@ $$
 
 With $e = 1$ in arrears and 0 in advance, $u = 1 + i$ and
 $s_k(u) = 1 + u + \dots + u^{k-1}$, the balance after $k$ instalments is
-$r_k(A, u) = P\,u^{k-1+e} - A\,s_k(u) = b_k - A$. The instalment written is known to one unit
-of its last nonzero decimal place, the units for a whole number, $e_A$ (trailing zeros ignored:
-"131.570" is 131.57, with the
-unit 0.01; half a unit more when its digits fill a decimal, which the reading may have
-rounded), and a
-converted rate to the roundings of its conversion, $u_{lo} \le u \le u_{hi}$ (for a rate given
-$u_{lo} = u_{hi} = u$). Every instalment and rate in that box repays the loan in a fractional
-number of instalments between its values at two corners:
+$r_k(A, u) = P\,u^{k-1+e} - A\,s_k(u) = b_k - A$. The instalment is known to within $e_A$,
+half a unit of its declared decimal places (below), and a converted rate to the roundings of its
+conversion, $u_{lo} \le u \le u_{hi}$ (for a rate given $u_{lo} = u_{hi} = u$). Every
+instalment and rate in that box repays the loan in a fractional number of instalments between
+its values at two corners:
 
 - $n_{lo}$, the first $k$ whose balance at the fast corner $(A + e_A, u_{lo})$ is at most zero;
 - $n_{hi}$, the last $k$ whose balance at the slow corner $(A - e_A, u_{hi})$ is at least zero.
@@ -132,6 +129,7 @@ places at a negative rate, for example):
 | --- | --- | --- | --- | --- | --- | --- |
 | analytical | 448 | 180 | 12 | 256 | 180 | 12 |
 | contractual, 2 places, half_even | 428 | 139 | 69 | 227 | 151 | 50 |
+
 For a converted rate, $u_{lo}$ and $u_{hi}$ bound the one rounding of the periodic rate, which
 is one exact expression of the rate given rounded once: half a unit of its last place for a
 whole power or a division, correctly rounded; otherwise, for a power or an exponential within
@@ -143,6 +141,23 @@ interval (R36 item 7).
 
 The periodic rate is derived as in [`loans.instalment`](loans-instalment.md): an annual
 borrowing rate with its compounding and payment frequency, or a periodic rate.
+
+### Guarantees at a negative rate
+
+At a negative periodic rate the result is computed as given, with the warning `FM-W024`. The
+guarantees, one by one:
+
+- the count is $N_0$, the first $k$ whose exact amount owed does not exceed the instalment:
+  holds, since the balance is decreasing in $k$ for every $u > 0$, also below 1;
+- $n_{lo} \le N_0 \le n_{hi} + 1$: holds;
+- the final instalment is the exact amount owed, at most the instalment and above zero: holds;
+- $n^*$ within one unit of its last digit: holds (measured on rates down to −2.99% a period,
+  [Accuracy](#accuracy));
+- an instalment that does not exceed the interest of the first period is refused with
+  `FM-E021`: holds, whatever the sign of the rate;
+- the round trip returns $n$ or $n + 1$: holds with no diagnostic or with `FM-W025`; a count
+  other than $n$ or $n + 1$ occurs only with `FM-W022` (an instalment below one unit of its
+  places at a negative rate, for example).
 
 ## Example
 
@@ -202,7 +217,7 @@ A balloon amount is not accepted by this method version.
 | `number_of_instalments` | $N_0$, from 1 to 10000: the first instalment whose exact amount owed does not exceed the instalment, $\lceil n^* \rceil$ confirmed by the recurrence |
 | `final_instalment` | Amount of the last instalment, which brings the balance to zero: the exact amount owed on its payment date, at most the instalment and above zero, rounded once to a decimal (not to the places of the regime); 0 only below the precision of a decimal, with its step |
 | `regime` | The regime used |
-| `scale` | The declared places of the instalment: `rounding.decimal_places`, or the analytical scale |
+| `scale` | The decimal places of the schedule this count belongs to: `rounding.decimal_places`, or the analytical scale; the final instalment is exact, rounded once to a decimal |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -219,7 +234,8 @@ A balloon amount is not accepted by this method version.
 | Closed formulas and totals | each computed exactly from the values its step writes and rounded once, half to even (issue #561) | fixed |
 
 In a loan contract the number of instalments, their amount and their frequency are stated by
-the contract, as the information sheets of consumer credit and mortgage credit show them. This
+the contract, as the European Standardised Information Sheet of mortgage credit shows them
+(Directive 2014/17/EU, Annex II, Part B, Sections 6 and 7). This
 method reconstructs the number of instalments from an instalment, as an analyst's check; it
 does not replace the plan of the contract: the notice `FM-W025` and
 [`loans.amortisation_schedule`](loans-amortisation-schedule.md) give it.
@@ -228,7 +244,7 @@ does not replace the plan of the contract: the notice `FM-W025` and
 
 | Code | When |
 | --- | --- |
-| `FM-W022` | The count given is the mathematical one, but the declaration does not determine it: the interval holds more than one whole number, $n_{hi} > n_{lo}$ (1000 at −5% repaid by $10^{-28}$, analytical: $n_{lo} = 1326$, $n_{hi} = 1346$), or its slow corner does not repay the loan or needs more than 10000 instalments (1000 at 0.1% repaid by 1.00005 declared to 5 places). Fix: declare how the instalment was rounded, `regime` `contractual` with its `rounding.decimal_places` and `rounding.mode` |
+| `FM-W022` | The count given is the mathematical one, but the declaration does not determine it: the interval holds more than one whole number, $n_{hi} > n_{lo}$ (1000 at −5% repaid by $10^{-28}$, analytical: $n_{lo} = 1326$, $n_{hi} = 1346$), or its slow corner does not repay the loan or needs more than 10000 instalments (1000 at 0.1% repaid by 1.00005 declared to 5 places). Guidance by regime: under `contractual` the count stands for the instalment as declared, and no other declaration narrows the interval; under `analytical` an instalment of at most 6 decimal places that the contract rounds is declared with `regime` `contractual` and its `rounding.decimal_places` and `rounding.mode`, otherwise the count stands for the instalment as given |
 | `FM-W024` | The periodic rate is below zero: the interest is below zero, and a present value at that rate weighs later amounts more than earlier ones; the result is computed as given |
 | `FM-W025` | The last instalment is only the residual of the declared rounding: with the final adjustment the contract has one instalment less, whose last instalment the message gives; see `loans.amortisation_schedule` for the plan of the contract |
 
@@ -236,7 +252,7 @@ does not replace the plan of the contract: the notice `FM-W025` and
 
 | Code | When |
 | --- | --- |
-| `FM-E001` | Principal 0 or negative, more than 10000 instalments needed ($N_0$ above 10000; the message names the contractual reading when the interval gives one), an incomplete or double rate form, a `balloon_amount` field, `regime` missing or unknown, `rounding` missing under `contractual` or given under `analytical`, an instalment with more places than `rounding.decimal_places`, or a field missing or unknown |
+| `FM-E001` | Principal 0 or negative, more than 10000 instalments needed ($N_0$ above 10000; the message names the contractual reading when the interval gives one), an incomplete or double rate form, a `balloon_amount` field, `regime` missing or unknown, `rounding` missing under `contractual` or given under `analytical`, an instalment with more places than `rounding.decimal_places` (with more than 6 places the fix suggests `regime` `analytical`), or a field missing or unknown |
 | `FM-E003` | `periodic_rate` is −100% or lower, or `rate` is at or below −100% per compounding period ($r \le -m$, compared on the rate as given); the message names the field, `/periodic_rate` or `/rate` |
 | `FM-E021` | The instalment is 0 or below, or does not exceed $i\,b_1/(1 + i)$, the interest of the first period, where $b_1$ is the first amount owed ($P(1 + i)$ in arrears, held exactly, so the amount is $i\,P$; $P$ in advance), whatever the sign of the rate: the amounts owed never fall. The comparison is exact. The message and the fix give that amount, computed exactly and rounded towards zero, so one unit of its last digit more is accepted |
 | `FM-E008` | With `reason` `range`: a rate of form (a) that cannot be converted, at `/rate`, as in [`rates.convert`](rates-convert.md#errors); the first amount owed in arrears, $P(1 + i)$, or the amount the instalment must exceed, $i\,b_1/(1 + i)$, beyond the decimal range, at `/principal`, with the rate fields and `/timing` in `pointers`. An exact number of periods beyond the range is the refusal of more than 10000 instalments, `FM-E001` |

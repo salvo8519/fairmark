@@ -42,7 +42,7 @@
       "introduced_in": "unreleased",
       "output_file": "loans.amortisation_schedule/v6.output.json",
       "output_sha256": "16bd6ccbda73d492e00ca94546ea0f0edc7517624b51abb35b7f5f5c8457002c",
-      "sha256": "ed1c18259bf775a4310ba1bd1dd7aa0326228a9b71352bc3585d31b5131feb1e"
+      "sha256": "63bab3647ff4d0659ffc7a4757aa32f20ee4bfee33b11964c4dbce1c8b28a71f"
     }
   }
 }

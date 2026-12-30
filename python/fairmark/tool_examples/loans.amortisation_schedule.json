@@ -13,18 +13,21 @@
     }
   },
   "maximal": {
-    "source": "tests/golden/loans.amortisation_schedule/french-grace-balloon.yaml",
+    "source": "tests/golden/loans.amortisation_schedule/fixed-grace-balloon-every-amount.yaml",
     "input": {
-      "principal": "100000",
-      "rate": "0.048",
-      "compounding": "monthly",
-      "payment_frequency": "monthly",
-      "number_of_instalments": 60,
+      "principal": "75432.10",
+      "periodic_rate": "0.01237",
+      "number_of_instalments": 10,
       "timing": "ordinary",
-      "amortisation_type": "french",
+      "amortisation_type": "fixed_amortisation_schedule",
       "principal_grace_periods": 2,
-      "balloon_amount": "20000",
-      "regime": "analytical"
+      "balloon_amount": "15000",
+      "rounding": {
+        "decimal_places": 2,
+        "mode": "half_even",
+        "applies_to": "every_amount"
+      },
+      "regime": "contractual"
     }
   }
 }

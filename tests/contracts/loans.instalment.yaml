@@ -77,4 +77,4 @@ conventions:
       decimal_places: 2
       mode: half_up
   expect:
-  - 'contractual: every amount rounded to 2 decimal places, half_up, as chosen by the analyst'
+  - 'contractual: the instalment rounded to 2 decimal places, half_up, as chosen by the analyst; scale: the decimal places of the instalment; an amount given with more decimal places (the balloon amount) and the totals that include it keep those places'

@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 97b2ff715966
+source_hash: 92cce9e6e32a
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -42,9 +42,9 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali); 6 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 7 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#la-regola-dei-totali); 8 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 9 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali)) | modificato | invariato |
-| `loans.amortisation_schedule` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 6 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | invariato (descrizioni corrette) |
-| `loans.instalment` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 6 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | invariato |
-| `loans.number_of_instalments` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 5 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | invariato |
+| `loans.amortisation_schedule` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 6 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | descrizioni corrette; aggiunti nella versione 6: `regime`, `scale`, una riga di scadenza con rate anticipate |
+| `loans.instalment` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 6 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | aggiunti nella versione 6: `regime`, `scale` |
+| `loans.number_of_instalments` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 5 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | aggiunti nella versione 5: `regime`, `scale` |
 | `rates.convert` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`annual_growth_factor` può essere `null`) |
 | `rates.real_nominal` | 1 | 2 (3 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |

@@ -35,7 +35,7 @@
       "description": "The regime used, as given."
     },
     "scale": {
-      "description": "The number of decimal places of every amount of the result: the places of `rounding`\n(`contractual`) or the scale derived from the principal (`analytical`).",
+      "description": "Decimal places: under `contractual` those of the instalment, the places of `rounding`\n(a balloon amount given with more places, and the totals that include it, keep those\nplaces); under `analytical` the scale derived from the principal, the places of every\namount of the result.",
       "format": "uint32",
       "minimum": 0,
       "type": "integer"

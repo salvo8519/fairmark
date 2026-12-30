@@ -420,9 +420,11 @@ FM-W022:
     scala analitica) e i tassi che il tasso fornito ammette rimborsano il finanziamento in un numero frazionario
     di rate il cui intervallo contiene più di un numero intero (n_hi superiore a n_lo), oppure l'intervallo
     non può deciderlo, il suo angolo lento non rimborsa il finanziamento o richiede più delle rate ammesse
-  fix: Il numero dato è quello matematico e vale per la rata così come fornita. Dichiara come è stata
-    arrotondata la rata, `regime` `contractual` con i suoi `rounding.decimal_places` e `rounding.mode`
-  source: 35ded9758f2d
+  fix: Il numero dato è quello matematico. In regime `contractual` vale per la rata così come dichiarata,
+    e nessun'altra dichiarazione restringe l'intervallo. In regime `analytical`, una rata di al massimo
+    6 decimali che il contratto arrotonda si dichiara con `regime` `contractual` e i suoi `rounding.decimal_places`
+    e `rounding.mode`; altrimenti il numero vale per la rata così come fornita
+  source: b3a326222f8c
 FM-W023:
   meaning: La struttura finanziaria è dichiarata a valori contabili (`weight_basis` o `debt_to_equity_basis`
     `book_value`), le fonti della metodologia raccomandano i pesi e il D/E a valori di mercato, quindi
@@ -436,9 +438,10 @@ FM-W024:
     e un valore attuale a quel tasso pesa gli importi successivi più dei precedenti; il risultato è calcolato
     come fornito
   fix: Nulla da correggere quando il tasso deve essere negativo, la chiusura a zero, le identità di riga
-    e la somma delle quote capitale valgono a ogni tasso; leggi gli interessi e il valore attuale con
-    il segno del tasso (pagina metodologica del metodo, garanzie a un tasso negativo)
-  source: 3dc0eba92792
+    e la somma delle quote capitale valgono come a un tasso non negativo (esattamente in regime `analytical`
+    e con `every_amount`, entro 10^-26 del capitale con `constant_amount`); leggi gli interessi e il valore
+    attuale con il segno del tasso (pagina metodologica del metodo, garanzie a un tasso negativo)
+  source: 7e2ff9405e11
 FM-W025:
   meaning: L'ultima rata di `loans.number_of_instalments` è solo il residuo dell'arrotondamento dichiarato
     della rata, con il conguaglio finale il contratto ha una rata in meno, la cui ultima rata è indicata

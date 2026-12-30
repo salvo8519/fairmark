@@ -7,7 +7,8 @@ unit you give, or `analytical`, the instalment at one common scale derived from 
 Use it to put new bank debt into a business plan or to check the instalment quoted by a lender.
 
 Method version: 6. Version 6 (SPEC-0009 Amendment B) requires `regime`, with no default, and
-returns it with `scale`, the decimal places of every amount of the result; see
+returns it with `scale`, the decimal places of the instalment (of every amount under
+`analytical`); see
 [Regimes](#regimes). An input of version 5 with `rounding` gives the same values under
 `contractual`; one without `rounding` is `analytical`, its instalment rounded once to the scale
 instead of 28 significant digits. A negative periodic rate adds the warning `FM-W024`. See the
@@ -46,10 +47,12 @@ A_{\text{advance}} = \frac{A_{\text{arrears}}}{1 + i}
 A = \frac{P - B}{n} \text{ when } i = 0
 $$
 
-The engine computes $A$ as $(P - B\,(1 + i)^{-n})$ divided by the annuity factor of
-[`tvm.annuity`](tvm-annuity.md), so both methods share one implementation. The explain shows
-each value with its numbers: the present value of the balloon `B / (1 + i)^n`, the amount
-financed, the annuity factor and the instalment as the division of the two values shown.
+The engine computes $A$ as one exact rational, $(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$,
+divided by $1 + i$ in advance (the balloon amount is paid at $t = n$ in both timings), and
+rounds it once to the grid of the regime: the decimal places of `rounding` under `contractual`,
+the scale $s$ under `analytical`. The explain shows the instalment rounded once to a decimal,
+with its numbers, and the present value of the balloon `B / (1 + i)^n` and the annuity factor
+of [`tvm.annuity`](tvm-annuity.md), rounded values that do not enter the instalment.
 
 ## Regimes
 
@@ -102,6 +105,16 @@ a standard or the practice of a bank.
 At a negative periodic rate the result is computed as given, with the warning `FM-W024`. The
 instalment and the totals keep their definitions; the total interest is below zero; a present
 value at that rate weighs later amounts more than earlier ones.
+The guarantees, one by one, at a negative rate:
+
+- the instalment is the exact rational rounded once to the grid of the regime: holds;
+- the totals are exact sums rounded once: holds;
+- the total interest is zero or above: does not hold, it is below zero;
+- the instalment given back to [`loans.number_of_instalments`](loans-number-of-instalments.md)
+  in the same regime returns $n$, or $n + 1$ with `FM-W025`, or a count with `FM-W022`: holds;
+- the present value of the payments at the periodic rate equals the principal within a small
+  bound: does not hold beyond $(1 + i)^{-n} = 10^{10}$, since the discount factors above 1
+  amplify the rounding of the instalment.
 
 ### The periodic rate
 
@@ -153,7 +166,7 @@ balloon = fm.loans.instalment(
 )
 assert balloon.instalment == Decimal("2385.63")
 assert balloon.total_paid == Decimal("336275.60")  # 120 x 2385.63 + 50000
-assert any(c.startswith("contractual: every amount rounded to 2") for c in balloon.conventions)
+assert any(c.startswith("contractual: the instalment rounded to 2") for c in balloon.conventions)
 
 # The same loan with the periodic rate given directly (form b).
 same = fm.loans.instalment(20000, 36, periodic_rate="0.005", timing="ordinary", regime="analytical")
@@ -186,7 +199,7 @@ assert same.instalment == again.instalment
 | `total_paid` | $n \times A + B$, with the instalment as returned |
 | `total_interest` | Total paid less the principal |
 | `regime` | The regime used |
-| `scale` | The decimal places of every amount: $d$ under `contractual`, $s$ under `analytical` |
+| `scale` | Under `contractual`, $d$, the decimal places of the instalment (a balloon amount given with more places, and the totals that include it, keep those places); under `analytical`, $s$, the decimal places of every amount |
 
 ## Conventions (explicit, reported in `explain.conventions`)
 
@@ -195,7 +208,7 @@ assert same.instalment == again.instalment
 | Rate form | (a) annual rate with compounding and payment frequency, or (b) periodic rate | exactly one, required |
 | Periodic rate (form a) | rate per payment period of the equivalent rate with compounding equal to the payment frequency, one exact expression of the rate given rounded once: $(1 + r/m)^{k} - 1$, `rate` / $p$, $(1 + r/m)^{m/p} - 1$ or $e^{r/p} - 1$ | fixed |
 | Timing | `ordinary`: instalment $k$ at the end of period $k$; `due`: at the beginning | none: must be chosen |
-| Balloon amount | paid with the last instalment, at the end of period $n$ for both timings | 0, reported as default |
+| Balloon amount | paid at $t = n$: with the last instalment in arrears, one period after it in advance | 0, reported as default |
 | Regime | `contractual`: 0 to 6 decimal places with `half_up` (halves away from zero) or `half_even` (halves to the even digit); `analytical`: the scale $s$, `half_even`; applied once to the exact instalment | required |
 | Scale | $X$, $q$, $s_0$ and the places that raised $s$, also as a step | derived, reported |
 | Rate zero | limit form $(P - B) / n$, shown as a separate step | applied when $i = 0$ |

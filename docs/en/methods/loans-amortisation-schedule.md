@@ -56,7 +56,7 @@ Annex IV, "amortisation type"):
 | --- | --- | --- |
 | `french` | the instalment: the total of principal and interest is the same in each instalment | ammortamento alla francese (a rata costante) |
 | `fixed_amortisation_schedule` | the principal portion: the principal repaid in each instalment is the same | ammortamento all'italiana (a quota capitale costante) |
-| `bullet` | nothing but the interest: the full principal is repaid with the last instalment | bullet |
+| `bullet` | nothing but the interest: the full principal is repaid at $t = n$, with the last instalment in arrears, in the maturity row in advance | bullet |
 
 ## Regimes and modes
 
@@ -115,8 +115,9 @@ lecture 12); Fairmark implements neither in full and states its own in the conve
 ## Formula
 
 With the periodic rate $i$, $n$ instalments (the full term), $g$ interest-only periods at the
-start (principal grace period) and a balloon amount $B$ repaid with the last instalment, each
-period $k$ starts from the opening balance $D_{k-1}$ ($D_0 = P$):
+start (principal grace period) and a balloon amount $B$ repaid at $t = n$ (with the last
+instalment in arrears, in the maturity row in advance), each period $k$ starts from the
+opening balance $D_{k-1}$ ($D_0 = P$):
 
 $$
 I_k = i\,D_{k-1}
@@ -145,13 +146,16 @@ last instalment, less the balloon amount, and the regular instalment of that per
 reported as `final_adjustment`: it absorbs the accumulated rounding, a whole multiple of the
 unit of the grid under `analytical` and `every_amount`.
 
-**Rounding under `contractual`.** Rounding applies to the amount the type keeps constant, so the type
-keeps its meaning: the instalment of a French schedule, the principal portion of a fixed
-amortisation schedule. The rounded amount is its exact value rounded once: the exact rational
-level instalment of [`loans.instalment`](loans-instalment.md), or $(P - B) / (n - g)$ for the
-principal portion; never a 28-digit decimal rounded again. With
-`applies_to` `constant_amount` interest portions are not rounded, and a bullet schedule, which has no constant amount other than its interest, is
-not changed by rounding.
+**Rounding of the constant amount.** In both regimes the amount the type keeps constant is
+rounded once, so the type keeps its meaning: the instalment of a French schedule, the principal
+portion of a fixed amortisation schedule. The rounded amount is its exact value rounded once to
+the grid of the regime (the decimal places of `rounding` under `contractual`, the scale $s$
+under `analytical`): the exact rational level instalment of
+[`loans.instalment`](loans-instalment.md) over the $n - g$ amortising periods (divided by
+$1 + i$ in advance), or $(P - B) / (n - g)$ for the principal portion ($(P - B\,v) / (n - g)$
+in advance); never a 28-digit decimal rounded again. Under `contractual` with `applies_to`
+`constant_amount` interest portions are not rounded, and a bullet schedule, which has no
+constant amount other than its interest, is not changed by rounding.
 
 With `applies_to` `every_amount` the interest portion of each period is rounded as well, with
 the same decimal places $d$ and mode, and the amounts that follow from it change with it:

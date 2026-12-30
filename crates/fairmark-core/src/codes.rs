@@ -828,13 +828,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::GrowthRisesInLinearDecline)
     },
     CodeEntry {
-        fix: "The count given is the mathematical one and stands for the instalment as given. \
-            Declare how the instalment was rounded: `regime` `contractual` with its \
-            `rounding.decimal_places` and `rounding.mode`",
+        fix: "The count given is the mathematical one. Under `contractual` it stands for the \
+            instalment as declared, and no other declaration narrows the interval. Under \
+            `analytical`, an instalment of at most 6 decimal places that the contract rounds is \
+            declared with `regime` `contractual` and its `rounding.decimal_places` and \
+            `rounding.mode`; otherwise the count stands for the instalment as given",
         methods: methods!(analyses, "loans.number_of_instalments"),
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
-        ..warning(WarningCode::NumberOfInstalmentsDependsOnLastDigit)
+        ..warning(WarningCode::CountNotDeterminedByDeclaration)
     },
     CodeEntry {
         fix: "Give the ratios at market values and declare `market_value`; keep `book_value` only \
@@ -852,9 +854,10 @@ pub const CATALOGUE: &[CodeEntry] = &[
     },
     CodeEntry {
         fix: "Nothing to correct when the rate is meant to be negative: the closing at zero, the \
-            row identities and the sum of the principal portions hold at every rate; read the \
-            interest and the present value with the sign of the rate (methodology page of the \
-            method, guarantees at a negative rate)",
+            row identities and the sum of the principal portions hold as at a non-negative rate \
+            (exactly under `analytical` and `every_amount`, within 10^-26 of the principal under \
+            `constant_amount`); read the interest and the present value with the sign of the \
+            rate (methodology page of the method, guarantees at a negative rate)",
         methods: methods!(
             analyses,
             "loans.amortisation_schedule",
@@ -1339,6 +1342,11 @@ mod tests {
             );
         }
         assert!(!interval.fix.contains("more significant decimal places"));
+        // Decision of 2026-12-30 on R45: the guidance depends on the regime.
+        assert!(interval
+            .fix
+            .contains("no other declaration narrows the interval"));
+        assert!(interval.fix.contains("at most 6 decimal places"));
     }
 
     /// ADR 0022 (maintainer decision of 2026-12-23): `FM-E029`, an MCP transport that does not

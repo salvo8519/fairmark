@@ -264,7 +264,7 @@ warning_codes! {
     /// whose interval holds more than one whole number (n_hi above n_lo), or the interval cannot
     /// decide it: its slow corner does not repay the loan, or needs more than the instalments
     /// allowed
-    NumberOfInstalmentsDependsOnLastDigit = "FM-W022",
+    CountNotDeterminedByDeclaration = "FM-W022",
     /// The capital structure is declared at book values (`weight_basis` or
     /// `debt_to_equity_basis` `book_value`): the sources of the methodology recommend the
     /// weights and the D/E at market values, so the result rests on the convention that the

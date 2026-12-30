@@ -138,11 +138,12 @@ documents each value separately; the tool definition turns the list into a plain
 adds the meaning of every value to the description of the field, so nothing is lost:
 
 ```text
-`french` (constant instalment), `fixed_amortisation_schedule` (constant principal portion)
-or `bullet` (principal repaid with the last instalment). Values: `french` (Constant
-instalment (French amortisation, "ammortamento alla francese")); `fixed_amortisation_schedule`
-(Constant principal portion ("ammortamento all'italiana")); `bullet` (Interest only; the full
-principal is repaid with the last instalment).
+`french` (constant instalment), `fixed_amortisation_schedule` (constant principal
+portion) or `bullet` (principal repaid at t = n: with the last instalment in arrears, in
+the maturity row in advance). Values: `french` (Constant instalment (French amortisation,
+"ammortamento alla francese")); `fixed_amortisation_schedule` (Constant principal portion
+("ammortamento all'italiana")); `bullet` (Interest only; the full principal is repaid at
+t = n: with the last instalment in arrears, in the maturity row in advance).
 ```
 
 ## Examples

@@ -15,7 +15,7 @@
         },
         {
           "const": "bullet",
-          "description": "Interest only; the full principal is repaid with the last instalment.",
+          "description": "Interest only; the full principal is repaid at t = n: with the last instalment in arrears,\nin the maturity row in advance.",
           "type": "string"
         }
       ]
@@ -196,7 +196,7 @@
   "properties": {
     "amortisation_type": {
       "$ref": "#/$defs/AmortisationType",
-      "description": "`french` (constant instalment), `fixed_amortisation_schedule` (constant principal\nportion) or `bullet` (principal repaid at the end of the last period)."
+      "description": "`french` (constant instalment), `fixed_amortisation_schedule` (constant principal\nportion) or `bullet` (principal repaid at t = n: with the last instalment in arrears, in\nthe maturity row in advance)."
     },
     "balloon_amount": {
       "description": "Principal repaid at the end of the last period (time n) on top of the amortised amount,\nin currency units, at least 0 and lower than the principal: with the last instalment in\narrears, in a maturity row one period after the last instalment in advance. Default: 0.\nNot accepted with `bullet`.",

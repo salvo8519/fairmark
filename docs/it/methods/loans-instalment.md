@@ -1,6 +1,6 @@
 ---
 source: methods/loans-instalment.md
-source_hash: eb28b22f2880
+source_hash: 8eb80fa991b2
 ---
 # Rata di un finanziamento (`loans.instalment`)
 
@@ -12,7 +12,8 @@ Si usa per inserire un nuovo debito bancario in un business plan o per verificar
 indicata da un finanziatore.
 
 Versione del metodo: 6. La versione 6 (SPEC-0009, emendamento B) richiede `regime`, senza valore
-predefinito, e lo restituisce con `scale`, i decimali di ogni importo del risultato; vedi
+predefinito, e lo restituisce con `scale`, i decimali della rata (di ogni importo in regime
+`analytical`); vedi
 [Regimi](#regimi). Un input della versione 5 con `rounding` dà gli stessi valori in regime
 `contractual`; uno senza `rounding` è `analytical`, con la rata arrotondata una sola volta alla
 scala invece che a 28 cifre significative. Un tasso periodico negativo aggiunge l'avvertenza
@@ -55,10 +56,13 @@ A_{\text{anticipata}} = \frac{A_{\text{posticipata}}}{1 + i}
 A = \frac{P - B}{n} \text{ quando } i = 0
 $$
 
-Il motore calcola $A$ come $(P - B\,(1 + i)^{-n})$ diviso il fattore di rendita di
-[`tvm.annuity`](tvm-annuity.md): i due metodi condividono un'unica implementazione. L'explain
-mostra ogni valore con i suoi numeri: il valore attuale del balloon `B / (1 + i)^n`, l'importo
-finanziato, il fattore di rendita e la rata come divisione dei due valori mostrati.
+Il motore calcola $A$ come un unico razionale esatto, $(P (1 + i)^n - B)\,i / ((1 + i)^n - 1)$,
+diviso per $1 + i$ con rate anticipate (il balloon è pagato a $t = n$ per entrambi i momenti di
+pagamento), e lo arrotonda una sola volta alla griglia del regime: i decimali di `rounding` in
+regime `contractual`, la scala $s$ in regime `analytical`. L'explain mostra la rata arrotondata
+una sola volta a un decimale, con i suoi numeri, e il valore attuale del balloon `B / (1 + i)^n`
+e il fattore di rendita di [`tvm.annuity`](tvm-annuity.md), valori arrotondati che non entrano
+nella rata.
 
 ## Regimi
 
@@ -115,6 +119,18 @@ Con un tasso periodico negativo il risultato è calcolato così come fornito, co
 inferiore a zero; un valore attuale a quel tasso pesa gli importi successivi più di quelli
 precedenti.
 
+Le garanzie, una per una, con un tasso negativo:
+
+- la rata è il razionale esatto arrotondato una sola volta alla griglia del regime: vale;
+- i totali sono somme esatte arrotondate una sola volta: vale;
+- il totale degli interessi è pari a zero o superiore: non vale, è inferiore a zero;
+- la rata fornita di nuovo a [`loans.number_of_instalments`](loans-number-of-instalments.md)
+  nello stesso regime restituisce $n$, oppure $n + 1$ con `FM-W025`, oppure un numero con
+  `FM-W022`: vale;
+- il valore attuale dei pagamenti al tasso periodico è pari al capitale entro un limite piccolo:
+  non vale oltre $(1 + i)^{-n} = 10^{10}$, perché i fattori di sconto maggiori di 1 amplificano
+  l'arrotondamento della rata.
+
 ### Il tasso periodico
 
 Il tasso si indica in una sola di due forme:
@@ -169,7 +185,7 @@ balloon = fm.loans.instalment(
 )
 assert balloon.instalment == Decimal("2385.63")
 assert balloon.total_paid == Decimal("336275.60")  # 120 x 2385.63 + 50000
-assert any(c.startswith("contractual: every amount rounded to 2") for c in balloon.conventions)
+assert any(c.startswith("contractual: the instalment rounded to 2") for c in balloon.conventions)
 
 # Lo stesso finanziamento con il tasso periodico indicato direttamente (forma b).
 same = fm.loans.instalment(20000, 36, periodic_rate="0.005", timing="ordinary", regime="analytical")
@@ -202,7 +218,7 @@ assert same.instalment == again.instalment
 | `total_paid` | $n \times A + B$, con la rata restituita |
 | `total_interest` | Totale pagato meno il capitale |
 | `regime` | Il regime utilizzato |
-| `scale` | I decimali di ogni importo: $d$ in regime `contractual`, $s$ in regime `analytical` |
+| `scale` | In regime `contractual`, $d$, i decimali della rata (un balloon fornito con più decimali, e i totali che lo comprendono, conservano quei decimali); in regime `analytical`, $s$, i decimali di ogni importo |
 
 ## Convenzioni (esplicite, riportate in `explain.conventions`)
 
@@ -211,7 +227,7 @@ assert same.instalment == again.instalment
 | Forma del tasso | (a) tasso annuo con capitalizzazione e periodicità della rata, oppure (b) tasso periodico | esattamente una, obbligatoria |
 | Tasso periodico (forma a) | tasso per periodo di pagamento del tasso equivalente con capitalizzazione pari alla periodicità della rata, un'espressione esatta del tasso fornito arrotondata una sola volta: $(1 + r/m)^{k} - 1$, `rate` / $p$, $(1 + r/m)^{m/p} - 1$ o $e^{r/p} - 1$ | fissa |
 | Momento di pagamento | `ordinary`: rata $k$ alla fine del periodo $k$; `due`: all'inizio | nessuno: va scelto |
-| Balloon | pagato con l'ultima rata, alla fine del periodo $n$ per entrambi i momenti di pagamento | 0, riportato come default |
+| Balloon | pagato a $t = n$: con l'ultima rata posticipata, un periodo dopo l'ultima rata anticipata | 0, riportato come default |
 | Regime | `contractual`: da 0 a 6 decimali con `half_up` (la metà si arrotonda per eccesso in valore assoluto) o `half_even` (la metà si arrotonda alla cifra pari); `analytical`: la scala $s$, `half_even`; applicato una sola volta alla rata esatta | obbligatorio |
 | Scala | $X$, $q$, $s_0$ e i decimali che hanno innalzato $s$, anche come passaggio | derivata, riportata |
 | Tasso zero | forma limite $(P - B) / n$, mostrata come passaggio separato | applicata quando $i = 0$ |

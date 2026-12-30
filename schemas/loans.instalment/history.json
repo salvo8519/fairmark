@@ -41,7 +41,7 @@
       "file": "loans.instalment/v6.json",
       "introduced_in": "unreleased",
       "output_file": "loans.instalment/v6.output.json",
-      "output_sha256": "6114d89634b57b20c78e56c383ce1f677c038272fccf11b59ab4db323795220a",
+      "output_sha256": "9c68d36804d155d0036a35e7e976ad1bf01cca3a09d21afb93584e4812674a63",
       "sha256": "36019144c2bbe822db154f351d604d51e19dec42c13b220c4873124f06f7f6ad"
     }
   }
