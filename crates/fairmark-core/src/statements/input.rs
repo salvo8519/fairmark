@@ -1241,6 +1241,37 @@ pub struct ShareholderLoansPart {
     pub beyond_one_year: Option<Decimal>,
 }
 
+/// Describes the tag `kind` of each variant of [`Adjustment`], which `schemars` writes as a bare
+/// constant: what the value selects, from the variant's own description.
+fn describe_adjustment_kind(schema: &mut schemars::Schema) {
+    let Some(variants) = schema.get_mut("oneOf").and_then(|v| v.as_array_mut()) else {
+        return;
+    };
+    for variant in variants {
+        let what = variant
+            .get("description")
+            .and_then(serde_json::Value::as_str)
+            .map(|d| {
+                let d = d.split_whitespace().collect::<Vec<_>>().join(" ");
+                d.trim_end_matches('.').to_owned()
+            })
+            .unwrap_or_default();
+        let Some(kind) = variant.pointer_mut("/properties/kind") else {
+            continue;
+        };
+        let Some(value) = kind.get("const").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let text = format!(
+            "The kind of adjustment, required: `{value}` selects this adjustment ({what}) and the \
+             fields it takes."
+        );
+        if let Some(object) = kind.as_object_mut() {
+            object.insert("description".to_owned(), serde_json::Value::String(text));
+        }
+    }
+}
+
 /// Another treatment of financial fixed assets for one year: one destination, or a split.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -1248,7 +1279,11 @@ pub enum FinancialFixedAssetsOverride {
     /// One destination for the whole of B.III this year.
     Destination(FinancialFixedAssetsDestination),
     /// Parts with their destinations, summing to B.III of the year.
-    Split(Vec<FinancialFixedAssetsPart>),
+    Split(
+        /// The parts of B.III of the year, each an amount in currency units with its
+        /// destination; their amounts sum to B.III of the year.
+        Vec<FinancialFixedAssetsPart>,
+    ),
 }
 
 /// Another treatment of shareholder loans for one year: one destination, or a split.
@@ -1258,7 +1293,11 @@ pub enum ShareholderLoansOverride {
     /// One destination for the whole of the loans this year.
     Destination(ShareholderLoansDestination),
     /// Parts with their destinations, summing to the loans of the year.
-    Split(Vec<ShareholderLoansPart>),
+    Split(
+        /// The parts of the shareholder loans (D.3) of the year, each an amount in currency
+        /// units with its destination; their amounts sum to the loans of the year.
+        Vec<ShareholderLoansPart>,
+    ),
 }
 
 /// Per-year overrides (R9): only financial fixed assets and shareholder loans.
@@ -1592,6 +1631,7 @@ adjustment!(
 /// One labelled adjustment of Appendix C, tagged by `kind` (R10).
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[schemars(transform = describe_adjustment_kind)]
 pub enum Adjustment {
     /// B.I, B.II, C.II or C.III to non-operating assets.
     NonOperatingAsset(NonOperatingAssetAdjustment),
