@@ -150,7 +150,10 @@
     "cost_of_equity": "0.11",
     "pre_tax_cost_of_debt": "0.05",
     "tax_rate": "0.24",
-    "debt_to_equity": "0.25"
+    "debt_to_equity": "0.25",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -160,7 +163,10 @@
     "cost_of_equity": "0.11",
     "pre_tax_cost_of_debt": "0.05",
     "tax_rate": "0.24",
-    "debt_weight": "0.2"
+    "debt_weight": "0.2",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -170,7 +176,10 @@
     "cost_of_equity": "0.11",
     "pre_tax_cost_of_debt": "0.05",
     "tax_rate": "0.24",
-    "debt_to_equity": "0"
+    "debt_to_equity": "0",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -180,7 +189,10 @@
     "cost_of_equity": "0.11",
     "pre_tax_cost_of_debt": "0.05",
     "tax_rate": "0.24",
-    "debt_to_equity": "21000000000000000000000000000"
+    "debt_to_equity": "21000000000000000000000000000",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -191,7 +203,10 @@
     "pre_tax_cost_of_debt": "0.05",
     "tax_rate": "0.24",
     "debt_to_equity": "0.25",
-    "debt_weight": "0.2"
+    "debt_weight": "0.2",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -200,7 +215,10 @@
    "input": {
     "cost_of_equity": "0.11",
     "pre_tax_cost_of_debt": "0.05",
-    "tax_rate": "0.24"
+    "tax_rate": "0.24",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -210,7 +228,10 @@
     "cost_of_equity": "0.11",
     "pre_tax_cost_of_debt": "0.05",
     "tax_rate": "0.24",
-    "debt_to_equity": "-0.1"
+    "debt_to_equity": "-0.1",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -220,7 +241,10 @@
     "cost_of_equity": "0.11",
     "pre_tax_cost_of_debt": "0.05",
     "tax_rate": "0.24",
-    "debt_weight": "1"
+    "debt_weight": "1",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -231,7 +255,10 @@
     "pre_tax_cost_of_debt": "0.05",
     "tax_rate": "1",
     "debt_to_equity": "-1",
-    "debt_weight": "-0.5"
+    "debt_weight": "-0.5",
+    "weight_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -254,7 +281,10 @@
      "debt_to_equity": "0.5",
      "tax_rate": "0.24",
      "formula": "hamada",
-     "debt_beta": "0.1"
+     "debt_beta": "0.1",
+     "debt_to_equity_basis": "market_value",
+     "capital_structure_reference": "current",
+     "debt_definition": "gross"
     },
     "country_risk_premium": "0.02",
     "country_exposure": "0.5",
@@ -285,7 +315,10 @@
      "unlevered_beta": "0.9",
      "debt_to_equity": "0.5",
      "tax_rate": "0.24",
-     "formula": "hamada"
+     "formula": "hamada",
+     "debt_to_equity_basis": "market_value",
+     "capital_structure_reference": "current",
+     "debt_definition": "gross"
     }
    }
   },
@@ -307,7 +340,10 @@
      "unlevered_beta": "0.9",
      "debt_to_equity": "-1",
      "tax_rate": "1",
-     "formula": "hamada"
+     "formula": "hamada",
+     "debt_to_equity_basis": "market_value",
+     "capital_structure_reference": "current",
+     "debt_definition": "gross"
     }
    }
   },
@@ -365,7 +401,10 @@
      "unlevered_beta": "0.9",
      "debt_to_equity": "0.5",
      "tax_rate": "-0.1",
-     "formula": "hamada"
+     "formula": "hamada",
+     "debt_to_equity_basis": "market_value",
+     "capital_structure_reference": "current",
+     "debt_definition": "gross"
     }
    }
   },
@@ -437,7 +476,11 @@
     "formula": "hamada",
     "statistic": "median",
     "target_debt_to_equity": "0.5",
-    "target_tax_rate": "0.24"
+    "target_tax_rate": "0.24",
+    "procedure": "unlever_each_then_aggregate",
+    "debt_to_equity_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -468,7 +511,11 @@
     "statistic": "mean",
     "target_debt_to_equity": "0.5",
     "target_tax_rate": "0.24",
-    "debt_beta": "0.1"
+    "debt_beta": "0.1",
+    "procedure": "unlever_each_then_aggregate",
+    "debt_to_equity_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -479,7 +526,11 @@
     "formula": "hamada",
     "statistic": "median",
     "target_debt_to_equity": "0.5",
-    "target_tax_rate": "0.24"
+    "target_tax_rate": "0.24",
+    "procedure": "unlever_each_then_aggregate",
+    "debt_to_equity_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
    }
   },
   {
@@ -503,7 +554,86 @@
     "formula": "hamada",
     "statistic": "median",
     "target_debt_to_equity": "0.5",
-    "target_tax_rate": "1"
+    "target_tax_rate": "1",
+    "procedure": "unlever_each_then_aggregate",
+    "debt_to_equity_basis": "market_value",
+    "capital_structure_reference": "current",
+    "debt_definition": "gross"
+   }
+  },
+  {
+   "name": "peer betas, aggregate then unlever, book values, prescribed",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [
+     {
+      "name": "A",
+      "levered_beta": "1.2",
+      "debt": "40",
+      "equity": "100"
+     },
+     {
+      "name": "B",
+      "levered_beta": "0.9",
+      "debt": "5",
+      "equity": "50"
+     },
+     {
+      "name": "C",
+      "levered_beta": "1.8",
+      "debt": "150",
+      "equity": "250"
+     }
+    ],
+    "formula": "hamada",
+    "statistic": "mean",
+    "procedure": "aggregate_then_unlever",
+    "sector_debt_to_equity_measure": "aggregate",
+    "sector_tax_rate": "0.25",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "0.25",
+    "debt_to_equity_basis": "book_value",
+    "debt_to_equity_basis_justification": "clause 7",
+    "capital_structure_reference": "prescribed",
+    "prescribed_reference": "clause 7",
+    "debt_definition": "net"
+   }
+  },
+  {
+   "name": "peer betas, aggregate then unlever, every input error",
+   "method": "coc.beta_peers",
+   "input": {
+    "peers": [
+     {
+      "name": "A",
+      "levered_beta": "1.2",
+      "debt": "40",
+      "equity": "100",
+      "tax_rate": "0.2"
+     },
+     {
+      "name": "B",
+      "levered_beta": "0.9",
+      "debt": "5",
+      "equity": "0"
+     },
+     {
+      "name": "C",
+      "levered_beta": "1.8",
+      "debt_to_equity": "0.6"
+     }
+    ],
+    "formula": "hamada",
+    "statistic": "mean",
+    "procedure": "aggregate_then_unlever",
+    "sector_debt_to_equity_measure": "aggregate",
+    "target_debt_to_equity": "0.5",
+    "target_tax_rate": "0.25",
+    "debt_to_equity_basis": "book_value",
+    "debt_to_equity_basis_justification": "clause 7",
+    "capital_structure_reference": "prescribed",
+    "prescribed_reference": "  ",
+    "debt_definition": "net"
    }
   },
   {

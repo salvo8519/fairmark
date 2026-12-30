@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: e3e946f8592c
+source_hash: 97b2ff715966
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -35,8 +35,8 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `analysis.scenarios` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.sensitivity` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | modificato (vincolo sul codice) |
 | `analysis.tornado` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#analisi-dove-puntano-gli-errori-del-metodo-valutato)) | modificato | invariato |
-| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 (3 per `coc.beta_peers`, `coc.beta_relever` e `coc.cost_of_equity` con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
-| `coc.wacc` | 1 | 2 (3 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo)) | modificato | invariato |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 (3 per `coc.beta_peers`, `coc.beta_relever` e `coc.cost_of_equity` con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 4 per gli stessi tre con la [struttura finanziaria dichiarata](#struttura-finanziaria-dichiarata-e-due-procedure-per-il-beta-da-comparabili)) | modificato | invariato (`coc.beta_peers` 4: tre campi nullable, tre nuovi) |
+| `coc.wacc` | 1 | 2 (3 dopo la 0.1.0-alpha.2, [sotto](#il-rapporto-fornito-e-un-solo-nome-per-algoritmo); 4 con la [struttura finanziaria dichiarata](#struttura-finanziaria-dichiarata-e-due-procedure-per-il-beta-da-comparabili)) | modificato | invariato |
 | `dates.schedule` | 1 | 2 | invariato | invariato |
 | `dates.year_fraction` | 1 | 2 | invariato | invariato |
 | `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali); 6 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 7 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
@@ -424,6 +424,14 @@ metodi sono diventati disponibili con la issue #568 (decisione del maintainer de
 
 I risultati salvati con le versioni precedenti conservano il proprio `meta.method_version`; si
 verificano con la release che li ha prodotti.
+
+## Metodi del piano dei periodi e delle serie disponibili
+
+`dates.schedule` versione 2 e `series.project` versione 4 sono diventati disponibili con la issue
+#600 (decisione del maintainer del 2026-12-29), dopo la verifica numerica del 2026-12-29 e la
+revisione del codice della pull request #601. Nessun risultato, input o output cambia: il giro di
+revisione cambia solo i testi dei report di errore e aggiunge un passaggio all'explain di
+`series.project` con `period_1`. Un'analisi che li valuta non riporta più `FM-W016`.
 
 ## La regola dei totali
 
@@ -1225,3 +1233,66 @@ verificarlo ([riga di comando](../guides/cli.md#verificare-un-risultato-salvato)
 senza voci in errore, e ogni risultato della ricerca obiettivo e del tornado, mantengono `value`
 e `meta.input_hash`, quindi passano `fairmark verify` con il nuovo motore; il report dice
 comunque che la versione del metodo è cambiata.
+
+## Struttura finanziaria dichiarata e due procedure per il beta da comparabili
+
+`coc.wacc`, `coc.beta_relever`, `coc.beta_peers` e `coc.cost_of_equity` versione 4 (SPEC-0003,
+emendamento del 2026-12-29, issue #577). Un rapporto tra debito e capitale proprio indica ora su
+quale base è misurato, quale struttura descrive e che cosa si considera debito; `coc.beta_peers`
+indica anche l'ordine in cui esegue l'unlevering e l'aggregazione. Le dichiarazioni non cambiano
+alcun numero. Una richiesta della versione 3 è rifiutata dalla versione 4 con `FM-E001`, motivo
+`missing`, la cui correzione indica il campo da aggiungere.
+
+- **Tre dichiarazioni obbligatorie.** In `coc.wacc` aggiungi `weight_basis`; in
+  `coc.beta_relever` e `coc.beta_peers` aggiungi `debt_to_equity_basis`, alla radice dell'input;
+  in `coc.cost_of_equity` aggiungi `debt_to_equity_basis` dentro `relever` (alla radice è
+  rifiutato). Ogni metodo richiede anche `capital_structure_reference` e `debt_definition` nello
+  stesso punto. I valori sono: base `market_value` o `book_value`; riferimento `current`,
+  `target`, `industry`, `planned_by_buyer`, `implied_by_valuation` o `prescribed`; debito
+  `gross` o `net`. Una richiesta che forniva la struttura obiettivo a valori di mercato con
+  debito lordo aggiunge `weight_basis: market_value` (o `debt_to_equity_basis`),
+  `capital_structure_reference: target` e `debt_definition: gross`. `coc.cost_of_equity` con
+  `levered_beta` non richiede dichiarazioni.
+- **Testi complementari.** `book_value` richiede `weight_basis_justification` o
+  `debt_to_equity_basis_justification`, la convenzione che prescrive i valori contabili, e
+  genera l'avviso `FM-W023`; `prescribed` richiede `prescribed_reference`. Forniti con un altro
+  valore, entrambi i testi sono rifiutati (`FM-E001`, motivo `requires`): rimuovi il campo,
+  oppure cambia la dichiarazione.
+- **Che cosa dice il risultato.** Ogni dichiarazione è riportata in `explain.conventions` come
+  `<name>: <value>, declared (changes no number)` (con il prefisso `relever: ` in
+  `coc.cost_of_equity`); valori e passaggi sono quelli della versione 3, e `coc.beta_peers` con
+`unlever_each_then_aggregate` aggiunge dopo di essi i passaggi dei suoi nuovi output. La convenzione
+  "target weights from ..." di `coc.wacc` si legge "weights from ...". `meta.input_hash`
+  cambia, perché cambia l'input: un risultato salvato con la versione 3 non supera
+  `fairmark verify` con la versione 4; verificalo con la release che lo ha prodotto.
+- **`coc.beta_peers`: `procedure`, obbligatorio.** `unlever_each_then_aggregate` è la procedura
+  della versione 3, con i suoi numeri, e i suoi passaggi nel loro ordine seguiti da `Sum of
+  levered betas`, `Mean levered beta` e `Median levered beta`; `aggregate_then_unlever` calcola la media o la
+  mediana dei beta levered e vi applica l'unlevering al D/E di settore, che richiede
+  `sector_debt_to_equity_measure` (`aggregate` o `median`) e `sector_tax_rate`, e rifiuta il
+  `tax_rate` di ciascuna comparabile. I campi di settore sono rifiutati con
+  `unlever_each_then_aggregate`. Una comparabile può fornire `debt` ed `equity`, in un'unica
+  valuta e unità per tutte, invece di `debt_to_equity`; `aggregate` li richiede. Che cosa
+  cambiare: aggiungi `procedure: unlever_each_then_aggregate` per mantenere i risultati della
+  versione 3.
+- **Output di `coc.beta_peers`.** `mean_levered_beta`, `median_levered_beta` e
+  `sector_debt_to_equity` sono nuovi; `unlevered_betas`, `mean_unlevered_beta` e
+  `median_unlevered_beta` sono `null` con `aggregate_then_unlever`, e `sector_debt_to_equity` è
+  `null` con `unlever_each_then_aggregate`, ciascuno elencato in `diagnostics.not_computed` con
+  il codice di motivo `not_applicable`. Un client che legge questi campi accetta `null`.
+- **`coc.cost_of_equity`: nessun input senza effetto.** Una `specific_risk_justification`
+  fornita mentre `specific_risk_premium` manca o è zero, e un `country_exposure` fornito mentre
+  `country_risk_premium` manca o è zero, sono rifiutati (`FM-E001`, motivo `requires`); la
+  versione 3 registrava il primo nelle convenzioni come "recorded, not used" e ignorava il
+  secondo. Che cosa cambiare: rimuovi il campo, oppure fornisci il premio.
+- **SDK Python.** `fm.coc.wacc` accetta gli argomenti keyword obbligatori `weight_basis`,
+  `capital_structure_reference` e `debt_definition`, e quelli facoltativi
+  `weight_basis_justification` e `prescribed_reference`; `fm.coc.beta_relever` e
+  `fm.coc.beta_peers` gli stessi con `debt_to_equity_basis` e
+  `debt_to_equity_basis_justification`; `fm.coc.beta_peers` anche `procedure` (obbligatorio),
+  `sector_debt_to_equity_measure` e `sector_tax_rate`. La mappa `relever` di
+  `fm.coc.cost_of_equity` porta le dichiarazioni. Una chiamata scritta per la versione 3
+  solleva un `TypeError` per gli argomenti keyword mancanti.
+- **Analisi.** `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` e
+  `analysis.tornado` mantengono le loro versioni; un `base_input` per uno dei quattro metodi
+  porta i nuovi campi, e la convenzione "inner method ... version ..." indica la versione 4.

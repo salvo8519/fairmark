@@ -777,7 +777,8 @@ fn coc_methods_report_every_input_error() {
     let r = report(
         "coc.wacc",
         &json!({"cost_of_equity": "0.1", "pre_tax_cost_of_debt": "0.05",
-                "tax_rate": "1", "debt_weight": "1"}),
+                "tax_rate": "1", "debt_weight": "1", "weight_basis": "market_value",
+                "capital_structure_reference": "current", "debt_definition": "gross"}),
     );
     assert_eq!(pointers_of(&r), ["/debt_weight", "/tax_rate"]);
     let r = report(
@@ -788,7 +789,8 @@ fn coc_methods_report_every_input_error() {
     let r = report(
         "coc.beta_relever",
         &json!({"beta": "1", "direction": "unlever", "debt_to_equity": "-1",
-                "tax_rate": "1", "formula": "hamada"}),
+                "tax_rate": "1", "formula": "hamada", "debt_to_equity_basis": "market_value",
+                "capital_structure_reference": "current", "debt_definition": "gross"}),
     );
     assert_eq!(pointers_of(&r), ["/debt_to_equity", "/tax_rate"]);
     let mut peers = golden_input("coc.beta_peers/five-peers-median.yaml");

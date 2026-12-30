@@ -1,0 +1,155 @@
+{
+  "$defs": {
+    "CapitalStructureReference": {
+      "description": "The capital structure that a ratio describes (SPEC-0003 R11). A required declaration: it\nchanges no number.",
+      "oneOf": [
+        {
+          "const": "current",
+          "description": "The company's structure at the valuation date.",
+          "type": "string"
+        },
+        {
+          "const": "target",
+          "description": "The structure the company is expected to keep over the forecast, from its financing\npolicy or the analyst's estimate.",
+          "type": "string"
+        },
+        {
+          "const": "industry",
+          "description": "The structure typical of comparable companies.",
+          "type": "string"
+        },
+        {
+          "const": "planned_by_buyer",
+          "description": "The structure a specific buyer plans after the transaction.",
+          "type": "string"
+        },
+        {
+          "const": "implied_by_valuation",
+          "description": "The structure implied by the values of debt and equity that the valuation itself\nproduces.",
+          "type": "string"
+        },
+        {
+          "const": "prescribed",
+          "description": "A structure fixed by law, regulation, contract or the terms of the engagement: requires\n`prescribed_reference`.",
+          "type": "string"
+        }
+      ]
+    },
+    "DebtDefinition": {
+      "description": "The definition of the debt behind a ratio, the same as the debt subtracted in the bridge to\nequity (SPEC-0003 R11, decision Q5). A required declaration: it changes no number.",
+      "oneOf": [
+        {
+          "const": "gross",
+          "description": "Financial debt before subtracting cash and cash equivalents.",
+          "type": "string"
+        },
+        {
+          "const": "net",
+          "description": "Financial debt less cash and cash equivalents.",
+          "type": "string"
+        }
+      ]
+    },
+    "RatioBasis": {
+      "description": "The basis on which the debt and the equity behind a ratio are measured (SPEC-0003 R11). A\nrequired declaration (ADR 0014, maintainer decision of 2026-12-29): it changes no number.",
+      "oneOf": [
+        {
+          "const": "market_value",
+          "description": "Market values of debt and equity, as the sources of the methodology recommend.",
+          "type": "string"
+        },
+        {
+          "const": "book_value",
+          "description": "Book values of debt and equity, given only under a convention that prescribes them:\nrequires the justification and raises warning FM-W023.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$id": "urn:fairmark:schema:coc.wacc:v4",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Input of `coc.wacc`.",
+  "properties": {
+    "capital_structure_reference": {
+      "$ref": "#/$defs/CapitalStructureReference",
+      "description": "The capital structure that the weights describe. A required declaration: it changes no\nnumber."
+    },
+    "cost_of_equity": {
+      "description": "Cost of equity, annual decimal fraction.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "debt_definition": {
+      "$ref": "#/$defs/DebtDefinition",
+      "description": "`gross` or `net` debt, the same definition as the debt subtracted in the bridge to\nequity. A required declaration: it changes no number."
+    },
+    "debt_to_equity": {
+      "description": "Debt-to-equity ratio D/E, decimal, not negative, measured as `weight_basis` and\n`debt_definition` declare, for the structure that `capital_structure_reference` names.\nGive exactly one of `debt_to_equity` and `debt_weight`.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "debt_weight": {
+      "description": "Weight of debt D/(D + E), decimal fraction from 0 to below 1, measured as `weight_basis`\nand `debt_definition` declare, for the structure that `capital_structure_reference`\nnames. Give exactly one of `debt_to_equity` and `debt_weight`.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "pre_tax_cost_of_debt": {
+      "description": "Pre-tax cost of debt, annual decimal fraction.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "prescribed_reference": {
+      "description": "The law, regulation, contract clause or engagement term that fixes the structure, text:\nrequired with `prescribed`, refused with any other reference. Echoed in the conventions.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tax_rate": {
+      "description": "Tax rate of the tax shield, decimal fraction from 0 to below 1.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "weight_basis": {
+      "$ref": "#/$defs/RatioBasis",
+      "description": "The basis on which the debt and the equity behind the weights are measured. A required\ndeclaration: it changes no number and is echoed in the conventions."
+    },
+    "weight_basis_justification": {
+      "description": "The convention that prescribes book values, text: required with `book_value`, refused\nwith `market_value`. Echoed in the conventions.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "cost_of_equity",
+    "pre_tax_cost_of_debt",
+    "tax_rate",
+    "weight_basis",
+    "capital_structure_reference",
+    "debt_definition"
+  ],
+  "title": "WaccInput",
+  "type": "object",
+  "x-fairmark-method": "coc.wacc",
+  "x-fairmark-method-version": "4"
+}

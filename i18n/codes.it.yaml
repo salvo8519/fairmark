@@ -423,6 +423,13 @@ FM-W022:
   fix: Il numero dato è quello matematico e vale per la rata così come fornita. Dichiara come è stata
     arrotondata la rata, `regime` `contractual` con i suoi `rounding.decimal_places` e `rounding.mode`
   source: 35ded9758f2d
+FM-W023:
+  meaning: La struttura finanziaria è dichiarata a valori contabili (`weight_basis` o `debt_to_equity_basis`
+    `book_value`), le fonti della metodologia raccomandano i pesi e il D/E a valori di mercato, quindi
+    il risultato poggia sulla convenzione che la giustificazione indica
+  fix: Fornisci i rapporti a valori di mercato e dichiara `market_value`; mantieni `book_value` solo dove
+    una convenzione lo prescrive, come indica la giustificazione
+  source: d8fccc51bbcb
 FM-W024:
   meaning: Il tasso periodico di un metodo dei finanziamenti è inferiore a zero, gli interessi sono negativi,
     quindi il totale degli interessi è inferiore a zero e una quota capitale può superare la sua rata,

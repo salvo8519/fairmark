@@ -265,6 +265,11 @@ warning_codes! {
     /// decide it: its slow corner does not repay the loan, or needs more than the instalments
     /// allowed
     NumberOfInstalmentsDependsOnLastDigit = "FM-W022",
+    /// The capital structure is declared at book values (`weight_basis` or
+    /// `debt_to_equity_basis` `book_value`): the sources of the methodology recommend the
+    /// weights and the D/E at market values, so the result rests on the convention that the
+    /// justification states
+    BookValueCapitalStructure = "FM-W023",
     /// The periodic rate of a loan method is below zero: the interest is negative, so the total
     /// interest is below zero and a principal portion can exceed its instalment, and a present
     /// value at that rate weighs later amounts more than earlier ones; the result is computed as
@@ -538,31 +543,11 @@ impl Check {
 mod tests {
     use super::*;
 
-    /// The numbers taken by work not yet merged, each with the issue that takes it: SPEC-0009
-    /// Amendment B gave `FM-W024` the number after the one of issue #577 (decision B12). A
-    /// reservation is removed when its code is declared.
-    const RESERVED: [(&str, &str); 1] = [("FM-W023", "issue #577")];
-
     #[test]
     fn codes_are_unique_and_in_order() {
-        let mut expected = 1;
-        for code in WarningCode::ALL {
-            while RESERVED
-                .iter()
-                .any(|(reserved, _)| *reserved == format!("FM-W{expected:03}"))
-            {
-                expected += 1;
-            }
-            assert_eq!(code.code(), format!("FM-W{expected:03}"));
+        for (i, code) in WarningCode::ALL.iter().enumerate() {
+            assert_eq!(code.code(), format!("FM-W{:03}", i + 1));
             assert_eq!(WarningCode::from_code(code.code()), Some(*code));
-            expected += 1;
-        }
-        for (reserved, _) in RESERVED {
-            assert_eq!(
-                WarningCode::from_code(reserved),
-                None,
-                "{reserved} is declared"
-            );
         }
         assert_eq!(WarningCode::from_code("FM-W999"), None);
     }

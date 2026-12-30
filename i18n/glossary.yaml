@@ -94,6 +94,20 @@ terms:
   positive by nature (denominator): positivo per natura
   debt weight: peso del debito
   target capital structure: struttura finanziaria obiettivo
+  # SPEC-0003, amendment of 2026-12-29 (issue #577). The bases of value follow the Italian
+  # names of the PIV exposure draft (OIV, 20 March 2013, paras. 5.3 to 5.7) and of IVS 102.
+  basis of value: configurazione di valore (basis of value)
+  investment value: valore d'investimento
+  conventional value: valore convenzionale
+  intrinsic value: valore intrinseco
+  normal capital structure: struttura finanziaria normale
+  required declaration: dichiarazione obbligatoria
+  capital structure reference: struttura finanziaria di riferimento (capital_structure_reference)
+  debt definition: definizione del debito (debt_definition)
+  book value basis: valori contabili (book_value)
+  market value basis: valori di mercato (market_value)
+  sector debt-to-equity ratio: D/E di settore
+  peer beta procedure: procedura del beta da comparabili (procedure)
   comparable companies (peers): società comparabili (peers)
   goal seek: ricerca obiettivo (goal seek alla prima occorrenza; nome della funzione in Excel)
   analysis method: metodo di analisi

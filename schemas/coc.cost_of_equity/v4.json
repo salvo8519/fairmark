@@ -1,0 +1,256 @@
+{
+  "$defs": {
+    "BetaFormula": {
+      "description": "Formula linking levered and unlevered beta.",
+      "oneOf": [
+        {
+          "const": "hamada",
+          "description": "Hamada: β_L = β_U + (β_U − β_D)(1 − t) D/E (debt at a fixed amount, tax shield at the\ncost of debt).",
+          "type": "string"
+        },
+        {
+          "const": "harris_pringle",
+          "description": "Harris-Pringle: β_L = β_U + (β_U − β_D) D/E (debt rebalanced to a target ratio).",
+          "type": "string"
+        }
+      ]
+    },
+    "CapitalStructureReference": {
+      "description": "The capital structure that a ratio describes (SPEC-0003 R11). A required declaration: it\nchanges no number.",
+      "oneOf": [
+        {
+          "const": "current",
+          "description": "The company's structure at the valuation date.",
+          "type": "string"
+        },
+        {
+          "const": "target",
+          "description": "The structure the company is expected to keep over the forecast, from its financing\npolicy or the analyst's estimate.",
+          "type": "string"
+        },
+        {
+          "const": "industry",
+          "description": "The structure typical of comparable companies.",
+          "type": "string"
+        },
+        {
+          "const": "planned_by_buyer",
+          "description": "The structure a specific buyer plans after the transaction.",
+          "type": "string"
+        },
+        {
+          "const": "implied_by_valuation",
+          "description": "The structure implied by the values of debt and equity that the valuation itself\nproduces.",
+          "type": "string"
+        },
+        {
+          "const": "prescribed",
+          "description": "A structure fixed by law, regulation, contract or the terms of the engagement: requires\n`prescribed_reference`.",
+          "type": "string"
+        }
+      ]
+    },
+    "DebtDefinition": {
+      "description": "The definition of the debt behind a ratio, the same as the debt subtracted in the bridge to\nequity (SPEC-0003 R11, decision Q5). A required declaration: it changes no number.",
+      "oneOf": [
+        {
+          "const": "gross",
+          "description": "Financial debt before subtracting cash and cash equivalents.",
+          "type": "string"
+        },
+        {
+          "const": "net",
+          "description": "Financial debt less cash and cash equivalents.",
+          "type": "string"
+        }
+      ]
+    },
+    "RatioBasis": {
+      "description": "The basis on which the debt and the equity behind a ratio are measured (SPEC-0003 R11). A\nrequired declaration (ADR 0014, maintainer decision of 2026-12-29): it changes no number.",
+      "oneOf": [
+        {
+          "const": "market_value",
+          "description": "Market values of debt and equity, as the sources of the methodology recommend.",
+          "type": "string"
+        },
+        {
+          "const": "book_value",
+          "description": "Book values of debt and equity, given only under a convention that prescribes them:\nrequires the justification and raises warning FM-W023.",
+          "type": "string"
+        }
+      ]
+    },
+    "Relever": {
+      "additionalProperties": false,
+      "description": "Unlevered beta to relever inside `coc.cost_of_equity`.",
+      "properties": {
+        "capital_structure_reference": {
+          "$ref": "#/$defs/CapitalStructureReference",
+          "description": "The capital structure that `debt_to_equity` describes. A required declaration: it\nchanges no number."
+        },
+        "debt_beta": {
+          "description": "Beta of debt, dimensionless. Default: 0 (risk-free debt).",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number",
+            "null"
+          ]
+        },
+        "debt_definition": {
+          "$ref": "#/$defs/DebtDefinition",
+          "description": "`gross` or `net` debt, the same definition as the debt subtracted in the bridge to\nequity. A required declaration: it changes no number."
+        },
+        "debt_to_equity": {
+          "description": "Debt-to-equity ratio D/E to relever at, decimal, not negative, measured as\n`debt_to_equity_basis` and `debt_definition` declare, for the structure that\n`capital_structure_reference` names.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "debt_to_equity_basis": {
+          "$ref": "#/$defs/RatioBasis",
+          "description": "The basis on which the debt and the equity of `debt_to_equity` are measured. A required\ndeclaration: it changes no number and is echoed in the conventions."
+        },
+        "debt_to_equity_basis_justification": {
+          "description": "The convention that prescribes book values, text: required with `book_value`, refused\nwith `market_value`. Echoed in the conventions.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "formula": {
+          "$ref": "#/$defs/BetaFormula",
+          "description": "`hamada` or `harris_pringle`."
+        },
+        "prescribed_reference": {
+          "description": "The law, regulation, contract clause or engagement term that fixes the structure, text:\nrequired with `prescribed`, refused with any other reference. Echoed in the conventions.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tax_rate": {
+          "description": "Tax rate of the tax shield, decimal fraction from 0 to below 1.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "unlevered_beta": {
+          "description": "Unlevered (asset) beta, dimensionless.",
+          "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+          "type": [
+            "string",
+            "number"
+          ]
+        }
+      },
+      "required": [
+        "unlevered_beta",
+        "debt_to_equity",
+        "tax_rate",
+        "formula",
+        "debt_to_equity_basis",
+        "capital_structure_reference",
+        "debt_definition"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:fairmark:schema:coc.cost_of_equity:v4",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Input of `coc.cost_of_equity`.",
+  "properties": {
+    "country_exposure": {
+      "description": "Exposure of the company to the country risk (lambda), dimensionless, not negative.\nDefault: 1. Given only with a `country_risk_premium` other than zero.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "country_risk_premium": {
+      "description": "Country risk premium, annual decimal fraction, not negative. Default: 0.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "equity_risk_premium": {
+      "description": "Equity risk premium of the market, annual decimal fraction.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "levered_beta": {
+      "description": "Levered beta, dimensionless. Give exactly one of `levered_beta` and `relever`.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "relever": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Relever"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Unlevered beta and target structure to relever. Give exactly one of `levered_beta` and\n`relever`."
+    },
+    "risk_free_rate": {
+      "description": "Risk-free rate, annual decimal fraction.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number"
+      ]
+    },
+    "size_premium": {
+      "description": "Size premium, annual decimal fraction. Default: 0.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    },
+    "specific_risk_justification": {
+      "description": "Written reason for the specific risk premium, echoed in the audit trail. Given only with\na `specific_risk_premium` other than zero.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "specific_risk_premium": {
+      "description": "Company-specific risk premium, annual decimal fraction. Default: 0. When not zero,\n`specific_risk_justification` is required.",
+      "pattern": "^-?\\d+(\\.\\d+)?([eE][+-]?\\d+)?$",
+      "type": [
+        "string",
+        "number",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "risk_free_rate",
+    "equity_risk_premium"
+  ],
+  "title": "CostOfEquityInput",
+  "type": "object",
+  "x-fairmark-method": "coc.cost_of_equity",
+  "x-fairmark-method-version": "4"
+}

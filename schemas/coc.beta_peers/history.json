@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "coc.beta_peers/v3.output.json",
       "output_sha256": "b79284be84cdd7ff8a11c06cd5d2561db51b602d34e46c38020635f0e8e1503a",
       "sha256": "96cc74c220d5ad9f2b54466a4e3b6f32bc9ac7e0366d3ad7c05ea95b09e787e0"
+    },
+    "4": {
+      "file": "coc.beta_peers/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "coc.beta_peers/v4.output.json",
+      "output_sha256": "75169a836f775c9c9a5a68d433738dbd25bc27c2ba18343aead0e6077a0941ce",
+      "sha256": "2dc583bf154e8fe091961bb889d3741e45b35b72c2163e1ea8adbf679077ca3e"
     }
   }
 }

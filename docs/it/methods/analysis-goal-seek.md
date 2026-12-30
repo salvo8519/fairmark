@@ -1,6 +1,6 @@
 ---
 source: methods/analysis-goal-seek.md
-source_hash: 5a3567ed7a10
+source_hash: 3ff84fa196d8
 ---
 # Ricerca obiettivo (`analysis.goal_seek`)
 
@@ -210,7 +210,7 @@ L'ultima convenzione riportata è il numero di valutazioni del metodo interno.
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | low ≥ high, tolleranza ≤ 0, `max_iterations` fuori dall'intervallo da 1 a 1.000, oppure un campo è mancante o sconosciuto |
+| `FM-E001` | low ≥ high, tolleranza ≤ 0, `max_iterations` fuori dall'intervallo da 1 a 1.000 (`expected` `a whole number from 1 to 1000`, anche per un numero intero negativo o troppo grande), oppure un campo è mancante o sconosciuto |
 | `FM-E007` | `method` non corrisponde ad alcun metodo registrato |
 | `FM-E013` | L'output meno il valore obiettivo ha lo stesso segno a entrambi gli estremi dell'intervallo e nessuno dei due rispetta la tolleranza; il messaggio riporta entrambi i valori |
 | `FM-E014` | La tolleranza non è stata rispettata entro `max_iterations`, oppure l'output salta oltre il valore obiettivo; il messaggio riporta la valutazione più vicina e l'intervallo che contiene ancora il valore obiettivo |

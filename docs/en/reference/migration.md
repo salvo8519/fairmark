@@ -29,8 +29,8 @@ format (ADR 0020). `schemas/index.json` is no longer kept on `main`.
 | `analysis.scenarios` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | changed (code constraint) |
 | `analysis.sensitivity` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | changed (code constraint) |
 | `analysis.tornado` | 2 | 3 (4 after 0.1.0-alpha.2, [below](#analyses-where-the-errors-of-the-evaluated-method-point)) | changed | unchanged |
-| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 (3 for `coc.beta_peers`, `coc.beta_relever` and `coc.cost_of_equity` with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | unchanged |
-| `coc.wacc` | 1 | 2 (3 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver)) | changed | unchanged |
+| `coc.beta_peers`, `coc.beta_relever`, `coc.cost_of_debt`, `coc.cost_of_equity` | 1 | 2 (3 for `coc.beta_peers`, `coc.beta_relever` and `coc.cost_of_equity` with [every value exact](#every-shown-value-exact-and-rounded-once); 4 for the same three with the [declared capital structure](#declared-capital-structure-and-two-peer-beta-procedures)) | changed | unchanged (`coc.beta_peers` 4: three fields nullable, three new) |
+| `coc.wacc` | 1 | 2 (3 after 0.1.0-alpha.2, [below](#the-ratio-given-and-one-name-per-solver); 4 with the [declared capital structure](#declared-capital-structure-and-two-peer-beta-procedures)) | changed | unchanged |
 | `dates.schedule` | 1 | 2 | unchanged | unchanged |
 | `dates.year_fraction` | 1 | 2 | unchanged | unchanged |
 | `dcf.fcfe` | 1 | 3 (4 after 0.1.0-alpha.2, [below](#dcf-methods-ready-for-promotion); 5 with the [totals rule](#the-totals-rule); 6 with [the IRR of the totals rule](#the-irr-of-the-totals-rule); 7 with [every value exact](#every-shown-value-exact-and-rounded-once)) | changed | changed (`discount_factor` of a period nullable) |
@@ -399,6 +399,14 @@ Their promotion was a separate decision: the six methods became available with i
 
 Results saved with the earlier versions keep their own `meta.method_version`; verify them with
 the release that produced them.
+
+## Timeline and series methods available
+
+`dates.schedule` version 2 and `series.project` version 4 became available with issue #600
+(maintainer decision of 2026-12-29), after the numerical audit of 2026-12-29 and the code review
+of pull request #601. No result, input or output changes: the review round changes only the
+texts of error reports and adds a step to the explain of `series.project` under `period_1`.
+An analysis that evaluates them no longer raises `FM-W016`.
 
 ## The totals rule
 
@@ -1149,3 +1157,65 @@ which fields of `value` differ, and gives the release to install to verify it
 and every result of goal seek and tornado, keep their `value` and `meta.input_hash`, so they
 pass `fairmark verify` against the new engine; the report still says that the method version
 changed.
+
+## Declared capital structure and two peer beta procedures
+
+`coc.wacc`, `coc.beta_relever`, `coc.beta_peers` and `coc.cost_of_equity` version 4 (SPEC-0003,
+amendment of 2026-12-29, issue #577). A ratio of debt to equity now states on which basis it is
+measured, which structure it describes and what counts as debt; `coc.beta_peers` also states the
+order in which it unlevers and aggregates. The declarations change no number. A request of
+version 3 is refused by version 4 with `FM-E001`, reason `missing`, whose fix names the field
+to add.
+
+- **Three required declarations.** In `coc.wacc` add `weight_basis`; in `coc.beta_relever` and
+  `coc.beta_peers` add `debt_to_equity_basis`, at the input root; in `coc.cost_of_equity` add
+  `debt_to_equity_basis` inside `relever` (it is refused at the root). Each method also takes
+  `capital_structure_reference` and `debt_definition` in the same place. The values are:
+  basis `market_value` or `book_value`; reference `current`, `target`, `industry`,
+  `planned_by_buyer`, `implied_by_valuation` or `prescribed`; debt `gross` or `net`. A request
+  that gave the target structure at market values with gross debt adds
+  `weight_basis: market_value` (or `debt_to_equity_basis`), `capital_structure_reference:
+  target` and `debt_definition: gross`. `coc.cost_of_equity` with `levered_beta` needs no
+  declaration.
+- **Companion texts.** `book_value` requires `weight_basis_justification` or
+  `debt_to_equity_basis_justification`, the convention that prescribes book values, and raises
+  warning `FM-W023`; `prescribed` requires `prescribed_reference`. Given with another value,
+  either text is refused (`FM-E001`, reason `requires`): remove the field, or change the
+  declaration.
+- **What the result says.** Each declaration is echoed in `explain.conventions` as
+  `<name>: <value>, declared (changes no number)` (prefixed `relever: ` in
+  `coc.cost_of_equity`); values and steps are those of version 3, and `coc.beta_peers` with
+`unlever_each_then_aggregate` adds the steps of its new outputs after them. The convention
+  "target weights from ..." of `coc.wacc` reads "weights from ...". `meta.input_hash` differs,
+  since the input differs: a result saved with version 3 does not pass `fairmark verify`
+  against version 4; verify it with the release that produced it.
+- **`coc.beta_peers`: `procedure`, required.** `unlever_each_then_aggregate` is the procedure
+  of version 3, with its numbers, and its steps in their order followed by `Sum of levered
+  betas`, `Mean levered beta` and `Median levered beta`; `aggregate_then_unlever` takes the mean or the median
+  of the levered betas and unlevers it at the sector D/E, which requires
+  `sector_debt_to_equity_measure` (`aggregate` or `median`) and `sector_tax_rate`, and refuses
+  the `tax_rate` of each comparable. The sector fields are refused with
+  `unlever_each_then_aggregate`. A comparable may give `debt` and `equity`, in one currency and
+  unit for all, instead of `debt_to_equity`; `aggregate` requires them. What to change: add
+  `procedure: unlever_each_then_aggregate` to keep the results of version 3.
+- **`coc.beta_peers` outputs.** `mean_levered_beta`, `median_levered_beta` and
+  `sector_debt_to_equity` are new; `unlevered_betas`, `mean_unlevered_beta` and
+  `median_unlevered_beta` are `null` with `aggregate_then_unlever`, and `sector_debt_to_equity`
+  is `null` with `unlever_each_then_aggregate`, each listed in `diagnostics.not_computed` with
+  the reason code `not_applicable`. A client reading these fields accepts `null`.
+- **`coc.cost_of_equity`: no input without effect.** A `specific_risk_justification` given
+  while `specific_risk_premium` is absent or zero, and a `country_exposure` given while
+  `country_risk_premium` is absent or zero, are refused (`FM-E001`, reason `requires`); version 3
+  recorded the first in the conventions as "recorded, not used" and ignored the second. What to
+  change: remove the field, or give the premium.
+- **Python SDK.** `fm.coc.wacc` takes the required keyword arguments `weight_basis`,
+  `capital_structure_reference` and `debt_definition`, and the optional
+  `weight_basis_justification` and `prescribed_reference`; `fm.coc.beta_relever` and
+  `fm.coc.beta_peers` the same with `debt_to_equity_basis` and
+  `debt_to_equity_basis_justification`; `fm.coc.beta_peers` also `procedure` (required),
+  `sector_debt_to_equity_measure` and `sector_tax_rate`. The `relever` mapping of
+  `fm.coc.cost_of_equity` carries the declarations. A call written for version 3 raises a
+  `TypeError` for the missing keyword arguments.
+- **Analyses.** `analysis.goal_seek`, `analysis.sensitivity`, `analysis.scenarios` and
+  `analysis.tornado` keep their versions; a `base_input` for one of the four methods carries the
+  new fields, and the convention "inner method ... version ..." names version 4.

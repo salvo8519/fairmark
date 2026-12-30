@@ -2,6 +2,10 @@ method: coc.beta_peers
 description: Three comparables unlevered by Harris-Pringle with debt beta 0.1, mean relevered to D/E 0.25
 source: "closed form: beta_U = (beta_L + 0.1 × D/E) / (1 + D/E): (1.2 + 0.05) / 1.5 = 0.8333..., (0.9 + 0.02) / 1.2 = 0.7666..., (1.0 + 0.0) / 1 = 1; mean = 2.6 / 3; relevered = mean + (mean − 0.1) × 0.25"
 input:
+  debt_to_equity_basis: market_value
+  capital_structure_reference: current
+  debt_definition: gross
+  procedure: unlever_each_then_aggregate
   formula: harris_pringle
   statistic: mean
   debt_beta: "0.1"

@@ -46,6 +46,8 @@ pub enum Status {
 /// the evidence in `specs/method-evidence.yaml`.
 const AVAILABLE: &[&str] = &[
     "dates.year_fraction",
+    "dates.schedule",
+    "series.project",
     "rates.convert",
     "rates.real_nominal",
     "tvm.npv",
@@ -1021,6 +1023,10 @@ mod tests {
             "ratios.debt_service",
             "ratios.covenants",
         ] {
+            assert_eq!(method(id).unwrap().status, Status::Available, "{id}");
+        }
+        // Promoted by the maintainer on 2026-12-29 (issue #600, SPEC-0010 T22 and T23).
+        for id in ["dates.schedule", "series.project"] {
             assert_eq!(method(id).unwrap().status, Status::Available, "{id}");
         }
         let json = serde_json::to_value(method("tvm.profitability_index").unwrap()).unwrap();

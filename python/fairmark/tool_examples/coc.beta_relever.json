@@ -6,7 +6,10 @@
       "direction": "relever",
       "debt_to_equity": "0.5",
       "tax_rate": "0.24",
-      "formula": "hamada"
+      "formula": "hamada",
+      "debt_to_equity_basis": "market_value",
+      "capital_structure_reference": "current",
+      "debt_definition": "gross"
     }
   },
   "maximal": {
@@ -17,7 +20,10 @@
       "debt_to_equity": "0.5",
       "tax_rate": "0.24",
       "formula": "harris_pringle",
-      "debt_beta": "0.2"
+      "debt_beta": "0.2",
+      "debt_to_equity_basis": "market_value",
+      "capital_structure_reference": "current",
+      "debt_definition": "gross"
     }
   }
 }

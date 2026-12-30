@@ -437,7 +437,8 @@ fn cost_of_equity_is_one_exact_total() {
         at(&out, "/value/cost_of_equity"),
         d("10000000000000000000000000001")
     );
-    assert_eq!(version(&out), "3");
+    // Version 3 made the sum exact; version 4 (issue #577) changes no number.
+    assert_eq!(version(&out), "4");
     states_the_rounding(&out, "totals rule: the cost of equity");
 }
 
@@ -449,10 +450,13 @@ fn unlevered_beta_is_one_exact_expression() {
         "coc.beta_relever",
         &json!({"beta": "2.3655013684484818272535965069", "direction": "unlever",
                 "debt_to_equity": "0.918427792133772205", "tax_rate": "0",
-                "formula": "harris_pringle", "debt_beta": "0.194300500222108289168"}),
+                "formula": "harris_pringle", "debt_beta": "0.194300500222108289168",
+                "debt_to_equity_basis": "market_value", "capital_structure_reference": "current",
+                "debt_definition": "gross"}),
     );
     assert_eq!(at(&out, "/value/beta"), d("1.3260610372248871956981190557"));
-    assert_eq!(version(&out), "3");
+    // Version 3 made the beta exact; version 4 (issue #577) changes no number.
+    assert_eq!(version(&out), "4");
 }
 
 /// Two comparables without debt: the median (a + b) / 2 is 3.9646425996437776006120467133
@@ -468,6 +472,9 @@ fn peer_median_is_one_exact_expression() {
     let out = ok(
         "coc.beta_peers",
         &json!({"formula": "harris_pringle", "statistic": "median",
+                "procedure": "unlever_each_then_aggregate",
+                "debt_to_equity_basis": "market_value", "capital_structure_reference": "current",
+                "debt_definition": "gross",
                 "target_debt_to_equity": "0", "target_tax_rate": "0",
                 "peers": [peer("A", "3.9313032270699183587305429686"),
                           peer("B", "3.997981972217636842493550458")]}),
@@ -484,7 +491,9 @@ fn peer_median_is_one_exact_expression() {
         step_value(&out, "Sum of unlevered betas"),
         d("7.929285199287555201224093427")
     );
-    assert_eq!(version(&out), "3");
+    // Version 3 made the median exact; version 4 (issue #577) adds the second procedure and
+    // changes no number of the first.
+    assert_eq!(version(&out), "4");
 }
 
 // ---------------------------------------------------------------- statements

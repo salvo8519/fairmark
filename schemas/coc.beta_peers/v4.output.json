@@ -1,0 +1,76 @@
+{
+  "$id": "urn:fairmark:schema:coc.beta_peers:v4:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `coc.beta_peers`.",
+  "properties": {
+    "mean_levered_beta": {
+      "description": "Arithmetic mean of the levered betas of the comparables, in both procedures.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "mean_unlevered_beta": {
+      "description": "Arithmetic mean of the unlevered betas; `null` with `aggregate_then_unlever`.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "median_levered_beta": {
+      "description": "Median of the levered betas of the comparables, in both procedures.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "median_unlevered_beta": {
+      "description": "Median of the unlevered betas; `null` with `aggregate_then_unlever`.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "relevered_beta": {
+      "description": "Selected unlevered beta relevered to the target structure.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "sector_debt_to_equity": {
+      "description": "The sector D/E at which the selected levered beta is unlevered, decimal; `null` with\n`unlever_each_then_aggregate`.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "selected_unlevered_beta": {
+      "description": "The unlevered beta selected: the statistic of the unlevered betas with\n`unlever_each_then_aggregate`, the statistic of the levered betas unlevered at the\nsector D/E with `aggregate_then_unlever`.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "unlevered_betas": {
+      "description": "Unlevered beta of each peer, in input order; `null` with `aggregate_then_unlever`,\nwhich does not unlever each comparable.",
+      "items": {
+        "pattern": "^-?\\d+(\\.\\d+)?$",
+        "type": "string"
+      },
+      "type": [
+        "array",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "unlevered_betas",
+    "mean_unlevered_beta",
+    "median_unlevered_beta",
+    "mean_levered_beta",
+    "median_levered_beta",
+    "sector_debt_to_equity",
+    "selected_unlevered_beta",
+    "relevered_beta"
+  ],
+  "title": "BetaPeersOutput",
+  "type": "object",
+  "x-fairmark-method": "coc.beta_peers",
+  "x-fairmark-method-version": "4"
+}

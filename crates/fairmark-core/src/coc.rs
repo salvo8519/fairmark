@@ -36,6 +36,233 @@ fn check_leverage(de: Decimal, field: &str) -> Result<()> {
     Ok(())
 }
 
+// ---------------------------------------------------------------- declarations
+
+/// The basis on which the debt and the equity behind a ratio are measured (SPEC-0003 R11). A
+/// required declaration (ADR 0014, maintainer decision of 2026-12-29): it changes no number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RatioBasis {
+    /// Market values of debt and equity, as the sources of the methodology recommend.
+    MarketValue,
+    /// Book values of debt and equity, given only under a convention that prescribes them:
+    /// requires the justification and raises warning FM-W023.
+    BookValue,
+}
+
+impl RatioBasis {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::MarketValue => "market_value",
+            Self::BookValue => "book_value",
+        }
+    }
+}
+
+/// The capital structure that a ratio describes (SPEC-0003 R11). A required declaration: it
+/// changes no number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CapitalStructureReference {
+    /// The company's structure at the valuation date.
+    Current,
+    /// The structure the company is expected to keep over the forecast, from its financing
+    /// policy or the analyst's estimate.
+    Target,
+    /// The structure typical of comparable companies.
+    Industry,
+    /// The structure a specific buyer plans after the transaction.
+    PlannedByBuyer,
+    /// The structure implied by the values of debt and equity that the valuation itself
+    /// produces.
+    ImpliedByValuation,
+    /// A structure fixed by law, regulation, contract or the terms of the engagement: requires
+    /// `prescribed_reference`.
+    Prescribed,
+}
+
+impl CapitalStructureReference {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Target => "target",
+            Self::Industry => "industry",
+            Self::PlannedByBuyer => "planned_by_buyer",
+            Self::ImpliedByValuation => "implied_by_valuation",
+            Self::Prescribed => "prescribed",
+        }
+    }
+}
+
+/// The definition of the debt behind a ratio, the same as the debt subtracted in the bridge to
+/// equity (SPEC-0003 R11, decision Q5). A required declaration: it changes no number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DebtDefinition {
+    /// Financial debt before subtracting cash and cash equivalents.
+    Gross,
+    /// Financial debt less cash and cash equivalents.
+    Net,
+}
+
+impl DebtDefinition {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Gross => "gross",
+            Self::Net => "net",
+        }
+    }
+}
+
+/// The fix of a companion field that the declaration made does not use (R12, R13).
+const REMOVE_OR_CHANGE: &str = "remove the field, or change the declaration";
+
+/// A text given and not blank, trimmed; `None` when absent, empty or only white space.
+fn given_text(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// The [`Declarations`] of an input type, from the names of its basis field and of the
+/// justification of that field: the name of the basis field is written once, as the field.
+macro_rules! declaration_set {
+    ($input:expr, $prefix:literal, $basis:ident, $justification:ident) => {
+        Declarations {
+            prefix: $prefix,
+            basis_field: stringify!($basis),
+            basis: $input.$basis,
+            justification: $input.$justification.as_deref(),
+            reference: $input.capital_structure_reference,
+            prescribed_reference: $input.prescribed_reference.as_deref(),
+            debt: $input.debt_definition,
+        }
+    };
+}
+
+/// The declaration set of one ratio (SPEC-0003 R11 to R14), read from the input of a method:
+/// one definition of the checks and the conventions for the four methods that take one. The
+/// declarations are read only here, never by the arithmetic, so they change no number (R14).
+struct Declarations<'a> {
+    /// The pointer prefix of the set: empty at the input root, `/relever` in
+    /// `coc.cost_of_equity`.
+    prefix: &'static str,
+    /// The name of the basis field: `weight_basis` or `debt_to_equity_basis` (decision Q10).
+    basis_field: &'static str,
+    basis: RatioBasis,
+    justification: Option<&'a str>,
+    reference: CapitalStructureReference,
+    prescribed_reference: Option<&'a str>,
+    debt: DebtDefinition,
+}
+
+impl Declarations<'_> {
+    fn pointer(&self, field: &str) -> String {
+        format!("{}/{field}", self.prefix)
+    }
+
+    fn justification_field(&self) -> String {
+        format!("{}_justification", self.basis_field)
+    }
+
+    /// Every error of the set (R12, R13), recorded in `found` (ADR 0014 G5).
+    fn check(&self, found: &mut Found) {
+        let (basis, field) = (self.pointer(self.basis_field), self.justification_field());
+        let justification = self.pointer(&field);
+        match (self.basis, self.justification) {
+            (RatioBasis::BookValue, j) if given_text(j).is_none() => found.push(
+                FairmarkError::invalid(format!(
+                    "`{}` `book_value` requires `{field}`, the convention that prescribes \
+                     book values",
+                    self.basis_field
+                ))
+                .at(justification.clone(), Reason::Missing)
+                .between([justification, basis])
+                .fix(format!(
+                    "write `{field}`, the convention that prescribes book values, or give the \
+                     ratios at market values and declare `market_value`"
+                )),
+            ),
+            (RatioBasis::MarketValue, Some(_)) => found.push(
+                FairmarkError::invalid(format!(
+                    "`{field}` is used only with `{}` `book_value`",
+                    self.basis_field
+                ))
+                .at(justification.clone(), Reason::Requires)
+                .between([justification, basis])
+                .fix(REMOVE_OR_CHANGE),
+            ),
+            _ => {}
+        }
+        let reference = self.pointer("capital_structure_reference");
+        let prescribed = self.pointer("prescribed_reference");
+        match (self.reference, self.prescribed_reference) {
+            (CapitalStructureReference::Prescribed, r) if given_text(r).is_none() => found.push(
+                FairmarkError::invalid(
+                    "`capital_structure_reference` `prescribed` requires `prescribed_reference`",
+                )
+                .at(prescribed.clone(), Reason::Missing)
+                .between([prescribed, reference])
+                .fix(
+                    "write `prescribed_reference`: the law, regulation, contract clause or \
+                     engagement term that fixes the capital structure",
+                ),
+            ),
+            (r, Some(_)) if r != CapitalStructureReference::Prescribed => found.push(
+                FairmarkError::invalid(
+                    "`prescribed_reference` is used only with `capital_structure_reference` \
+                     `prescribed`",
+                )
+                .at(prescribed.clone(), Reason::Requires)
+                .between([prescribed, reference])
+                .fix(REMOVE_OR_CHANGE),
+            ),
+            _ => {}
+        }
+    }
+
+    /// The echo of every declaration in the conventions (R14) and, with `book_value`, warning
+    /// FM-W023 at the basis field (R19). Called after [`Declarations::check`] passed.
+    fn write(&self, ex: &mut Explain) {
+        // `relever: ` for the set at `/relever`: the echo names the object that holds it.
+        let lead = match self.prefix.trim_start_matches('/') {
+            "" => String::new(),
+            holder => format!("{holder}: "),
+        };
+        let mut basis = format!(
+            "{lead}{}: {}, declared (changes no number)",
+            self.basis_field,
+            self.basis.name()
+        );
+        if let Some(j) = given_text(self.justification) {
+            basis.push_str(&format!("; justification: {j}"));
+        }
+        ex.convention(basis);
+        let mut reference = format!(
+            "{lead}capital structure reference: {}, declared (changes no number)",
+            self.reference.name()
+        );
+        if let Some(r) = given_text(self.prescribed_reference) {
+            reference.push_str(&format!("; prescribed by: {r}"));
+        }
+        ex.convention(reference);
+        ex.convention(format!(
+            "{lead}debt definition: {}, declared (changes no number)",
+            self.debt.name()
+        ));
+        if self.basis == RatioBasis::BookValue {
+            ex.warn(
+                crate::diagnostics::WarningCode::BookValueCapitalStructure,
+                Some(self.pointer(self.basis_field)),
+                format!(
+                    "`{}` is `book_value`: the sources of the methodology recommend the weights \
+                     and the D/E at market values, so the result rests on the convention that \
+                     the justification states",
+                    self.basis_field
+                ),
+            );
+        }
+    }
+}
+
 // ---------------------------------------------------------------- beta
 
 /// Formula linking levered and unlevered beta.
@@ -198,7 +425,9 @@ pub struct BetaReleverInput {
     pub beta: Decimal,
     /// `relever` or `unlever`.
     pub direction: BetaDirection,
-    /// Debt-to-equity ratio D/E, decimal (0.5 = debt equal to half of equity), not negative.
+    /// Debt-to-equity ratio D/E, decimal (0.5 = debt equal to half of equity), not negative,
+    /// measured as `debt_to_equity_basis` and `debt_definition` declare, for the structure that
+    /// `capital_structure_reference` names.
     pub debt_to_equity: Decimal,
     /// Tax rate of the tax shield, decimal fraction from 0 to below 1.
     pub tax_rate: Decimal,
@@ -207,6 +436,34 @@ pub struct BetaReleverInput {
     /// Beta of debt, dimensionless. Default: 0 (risk-free debt).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_beta: Option<Decimal>,
+    /// The basis on which the debt and the equity of `debt_to_equity` are measured. A required
+    /// declaration: it changes no number and is echoed in the conventions.
+    pub debt_to_equity_basis: RatioBasis,
+    /// The convention that prescribes book values, text: required with `book_value`, refused
+    /// with `market_value`. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debt_to_equity_basis_justification: Option<String>,
+    /// The capital structure that `debt_to_equity` describes, in both directions. A required
+    /// declaration: it changes no number.
+    pub capital_structure_reference: CapitalStructureReference,
+    /// The law, regulation, contract clause or engagement term that fixes the structure, text:
+    /// required with `prescribed`, refused with any other reference. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prescribed_reference: Option<String>,
+    /// `gross` or `net` debt, the same definition as the debt subtracted in the bridge to
+    /// equity. A required declaration: it changes no number.
+    pub debt_definition: DebtDefinition,
+}
+
+impl BetaReleverInput {
+    fn declarations(&self) -> Declarations<'_> {
+        declaration_set!(
+            self,
+            "",
+            debt_to_equity_basis,
+            debt_to_equity_basis_justification
+        )
+    }
 }
 
 /// Output of `coc.beta_relever`.
@@ -235,6 +492,7 @@ fn check_beta_relever(input: &BetaReleverInput) -> Result<()> {
     let mut found = Found::new();
     found.check(check_leverage(input.debt_to_equity, "debt_to_equity"));
     found.check(check_fraction_below_one(input.tax_rate, "/tax_rate"));
+    input.declarations().check(&mut found);
     found.finish()
 }
 
@@ -247,6 +505,7 @@ pub fn beta_relever(input: &BetaReleverInput) -> Result<(BetaReleverOutput, Expl
     let mut ex = Explain::new(&format!(
         "{headline}; k = (1 − t) D/E (Hamada) or D/E (Harris-Pringle)"
     ));
+    input.declarations().write(&mut ex);
     formula_conventions(&mut ex, input.formula);
     ex.convention(crate::num::formulas_convention(match input.direction {
         BetaDirection::Relever => "the leverage factor and the levered beta",
@@ -270,7 +529,8 @@ pub fn beta_relever(input: &BetaReleverInput) -> Result<(BetaReleverOutput, Expl
 
 // ---------------------------------------------------------------- peer betas
 
-/// One comparable company.
+/// One comparable company. Its D/E is given as `debt_to_equity` or as the pair `debt` and
+/// `equity`, exactly one of the two forms (SPEC-0003 R16).
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Peer {
@@ -278,19 +538,71 @@ pub struct Peer {
     pub name: String,
     /// Observed levered beta, dimensionless.
     pub levered_beta: Decimal,
-    /// Debt-to-equity ratio D/E of the comparable, decimal, not negative.
-    pub debt_to_equity: Decimal,
-    /// Tax rate of the comparable, decimal fraction from 0 to below 1.
-    pub tax_rate: Decimal,
+    /// Debt-to-equity ratio D/E of the comparable, decimal, not negative, measured as
+    /// `debt_to_equity_basis` and `debt_definition` declare. Give either this or `debt` and
+    /// `equity`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debt_to_equity: Option<Decimal>,
+    /// Debt of the comparable, in currency units, zero or more, measured as
+    /// `debt_to_equity_basis` and `debt_definition` declare; with `equity`, instead of
+    /// `debt_to_equity`. The amounts of all comparables are in one currency and unit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub debt: Option<Decimal>,
+    /// Equity of the comparable, in currency units, greater than zero, measured as
+    /// `debt_to_equity_basis` declares; with `debt`, instead of `debt_to_equity`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-fairmark-unit" = "amount"))]
+    pub equity: Option<Decimal>,
+    /// Tax rate of the comparable, decimal fraction from 0 to below 1: required with
+    /// `unlever_each_then_aggregate`, refused with `aggregate_then_unlever`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tax_rate: Option<Decimal>,
 }
 
-/// Statistic used to summarise the unlevered betas.
+/// Statistic of the betas: of the unlevered betas with `unlever_each_then_aggregate`, of the
+/// levered betas with `aggregate_then_unlever`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum PeerStatistic {
     /// Arithmetic mean.
     Mean,
     /// Median (mean of the two central values for an even count).
+    Median,
+}
+
+impl PeerStatistic {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Mean => "mean",
+            Self::Median => "median",
+        }
+    }
+}
+
+/// The order in which the betas of the comparables are unlevered and aggregated (SPEC-0003
+/// R15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PeerProcedure {
+    /// Each comparable is unlevered at its own D/E and tax rate, `statistic` selects the mean
+    /// or the median of the unlevered betas, and that value is relevered at the target
+    /// structure.
+    UnleverEachThenAggregate,
+    /// `statistic` selects the mean or the median of the levered betas, that value is
+    /// unlevered at the sector D/E and `sector_tax_rate`, and the result is relevered at the
+    /// target structure.
+    AggregateThenUnlever,
+}
+
+/// The sector D/E of `aggregate_then_unlever` (SPEC-0003 R17).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SectorDebtToEquityMeasure {
+    /// The sum of the comparables' debt over the sum of their equity: every comparable gives
+    /// `debt` and `equity`.
+    Aggregate,
+    /// The median of the comparables' D/E.
     Median,
 }
 
@@ -302,36 +614,253 @@ pub struct BetaPeersInput {
     pub peers: Vec<Peer>,
     /// `hamada` or `harris_pringle`, used to unlever and to relever.
     pub formula: BetaFormula,
-    /// `mean` or `median` of the unlevered betas.
+    /// `mean` or `median`: of the unlevered betas with `unlever_each_then_aggregate`, of the
+    /// levered betas with `aggregate_then_unlever`.
     pub statistic: PeerStatistic,
-    /// Target debt-to-equity ratio D/E of the company being valued, decimal, not negative.
+    /// The order of unlevering and aggregating: `unlever_each_then_aggregate` or
+    /// `aggregate_then_unlever`. Required, no default: the two give different numbers.
+    pub procedure: PeerProcedure,
+    /// Tax rate to unlever the sector beta, decimal fraction from 0 to below 1: required with
+    /// `aggregate_then_unlever`, refused with `unlever_each_then_aggregate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sector_tax_rate: Option<Decimal>,
+    /// The sector D/E, `aggregate` or `median`: required with `aggregate_then_unlever`, refused
+    /// with `unlever_each_then_aggregate`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sector_debt_to_equity_measure: Option<SectorDebtToEquityMeasure>,
+    /// Debt-to-equity ratio D/E of the company being valued, decimal, not negative, for the
+    /// structure that `capital_structure_reference` names.
     pub target_debt_to_equity: Decimal,
     /// Tax rate of the company being valued, decimal fraction from 0 to below 1.
     pub target_tax_rate: Decimal,
     /// Beta of debt, dimensionless, for peers and target. Default: 0 (risk-free debt).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_beta: Option<Decimal>,
+    /// The basis on which the debt and the equity of the comparables and of the target are
+    /// measured (decision Q8: one field for both). A required declaration: it changes no
+    /// number and is echoed in the conventions.
+    pub debt_to_equity_basis: RatioBasis,
+    /// The convention that prescribes book values, text: required with `book_value`, refused
+    /// with `market_value`. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debt_to_equity_basis_justification: Option<String>,
+    /// The capital structure that `target_debt_to_equity` describes. A required declaration:
+    /// it changes no number.
+    pub capital_structure_reference: CapitalStructureReference,
+    /// The law, regulation, contract clause or engagement term that fixes the structure, text:
+    /// required with `prescribed`, refused with any other reference. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prescribed_reference: Option<String>,
+    /// `gross` or `net` debt, the same definition as the debt subtracted in the bridge to
+    /// equity. A required declaration: it changes no number.
+    pub debt_definition: DebtDefinition,
+}
+
+impl BetaPeersInput {
+    fn declarations(&self) -> Declarations<'_> {
+        declaration_set!(
+            self,
+            "",
+            debt_to_equity_basis,
+            debt_to_equity_basis_justification
+        )
+    }
 }
 
 /// Output of `coc.beta_peers`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct BetaPeersOutput {
-    /// Unlevered beta of each peer, in input order.
-    pub unlevered_betas: Vec<Decimal>,
-    /// Arithmetic mean of the unlevered betas.
-    pub mean_unlevered_beta: Decimal,
-    /// Median of the unlevered betas.
-    pub median_unlevered_beta: Decimal,
-    /// The statistic selected by `statistic`.
+    /// Unlevered beta of each peer, in input order; `null` with `aggregate_then_unlever`,
+    /// which does not unlever each comparable.
+    pub unlevered_betas: Option<Vec<Decimal>>,
+    /// Arithmetic mean of the unlevered betas; `null` with `aggregate_then_unlever`.
+    pub mean_unlevered_beta: Option<Decimal>,
+    /// Median of the unlevered betas; `null` with `aggregate_then_unlever`.
+    pub median_unlevered_beta: Option<Decimal>,
+    /// Arithmetic mean of the levered betas of the comparables, in both procedures.
+    pub mean_levered_beta: Decimal,
+    /// Median of the levered betas of the comparables, in both procedures.
+    pub median_levered_beta: Decimal,
+    /// The sector D/E at which the selected levered beta is unlevered, decimal; `null` with
+    /// `unlever_each_then_aggregate`.
+    pub sector_debt_to_equity: Option<Decimal>,
+    /// The unlevered beta selected: the statistic of the unlevered betas with
+    /// `unlever_each_then_aggregate`, the statistic of the levered betas unlevered at the
+    /// sector D/E with `aggregate_then_unlever`.
     pub selected_unlevered_beta: Decimal,
     /// Selected unlevered beta relevered to the target structure.
     pub relevered_beta: Decimal,
 }
 
-/// Every input error of `beta_peers`, without computing (ADR 0014 G5).
-fn check_beta_peers(input: &BetaPeersInput) -> Result<()> {
+/// The D/E of a comparable in the form given (SPEC-0003 R16).
+#[derive(Clone, Copy)]
+enum PeerLeverage {
+    /// `debt_to_equity`, given.
+    Ratio(Decimal),
+    /// `debt` and `equity`, whose quotient is the D/E.
+    Amounts { debt: Decimal, equity: Decimal },
+}
+
+/// The inputs of `coc.beta_peers` its check resolves.
+struct PeerTerms {
+    /// The D/E of each comparable, in input order.
+    leverage: Vec<PeerLeverage>,
+    /// The tax rate of each comparable with `unlever_each_then_aggregate`.
+    tax_rates: Vec<Decimal>,
+    /// The sector tax rate and measure with `aggregate_then_unlever`.
+    sector: Option<(Decimal, SectorDebtToEquityMeasure)>,
+}
+
+/// `FM-E001` `requires` (decision Q4): a field of the other procedure.
+/// The field at a JSON pointer named as in the messages of this module, the inverse of
+/// [`pointer`]: `/peers/0/tax_rate` is `peers[0].tax_rate`.
+fn field_name(pointer: &str) -> String {
+    let mut name = String::new();
+    for token in pointer.trim_start_matches('/').split('/') {
+        if token.bytes().all(|b| b.is_ascii_digit()) && !token.is_empty() {
+            name.push_str(&format!("[{token}]"));
+        } else {
+            if !name.is_empty() {
+                name.push('.');
+            }
+            name.push_str(token);
+        }
+    }
+    name
+}
+
+fn other_procedure_error(pointer: &str, procedure: &str) -> FairmarkError {
+    FairmarkError::invalid(format!(
+        "`{field}` is not used by the procedure `{procedure}`",
+        field = field_name(pointer)
+    ))
+    .at(pointer, Reason::Requires)
+    .between([pointer, "/procedure"])
+    .fix("remove the field, or change `procedure`")
+}
+
+/// `FM-E001` `missing`: a field the procedure chosen needs.
+fn procedure_field_missing(pointer: &str, procedure: &str) -> FairmarkError {
+    let field = field_name(pointer);
+    FairmarkError::invalid(format!("the procedure `{procedure}` requires `{field}`"))
+        .at(pointer, Reason::Missing)
+        .between([pointer, "/procedure"])
+        .fix(format!("give `{field}`, or change `procedure`"))
+}
+
+/// The form of the D/E of comparable `i` (R16), its errors recorded in `found`.
+fn check_peer_leverage(
+    found: &mut Found,
+    i: usize,
+    p: &Peer,
+    aggregate: bool,
+) -> Option<PeerLeverage> {
+    let (de_at, debt_at, equity_at) = (
+        format!("/peers/{i}/debt_to_equity"),
+        format!("/peers/{i}/debt"),
+        format!("/peers/{i}/equity"),
+    );
+    if let Some(de) = p.debt_to_equity {
+        found.check(check_leverage(de, &format!("peers[{i}].debt_to_equity")));
+    }
+    if let Some(debt) = p.debt.filter(|d| *d < Decimal::ZERO) {
+        found.push(
+            FairmarkError::invalid(format!(
+                "peers[{i}].debt cannot be negative (got {debt})",
+                debt = text(debt)
+            ))
+            .at(debt_at.clone(), Reason::Sign)
+            .expected(["zero or more"]),
+        );
+    }
+    if let Some(equity) = p.equity.filter(|e| *e <= Decimal::ZERO) {
+        found.push(
+            FairmarkError::invalid(format!(
+                "peers[{i}].equity must be greater than zero (got {equity})",
+                equity = text(equity)
+            ))
+            .at(equity_at.clone(), Reason::Sign)
+            .expected(["greater than zero"]),
+        );
+    }
+    let form = "give either `debt_to_equity`, or both `debt` and `equity`";
+    match (p.debt_to_equity, p.debt, p.equity) {
+        (Some(de), None, None) => {
+            if aggregate {
+                found.push(
+                    FairmarkError::invalid(format!(
+                        "the sector D/E `aggregate` requires `debt` and `equity` of every \
+                         comparable; peers[{i}] gives `debt_to_equity` only"
+                    ))
+                    .at(debt_at.clone(), Reason::Missing)
+                    .between([
+                        debt_at,
+                        equity_at,
+                        "/sector_debt_to_equity_measure".to_owned(),
+                    ])
+                    .reads([de_at, "/procedure".to_owned()])
+                    .fix(
+                        "give `debt` and `equity` of every comparable, or set \
+                         `sector_debt_to_equity_measure` to `median`",
+                    ),
+                );
+                return None;
+            }
+            Some(PeerLeverage::Ratio(de))
+        }
+        (None, Some(debt), Some(equity)) => Some(PeerLeverage::Amounts { debt, equity }),
+        (Some(_), debt, equity) => {
+            // The fields given are named; whether the error is raised, and which fields it
+            // names, depends on all three (as the form error of `coc.cost_of_debt`).
+            let mut fields = vec![de_at.clone()];
+            if debt.is_some() {
+                fields.push(debt_at.clone());
+            }
+            if equity.is_some() {
+                fields.push(equity_at.clone());
+            }
+            found.push(
+                FairmarkError::invalid(format!("peers[{i}]: {form}, not both"))
+                    .at(de_at.clone(), Reason::Conflict)
+                    .between(fields)
+                    .reads([de_at, debt_at, equity_at]),
+            );
+            None
+        }
+        (None, None, None) => {
+            found.push(
+                FairmarkError::invalid(format!("peers[{i}]: {form}"))
+                    .at(de_at.clone(), Reason::Missing)
+                    .between([de_at, debt_at, equity_at]),
+            );
+            None
+        }
+        (None, debt, _) => {
+            let (given, absent, absent_at) = if debt.is_none() {
+                ("equity", "debt", debt_at.clone())
+            } else {
+                ("debt", "equity", equity_at.clone())
+            };
+            found.push(
+                FairmarkError::invalid(format!(
+                    "peers[{i}]: `{given}` is given without `{absent}`"
+                ))
+                .at(absent_at, Reason::Missing)
+                .fix("give both `debt` and `equity`, or `debt_to_equity` instead")
+                .between([debt_at, equity_at])
+                .reads([de_at]),
+            );
+            None
+        }
+    }
+}
+
+/// Every input error of `beta_peers`, without computing (ADR 0014 G5): the terms of the
+/// procedure, when nothing is refused.
+fn check_beta_peers(input: &BetaPeersInput) -> Result<PeerTerms> {
     check_not_empty(input.peers.is_empty(), "/peers", "comparable")?;
-    // Every input error is reported (ADR 0014 G5): the target, then each comparable.
+    // Every input error is reported (ADR 0014 G5): the target, then each comparable, then the
+    // fields of the procedure and the declarations.
     let mut found = Found::new();
     found.check(check_leverage(
         input.target_debt_to_equity,
@@ -341,99 +870,362 @@ fn check_beta_peers(input: &BetaPeersInput) -> Result<()> {
         input.target_tax_rate,
         "/target_tax_rate",
     ));
+    let (each, procedure) = match input.procedure {
+        PeerProcedure::UnleverEachThenAggregate => (true, "unlever_each_then_aggregate"),
+        PeerProcedure::AggregateThenUnlever => (false, "aggregate_then_unlever"),
+    };
+    let aggregate =
+        !each && input.sector_debt_to_equity_measure == Some(SectorDebtToEquityMeasure::Aggregate);
+    let mut leverage = Vec::with_capacity(input.peers.len());
+    let mut tax_rates = Vec::with_capacity(input.peers.len());
     for (i, p) in input.peers.iter().enumerate() {
-        found.check(check_leverage(
-            p.debt_to_equity,
-            &format!("peers[{i}].debt_to_equity"),
-        ));
-        found.check(check_fraction_below_one(
-            p.tax_rate,
-            &format!("/peers/{i}/tax_rate"),
-        ));
+        if let Some(l) = check_peer_leverage(&mut found, i, p, aggregate) {
+            leverage.push(l);
+        }
+        let at = format!("/peers/{i}/tax_rate");
+        match (each, p.tax_rate) {
+            (true, Some(t)) => {
+                if found.check(check_fraction_below_one(t, &at)) {
+                    tax_rates.push(t);
+                }
+            }
+            (true, None) => found.push(procedure_field_missing(&at, procedure)),
+            (false, Some(_)) => found.push(other_procedure_error(&at, procedure)),
+            (false, None) => {}
+        }
     }
-    found.finish()
+    let mut sector = None;
+    if each {
+        if input.sector_tax_rate.is_some() {
+            found.push(other_procedure_error("/sector_tax_rate", procedure));
+        }
+        if input.sector_debt_to_equity_measure.is_some() {
+            found.push(other_procedure_error(
+                "/sector_debt_to_equity_measure",
+                procedure,
+            ));
+        }
+    } else {
+        let t = match input.sector_tax_rate {
+            Some(t) => found
+                .check(check_fraction_below_one(t, "/sector_tax_rate"))
+                .then_some(t),
+            None => {
+                found.push(procedure_field_missing("/sector_tax_rate", procedure));
+                None
+            }
+        };
+        let measure = input.sector_debt_to_equity_measure;
+        if measure.is_none() {
+            found.push(
+                procedure_field_missing("/sector_debt_to_equity_measure", procedure)
+                    .expected(["aggregate", "median"]),
+            );
+        }
+        sector = t.zip(measure);
+    }
+    input.declarations().check(&mut found);
+    found.finish()?;
+    Ok(PeerTerms {
+        leverage,
+        tax_rates,
+        sector,
+    })
 }
 
-pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> {
-    // `check_beta_peers` refuses an empty list and every comparable out of range first.
-    check_beta_peers(input)?;
-    let mut ex = Explain::new("β_U,i = (β_L,i + β_D × k_i) / (1 + k_i); statistic of β_U,i; β_L = β_U + (β_U − β_D) × k_target",
-    );
-    formula_conventions(&mut ex, input.formula);
-    ex.convention(crate::num::formulas_convention(
-        "the leverage factors, the unlevered betas, the mean, the median and the relevered beta",
-    ));
-    ex.convention(crate::num::totals_convention(
-        "the sum of the unlevered betas",
-    ));
-    let bd = debt_beta_convention(&mut ex, input.debt_beta);
-    ex.convention("one debt beta applies to every comparable and to the target");
-    ex.convention(match input.statistic {
-        PeerStatistic::Mean => "selected statistic: mean",
-        PeerStatistic::Median => {
-            "selected statistic: median (mean of the two central values for an even count)"
-        }
-    });
-    let mut unlevered = Vec::with_capacity(input.peers.len());
-    for p in &input.peers {
-        let k = input.formula.leverage(p.debt_to_equity, p.tax_rate)?;
-        ex.step(
-            format!("Leverage factor, {}", p.name),
-            leverage_text(input.formula, p.debt_to_equity, p.tax_rate),
-            k,
-        );
-        let bu = input
-            .formula
-            .unlever(p.levered_beta, p.debt_to_equity, p.tax_rate, bd)?;
-        ex.step(
-            format!("Unlevered beta, {}", p.name),
-            beta_formula_text(input.formula, BetaDirection::Unlever, p.levered_beta, k, bd),
-            bu,
-        );
-        unlevered.push(bu);
-    }
-    // Sum in sorted order so that the mean does not depend on the order of the peers.
-    let mut sorted = unlevered.clone();
-    sorted.sort();
-    let n = sorted.len();
-    let total = total(sorted.iter().copied())?;
-    let listed = sorted
+/// The sorted values listed in a step: `0.9, 1.2, 1.8`.
+fn listed(sorted: &[Decimal]) -> String {
+    sorted
         .iter()
         .map(|b| text(b).to_string())
         .collect::<Vec<_>>()
-        .join(", ");
-    ex.step("Sum of unlevered betas", format!("Σ of [{listed}]"), total);
-    let mean = div(total, Decimal::from(n))?;
+        .join(", ")
+}
+
+/// The sum and the mean of `values`, in sorted order so that neither depends on the order of
+/// the comparables, each with its step: `Sum of <what>s`, `Mean <what>`.
+fn mean_step(ex: &mut Explain, values: &[Decimal], what: &str) -> Result<Decimal> {
+    let mut sorted = values.to_vec();
+    sorted.sort();
+    let sum = total(sorted.iter().copied())?;
     ex.step(
-        "Mean unlevered beta",
-        format!("{total} / {n}", total = text(total)),
+        format!("Sum of {what}s"),
+        format!("Σ of [{}]", listed(&sorted)),
+        sum,
+    );
+    let n = sorted.len();
+    let mean = div(sum, Decimal::from(n))?;
+    ex.step(
+        format!("Mean {what}"),
+        format!("{sum} / {n}", sum = text(sum)),
         mean,
     );
-    let median = if n % 2 == 1 {
-        sorted[n / 2]
+    Ok(mean)
+}
+
+/// The median of R10: the central value of the sorted values, or the mean of the two central
+/// values rounded once; with its step `label`.
+fn median_step(
+    ex: &mut Explain,
+    values: &[Decimal],
+    label: &str,
+    what: &'static str,
+) -> Result<Decimal> {
+    let mut sorted = values.to_vec();
+    sorted.sort();
+    let n = sorted.len();
+    let (median, formula) = if n % 2 == 1 {
+        (
+            sorted[n / 2],
+            format!("value {} of {n} sorted: [{}]", n / 2 + 1, listed(&sorted)),
+        )
     } else {
-        quotient(
-            &Exact::sum([sorted[n / 2 - 1], sorted[n / 2]]),
-            &Exact::of(Decimal::TWO),
-            "the median unlevered beta",
-        )?
-    };
-    let median_text = if n % 2 == 1 {
-        format!("value {} of {n} sorted: [{listed}]", n / 2 + 1)
-    } else {
-        format!(
-            "({} + {}) / 2, values {} and {} of {n} sorted",
-            text(sorted[n / 2 - 1]),
-            operand(sorted[n / 2]),
-            n / 2,
-            n / 2 + 1
+        (
+            quotient(
+                &Exact::sum([sorted[n / 2 - 1], sorted[n / 2]]),
+                &Exact::of(Decimal::TWO),
+                what,
+            )?,
+            format!(
+                "({} + {}) / 2, values {} and {} of {n} sorted",
+                text(sorted[n / 2 - 1]),
+                operand(sorted[n / 2]),
+                n / 2,
+                n / 2 + 1
+            ),
         )
     };
-    ex.step("Median unlevered beta", median_text, median);
-    let selected = match input.statistic {
+    ex.step(label, formula, median);
+    Ok(median)
+}
+
+/// The D/E of each comparable: as given, or debt / equity computed exactly and rounded once,
+/// with the step `Debt-to-equity ratio, <name>` (R16).
+fn peer_ratio(ex: &mut Explain, p: &Peer, leverage: PeerLeverage) -> Result<Decimal> {
+    match leverage {
+        PeerLeverage::Ratio(de) => Ok(de),
+        PeerLeverage::Amounts { debt, equity } => {
+            let de = quotient(
+                &Exact::of(debt),
+                &Exact::of(equity),
+                "the debt-to-equity ratio of a comparable",
+            )?;
+            ex.step(
+                format!("Debt-to-equity ratio, {}", p.name),
+                format!(
+                    "{debt} / {equity}",
+                    debt = text(debt),
+                    equity = operand(equity)
+                ),
+                de,
+            );
+            Ok(de)
+        }
+    }
+}
+
+const NOT_EACH: &str = "the procedure aggregate_then_unlever does not unlever each comparable";
+
+pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> {
+    // `check_beta_peers` refuses an empty list, every comparable out of range and every field
+    // the procedure does not use or lacks first.
+    let terms = check_beta_peers(input)?;
+    let each = input.procedure == PeerProcedure::UnleverEachThenAggregate;
+    let mut ex = Explain::new(if each {
+        "β_U,i = (β_L,i + β_D × k_i) / (1 + k_i); statistic of β_U,i; β_L = β_U + (β_U − β_D) × k_target"
+    } else {
+        "β_U = (β_S + β_D × k_s) / (1 + k_s), β_S the statistic of β_L,i and k_s at the sector D/E; β_L = β_U + (β_U − β_D) × k_target"
+    });
+    input.declarations().write(&mut ex);
+    ex.convention(if each {
+        "procedure: unlever_each_then_aggregate (each comparable unlevered at its own D/E and \
+         tax rate, then the statistic of the unlevered betas)"
+    } else {
+        "procedure: aggregate_then_unlever (the statistic of the levered betas, unlevered at the \
+         sector D/E and the sector tax rate)"
+    });
+    formula_conventions(&mut ex, input.formula);
+    // The D/E of a comparable is a formula only when it is given as amounts.
+    let ratios = if terms
+        .leverage
+        .iter()
+        .any(|l| matches!(l, PeerLeverage::Amounts { .. }))
+    {
+        "the debt-to-equity ratios, "
+    } else {
+        ""
+    };
+    ex.convention(crate::num::formulas_convention(&if each {
+        format!(
+            "{ratios}the leverage factors, the unlevered betas, the means, the medians and the \
+             relevered beta"
+        )
+    } else {
+        format!(
+            "{ratios}the sector debt-to-equity ratio, the mean, the median, the leverage factors, \
+             the unlevered beta and the relevered beta"
+        )
+    }));
+    ex.convention(crate::num::totals_convention(if each {
+        "the sum of the unlevered betas and the sum of the levered betas"
+    } else {
+        "the sum of the levered betas, the sum of debt and the sum of equity"
+    }));
+    let bd = debt_beta_convention(&mut ex, input.debt_beta);
+    ex.convention("one debt beta applies to every comparable and to the target");
+    let levered: Vec<Decimal> = input.peers.iter().map(|p| p.levered_beta).collect();
+    let pick = |mean: Decimal, median: Decimal| match input.statistic {
         PeerStatistic::Mean => mean,
         PeerStatistic::Median => median,
     };
+    let (unlevered, mean_unlevered, median_unlevered, sector_de, selected);
+    // The statistics of the levered betas: computed before the unlevering in
+    // `aggregate_then_unlever`, after the steps of version 3 in `unlever_each_then_aggregate`.
+    let mut levered_statistics = None;
+    if each {
+        ex.convention(match input.statistic {
+            PeerStatistic::Mean => "selected statistic: mean",
+            PeerStatistic::Median => {
+                "selected statistic: median (mean of the two central values for an even count)"
+            }
+        });
+        let mut betas = Vec::with_capacity(input.peers.len());
+        for ((p, leverage), t) in input
+            .peers
+            .iter()
+            .zip(&terms.leverage)
+            .zip(&terms.tax_rates)
+        {
+            let de = peer_ratio(&mut ex, p, *leverage)?;
+            let k = input.formula.leverage(de, *t)?;
+            ex.step(
+                format!("Leverage factor, {}", p.name),
+                leverage_text(input.formula, de, *t),
+                k,
+            );
+            let bu = input.formula.unlever(p.levered_beta, de, *t, bd)?;
+            ex.step(
+                format!("Unlevered beta, {}", p.name),
+                beta_formula_text(input.formula, BetaDirection::Unlever, p.levered_beta, k, bd),
+                bu,
+            );
+            betas.push(bu);
+        }
+        let mean = mean_step(&mut ex, &betas, "unlevered beta")?;
+        let median = median_step(
+            &mut ex,
+            &betas,
+            "Median unlevered beta",
+            "the median unlevered beta",
+        )?;
+        selected = pick(mean, median);
+        (unlevered, mean_unlevered, median_unlevered) = (Some(betas), Some(mean), Some(median));
+        sector_de = None;
+        ex.not_computed([crate::diagnostics::NotComputed::not_applicable(
+            "/value/sector_debt_to_equity",
+            "the procedure unlever_each_then_aggregate does not unlever at a sector D/E",
+        )]);
+    } else {
+        let (sector_t, measure) = terms.sector.ok_or(FairmarkError::Internal(
+            "sector terms of beta_peers not checked",
+        ))?;
+        let mut ratios = Vec::with_capacity(input.peers.len());
+        for (p, leverage) in input.peers.iter().zip(&terms.leverage) {
+            ratios.push(peer_ratio(&mut ex, p, *leverage)?);
+        }
+        let de = match measure {
+            SectorDebtToEquityMeasure::Aggregate => {
+                ex.convention(
+                    "sector D/E: aggregate (sum of debt / sum of equity) of the comparables",
+                );
+                let (mut debts, mut equities) = (Vec::new(), Vec::new());
+                for leverage in &terms.leverage {
+                    match *leverage {
+                        PeerLeverage::Amounts { debt, equity } => {
+                            debts.push(debt);
+                            equities.push(equity);
+                        }
+                        PeerLeverage::Ratio(_) => {
+                            return Err(FairmarkError::Internal(
+                                "a comparable without amounts under the aggregate D/E",
+                            ))
+                        }
+                    }
+                }
+                let sum_debt = total(debts.iter().copied())?;
+                ex.step(
+                    "Sum of debt",
+                    format!("Σ of [{}]", listed(&debts)),
+                    sum_debt,
+                );
+                let sum_equity = total(equities.iter().copied())?;
+                ex.step(
+                    "Sum of equity",
+                    format!("Σ of [{}]", listed(&equities)),
+                    sum_equity,
+                );
+                let de = quotient(
+                    &Exact::of(sum_debt),
+                    &Exact::of(sum_equity),
+                    "the sector debt-to-equity ratio",
+                )?;
+                ex.step(
+                    "Sector debt-to-equity ratio",
+                    format!(
+                        "{sum_debt} / {sum_equity}",
+                        sum_debt = text(sum_debt),
+                        sum_equity = operand(sum_equity)
+                    ),
+                    de,
+                );
+                de
+            }
+            SectorDebtToEquityMeasure::Median => {
+                ex.convention("sector D/E: median of the D/E of the comparables");
+                median_step(
+                    &mut ex,
+                    &ratios,
+                    "Sector debt-to-equity ratio",
+                    "the sector debt-to-equity ratio",
+                )?
+            }
+        };
+        ex.convention(format!(
+            "selected statistic: {} of the levered betas",
+            input.statistic.name()
+        ));
+        let mean = mean_step(&mut ex, &levered, "levered beta")?;
+        let median = median_step(
+            &mut ex,
+            &levered,
+            "Median levered beta",
+            "the median levered beta",
+        )?;
+        levered_statistics = Some((mean, median));
+        let beta_s = pick(mean, median);
+        let k = input.formula.leverage(de, sector_t)?;
+        ex.step(
+            "Leverage factor, sector",
+            leverage_text(input.formula, de, sector_t),
+            k,
+        );
+        selected = input.formula.unlever(beta_s, de, sector_t, bd)?;
+        ex.step(
+            "Unlevered beta, sector",
+            beta_formula_text(input.formula, BetaDirection::Unlever, beta_s, k, bd),
+            selected,
+        );
+        (unlevered, mean_unlevered, median_unlevered) = (None, None, None);
+        sector_de = Some(de);
+        ex.not_computed(
+            [
+                "/value/unlevered_betas",
+                "/value/mean_unlevered_beta",
+                "/value/median_unlevered_beta",
+            ]
+            .map(|p| crate::diagnostics::NotComputed::not_applicable(p, NOT_EACH)),
+        );
+    }
     let (tde, tt) = (input.target_debt_to_equity, input.target_tax_rate);
     let k = input.formula.leverage(tde, tt)?;
     ex.step(
@@ -447,11 +1239,28 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
         beta_formula_text(input.formula, BetaDirection::Relever, selected, k, bd),
         relevered,
     );
+    // In `unlever_each_then_aggregate` the statistics of the levered betas, new in version 4,
+    // come after the steps of version 3, which keep their order (R14).
+    let (mean_l, median_l) = match levered_statistics {
+        Some(statistics) => statistics,
+        None => (
+            mean_step(&mut ex, &levered, "levered beta")?,
+            median_step(
+                &mut ex,
+                &levered,
+                "Median levered beta",
+                "the median levered beta",
+            )?,
+        ),
+    };
     Ok((
         BetaPeersOutput {
             unlevered_betas: unlevered,
-            mean_unlevered_beta: mean,
-            median_unlevered_beta: median,
+            mean_unlevered_beta: mean_unlevered,
+            median_unlevered_beta: median_unlevered,
+            mean_levered_beta: mean_l,
+            median_levered_beta: median_l,
+            sector_debt_to_equity: sector_de,
             selected_unlevered_beta: selected,
             relevered_beta: relevered,
         },
@@ -467,7 +1276,9 @@ pub fn beta_peers(input: &BetaPeersInput) -> Result<(BetaPeersOutput, Explain)> 
 pub struct Relever {
     /// Unlevered (asset) beta, dimensionless.
     pub unlevered_beta: Decimal,
-    /// Target debt-to-equity ratio D/E, decimal, not negative.
+    /// Debt-to-equity ratio D/E to relever at, decimal, not negative, measured as
+    /// `debt_to_equity_basis` and `debt_definition` declare, for the structure that
+    /// `capital_structure_reference` names.
     pub debt_to_equity: Decimal,
     /// Tax rate of the tax shield, decimal fraction from 0 to below 1.
     pub tax_rate: Decimal,
@@ -476,6 +1287,34 @@ pub struct Relever {
     /// Beta of debt, dimensionless. Default: 0 (risk-free debt).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_beta: Option<Decimal>,
+    /// The basis on which the debt and the equity of `debt_to_equity` are measured. A required
+    /// declaration: it changes no number and is echoed in the conventions.
+    pub debt_to_equity_basis: RatioBasis,
+    /// The convention that prescribes book values, text: required with `book_value`, refused
+    /// with `market_value`. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debt_to_equity_basis_justification: Option<String>,
+    /// The capital structure that `debt_to_equity` describes. A required declaration: it
+    /// changes no number.
+    pub capital_structure_reference: CapitalStructureReference,
+    /// The law, regulation, contract clause or engagement term that fixes the structure, text:
+    /// required with `prescribed`, refused with any other reference. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prescribed_reference: Option<String>,
+    /// `gross` or `net` debt, the same definition as the debt subtracted in the bridge to
+    /// equity. A required declaration: it changes no number.
+    pub debt_definition: DebtDefinition,
+}
+
+impl Relever {
+    fn declarations(&self) -> Declarations<'_> {
+        declaration_set!(
+            self,
+            "/relever",
+            debt_to_equity_basis,
+            debt_to_equity_basis_justification
+        )
+    }
 }
 
 /// Input of `coc.cost_of_equity`.
@@ -497,7 +1336,7 @@ pub struct CostOfEquityInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country_risk_premium: Option<Decimal>,
     /// Exposure of the company to the country risk (lambda), dimensionless, not negative.
-    /// Default: 1.
+    /// Default: 1. Given only with a `country_risk_premium` other than zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country_exposure: Option<Decimal>,
     /// Size premium, annual decimal fraction. Default: 0.
@@ -507,7 +1346,8 @@ pub struct CostOfEquityInput {
     /// `specific_risk_justification` is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specific_risk_premium: Option<Decimal>,
-    /// Written reason for the specific risk premium, echoed in the audit trail.
+    /// Written reason for the specific risk premium, echoed in the audit trail. Given only with
+    /// a `specific_risk_premium` other than zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub specific_risk_justification: Option<String>,
 }
@@ -564,6 +1404,19 @@ fn country_exposure_error(lambda: Decimal) -> FairmarkError {
     .at("/country_exposure", Reason::Sign)
 }
 
+/// `FM-E001` `requires` (SPEC-0003 R13a): a companion field given without the premium it
+/// qualifies, absent or zero.
+fn companion_error(field: &str, premium: &str, what: &str) -> FairmarkError {
+    FairmarkError::invalid(format!(
+        "`{field}` is used only with a `{premium}` other than zero"
+    ))
+    .at(format!("/{field}"), Reason::Requires)
+    .between([format!("/{field}"), format!("/{premium}")])
+    .fix(format!(
+        "remove the field, or give a {what} other than zero"
+    ))
+}
+
 fn justification_error() -> FairmarkError {
     FairmarkError::invalid("a non-zero specific_risk_premium requires specific_risk_justification")
         .at("/specific_risk_justification", Reason::Missing)
@@ -582,7 +1435,8 @@ enum BetaSource<'a> {
 struct CostOfEquityTerms<'a> {
     /// The form of the beta.
     beta: BetaSource<'a>,
-    /// The justification of the specific risk premium, trimmed; `None` when absent or blank.
+    /// The justification of the specific risk premium, trimmed; `None` when absent or blank,
+    /// and given only with a premium other than zero.
     justification: Option<&'a str>,
 }
 
@@ -599,6 +1453,7 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'
     if let Some(r) = &input.relever {
         found.check(check_leverage(r.debt_to_equity, "relever.debt_to_equity"));
         found.check(check_fraction_below_one(r.tax_rate, "/relever/tax_rate"));
+        r.declarations().check(&mut found);
     }
     let crp = input.country_risk_premium.unwrap_or_default();
     if crp < Decimal::ZERO {
@@ -608,14 +1463,25 @@ fn check_cost_of_equity(input: &CostOfEquityInput) -> Result<CostOfEquityTerms<'
     if lambda < Decimal::ZERO {
         found.push(country_exposure_error(lambda));
     }
+    // R13a: no input is accepted without effect.
+    if input.country_exposure.is_some() && crp.is_zero() {
+        found.push(companion_error(
+            "country_exposure",
+            "country_risk_premium",
+            "country risk premium",
+        ));
+    }
     let specific = input.specific_risk_premium.unwrap_or_default();
-    let justification = input
-        .specific_risk_justification
-        .as_deref()
-        .map(str::trim)
-        .filter(|j| !j.is_empty());
+    let justification = given_text(input.specific_risk_justification.as_deref());
     if !specific.is_zero() && justification.is_none() {
         found.push(justification_error());
+    }
+    if specific.is_zero() && input.specific_risk_justification.is_some() {
+        found.push(companion_error(
+            "specific_risk_justification",
+            "specific_risk_premium",
+            "specific risk premium",
+        ));
     }
     found.finish()?;
     Ok(CostOfEquityTerms {
@@ -638,6 +1504,7 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
             b
         }
         BetaSource::Relever(r) => {
+            r.declarations().write(&mut ex);
             formula_conventions(&mut ex, r.formula);
             ex.convention(crate::num::formulas_convention(
                 "the leverage factor and the levered beta",
@@ -680,15 +1547,10 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
         input.specific_risk_premium,
         "specific risk premium",
     );
-    // A premium other than zero always has its justification (`check_cost_of_equity`).
+    // A justification is given only with a premium other than zero (`check_cost_of_equity`,
+    // SPEC-0003 R13a), and such a premium always has one.
     if let Some(j) = terms.justification {
-        ex.convention(if specific.is_zero() {
-            format!(
-                "specific risk justification given with a zero premium (recorded, not used): {j}"
-            )
-        } else {
-            format!("specific risk premium justification: {j}")
-        });
+        ex.convention(format!("specific risk premium justification: {j}"));
     }
     let rf = input.risk_free_rate;
     let erp = input.equity_risk_premium;
@@ -881,14 +1743,39 @@ pub struct WaccInput {
     pub pre_tax_cost_of_debt: Decimal,
     /// Tax rate of the tax shield, decimal fraction from 0 to below 1.
     pub tax_rate: Decimal,
-    /// Target debt-to-equity ratio D/E, decimal, not negative. Give exactly one of
-    /// `debt_to_equity` and `debt_weight`.
+    /// Debt-to-equity ratio D/E, decimal, not negative, measured as `weight_basis` and
+    /// `debt_definition` declare, for the structure that `capital_structure_reference` names.
+    /// Give exactly one of `debt_to_equity` and `debt_weight`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_to_equity: Option<Decimal>,
-    /// Target weight of debt D/(D + E), decimal fraction from 0 to below 1. Give exactly one of
-    /// `debt_to_equity` and `debt_weight`.
+    /// Weight of debt D/(D + E), decimal fraction from 0 to below 1, measured as `weight_basis`
+    /// and `debt_definition` declare, for the structure that `capital_structure_reference`
+    /// names. Give exactly one of `debt_to_equity` and `debt_weight`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub debt_weight: Option<Decimal>,
+    /// The basis on which the debt and the equity behind the weights are measured. A required
+    /// declaration: it changes no number and is echoed in the conventions.
+    pub weight_basis: RatioBasis,
+    /// The convention that prescribes book values, text: required with `book_value`, refused
+    /// with `market_value`. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_basis_justification: Option<String>,
+    /// The capital structure that the weights describe. A required declaration: it changes no
+    /// number.
+    pub capital_structure_reference: CapitalStructureReference,
+    /// The law, regulation, contract clause or engagement term that fixes the structure, text:
+    /// required with `prescribed`, refused with any other reference. Echoed in the conventions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prescribed_reference: Option<String>,
+    /// `gross` or `net` debt, the same definition as the debt subtracted in the bridge to
+    /// equity. A required declaration: it changes no number.
+    pub debt_definition: DebtDefinition,
+}
+
+impl WaccInput {
+    fn declarations(&self) -> Declarations<'_> {
+        declaration_set!(self, "", weight_basis, weight_basis_justification)
+    }
 }
 
 /// Output of `coc.wacc`.
@@ -923,7 +1810,7 @@ fn weights_form_error(input: &WaccInput) -> FairmarkError {
         .between(["/debt_to_equity", "/debt_weight"])
 }
 
-/// The target weights of `coc.wacc` in the form given.
+/// The weights of `coc.wacc` in the form given.
 enum WeightsForm {
     /// The debt-to-equity ratio D/E.
     DebtToEquity(Decimal),
@@ -949,6 +1836,7 @@ fn check_wacc(input: &WaccInput) -> Result<WeightsForm> {
     if let Some(w) = input.debt_weight {
         found.check(check_fraction_below_one(w, "/debt_weight"));
     }
+    input.declarations().check(&mut found);
     found.finish()?;
     form.ok_or(FairmarkError::Internal("weights of the WACC not checked"))
 }
@@ -965,11 +1853,12 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
     );
     let mut ex = Explain::new("WACC = E/V × ke + D/V × kd × (1 − t)");
     ex.convention(ANNUAL);
+    input.declarations().write(&mut ex);
     ex.convention(format!("tax rate of the tax shield {}", text(t)));
     // The weights, the implied ratio and the WACC (SPEC-0003 R8, R9).
     let (we, wd, de, wacc_formula) = match form {
         WeightsForm::DebtToEquity(de) => {
-            ex.convention(format!("target weights from D/E {de}", de = text(de)));
+            ex.convention(format!("weights from D/E {de}", de = text(de)));
             // R9: E/V = 1 / (1 + D/E), computed exactly and rounded once.
             let we = once(
                 &Exact::one()
@@ -1005,7 +1894,7 @@ pub fn wacc(input: &WaccInput) -> Result<(WaccOutput, Explain)> {
             (we, wd, de, formula)
         }
         WeightsForm::DebtWeight(w) => {
-            ex.convention(format!("target weights from D/(D + E) {w}", w = text(w)));
+            ex.convention(format!("weights from D/(D + E) {w}", w = text(w)));
             ex.step("Debt weight", "given", w);
             let we = sub(Decimal::ONE, w)?;
             ex.step("Equity weight", format!("1 − {w}", w = text(w)), we);
@@ -1063,7 +1952,9 @@ impl Method for CostOfEquity {
     const DESCRIPTION: &'static str =
         "Cost of equity from risk-free rate, levered or relevered beta and equity risk premium, \
         plus optional country, size and specific premia, each reported.";
-    const VERSION: &'static str = "3";
+    // Version 4 (SPEC-0003 R11 to R14, R13a, issue #577): the declarations of `relever`, and
+    // no input accepted without effect.
+    const VERSION: &'static str = "4";
     type Input = CostOfEquityInput;
     type Output = CostOfEquityOutput;
 
@@ -1085,7 +1976,8 @@ impl Method for BetaRelever {
     const DESCRIPTION: &'static str =
         "Converts an unlevered beta to a levered beta at a target D/E, or the reverse, with the \
         Hamada or Harris-Pringle formula and an optional debt beta.";
-    const VERSION: &'static str = "3";
+    // Version 4 (SPEC-0003 R11 to R14, issue #577): the declarations of the D/E.
+    const VERSION: &'static str = "4";
     type Input = BetaReleverInput;
     type Output = BetaReleverOutput;
 
@@ -1106,13 +1998,16 @@ impl Method for BetaPeers {
     const TITLE: &'static str = "Beta from comparable companies";
     const DESCRIPTION: &'static str =
         "Unlevers the betas of comparable companies, takes the mean or median and relevers it to \
-        the target capital structure.";
-    const VERSION: &'static str = "3";
+        the target capital structure, or averages their levered betas and unlevers the average at \
+        the sector D/E, as the procedure chosen says.";
+    // Version 4 (SPEC-0003 R11 to R18, issue #577): the declarations, the procedure
+    // `aggregate_then_unlever` and comparables given as amounts.
+    const VERSION: &'static str = "4";
     type Input = BetaPeersInput;
     type Output = BetaPeersOutput;
 
     fn validate(input: &Self::Input, _defaults: &[crate::explain::DefaultApplied]) -> Result<()> {
-        check_beta_peers(input)
+        check_beta_peers(input).map(|_| ())
     }
 
     fn compute(input: &Self::Input) -> Result<(Self::Output, Explain)> {
@@ -1149,10 +2044,12 @@ impl Method for Wacc {
     const ID: &'static str = "coc.wacc";
     const TITLE: &'static str = "Weighted average cost of capital (WACC)";
     const DESCRIPTION: &'static str =
-        "WACC from cost of equity, cost of debt, tax rate and target weights (D/E or D/(D+E)).";
+        "WACC from cost of equity, cost of debt, tax rate and the weights (D/E or D/(D+E)), with \
+        the declared basis, capital structure and debt definition of the weights.";
     // Version 3 (SPEC-0003 R8, R9, issue #553): the D/E given is reported unchanged and the WACC
-    // is computed exactly and rounded once.
-    const VERSION: &'static str = "3";
+    // is computed exactly and rounded once. Version 4 (R11 to R14, issue #577): the
+    // declarations of the weights.
+    const VERSION: &'static str = "4";
     type Input = WaccInput;
     type Output = WaccOutput;
 
@@ -1172,6 +2069,73 @@ mod tests {
 
     fn d(s: &str) -> Decimal {
         Decimal::from_str(s).unwrap()
+    }
+
+    /// A `coc.wacc` input with the declarations of SPEC-0003 AC8 (market value, current,
+    /// gross); the struct update syntax gives the numbers.
+    fn declared_wacc() -> WaccInput {
+        WaccInput {
+            cost_of_equity: d("0.1"),
+            pre_tax_cost_of_debt: d("0.05"),
+            tax_rate: d("0.24"),
+            debt_to_equity: None,
+            debt_weight: None,
+            weight_basis: RatioBasis::MarketValue,
+            weight_basis_justification: None,
+            capital_structure_reference: CapitalStructureReference::Current,
+            prescribed_reference: None,
+            debt_definition: DebtDefinition::Gross,
+        }
+    }
+
+    /// A `coc.beta_peers` input of procedure 1 with the declarations of SPEC-0003 AC8; the
+    /// struct update syntax gives the comparables and the target.
+    fn declared_beta_peers() -> BetaPeersInput {
+        BetaPeersInput {
+            peers: Vec::new(),
+            formula: BetaFormula::Hamada,
+            statistic: PeerStatistic::Mean,
+            procedure: PeerProcedure::UnleverEachThenAggregate,
+            sector_tax_rate: None,
+            sector_debt_to_equity_measure: None,
+            target_debt_to_equity: d("0"),
+            target_tax_rate: d("0.2"),
+            debt_beta: None,
+            debt_to_equity_basis: RatioBasis::MarketValue,
+            debt_to_equity_basis_justification: None,
+            capital_structure_reference: CapitalStructureReference::Current,
+            prescribed_reference: None,
+            debt_definition: DebtDefinition::Gross,
+        }
+    }
+
+    /// A comparable given as a D/E with its tax rate (procedure 1).
+    fn peer_at(name: &str, beta: &str, de: &str, t: &str) -> Peer {
+        Peer {
+            name: name.to_owned(),
+            levered_beta: d(beta),
+            debt_to_equity: Some(d(de)),
+            debt: None,
+            equity: None,
+            tax_rate: Some(d(t)),
+        }
+    }
+
+    /// A `coc.beta_relever` input with the declarations of SPEC-0003 AC8.
+    fn declared_beta_relever() -> BetaReleverInput {
+        BetaReleverInput {
+            beta: d("1"),
+            direction: BetaDirection::Relever,
+            debt_to_equity: d("0.5"),
+            tax_rate: d("0.24"),
+            formula: BetaFormula::Hamada,
+            debt_beta: None,
+            debt_to_equity_basis: RatioBasis::MarketValue,
+            debt_to_equity_basis_justification: None,
+            capital_structure_reference: CapitalStructureReference::Current,
+            prescribed_reference: None,
+            debt_definition: DebtDefinition::Gross,
+        }
     }
 
     /// ADR 0019 C4: the relevering and unlevering formulas and the leverage factor are written
@@ -1202,7 +2166,9 @@ mod tests {
         let out = crate::run(
             "coc.beta_relever",
             r#"{"beta": "0.850", "direction": "relever", "formula": "hamada",
-                "debt_to_equity": "0.60", "tax_rate": "0.240", "debt_beta": "0.10"}"#,
+                "debt_to_equity": "0.60", "tax_rate": "0.240", "debt_beta": "0.10",
+                "debt_to_equity_basis": "market_value",
+                "capital_structure_reference": "current", "debt_definition": "gross"}"#,
         )
         .unwrap();
         let formulas: Vec<&str> = out["explain"]["steps"]
@@ -1259,6 +2225,7 @@ mod tests {
             tax_rate: d("0.24"),
             debt_to_equity: Some(d("0.25")),
             debt_weight: None,
+            ..declared_wacc()
         };
         assert_eq!(wacc(&base).unwrap().0.debt_to_equity, d("0.25"));
         let by_weight = WaccInput {
@@ -1279,6 +2246,7 @@ mod tests {
             tax_rate: d("0.24"),
             debt_to_equity: debt_to_equity.map(d),
             debt_weight: debt_weight.map(d),
+            ..declared_wacc()
         })
         .unwrap()
     }
@@ -1293,8 +2261,9 @@ mod tests {
         }
         let (out, ex) = wacc_at(None, Some("0.3"));
         assert_eq!(out.debt_to_equity, d("0.4285714285714285714285714286"));
-        // A numerical change: version 3 (issue #553).
-        assert_eq!(Wacc::VERSION, "3");
+        // A numerical change in version 3 (issue #553); version 4 adds the declarations
+        // (issue #577) and changes no number.
+        assert_eq!(Wacc::VERSION, "4");
         let step = ex
             .steps
             .iter()
@@ -1361,6 +2330,7 @@ mod tests {
             tax_rate: d("0.24"),
             debt_to_equity: Some(d("0.5")),
             debt_weight: None,
+            ..declared_wacc()
         })
         .unwrap();
         assert_eq!(out.wacc, d("0.0707333333333333333333333333"));
@@ -1371,12 +2341,7 @@ mod tests {
 
     #[test]
     fn even_peer_count_takes_the_mean_of_the_central_values() {
-        let peer = |b: &str| Peer {
-            name: b.to_owned(),
-            levered_beta: d(b),
-            debt_to_equity: d("0"),
-            tax_rate: d("0.2"),
-        };
+        let peer = |b: &str| peer_at(b, b, "0", "0.2");
         let (out, _) = beta_peers(&BetaPeersInput {
             peers: vec![peer("1.0"), peer("0.6"), peer("1.4"), peer("0.8")],
             formula: BetaFormula::Hamada,
@@ -1384,9 +2349,11 @@ mod tests {
             target_debt_to_equity: d("0"),
             target_tax_rate: d("0.2"),
             debt_beta: None,
+            ..declared_beta_peers()
         })
         .unwrap();
-        assert_eq!(out.median_unlevered_beta, d("0.9"));
+        assert_eq!(out.median_unlevered_beta, Some(d("0.9")));
+        assert_eq!(out.median_levered_beta, d("0.9"));
         assert_eq!(out.relevered_beta, d("0.9"));
     }
 
@@ -1407,6 +2374,7 @@ mod tests {
             tax_rate: d("1"),
             formula: BetaFormula::Hamada,
             debt_beta: None,
+            ..declared_beta_relever()
         })
         .unwrap_err();
         assert_eq!(err.code(), "FM-E001");
@@ -1421,6 +2389,7 @@ mod tests {
             tax_rate: d("0.25"),
             debt_to_equity: Some(d("21000000000000000000000000000")),
             debt_weight: None,
+            ..declared_wacc()
         })
         .unwrap_err();
         assert_eq!(err.code(), "FM-E001");
@@ -1429,12 +2398,7 @@ mod tests {
     /// Audit D3: the mean does not depend on the order of the peers.
     #[test]
     fn peer_mean_is_independent_of_order() {
-        let peer = |b: &str, de: &str| Peer {
-            name: b.to_owned(),
-            levered_beta: d(b),
-            debt_to_equity: d(de),
-            tax_rate: d("0.27"),
-        };
+        let peer = |b: &str, de: &str| peer_at(b, b, de, "0.27");
         let mut peers = vec![
             peer("1.73", "0.31"),
             peer("2.91", "1.7"),
@@ -1454,6 +2418,7 @@ mod tests {
                 target_debt_to_equity: d("0.4"),
                 target_tax_rate: d("0.24"),
                 debt_beta: Some(d("0.0972")),
+                ..declared_beta_peers()
             })
             .unwrap()
             .0
@@ -1463,6 +2428,7 @@ mod tests {
         peers.swap(1, 6);
         let b = run(peers);
         assert_eq!(a.mean_unlevered_beta, b.mean_unlevered_beta);
+        assert_eq!(a.mean_levered_beta, b.mean_levered_beta);
         assert_eq!(a.relevered_beta, b.relevered_beta);
     }
 }

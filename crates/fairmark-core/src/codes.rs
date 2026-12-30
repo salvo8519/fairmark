@@ -759,6 +759,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
         // `base_input` of those methods; checked against the marks of the input schemas.
         methods: methods!(
             analyses,
+            "coc.beta_peers",
             "dcf.fcfe",
             "dcf.fcff",
             "dcf.free_cash_flows",
@@ -834,6 +835,20 @@ pub const CATALOGUE: &[CodeEntry] = &[
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::NumberOfInstalmentsDependsOnLastDigit)
+    },
+    CodeEntry {
+        fix: "Give the ratios at market values and declare `market_value`; keep `book_value` only \
+            where a convention prescribes it, as the justification says",
+        methods: methods!(
+            analyses,
+            "coc.beta_peers",
+            "coc.beta_relever",
+            "coc.cost_of_equity",
+            "coc.wacc"
+        ),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::BookValueCapitalStructure)
     },
     CodeEntry {
         fix: "Nothing to correct when the rate is meant to be negative: the closing at zero, the \
@@ -1268,9 +1283,9 @@ mod tests {
             ])
         );
         // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), 50 with FM-W021 (SPEC-0001
-        // Decision 28) and 51 with FM-W022 (SPEC-0009 R36 item 8), 53 with FM-W024 and FM-W025
-        // (SPEC-0009 R51), in the same unreleased version.
-        assert_eq!(CATALOGUE.len(), 53);
+        // Decision 28), 51 with FM-W022 (SPEC-0009 R36 item 8), 52 with FM-W023 (SPEC-0003
+        // R19) and 54 with FM-W024 and FM-W025 (SPEC-0009 R51), in the same unreleased version.
+        assert_eq!(CATALOGUE.len(), 54);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]
@@ -1283,7 +1298,7 @@ mod tests {
     /// SPEC-0009 R51 (Amendment B): `FM-W024`, a negative periodic rate, is declared for the
     /// three loan methods and `FM-W025`, the contractual reading of the number of instalments,
     /// for `loans.number_of_instalments` only; both ship in 0.1.0 with an input pointer. The
-    /// number 23 is left to issue #577. The meaning and the fix of `FM-W022` name the
+    /// number 23 is the capital structure warning of issue #577. The meaning and the fix of `FM-W022` name the
     /// declaration and never ask to change the instalment (R45).
     #[test]
     fn the_loan_regime_warnings_are_fm_w024_and_fm_w025() {
@@ -1311,7 +1326,11 @@ mod tests {
         assert!(ids.contains(&"loans.number_of_instalments"));
         assert!(!ids.contains(&"loans.instalment"));
         assert!(notice.meaning.contains("`loans.amortisation_schedule`"));
-        assert!(entry("FM-W023").is_none());
+        // FM-W023 belongs to the capital structure of the coc methods (issue #577), not to loans.
+        let Methods::Listed(ids) = entry("FM-W023").unwrap().methods else {
+            panic!("FM-W023 is declared for listed methods");
+        };
+        assert!(ids.iter().all(|id| !id.starts_with("loans.")), "{ids:?}");
         let interval = entry("FM-W022").unwrap();
         for text in [interval.meaning, interval.fix] {
             assert!(

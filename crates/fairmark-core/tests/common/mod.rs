@@ -212,3 +212,31 @@ pub fn written_inner(id: &str, request: &Value, field: &str) -> Option<String> {
         .find(|(_, f)| f == field)
         .map(|(inner, _)| inner)
 }
+
+// ------------------------------------------------- SPEC-0003: the cost of capital methods
+
+/// The six values of `capital_structure_reference`, in schema order (SPEC-0003 R11).
+pub const CAPITAL_STRUCTURE_REFERENCES: [&str; 6] = [
+    "current",
+    "target",
+    "industry",
+    "planned_by_buyer",
+    "implied_by_valuation",
+    "prescribed",
+];
+
+/// The result of `method` on `input`, which it must accept.
+pub fn run_ok(method: &str, input: &Value) -> Value {
+    fairmark_core::run(method, &input.to_string())
+        .unwrap_or_else(|e| panic!("{method} refused {input}: {e} {:?}", e.to_report()))
+}
+
+/// The texts of `explain.conventions` of a result.
+pub fn conventions(out: &Value) -> Vec<String> {
+    out["explain"]["conventions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c.as_str().unwrap().to_owned())
+        .collect()
+}

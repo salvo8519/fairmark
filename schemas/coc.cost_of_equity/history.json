@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "coc.cost_of_equity/v3.output.json",
       "output_sha256": "d9c7743dbe93dc17fd6dfadb161fa720b2e88cb2602a2ae7081ef3084e734228",
       "sha256": "f9ed976268beb23aa14d36052e87c79019e0ff4281aa0150ddcff45a9078a2a9"
+    },
+    "4": {
+      "file": "coc.cost_of_equity/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "coc.cost_of_equity/v4.output.json",
+      "output_sha256": "61052dc1eb023a694495590581042a630b053045ff7482237fb0e723a1b740ad",
+      "sha256": "6f0b5d703af27a1a9a79744b62dd0a7b8ab0dc52e4808eee0955354190f939a3"
     }
   }
 }

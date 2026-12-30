@@ -1,5 +1,5 @@
 method: coc.beta_peers
 description: An empty list of comparables is rejected
 source: SPEC-0003 R6
-input: { formula: hamada, statistic: mean, target_debt_to_equity: "0.5", target_tax_rate: "0.24", peers: [] }
+input: { formula: hamada, statistic: mean, target_debt_to_equity: "0.5", target_tax_rate: "0.24", peers: [], debt_to_equity_basis: market_value, capital_structure_reference: current, debt_definition: gross, procedure: unlever_each_then_aggregate }
 expect_error: FM-E001

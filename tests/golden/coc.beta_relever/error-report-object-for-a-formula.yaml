@@ -5,6 +5,9 @@ source: 'SPEC-0003 (formula is hamada or harris_pringle) and ADR 0014 G5 (reason
   values in expected; unknown_field only for a key of an object). Written from the spec and the ADR, not
   from the engine''s output.'
 input:
+  debt_to_equity_basis: market_value
+  capital_structure_reference: current
+  debt_definition: gross
   beta: '0.8'
   direction: relever
   debt_to_equity: '0.5'

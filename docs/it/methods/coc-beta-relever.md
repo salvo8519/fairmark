@@ -1,15 +1,19 @@
 ---
 source: methods/coc-beta-relever.md
-source_hash: fd4cd0629109
+source_hash: 5841d380c2a6
 ---
 # Unlevering e relevering del beta (`coc.beta_relever`)
 
 Converte un beta dalla forma unlevered (beta dell'attivo, o asset beta) alla forma levered
 (beta del capitale proprio) a una data struttura finanziaria, o viceversa. Serve per il
-relevering del beta di settore o delle società comparabili al rapporto D/E obiettivo della
-società oggetto di valutazione, oppure per l'unlevering di un beta osservato.
+relevering del beta di settore o delle società comparabili al rapporto D/E della società
+oggetto di valutazione, oppure per l'unlevering di un beta osservato. Il rapporto porta tre
+dichiarazioni obbligatorie: la sua base, la struttura che descrive e la definizione del debito.
 
-Versione del metodo: 3. La versione 3 calcola il fattore di leva e il beta levered o unlevered, dal
+Versione del metodo: 4. La versione 4 richiede le dichiarazioni del D/E (`debt_to_equity_basis`,
+`capital_structure_reference`, `debt_definition`, vedi [D/E dichiarato](#de-dichiarato)); non
+cambiano alcun numero. Vedi la [migrazione](../reference/migration.md#struttura-finanziaria-dichiarata-e-due-procedure-per-il-beta-da-comparabili).
+La versione 3 calcola il fattore di leva e il beta levered o unlevered, dal
 fattore di leva come lo mostra il suo passaggio, ciascuno in modo esatto e arrotondato una sola
 volta (issue #561; vedi la [guida alla
 migrazione](../reference/migration.md#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)). La
@@ -53,12 +57,24 @@ from decimal import Decimal
 
 import fairmark as fm
 
+# Le dichiarazioni di ogni D/E qui sotto: valori di mercato, struttura obiettivo, debito lordo.
+declared = {
+    "debt_to_equity_basis": "market_value",
+    "capital_structure_reference": "target",
+    "debt_definition": "gross",
+}
+
 # Hamada, debito privo di rischio: 0.8 × (1 + (1 − 0.24) × 0.5)
 r = fm.coc.beta_relever(
-    "0.8", direction="relever", debt_to_equity="0.5", tax_rate="0.24", formula="hamada"
+    "0.8",
+    direction="relever",
+    debt_to_equity="0.5",
+    tax_rate="0.24",
+    formula="hamada",
+    **declared,
 )
 assert r.beta == Decimal("1.104")
-print(r.conventions[1])  # debt beta 0 (default: risk-free debt)
+assert "debt beta 0 (default: risk-free debt)" in r.conventions
 
 # Harris-Pringle con beta del debito 0.2: 0.8 + (0.8 − 0.2) × 0.5
 hp = fm.coc.beta_relever(
@@ -68,6 +84,7 @@ hp = fm.coc.beta_relever(
     tax_rate="0.24",
     formula="harris_pringle",
     debt_beta="0.2",
+    **declared,
 )
 assert hp.beta == Decimal("1.1")
 
@@ -79,6 +96,7 @@ u = fm.coc.beta_relever(
     tax_rate="0.25",
     formula="hamada",
     debt_beta="0.1",
+    **declared,
 )
 assert u.beta == Decimal("0.8586206896551724137931034483")
 ```
@@ -93,11 +111,27 @@ assert u.beta == Decimal("0.8586206896551724137931034483")
 | `tax_rate` | Aliquota fiscale dello scudo fiscale, frazione decimale da 0 (incluso) a 1 (escluso) | obbligatorio |
 | `formula` | `hamada` oppure `harris_pringle` | obbligatorio |
 | `debt_beta` | Beta del debito, adimensionale | `0` (debito privo di rischio) |
+| `debt_to_equity_basis` | `market_value` o `book_value`: la base su cui sono misurati il debito e il capitale proprio di `debt_to_equity` | obbligatorio |
+| `debt_to_equity_basis_justification` | La convenzione che prescrive i valori contabili; obbligatoria con `book_value`, rifiutata con `market_value` | nessuno |
+| `capital_structure_reference` | `current`, `target`, `industry`, `planned_by_buyer`, `implied_by_valuation` o `prescribed`: la struttura che `debt_to_equity` descrive, in entrambe le direzioni | obbligatorio |
+| `prescribed_reference` | La norma o la clausola contrattuale che fissa la struttura; obbligatoria con `prescribed`, rifiutata con ogni altro riferimento | nessuno |
+| `debt_definition` | `gross` o `net`: la stessa definizione del debito sottratto nel passaggio all'equity value | obbligatorio |
 
 L'aliquota fiscale è quella che l'analista considera deducibile ai fini dello scudo fiscale; il
 motore non applica alcuna logica fiscale specifica (per le società italiane, l'inclusione
 dell'IRAP si decide nell'aliquota fornita). Harris-Pringle non la utilizza, ma l'aliquota viene
 comunque validata e riportata.
+
+## D/E dichiarato
+
+Il D/E è misurato su una base dichiarata, per una struttura dichiarata, con una definizione del
+debito dichiarata, come i pesi di [`coc.wacc`](coc-wacc.md#struttura-finanziaria-dichiarata):
+usa le stesse dichiarazioni in entrambi. Le fonti raccomandano i valori di mercato (Damodaran,
+*Investment Valuation*, capitolo 8, pp. 47-50 della numerazione a stampa; Koller, Goedhart e
+Wessels, *Valuation*, 6a edizione, pp. 148-149); `book_value` richiede la sua giustificazione e
+genera l'avviso `FM-W023`. Le dichiarazioni non cambiano alcun numero e sono riportate in
+`explain.conventions`; la pagina del WACC spiega quale struttura è adeguata a quale
+configurazione di valore, la circolarità di una società non quotata e la definizione del debito.
 
 ## Output
 
@@ -113,13 +147,14 @@ I passaggi mostrano il fattore di leva $k$ e il beta convertito.
 | --- | --- | --- |
 | Formula | Hamada, Harris-Pringle | nessuno: va scelta |
 | Beta del debito | qualsiasi valore | 0, debito privo di rischio |
+| Base, struttura finanziaria di riferimento, definizione del debito | come in [`coc.wacc`](coc-wacc.md#struttura-finanziaria-dichiarata) | nessuno: vanno dichiarate; non cambiano alcun numero |
 | Formule chiuse e totali | ciascuno calcolato in modo esatto dai valori che il suo passaggio scrive e arrotondato una sola volta, con le metà alla cifra pari (issue #561) | fissa |
 
 ## Errori
 
 | Codice | Quando |
 | --- | --- |
-| `FM-E001` | Il rapporto D/E è negativo, l'aliquota fiscale non è compresa tra 0 (incluso) e 1 (escluso), la formula o la direzione non è tra le opzioni elencate, oppure un campo è mancante o sconosciuto |
+| `FM-E001` | Il rapporto D/E è negativo, l'aliquota fiscale non è compresa tra 0 (incluso) e 1 (escluso), la formula o la direzione non è tra le opzioni elencate, una dichiarazione manca o non è uno dei suoi valori, `book_value` non ha la giustificazione o `prescribed` non ha il riferimento, è fornita una giustificazione o un `prescribed_reference` che la dichiarazione non usa (`requires`), oppure un campo è mancante o sconosciuto |
 | `FM-E008` | Overflow aritmetico (input molto al di fuori di un intervallo realistico) |
 
 ## Precisione

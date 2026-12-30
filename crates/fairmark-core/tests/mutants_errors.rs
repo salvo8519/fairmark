@@ -59,7 +59,9 @@ fn a_country_exposure_of_zero_is_accepted() {
 fn a_debt_weight_below_zero_or_from_one_is_refused_at_the_field() {
     for w in ["-0.1", "1", "1.5"] {
         let input = json!({"cost_of_equity": "0.10", "pre_tax_cost_of_debt": "0.06",
-                           "tax_rate": "0.25", "debt_weight": w});
+                           "tax_rate": "0.25", "debt_weight": w,
+                           "weight_basis": "market_value", "capital_structure_reference": "current",
+                           "debt_definition": "gross"});
         let e = run("coc.wacc", &input.to_string()).unwrap_err();
         let d = e.details();
         assert_eq!(d.pointer.as_deref(), Some("/debt_weight"), "{w}: {e}");
@@ -70,7 +72,9 @@ fn a_debt_weight_below_zero_or_from_one_is_refused_at_the_field() {
         );
     }
     let input = json!({"cost_of_equity": "0.10", "pre_tax_cost_of_debt": "0.06",
-                       "tax_rate": "0.25", "debt_weight": "0"});
+                       "tax_rate": "0.25", "debt_weight": "0",
+                       "weight_basis": "market_value", "capital_structure_reference": "current",
+                       "debt_definition": "gross"});
     let r = run("coc.wacc", &input.to_string()).unwrap();
     assert_eq!(r["value"]["wacc"], "0.1");
 }

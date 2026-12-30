@@ -2,6 +2,10 @@ method: coc.beta_peers
 description: Five comparables unlevered by Hamada, median relevered to D/E 0.5 at 24% tax
 source: "closed form per peer: beta_L / (1 + (1 − t) × D/E); the median is peer 2, 0.95 / 1.15; relevered 0.95 / 1.15 × (1 + 0.76 × 0.5) = 1.14; confirmed by scripts/reference_coc.py"
 input:
+  debt_to_equity_basis: market_value
+  capital_structure_reference: current
+  debt_definition: gross
+  procedure: unlever_each_then_aggregate
   formula: hamada
   statistic: median
   target_debt_to_equity: "0.5"
