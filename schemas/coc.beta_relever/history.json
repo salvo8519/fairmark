@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "coc.beta_relever/v3.output.json",
       "output_sha256": "f6ede222907c7950f6eb49903f32010db275294e8254a6d2ee55ee849f48e9d0",
       "sha256": "44f0ffd0c4b0c7c303eea1cadb6be5d1db7b02c109cd023bc117547f4e9643e6"
+    },
+    "4": {
+      "file": "coc.beta_relever/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "coc.beta_relever/v4.output.json",
+      "output_sha256": "a232e8f45a1f01bfb3792b1ba79012680cadff9113d022a2165bfbb55d53e66f",
+      "sha256": "5cc53e801d55f1894425277c8107b799f0932b62568f779238ffc3db5b2bf575"
     }
   }
 }

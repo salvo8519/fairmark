@@ -263,6 +263,11 @@ warning_codes! {
     /// decide it: its slow corner does not repay the loan, or needs more than the instalments
     /// allowed. No final adjustment is made
     NumberOfInstalmentsDependsOnLastDigit = "FM-W022",
+    /// The capital structure is declared at book values (`weight_basis` or
+    /// `debt_to_equity_basis` `book_value`): the sources of the methodology recommend the
+    /// weights and the D/E at market values, so the result rests on the convention that the
+    /// justification states
+    BookValueCapitalStructure = "FM-W023",
 }
 
 impl WarningCode {

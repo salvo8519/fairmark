@@ -3,7 +3,11 @@
 # conventions must appear in explain.conventions.
 method: coc.beta_peers
 extreme_inputs:
-- formula: hamada
+- procedure: unlever_each_then_aggregate
+  debt_to_equity_basis: market_value
+  capital_structure_reference: current
+  debt_definition: gross
+  formula: hamada
   statistic: mean
   target_debt_to_equity: MAX
   target_tax_rate: '0'
@@ -16,8 +20,31 @@ extreme_inputs:
     levered_beta: MAX
     debt_to_equity: '0'
     tax_rate: '0'
+- procedure: aggregate_then_unlever
+  sector_debt_to_equity_measure: aggregate
+  sector_tax_rate: '0'
+  debt_to_equity_basis: market_value
+  capital_structure_reference: current
+  debt_definition: gross
+  formula: hamada
+  statistic: median
+  target_debt_to_equity: MAX
+  target_tax_rate: '0'
+  peers:
+  - name: a
+    levered_beta: MAX
+    debt: MAX
+    equity: '0.0000000000000000000000000001'
+  - name: b
+    levered_beta: MIN
+    debt: MAX
+    equity: MAX
 conventions:
 - input:
+    procedure: unlever_each_then_aggregate
+    debt_to_equity_basis: market_value
+    capital_structure_reference: current
+    debt_definition: gross
     formula: harris_pringle
     statistic: median
     target_debt_to_equity: '0.5'
@@ -32,3 +59,36 @@ conventions:
   - median
   - does not use the tax rate
   - one debt beta applies
+  - 'procedure: unlever_each_then_aggregate'
+  - 'debt_to_equity_basis: market_value, declared (changes no number)'
+  - 'capital structure reference: current, declared (changes no number)'
+  - 'debt definition: gross, declared (changes no number)'
+- input:
+    procedure: aggregate_then_unlever
+    sector_debt_to_equity_measure: median
+    sector_tax_rate: '0.25'
+    debt_to_equity_basis: book_value
+    debt_to_equity_basis_justification: D/E at book values under clause 7
+    capital_structure_reference: prescribed
+    prescribed_reference: clause 7 of the shareholders' agreement
+    debt_definition: net
+    formula: hamada
+    statistic: mean
+    target_debt_to_equity: '0.5'
+    target_tax_rate: '0.25'
+    peers:
+    - name: a
+      levered_beta: '1.2'
+      debt_to_equity: '0.4'
+    - name: b
+      levered_beta: '0.9'
+      debt: '5'
+      equity: '50'
+  expect:
+  - 'procedure: aggregate_then_unlever'
+  - 'sector D/E: median of the D/E of the comparables'
+  - 'selected statistic: mean of the levered betas'
+  - 'debt_to_equity_basis: book_value, declared (changes no number); justification: D/E at book values under clause 7'
+  - 'prescribed by: clause 7 of the shareholders'' agreement'
+  - 'debt definition: net, declared (changes no number)'
+  - 'warning FM-W023: '

@@ -1,0 +1,44 @@
+method: coc.beta_peers
+description: 'SPEC-0003 AC17 case D (R17, R18): aggregate_then_unlever, Harris-Pringle with a debt beta of
+  0.1, mean of the levered betas, aggregate D/E; the relevered beta is a tie at the 29th decimal place'
+source: 'Derived by hand in specs/0003-cost-of-capital/spec.md, AC17 case D, and re-derived with Python
+  fractions by aggregate_then_unlever of scripts/reference_coc.py, written from R17 only. Sector D/E
+  0.4875 = k_s (Harris-Pringle does not use the tax rate); beta_U = (1.3 + 0.1 × 0.4875) / 1.4875 = 1079 /
+  1190 rounded once 0.9067226890756302521008403361; k* = 0.5; beta_L = 1.5 × beta_U − 0.05 =
+  1.31008403361344537815126050415, a tie, rounded half to even.'
+input:
+  debt_to_equity_basis: market_value
+  capital_structure_reference: target
+  debt_definition: gross
+  procedure: aggregate_then_unlever
+  sector_debt_to_equity_measure: aggregate
+  sector_tax_rate: '0.25'
+  formula: harris_pringle
+  statistic: mean
+  debt_beta: '0.1'
+  target_debt_to_equity: '0.5'
+  target_tax_rate: '0.25'
+  peers:
+  - { name: Peer A, levered_beta: '1.2', debt: '40', equity: '100' }
+  - { name: Peer B, levered_beta: '0.9', debt: '5', equity: '50' }
+  - { name: Peer C, levered_beta: '1.8', debt: '150', equity: '250' }
+expect:
+  /unlevered_betas: 'null'
+  /mean_unlevered_beta: 'null'
+  /median_unlevered_beta: 'null'
+  /mean_levered_beta: '1.3'
+  /median_levered_beta: '1.2'
+  /sector_debt_to_equity: '0.4875'
+  /selected_unlevered_beta: '0.9067226890756302521008403361'
+  /relevered_beta: '1.3100840336134453781512605042'
+tolerance: '0'
+expect_not_computed:
+  /value/unlevered_betas:
+    /reason_code: not_applicable
+  /value/mean_unlevered_beta:
+    /reason_code: not_applicable
+  /value/median_unlevered_beta:
+    /reason_code: not_applicable
+expect_counts:
+  not_computed: '3'
+  warnings: '0'

@@ -6,6 +6,9 @@ source: 'ADR 0014 G7 (a decimal string matches ^-?\d+(\.\d+)?([eE][+-]?\d+)?$, s
   errors, in the canonical order of the maintainer decision of 2026-11-17: by pointer, then code, then
   message). Written from the ADR and the methodology page, not from the engine''s output.'
 input:
+  weight_basis: market_value
+  capital_structure_reference: current
+  debt_definition: gross
   cost_of_equity: '0.10'
   pre_tax_cost_of_debt: '+0.1'
   tax_rate: '-1'

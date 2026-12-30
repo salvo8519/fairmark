@@ -4,6 +4,6 @@ source: "closed form: beta = 0.8 × (1 + (1 − 0.24) × 0.5) = 1.104; ke = 0.03
 input:
   risk_free_rate: "0.03"
   equity_risk_premium: "0.05"
-  relever: { unlevered_beta: "0.8", debt_to_equity: "0.5", tax_rate: "0.24", formula: hamada }
+  relever: { unlevered_beta: "0.8", debt_to_equity: "0.5", tax_rate: "0.24", formula: hamada, debt_to_equity_basis: market_value, capital_structure_reference: current, debt_definition: gross }
 expect: { cost_of_equity: "0.0852", levered_beta: "1.104" }
 tolerance: "0"

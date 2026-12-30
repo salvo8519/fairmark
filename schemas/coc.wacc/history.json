@@ -1,5 +1,5 @@
 {
-  "current": "3",
+  "current": "4",
   "format": 1,
   "versions": {
     "1": {
@@ -22,6 +22,13 @@
       "output_file": "coc.wacc/v3.output.json",
       "output_sha256": "9a7a16493ec3e0677ffd04a5c1e03a18b60358873637c06ec7d4cf856f750466",
       "sha256": "beea8a46e66595b94dcf85282ac62b1d001b85d4d79acdcad04a4d780c880697"
+    },
+    "4": {
+      "file": "coc.wacc/v4.json",
+      "introduced_in": "unreleased",
+      "output_file": "coc.wacc/v4.output.json",
+      "output_sha256": "f98af3d826d420d290a458fb74c822af50d078b9b10ad48d17eae5d8fba68f32",
+      "sha256": "6e01642d0cfc2663e4f45706b4152f9f698686bd212205acd0e98dabbededc68"
     }
   }
 }

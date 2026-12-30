@@ -425,3 +425,10 @@ FM-W022:
     inteso, fornisci `instalment` con più decimali significativi, oppure fornisci il numero di rate a
     `loans.instalment` e usa la rata che restituisce
   source: bcb970a39655
+FM-W023:
+  meaning: La struttura finanziaria è dichiarata a valori contabili (`weight_basis` o `debt_to_equity_basis`
+    `book_value`), le fonti della metodologia raccomandano i pesi e il D/E a valori di mercato, quindi
+    il risultato poggia sulla convenzione che la giustificazione indica
+  fix: Fornisci i rapporti a valori di mercato e dichiara `market_value`; mantieni `book_value` solo dove
+    una convenzione lo prescrive, come indica la giustificazione
+  source: d8fccc51bbcb

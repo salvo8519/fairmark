@@ -1,0 +1,43 @@
+method: coc.beta_peers
+description: 'SPEC-0003 AC17 case A (R17, R18): aggregate_then_unlever, Hamada, mean of the levered betas,
+  sector D/E aggregate (sum of debt / sum of equity), comparables given as amounts'
+source: 'Derived by hand in specs/0003-cost-of-capital/spec.md, AC17 case A, and re-derived with Python
+  fractions by aggregate_then_unlever of scripts/reference_coc.py, written from R17 only
+  (python/tests/test_reference_coc.py). Sum of debt 195, sum of equity 400, sector D/E 0.4875;
+  k_s = 0.75 × 0.4875 = 0.365625; mean levered beta 3.9 / 3 = 1.3; beta_U = 1.3 / 1.365625 = 416 / 437
+  rounded once; k* = 0.375; beta_L = 0.9519450800915331807780320366 × 1.375 rounded once.'
+input:
+  debt_to_equity_basis: market_value
+  capital_structure_reference: target
+  debt_definition: gross
+  procedure: aggregate_then_unlever
+  sector_debt_to_equity_measure: aggregate
+  sector_tax_rate: '0.25'
+  formula: hamada
+  statistic: mean
+  target_debt_to_equity: '0.5'
+  target_tax_rate: '0.25'
+  peers:
+  - { name: Peer A, levered_beta: '1.2', debt: '40', equity: '100' }
+  - { name: Peer B, levered_beta: '0.9', debt: '5', equity: '50' }
+  - { name: Peer C, levered_beta: '1.8', debt: '150', equity: '250' }
+expect:
+  /unlevered_betas: 'null'
+  /mean_unlevered_beta: 'null'
+  /median_unlevered_beta: 'null'
+  /mean_levered_beta: '1.3'
+  /median_levered_beta: '1.2'
+  /sector_debt_to_equity: '0.4875'
+  /selected_unlevered_beta: '0.9519450800915331807780320366'
+  /relevered_beta: '1.3089244851258581235697940503'
+tolerance: '0'
+expect_not_computed:
+  /value/unlevered_betas:
+    /reason_code: not_applicable
+  /value/mean_unlevered_beta:
+    /reason_code: not_applicable
+  /value/median_unlevered_beta:
+    /reason_code: not_applicable
+expect_counts:
+  not_computed: '3'
+  warnings: '0'
