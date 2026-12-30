@@ -1186,7 +1186,39 @@ def golden(name: str, inp: dict[str, Any]) -> dict[str, Any]:
         case["expect_defaults"] = {k: {"/value": v} for k, v in diag["defaults"].items()}
     if diag["warnings"]:
         case["expect_warnings"] = {f"{c} {p}": {"/code": c} for c, p in diag["warnings"]}
+        case["expect_counts"] = {"warnings": str(len(diag["warnings"]))}
     return case
+
+
+def nulls(value: dict[str, Any]) -> int:
+    """The outputs of the value that are null: each is one entry of `diagnostics.not_computed`
+    (SPEC-0011 R21)."""
+    count = 0
+    for pair in value["pairs"]:
+        count += sum(
+            1 for key in ("cash_at_start", "cash_at_end", "change_in_cash") if pair[key] is None
+        )
+        for block in (
+            "operating_activities",
+            "investing_activities",
+            "financing_activities",
+            "non_cash_transactions",
+            "net_financial_position_reconciliation",
+        ):
+            node = pair[block]
+            lines = node["lines"] + (node.get("details") or [])
+            count += sum(1 for line in lines if line["value"] is None)
+            count += sum(1 for k, v in node.items() if k not in ("lines", "details") and v is None)
+        count += sum(
+            1
+            for key in (
+                "free_cash_flow_lines",
+                "free_cash_flow_to_firm",
+                "free_cash_flow_to_equity",
+            )
+            if pair[key] is None
+        )
+    return count
 
 
 def write_goldens(folder: Path) -> None:
@@ -1243,6 +1275,10 @@ def chain_goldens(root: Path) -> None:
         "missing_any_of; no tax rate is assumed. The same lines passed to dcf.free_cash_flows "
         "are tests/golden/dcf.free_cash_flows/chain-statements-cash-flows.yaml"
     )
+    own["expect_counts"] = {
+        **own.get("expect_counts", {}),
+        "not_computed": str(nulls(cash_flows(without))),
+    }
     own["expect_not_computed"] = {
         f"/value/pairs/0/{key}": {
             "/reason_code": "missing_input",

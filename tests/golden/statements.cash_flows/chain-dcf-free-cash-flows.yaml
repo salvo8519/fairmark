@@ -265,6 +265,8 @@ expect_checks:
     /status: reconciled
   /value/pairs/0 net_financial_position_reconciles:
     /status: reconciled
+expect_counts:
+  not_computed: '2'
 expect_not_computed:
   /value/pairs/0/free_cash_flow_to_firm:
     /reason_code: missing_input

@@ -194,3 +194,5 @@ expect_defaults:
 expect_warnings:
   FM-W025 /value/pairs/0:
     /code: FM-W025
+expect_counts:
+  warnings: '1'

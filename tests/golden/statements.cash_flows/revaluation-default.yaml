@@ -272,3 +272,5 @@ expect_defaults:
 expect_warnings:
   FM-W026 /years/1/statutory/balance_sheet/equity/revaluation_reserves:
     /code: FM-W026
+expect_counts:
+  warnings: '1'
