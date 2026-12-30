@@ -1310,8 +1310,8 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
         }
     };
     let level = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)
-        .map_err(&beyond)?;
-    let a = round_regular(&level, Some(grid), "instalment", &mut ex).map_err(&beyond)?;
+        .map_err(beyond)?;
+    let a = round_regular(&level, Some(grid), "instalment", &mut ex).map_err(beyond)?;
     // n × A + B, computed exactly and rounded once (ADR 0019 decision 8).
     let total_paid = num::once(
         &Exact::of(Decimal::from(n))
@@ -1319,13 +1319,13 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
             .add(&Exact::of(b)),
         "the total paid",
     )
-    .map_err(&beyond)?;
+    .map_err(beyond)?;
     ex.step(
         "Total paid",
         format!("{n} × {a} + {b}", a = operand(a), b = operand(b)),
         total_paid,
     );
-    let total_interest = num::sub(total_paid, input.principal).map_err(&beyond)?;
+    let total_interest = num::sub(total_paid, input.principal).map_err(beyond)?;
     ex.step(
         "Total interest",
         format!(
