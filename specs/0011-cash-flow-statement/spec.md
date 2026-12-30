@@ -1089,8 +1089,10 @@ dividends received and income taxes paid are never estimated from the accruals (
 lines `income_taxes`, `net_interest` and `dividends_received` of line 1 and the opposite of the
 cash amount lines given (A.4). Under `operating` the totals of A, B and C and
 the change in cash are therefore computed whatever cash amounts are given. Under `by_source`
-the change in cash is computed, and A, B and C are not computed unless interest paid, interest
-received and dividends received are all given (Open question 18). The results of disposals
+the change in cash is computed; A is not computed unless interest paid, interest received and
+dividends received are all given (its residual line holds their counterparts), B unless interest
+received and dividends received are given, and C unless interest paid is given (Open question
+18). The results of disposals
 default to none (no disposals), listed in `meta.defaults_applied`, with the warning
 `disposal_results_in_operating` on A and B; the change in cash is exact (Open question 4).
 Revaluations credited to equity default to none, listed in `meta.defaults_applied`, with the
