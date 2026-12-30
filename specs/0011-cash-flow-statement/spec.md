@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Approved by the maintainer on 2026-12-27. Aligned on 2026-12-27 with `main` (commit f56e731) and with the engine-wide rules of 2026-12-25 and 2026-12-26: R1, R2, R7, R8, R11 and R16 to R22 amended, R23 to R26 and AC16 to AC21 added, sources verified on primary sources, Open questions 17 to 25 added and answered by the maintainer on 2026-12-27, each as recommended. The answers of 2026-11-09 (1 to 16) and of 2026-12-27 (17 to 25) are binding. Pull request #570 (issue #561) is merged on `main` (commit c22cad4): `statements.reorganise` is at version 6, as Open question 25 requires before the method code starts (task T0, 2026-12-30) |
+| Status | Approved by the maintainer on 2026-12-27. Aligned on 2026-12-27 with `main` (commit f56e731) and with the engine-wide rules of 2026-12-25 and 2026-12-26: R1, R2, R7, R8, R11 and R16 to R22 amended, R23 to R26 and AC16 to AC21 added, sources verified on primary sources, Open questions 17 to 25 added and answered by the maintainer on 2026-12-27, each as recommended. The answers of 2026-11-09 (1 to 16) and of 2026-12-27 (17 to 25) are binding. Pull request #570 (issue #561) is merged on `main` (commit c22cad4): `statements.reorganise` is at version 6, as Open question 25 requires before the method code starts (task T0, 2026-12-30). Amendment A of 2026-12-30 records the maintainer's decisions A1 to A7 (adjustments not classified by R5, B.III treated as operating, non-operating assets that are not fixed assets, hedging derivatives, reclassified years, R11, the starting profit); it prevails where the earlier text reads otherwise |
 | Milestone | M2 (release 0.1.0); epic #34; issue #253 |
 | Owner | @salvo8519 |
 | Formula basis | The indirect method of OIC 10 (Appendix A, Schema 1) with the IAS 7 classification for the IFRS mapping, built from the changes between two reorganised balance sheets and the income statement of the later year; free cash flow to the firm as NOPAT − change in operating invested capital (Koller, Goedhart, Wessels, *Valuation*; SPEC-0001 R2). Verified against an independent exact decimal reference script and a synthetic two-year company built on the structure of OIC 10 Schema 1 and IAS 7 Illustrative Example A with changed numbers (maintainer decision of 2026-11-08 for #36). Every value is computed exactly and rounded once, and every total shown line by line is the exact sum of its lines (ADR 0019 decision 8; the totals rule, SPEC-0001 R56) |
@@ -217,25 +217,8 @@ final text of the OIC 10 amendment when it is published (Open questions 2 and 21
   amount negative (for example a `carrying_amount` of disposals that makes the gross investment
   in fixed assets negative, or `loans_repaid` that makes `loans_raised` implied negative), THEN
   THE ENGINE SHALL return `FM-E026` with both amounts, the pointers and the fix.
-- **R11** — WHEN a movement is not given, THE ENGINE SHALL present the net line of Appendix A
-  under its own name (for example `change_in_financial_debt` instead of `loans_raised` and
-  `loans_repaid`; `change_in_provisions` instead of accruals and use), list the gross lines in
-  `diagnostics.not_computed` with the movement pointer in `missing_any_of`, and SHALL NOT
-  introduce a zero. In particular, as the computability table states:
-  - the cash amounts of interest paid, interest received, dividends received and income taxes
-    paid SHALL be not computed when not given, with no accrual default (Open question 3). Under
-    `operating` the totals of A, B and C and the change in cash SHALL still be computed, since
-    the difference between the accrual and the cash amount stays in the change in working
-    capital. Under `by_source` the change in cash SHALL be computed, and the sections that
-    contain interest or dividends SHALL be not computed: A and C (the decision of 2026-11-09),
-    and B, which contains interest and dividends received under `by_source` (a consequence of
-    the same decision; Open question 18);
-  - the results of disposals SHALL default to none (no disposals), listed in
-    `meta.defaults_applied`, with the warning `disposal_results_in_operating` on A and B; the
-    change in cash is exact (Open question 4);
-  - revaluations credited to equity SHALL default to none, listed in `meta.defaults_applied`,
-    with the warning `revaluation_reserve_increase` when A.III is given in both years and
-    increased (Open question 5).
+- **R11** — Rewritten by Amendment A (section A.7), which prevails; the text of 2026-12-27 is
+  replaced.
 
 ### Operating activities (A)
 - **R12** — THE ENGINE SHALL return, in the order of Appendix A.1: the profit or loss of the
@@ -536,9 +519,7 @@ stated otherwise.
   dividends and taxes and the gross lines are listed in `not_computed` with their movement
   pointers (Open question 3); the defaults of disposals, revaluations and classification are in
   `meta.defaults_applied`, with their warnings.
-- **AC5** (R21) — Golden `reclassified-totals.yaml`: the AC1 company in the reclassified form
-  gives the same A, B, C, change in cash and free cash flow lines; detail lines are not computed.
-  A mix of a statutory and a reclassified year gives the lines the coarser year allows.
+- **AC5** (R21) — Rewritten by Amendment A (section A.10).
 - **AC6** (R3) — Golden `three-years.yaml`: two statements; property: the sum of the changes in
   cash equals the cash of the last year minus the cash of the first.
 - **AC7** (R8, R15, R18) — Golden `lease-restatement.yaml`: right-of-use additions are in
@@ -919,6 +900,244 @@ answer is binding; the options are kept as the record of what was considered.
       It avoids writing the exact comparison twice and a second review of the same code; the
       golden cases are not affected, since their amounts are far below the size where the two
       versions differ.
+
+## Amendment A (2026-12-30)
+Decisions of the maintainer of 2026-12-30, relayed by the orchestrator for issue #253 after the
+implementation stopped on questions A1 to A7 below (raised by `core-engineer` the same day). They
+are binding and prevail over any earlier text of this spec that reads otherwise; the
+requirements, the Appendices and the acceptance criteria named below are rewritten to match.
+Every line of the statement is defined once, in section A.8; the reference script of task T1 and
+the engine follow that section.
+
+### A.1 Decisions
+- **A1. Adjustments that R5 does not classify.** By the OIC 10 nature of the item moved:
+  `financial_receivable` (a financial receivable within C.II) is in investing activities (B), on
+  the line `change_in_financial_receivables`; `intercompany_financing` is in investing activities
+  when the financing is granted by the company and in financing activities when it is received.
+  The adjustment of SPEC-0005 R26 moves a part of the payables to group companies (D.9 to
+  D.11-bis), so it is always financing received: financing activities (C), within
+  `change_in_financial_debt`; financing granted to a group company is a receivable and is given
+  as a `financial_receivable` (B). `accrued_interest`, `tax_instalments` and
+  `non_current_trade_payables` stay in operating activities (A), in the working capital lines of
+  the aggregate they come from. `non_operating_asset` from `receivables` or from
+  `current_financial_assets` is in investing activities (B), on the line of A3.
+- **A2. Financial fixed assets (B.III) treated as `operating`.** Counted once: the investing line
+  `net_investment_in_fixed_assets` reads B.I and B.II only, and B.III, whatever its treatment, is
+  on `change_in_financial_fixed_assets`. The free cash flow lines keep B.III within the operating
+  fixed assets of the reorganisation, consistent with invested capital (R18).
+- **A3. Non-operating assets that are not fixed assets.** One line of B,
+  `change_in_other_non_operating_assets`: the parts of C.II and C.III moved by `non_operating_asset`
+  adjustments. The parts of B.I and B.II moved by the same adjustments stay in
+  `net_investment_in_fixed_assets` (Appendix A.2).
+- **A4. Hedging derivatives.** The cash flows of hedging derivatives are presented in the same
+  section as the cash flows of the hedged item (OIC 10, Rendiconto finanziario, as verified by the
+  maintainer on the official text at fondazioneoic.eu on 2026-12-30; the paragraph number is
+  recorded in section A.9). The section is the input `classification.hedging_derivatives`, a
+  closed choice `operating`, `investing` or `financing`, with no default. It is needed only when
+  derivatives are given: a hedging derivative asset within C.III
+  (`hedging_derivative_assets_within_current_financial_assets`) or a derivative liability within
+  provisions B (`provisions/of_which_derivative_liabilities`) given and not zero in a year of a
+  pair. Then, without it, the line `hedging_derivatives` and the section totals A, B and C are not
+  computed, with `reason_code` `choice_required` and the three permitted values; the change in
+  cash is computed. The reserve for hedges of expected cash flows (A.VII,
+  `cash_flow_hedge_reserve`) is not cash. Rules by what is given:
+  1. derivatives given and A.VII given in both years: `hedging_derivatives` = − Δ hedging
+     derivative assets + Δ derivative liabilities + Δ A.VII, in the declared section; Δ A.VII is
+     excluded from `other_equity_movements` and listed in `non_cash_transactions`;
+  2. derivatives given and A.VII not given in both years: `hedging_derivatives` = − Δ hedging
+     derivative assets + Δ derivative liabilities, in the declared section; the equity movements
+     are not changed;
+  3. A.VII alone (no derivative given, or every derivative given as zero): nothing changes; A.VII
+     stays within `other_equity_movements` and no section is needed.
+  A derivative amount not given in a year is zero in it when its parent aggregate is given, as
+  `statements.reorganise` reads it (the derivative part of provisions B is a part of B; the
+  hedging part of C.III a part of C.III).
+- **A5. Years in the reclassified form.** Only the lines that the totals of the reclassified form
+  allow are computed; every other line is null and listed in `diagnostics.not_computed` with
+  `reason_code` `not_applicable` and a reason that names the item the form does not give. No split
+  of a reclassified total is ever guessed. A reclassified year gives: cash
+  (`net_financial_position.position.cash`), the profit or loss (`net_income`), income taxes,
+  profit before tax, depreciation and amortisation, operating profit, interest and other
+  financial charges, the operating fixed assets, operating working capital and operating
+  provisions, and the gross debt and other items of the net financial position. It does not give
+  C15, C16, B10 a to c, D18 and D19, the statutory aggregates of the balance sheet, or the split of
+  the gross debt and of the debt-like items: every line of A, B and C reads one of them, so with a
+  reclassified year in the pair the sections are not computed, and the free cash flow lines lack
+  the capital expenditure (the write-downs of fixed assets outside operating profit are not
+  given). AC5 is rewritten accordingly (A.10).
+- **A6. Interest, dividends and taxes not given in cash.** Confirmed: the residual line of working
+  capital takes the counterpart of every accrual added back in line 1 and of every cash amount
+  given, so that the section totals do not depend on the detail (R10). R11 is rewritten so that
+  one reading remains (A.7).
+- **A7. The starting profit.** Confirmed: `profit_or_loss` is the net income of the
+  reorganisation (`income_statement.net_income`), which includes the restatement of a lease
+  (SPEC-0005 R21); item 21 as given is not read. The lease interest added back in line 1 and the
+  lease depreciation within depreciation and amortisation then have their counterpart in it.
+
+### A.2 Inputs added or changed
+- `classification.hedging_derivatives`: `operating`, `investing` or `financing`; optional, no
+  default; needed as stated in A4. When it is given and no derivative is given, it changes
+  nothing and a convention says so.
+- `movements`: R9 unchanged. To name the documented defaults of disposals and revaluations by a
+  pointer, an entry with only `date` is filled in, at the end of the list, for the later date of
+  every pair that has none; `meta.defaults_applied` then names `/movements/<k>/disposals` and
+  `/movements/<k>/revaluations`, value `"none"`.
+- `free_cash_flow_taxes`: tagged by `kind`: `notional_rate` with `notional_tax_rate` (decimal
+  fraction from 0 to below 1) and `negative_ebit` (`credit` or `zero`); or `amounts` with
+  `operating_taxes`, a list of `{date, value}` keyed by the later date of a pair, and the optional
+  `interest_tax_rate` (decimal fraction from 0 to below 1). In the `amounts` form, a pair without
+  its entry has both free cash flows not computed (`missing_input`,
+  `/free_cash_flow_taxes/operating_taxes`), and without `interest_tax_rate` the free cash flow to
+  equity is not computed (`missing_input`, `/free_cash_flow_taxes/interest_tax_rate`). A date that
+  is not the later date of a pair, a date given twice and a rate outside its domain are `FM-E001`.
+
+### A.3 The amounts each line reads
+For a statutory year, the balance sheet amounts are those that `statements.reorganise` reads and
+lists in `assignments` (an item taken as zero there is zero here, SPEC-0005 R51), and the
+amounts of the adjustments are those of `adjustments_applied`. Notation, for a year: B.I, B.II,
+B.III, C.I, C.III, C.IV and assets D as assigned; C.II is the assignment "C.II" (receivables less
+the subscribed capital unpaid within them); TR the trade receivables
+(`receivables/trade`); TP the trade payables (`payables/trade`); D_rest the assignment
+"liabilities D, remainder"; FD the financial debt; SL the shareholder loans (every part); E the
+liabilities E (with the part within D of the abridged layout); PROV the assignment
+"liabilities B" (provisions B less the derivative part); TFR the employee severance indemnity;
+DL_der the derivative part of provisions B; HD_C3 the hedging derivative assets within C.III; EQ
+liabilities A; UNPAID the subscribed capital unpaid (assets A and the part within C.II); A.VII
+the reserve for hedges of expected cash flows; FR, NOA_C2, NOA_C3 and IC the amounts of the
+`financial_receivable`, `non_operating_asset` (from receivables, from current financial
+assets) and `intercompany_financing` adjustments of the year; LA, LL, LP and LE the asset, the
+liability, the prepayment and the equity effect of the `lease` adjustments of the year (zero
+without one); LD and LI the lease depreciation and interest of the later year. Income statement
+items are those of the later year: T = item 20 as reorganised (`income_taxes`); C15, C16 and C17
+as given; B10 a to c as given (`value_adjustments_of_fixed_assets`, or B10 a, b plus B10 c);
+D = the total D, value adjustments of financial assets (`value_adjustments_of_financial_assets`,
+or D18 − D19); DA the depreciation and amortisation of the reorganisation; P the net income of
+the reorganisation (A7). Δ X = X of the later year − X of the earlier year.
+
+Working capital of a year by OIC 10 nature: WC = C.I + (C.II − FR − NOA_C2) + (assets D − LP) −
+(D_rest − IC) − E. The amounts moved by `accrued_interest`, `tax_instalments`,
+`non_current_trade_payables` and `debt_like_provision` stay in the aggregate they come from (A1).
+
+### A.4 Operating activities (A)
+Line 1: `profit_or_loss` = P; `income_taxes` = T; `net_interest` = C17 + LI − C16;
+`dividends_received` = − C15; `gains_losses_on_disposals` = − (proceeds − carrying amount) of
+`disposals`, documented default none (0, A.2). `profit_before_tax` (the reorganised profit before
+tax) is shown beside line 1 and is not one of its lines (R12).
+
+Line 2 adds: `change_in_provisions` = Δ (PROV + TFR) + `use_of_provisions` when given (then it is
+the accruals to provisions, and its label says so); `depreciation_and_amortisation` = DA;
+`write_downs_and_revaluations` = B10 a to c + LD − DA − D (the write-downs of fixed assets outside
+DA, the parts of B10 moved to the non-recurring result, and D19 − D18).
+
+Line 3 adds the working capital lines: `change_in_inventories` = − Δ C.I;
+`change_in_trade_receivables` = − Δ TR and `change_in_trade_payables` = + Δ TP, each when its part
+is given in both years; `change_in_prepayments_and_accrued_income` = − Δ (assets D − LP);
+`change_in_accruals_and_deferred_income` = + Δ E; `other_changes_in_working_capital` = − Δ WC −
+(the values of the lines `income_taxes`, `net_interest` and `dividends_received` of line 1) − Σ
+the values of the cash amount lines given − Σ the values of the other working capital lines
+computed. The cash amounts are `interest_paid` (counted −), `interest_received`,
+`dividends_received` (each counted +) and `income_taxes_paid` (counted −) as they enter the
+statement, wherever they sit (A, B or C); under `by_source` the line needs `interest_paid`,
+`interest_received` and `dividends_received`, under both classifications a cash amount not
+given counts 0 (A6). A working capital line not computed stays within the residual line, as
+reported.
+
+Other adjustments, after line 3: `interest_paid` = − interest paid, `interest_received` =
+interest received and `dividends_received_in_cash` = dividends received, under `operating` only;
+`income_taxes_paid` = − income taxes paid; `use_of_provisions` = − use of provisions;
+`hedging_derivatives` when its section is `operating`. A cash amount not given is null, listed with
+the movement pointer, and does not stop the total A: its amount is within the line that holds
+its counterpart (the residual line, or `change_in_provisions`).
+
+### A.5 Investing activities (B)
+`net_investment_in_fixed_assets` = − (Δ (B.I + B.II) + B10 a to c − revaluations given) +
+(proceeds − carrying amount) of `disposals` (0 by default); of which, when `disposals` is given,
+`investments_in_fixed_assets` = − (Δ (B.I + B.II) + B10 a to c − revaluations + carrying amount)
+and `disinvestments_of_fixed_assets` = proceeds (`FM-E026` when the investments are above zero,
+that is a gross investment below zero, R10). The right-of-use assets of a restated lease cancel
+out of this line (their acquisition is non-cash, their depreciation is in DA), so it reads B.I and
+B.II only. `change_in_financial_fixed_assets` = − Δ B.III + D (D18 and D19 all on this line, as a
+convention); `change_in_current_financial_assets` = − Δ (C.III − NOA_C3 − HD_C3);
+`change_in_financial_receivables` = − Δ FR; `change_in_other_non_operating_assets` = − Δ (NOA_C2 +
+NOA_C3); under `by_source`, `interest_and_dividends_received` = interest received + dividends
+received, null when either is not given, and then B is not computed (Open question 18);
+`hedging_derivatives` when its section is `investing`.
+
+### A.6 Financing activities (C)
+`change_in_financial_debt` = Δ (FD + IC); of which, when `loans_raised` or `loans_repaid` is
+given, `loans_raised` and `loans_repaid` (− repaid), the one not given implied as the difference
+(`FM-E026` when it is below zero; with both given, raised − repaid must equal Δ (FD + IC), else
+`FM-E026`). `lease_principal_repaid` = Δ LL − right-of-use assets acquired, where right-of-use
+assets acquired = Δ LA + LD (zero by construction without a `lease` adjustment, R25 item 4).
+`change_in_shareholder_loans` = Δ SL + shareholder loans converted to equity when given.
+`capital_contributions` = + given, `capital_repaid` = − given, `dividends_paid` = − given: each
+null when not given, without stopping C, its amount being within `other_equity_movements`.
+`other_equity_movements` = Δ (EQ + LE − UNPAID) − P − revaluations given − conversions given −
+Δ A.VII when A4 item 1 applies − the three equity lines given; the dividends declared and not
+paid (SPEC-0005 R22) are within EQ, so the dividends declared in the year less the change in
+those not paid are within this line or `dividends_paid`. Under `by_source`, `interest_paid` =
+− interest paid, null when not given, and then C is not computed. `hedging_derivatives` when its
+section is `financing`.
+
+### A.7 R11 rewritten (A6)
+**R11** — WHEN a movement is not given, THE ENGINE SHALL present the net line of section A.8
+under its own name, return each gross line the movement would allow as null with a
+`diagnostics.not_computed` entry (`missing_input`, the movement pointer in `missing_any_of`),
+and SHALL NOT introduce a zero. The cash amounts of interest paid, interest received,
+dividends received and income taxes paid are never estimated from the accruals (Open question
+3): their amounts are within `other_changes_in_working_capital`, which holds the opposite of the
+lines `income_taxes`, `net_interest` and `dividends_received` of line 1 and the opposite of the
+cash amount lines given (A.4). Under `operating` the totals of A, B and C and
+the change in cash are therefore computed whatever cash amounts are given. Under `by_source`
+the change in cash is computed, and A, B and C are not computed unless interest paid, interest
+received and dividends received are all given (Open question 18). The results of disposals
+default to none (no disposals), listed in `meta.defaults_applied`, with the warning
+`disposal_results_in_operating` on A and B; the change in cash is exact (Open question 4).
+Revaluations credited to equity default to none, listed in `meta.defaults_applied`, with the
+warning `revaluation_reserve_increase` when A.III is given in both years and increased (Open
+question 5).
+
+### A.8 The lines, the totals and the reconciliation
+Every line is one exact expression of the amounts of A.3 to A.6, rounded once; every total is the
+exact sum of its lines shown (R23). The lines of each section are returned in a list, in the
+order of A.4 to A.6, each with its id, label, OIC 10 line and value; the detail lines (of which)
+are in a second list of the section and are not in its total. A line not computed stops its
+section total, except the cash amounts of A.4 and the equity lines of A.6 that are null because
+their movement is not given. The non-cash transactions (R8) are: right-of-use assets acquired
+(when a `lease` adjustment is given in a year of the pair), revaluations of fixed assets
+(when given), write-downs of fixed assets outside DA (B10 a to c + LD − DA, when B10 is given),
+value adjustments of financial assets (− D, when given), shareholder loans converted to equity
+(when given) and the change in A.VII (A4 item 1); the list is empty when none applies, and a
+convention says so.
+
+The reconciliation with the net financial position (R17) is the exact sum of: A, B, C, − Δ
+operating cash (the `operating_cash` adjustments, which leave cash in C.IV here, R6), − Δ gross
+debt of the net financial position and − Δ its other items (signed as in it), each a line; its
+total equals − `change_in_net_financial_position` of SPEC-0005 R37, compared on exact values. The
+gross debt and the other items are those of `net_financial_position.position` of each year.
+
+### A.9 Sources
+- OIC 10 on hedging derivatives (A4): verified by the maintainer on 2026-12-30 on the official text
+  at fondazioneoic.eu (the maintainer cites OIC 10 of 5 August 2014, introduction). The session
+  that wrote this amendment could not open the site (its network rules refused the host), so the
+  paragraph number is not recorded here: it is to be added from the text before the methodology
+  page cites the rule, and until then the page cites OIC 10 without a paragraph.
+- Note, not a rule: on 20 May 2026 the OIC published a consultation draft that amends OIC 10
+  ([S3]); among its proposals is one starting point of the indirect method (Proposal 1, read on
+  2026-12-27 as the profit or loss before taxes). It is a draft, not in force; this method follows
+  the text in force, OIC 10 of December 2016 ([S1], [S2]), and does not cite the draft as
+  applicable.
+
+### A.10 Acceptance criteria rewritten or added
+- **AC5** (R21, A5) — Golden `reclassified-totals.yaml`: the AC1 company with the later year in
+  the reclassified form gives the same change in cash, cash at the start and at the end and
+  profit or loss as AC1; every line of A, B and C and the three section totals are not computed
+  with `not_applicable`, and the free cash flow lines are null. A mix of a statutory and a
+  reclassified year gives the lines the coarser year allows.
+- **AC22** (A1 to A4) — Unit tests: each adjustment kind of A1 moves its change to the section
+  and line stated; B.III treated as `operating` is counted once; derivatives given without
+  `classification.hedging_derivatives` give `choice_required`, and each of the three rules of A4
+  gives its line; A + B + C equals the change in cash in every case.
 
 ## Appendix A — Lines of the statement
 "Reclassified": computable when the year is in the reclassified form. Signs: positive for an

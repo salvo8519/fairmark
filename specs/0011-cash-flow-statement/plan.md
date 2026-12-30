@@ -2,7 +2,21 @@
 
 Written on 2026-12-27 for issue #253; binding since the maintainer approved the spec on
 2026-12-27. Method code starts after pull request #570 is merged (Open question 25).
-It follows the answers of the maintainer of 2026-12-27 to Open questions 17 to 25 of the spec.
+It follows the answers of the maintainer of 2026-12-27 to Open questions 17 to 25 of the spec,
+and Amendment A of 2026-12-30 (decisions A1 to A7), whose section A.8 defines every line.
+
+## Amendment A (2026-12-30)
+- The balance sheet amounts of a statutory year are read from the `assignments` and
+  `adjustments_applied` of the reorganisation (A.3), so that every amount the statement uses is
+  the one the reorganisation read; the income statement items that the reorganisation does not
+  return on their own line (C15, C16, C17, B10 a to c, total D) are read from the input of the
+  later year.
+- Hedging derivatives: one line `hedging_derivatives` in the section given by
+  `classification.hedging_derivatives` (A4); `choice_required` when it is needed and not given.
+- The lines of each section are a list (id, label, OIC 10 line, value), with the detail lines in
+  a second list; the residual lines and the equity lines follow A.4 to A.6.
+- Warnings: the four new codes are the next free `FM-W` codes on `main` at the time of the
+  implementation (`FM-W024` to `FM-W027` on 2026-12-30, after `FM-W023`).
 
 ## Design
 One new module in `crates/fairmark-core/src/statements/`, `cash_flows.rs`, beside the

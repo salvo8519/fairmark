@@ -11,6 +11,9 @@ full `just check` is the condition of T14. Commits cite the requirement ids, for
 `feat(statements): operating activities of the cash flow statement [SPEC-0011 R12-R13]`.
 Tier of the pull request: Substantial (a new method and its contract).
 
+Amendment A of 2026-12-30 (spec, section "Amendment A") defines every line (A.8), adds AC22 and
+rewrites AC5 and R11; T1 to T14 follow it. AC22 is covered in T4.
+
 ## Before the work
 - [x] T0 The spec is `Approved` and pull request #570 (issue #561) is merged (Open question
       25). Done: the status line of `spec.md` says so and `statements.reorganise` is at
