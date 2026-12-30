@@ -1,6 +1,6 @@
 ---
 source: methods/loans-amortisation-schedule.md
-source_hash: 832dd494ba22
+source_hash: ea2f15c04fbf
 ---
 # Piano di ammortamento (`loans.amortisation_schedule`)
 
@@ -260,7 +260,7 @@ riportano i numeri di ogni periodo.
 | `FM-E001` | Momento di pagamento `due`, capitale pari a 0 o negativo, `number_of_instalments` pari a 0 o superiore a 10000, forma di tasso incompleta o doppia, arrotondamento senza modalità o con più di 6 decimali, un campo mancante o sconosciuto, oppure, con `every_amount`, un capitale o un balloon con più decimali di `decimal_places` (sull'importo, con `/rounding/decimal_places` in `pointers`) |
 | `FM-E003` | `periodic_rate` è pari o inferiore a −100%, oppure `rate` è pari o inferiore a −100% per periodo di capitalizzazione ($r \le -m$, confrontato sul tasso così come fornito); il messaggio indica il campo, `/periodic_rate` o `/rate` |
 | `FM-E020` | Il balloon è negativo, non inferiore al capitale, oppure indicato con `bullet` |
-| `FM-E022` | Il preammortamento non è inferiore al numero delle rate, oppure è indicato con `bullet` |
+| `FM-E022` | Il preammortamento non è inferiore al numero delle rate, oppure è indicato con `bullet`; fuori intervallo, `expected` e `fix` indicano i periodi di preammortamento accettati, un numero intero da 0 a n − 1, e un numero intero negativo o troppo grande è rifiutato con lo stesso intervallo |
 | `FM-E023` | Con l'arrotondamento, il debito residuo diventerebbe negativo prima dell'ultimo periodo, l'ultima quota capitale o l'ultima rata sarebbe negativa, oppure una quota capitale dopo il preammortamento e prima dell'ultimo periodo sarebbe pari a zero o negativa (arrotondamento troppo grossolano per il finanziamento; l'ultimo caso su `/rounding/decimal_places` con `/number_of_instalments` in `pointers`, con il messaggio che indica il periodo e i suoi importi). Arrotondare a più decimali, oppure usare meno rate |
 | `FM-E008` | Con `reason` `range`, un campo da modificare e un `fix` che indica ogni campo. Un piano alla francese la cui rata costante non può essere rappresentata, perché il tasso periodico è così vicino a −100% che il fattore di rendita supera l'intervallo dei decimali, circa $7{,}9 \times 10^{28}$ (per esempio un tasso continuo di −65 nella forma (a)), o il cui balloon ha un valore attuale oltre l'intervallo: sul campo del tasso fornito (`/rate` o `/periodic_rate`), con `/compounding` e `/payment_frequency` nella forma (a), `/number_of_instalments` e, per il balloon, `/balloon_amount` in `pointers`, come in [`loans.instalment`](loans-instalment.md#errori). Un tasso della forma (a) che non può essere convertito, come in [`rates.convert`](rates-convert.md#errori). Una rata, una riga o un totale oltre l'intervallo: su `/principal`, con i campi del tasso, `/number_of_instalments` e `/balloon_amount` quando forniti; con `rounding`, quando lo stesso piano senza arrotondamento rientra nell'intervallo, su `/rounding`, perché un importo arrotondato sposta il debito residuo del suo errore di arrotondamento, capitalizzato a ogni periodo. La rata non è mai restituita pari a 0. Con `every_amount`, un importo che un decimale non può contenere esattamente con `decimal_places` decimali (vedi [Precisione](#precisione)): su `/principal`, con `/rounding/decimal_places` e `/number_of_instalments` in `pointers` |
 

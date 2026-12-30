@@ -288,6 +288,18 @@ In `tv.limited_horizon` the message of `FM-E018` starts with "terminal value inp
 domain:". The upper bound, 10000, is the one maximum of every number of periods: the input
 schemas state it as `maximum`.
 
+A whole number that its field cannot hold, below 0 or above 4294967295, or a value of another
+kind at a whole-number field, is an error of the reading. When the method's own check of that
+field refuses 0 (for a number below 0 or a value of another kind) or 4294967295 there, the
+reading states the `expected` and `fix` of that check, so the field states one range: `-1` for
+`/periods` of `tvm.annuity` gives `a whole number from 1 to 10000`, as 0 does. A property test
+checks it for every whole-number field of the inputs of the golden cases. When the check
+accepts that value, `expected` is the range of the input schema, for example
+`a whole number from 1 to 4294967295` for a `period_months` of 4294967296, with the fix of the
+check of 0 when it has one. The message of an error of the reading quotes the value as written
+and ends with `expected` (``invalid value: integer `-1`, expected a whole number from 1 to
+10000``); the `fix` says what to give.
+
 **A rate that a decimal cannot hold (`FM-E008` at the rate).** A rate inside its domain can
 still be too close to its bound for a decimal, which holds 28 decimal places, or so large that
 its growth over one year exceeds the largest decimal. Four conditions give an `FM-E008` with
@@ -440,8 +452,9 @@ result is returned.
   is `null` with its numerator and denominator in `inputs_to_change_pointers`.
 - `series.project`: a value names `/base_value`, the stated growth and `/timeline`; a growth
   per period of a period longer than a year names the stated growth, `/growth_basis` and
-  `/timeline`; a linear step names `/growth/linear`; an effective annual growth beyond the
-  range is `null` (`/value/periods/k/effective_annual_growth`).
+  `/timeline`; an effective annual growth beyond the range is `null`
+  (`/value/periods/k/effective_annual_growth`). A stated growth of its linear rule lies between
+  its two ends and is never beyond the range.
 - `rates.real_nominal` locates the exact Fisher relation at `/rate`, with `/inflation`.
 
 The other methods return an `FM-E008` without a pointer for a value beyond the range, a known

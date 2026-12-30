@@ -102,6 +102,9 @@ def test_methods_report_their_status() -> None:
         "ratios.covenants",
     ):
         assert status[method_id] == "available", method_id
+    # Promoted by the maintainer on 2026-12-29 (issue #600).
+    for method_id in ("dates.schedule", "series.project"):
+        assert status[method_id] == "available", method_id
     assert status["tvm.npv"] == "available"
     assert status["tv.gordon"] == "available"
 

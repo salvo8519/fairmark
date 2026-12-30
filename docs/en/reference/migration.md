@@ -400,6 +400,14 @@ Their promotion was a separate decision: the six methods became available with i
 Results saved with the earlier versions keep their own `meta.method_version`; verify them with
 the release that produced them.
 
+## Timeline and series methods available
+
+`dates.schedule` version 2 and `series.project` version 4 became available with issue #600
+(maintainer decision of 2026-12-29), after the numerical audit of 2026-12-29 and the code review
+of pull request #601. No result, input or output changes: the review round changes only the
+texts of error reports and adds a step to the explain of `series.project` under `period_1`.
+An analysis that evaluates them no longer raises `FM-W016`.
+
 ## The totals rule
 
 `dcf.fcff` version 7, `dcf.fcfe` and `dcf.free_cash_flows` version 5 (numerical, last digits;

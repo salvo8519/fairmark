@@ -250,12 +250,14 @@ fn resolve_basis(
     basis: Option<GrowthBasis>,
     length: Option<PeriodLength>,
 ) -> Result<(Conversion, String)> {
-    let at = |detail: String| {
+    // Every error carries its fix, the text its message ends with (R24, ADR 0014 G5).
+    let at = |detail: String, fix: String| {
         FairmarkError::InvalidInputAt {
             pointer: "/growth_basis".to_owned(),
-            detail,
+            detail: format!("{detail}; {fix}"),
         }
         .because(Reason::Requires)
+        .fix(fix)
     };
     let Some(length) = length else {
         return match basis {
@@ -267,11 +269,12 @@ fn resolve_basis(
                     given_or_absent(basis)
                 ),
             )),
-            Some(b) => Err(at(format!(
-                "`{}` needs a period length: give `frequency` or `period_months` in \
-                 `/timeline/periods`, or use `per_period` with rates per period",
-                basis_name(b)
-            ))),
+            Some(b) => Err(at(
+                format!("`{}` needs a period length", basis_name(b)),
+                "give `frequency` or `period_months` in `/timeline/periods`, or use \
+                 `per_period` with rates per period"
+                    .to_owned(),
+            )),
         };
     };
     let p = length.months();
@@ -287,10 +290,13 @@ fn resolve_basis(
     }
     let Some(basis) = basis else {
         // Not given: a missing field, not a field given without another (final review).
-        return Err(at(format!(
-            "required: the timeline has {p}-month periods, so the growth rates must be read \
-             either per period or as annual rates; {BASIS_FIX}"
-        ))
+        return Err(at(
+            format!(
+                "required: the timeline has {p}-month periods, so the growth rates must be read \
+                 either per period or as annual rates"
+            ),
+            BASIS_FIX.to_owned(),
+        )
         .because(Reason::Missing));
     };
     if basis == GrowthBasis::PerPeriod {
@@ -310,12 +316,12 @@ fn resolve_basis(
         return Ok(if compound {
             (
                 Conversion::CompoundRoot { compounding },
+                // What is computed, and nothing that reads as the equivalent rate of
+                // `rates.convert` divided by m (audit of 2026-12-29, finding 6).
                 format!(
                     "growth basis: `annual_compound` (given); each annual rate g becomes the rate \
                      per {p}-month period that compounds to g over a year, (1 + g)^(1/{m}) − 1, \
-                     the power of the exact base 1 + g rounded once, as the rate per period of \
-                     `rates.convert` to {} computes it",
-                    compounding.label()
+                     the root of the exact base 1 + g computed directly and rounded once"
                 ),
             )
         } else {
@@ -348,12 +354,17 @@ fn resolve_basis(
             )
         });
     }
-    Err(at(format!(
-        "`{}` is not defined for {p}-month periods: an annual rate converts only when the \
-         months per period divide 12 or are a multiple of 12; use `per_period` with rates per \
-         {p}-month period, or a period length that divides 12 or is a multiple of 12",
-        basis_name(basis)
-    )))
+    Err(at(
+        format!(
+            "`{}` is not defined for {p}-month periods: an annual rate converts only when the \
+             months per period divide 12 or are a multiple of 12",
+            basis_name(basis)
+        ),
+        format!(
+            "use `per_period` with rates per {p}-month period, or a period length that divides \
+             12 or is a multiple of 12"
+        ),
+    ))
 }
 
 fn basis_name(b: GrowthBasis) -> &'static str {
@@ -499,16 +510,17 @@ fn stated_rates(rule: &GrowthRule, steps: u32, n: u32, base: BasePeriod) -> Resu
                          periods have {steps} growth steps, into periods 2 to {n}"
                     ),
                 };
+                let fix = format!("give {steps} rates");
                 return Err(FairmarkError::InvalidInputAt {
                     pointer: "/growth/per_period/growth_rates".to_owned(),
                     detail: format!(
-                        "expected {steps} rates, one per growth step, got {}: {why}; give \
-                         {steps} rates",
+                        "expected {steps} rates, one per growth step, got {}: {why}; {fix}",
                         p.growth_rates.len()
                     ),
                 }
                 .because(Reason::Length)
-                .expected([format!("{steps} rates")]));
+                .expected([format!("{steps} rates")])
+                .fix(fix));
             }
             Ok(p.growth_rates
                 .iter()
@@ -549,22 +561,39 @@ fn rule_convention(rule: &GrowthRule, steps: u32) -> String {
     }
 }
 
-/// A growth per period of −1 or lower after the conversion of `how` (R17); a growth as given
-/// is checked by the shared rule (`input_checks::check_growth`).
-fn check_converted_growth(g: Decimal, pointer: &str, how: &str) -> Result<()> {
+/// A growth per period of −1 or lower after the conversion of `basis` (R17); a growth as given
+/// is checked by the shared rule (`input_checks::check_growth`). The fix is one that applies
+/// (audit of 2026-12-29, finding 2): `annual_compound` keeps every growth above −1 above −1 per
+/// period, except where the rate per period rounds to −1, so it is suggested only under
+/// `annual_simple`, whose g / m or g × k can reach −1 for any growth.
+fn check_converted_growth(g: Decimal, pointer: &str, basis: Option<GrowthBasis>) -> Result<()> {
     if g > -Decimal::ONE {
         return Ok(());
     }
+    let basis = basis.unwrap_or(GrowthBasis::PerPeriod);
+    let fix = match basis {
+        GrowthBasis::AnnualSimple => {
+            "give a higher growth, or `annual_compound`, whose rate per period stays above -1 \
+             (-100%)"
+        }
+        // Reached only where (1 + g)^k rounds to 0: the stated growth is within the decimal
+        // precision of -1.
+        GrowthBasis::AnnualCompound | GrowthBasis::PerPeriod => {
+            "give a higher growth, further above -1 (-100%)"
+        }
+    };
     Err(FairmarkError::InvalidInputAt {
         pointer: pointer.to_owned(),
         detail: format!(
-            "converted with {how} to {g} per period, which is -100% or lower; a growth rate per \
-             period must be greater than -1 (-100%): give a higher rate, or `annual_compound`",
+            "converted with `{how}` to {g} per period, which is -100% or lower; a growth rate per \
+             period must be greater than -1 (-100%): {fix}",
+            how = basis_name(basis),
             g = text(g)
         ),
     }
     .because(Reason::Range)
-    .expected([GROWTH_EXPECTED]))
+    .expected([GROWTH_EXPECTED])
+    .fix(fix))
 }
 
 /// What the projection needs, once every input check has passed.
@@ -646,11 +675,11 @@ fn prepare(input: &ProjectInput) -> Result<Prepared> {
     // The number of growth steps comes from the timeline and the base period: the rates stated
     // per step read both.
     let steps_read = ["/timeline", "/base_period"];
-    // A linear step beyond the decimal range names the linear rule (SPEC-0015 decision D27).
+    // A linear step is never beyond the decimal range: it lies between its two ends, both
+    // decimals (`num::linear_step`), so no error of the range names the linear rule (audit of
+    // 2026-12-29, finding 7).
     let stated = found.take(
-        stated_rates(&input.growth, steps, n, input.base_period)
-            .map_err(error::locate_overflow("/growth/linear", &[]))
-            .map_err(|e| e.reads(steps_read)),
+        stated_rates(&input.growth, steps, n, input.base_period).map_err(|e| e.reads(steps_read)),
     );
     if !matches!(input.growth, GrowthRule::Linear(_)) {
         for s in stated.iter().flatten() {
@@ -710,7 +739,6 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         conversion,
         basis_convention,
     } = prepare(input)?;
-    let how = input.growth_basis.map(basis_name).unwrap_or("per_period");
     // A value beyond the decimal range names the stated growth and the inputs that convert or
     // apply it (SPEC-0015 decision D27): the basis when given, the timeline.
     let basis: &[&str] = if input.growth_basis.is_some() {
@@ -737,7 +765,7 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
             .map_err(error::locate_overflow(&s.pointer, &converted_with))
             // Any other limit of the conversion names the stated growth too.
             .map_err(error::rate_field(&s.pointer, None))?;
-        check_converted_growth(rate.value, &s.pointer, &format!("`{how}`"))?;
+        check_converted_growth(rate.value, &s.pointer, input.growth_basis)?;
         applied.push(rate);
     }
     let per_year = length.and_then(PeriodLength::per_year);
@@ -748,6 +776,9 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
     let mut v = input.base_value;
     let mut not_computed = Vec::new();
     let mut first_value_formula = None;
+    // Under `period_1` the formula of the first grown value, of period 2; under `period_0` it is
+    // that of period 1, `first_value_formula` (R19 as amended on 2026-12-29).
+    let mut first_grown_formula = None;
     let mut last_value_formula = String::new();
     let offset = n - steps; // 0 under period_0, 1 under period_1
     for k in 1..=n {
@@ -768,6 +799,8 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
                 );
                 if first_value_formula.is_none() {
                     first_value_formula = Some(last_value_formula.clone());
+                } else if k == 2 && offset == 1 {
+                    first_grown_formula = Some(last_value_formula.clone());
                 }
                 // Beyond the decimal range the effective growth is `null` and listed with the
                 // inputs that set it, while the value fits (decision D27).
@@ -926,6 +959,15 @@ pub fn project(input: &ProjectInput) -> Result<(ProjectOutput, Explain)> {
         first_value_formula.unwrap_or_default(),
         values[0],
     );
+    // Under `period_1` period 1 is the base value: the first grown value, of period 2, is shown
+    // too, unless it is the last value, shown below (R19).
+    if offset == 1 && n > 2 {
+        ex.step(
+            "Value of period 2",
+            first_grown_formula.unwrap_or_default(),
+            values[1],
+        );
+    }
     if n > 1 {
         ex.step(
             format!("Value of period {n}"),
@@ -977,7 +1019,6 @@ impl Method for Project {
 mod tests {
     use super::*;
     // Independent checks of exact powers in the tests, not a calculation path.
-    use crate::rates::ConvertInput;
     use rust_decimal::MathematicalOps;
     use serde_json::{json, Value};
     use std::str::FromStr;
@@ -1007,9 +1048,14 @@ mod tests {
         json!({"periods": t})
     }
 
-    /// AC9: the rate per period of `annual_compound` is `rates.convert` to the compounding of
-    /// the period, divided by m; `annual_simple` is g / m; `period_months` equals the named
-    /// frequency of its tenor bit for bit.
+    /// AC9 (as amended on 2026-12-29): the rate per period of `annual_compound` is
+    /// (1 + g)^(1/m) − 1 by the one function of the rate per period of the core
+    /// (`rates::periodic_equivalent_rate`), never `rates.convert` divided by m. For 12% a year and
+    /// the five sub-annual frequencies it is the correctly rounded value: the decimal of 28
+    /// places nearest to the 80-digit value of Python `decimal`, `exp(ln(1.12) / m) − 1`, none
+    /// within 0.47 units of a tie. In general the root is within one unit of its last digit
+    /// (`rates::root_rate`). `annual_simple` is g / m; `period_months` equals the named frequency
+    /// of its tenor bit for bit.
     #[test]
     fn annual_bases_convert_as_stated_and_named_equals_months() {
         let g = d("0.12");
@@ -1039,20 +1085,21 @@ mod tests {
                 );
                 let applied = named.periods[0].growth_per_period.unwrap();
                 if basis == "annual_compound" {
-                    let (c, _) = rates::convert(&ConvertInput {
-                        rate: g,
-                        from: Compounding::Annual,
-                        to: Compounding::of(f),
-                    })
-                    .unwrap();
-                    // The rate per period is its own exact expression rounded once, within one
-                    // unit of the nominal rate divided by m (issue #561, defect D-R).
+                    // The one function of the rate per period (issue #561, defect D-R).
                     let periodic =
                         rates::periodic_equivalent_rate(g, Compounding::Annual, Compounding::of(f))
                             .unwrap();
                     assert_eq!(applied, periodic.value, "{f:?}");
-                    let unit = d("0.0000000000000000000000000001");
-                    assert!((applied - c.rate / Decimal::from(m)).abs() <= unit, "{f:?}");
+                    // Python `decimal` at 80 digits, rounded to 28 places, half to even.
+                    let reference = match m {
+                        12 => "0.0094887929345829741263550692",
+                        6 => "0.0190676230605213400226082039",
+                        4 => "0.0287373447220802804254213844",
+                        3 => "0.0384988203702208052388910497",
+                        2 => "0.0583005244258362362006463015",
+                        _ => unreachable!("a sub-annual frequency"),
+                    };
+                    assert_eq!(applied, d(reference), "{f:?}");
                     let last = named.values[(m - 1) as usize];
                     let error = ((last - d("1120")) / d("1120")).abs();
                     assert!(error < d("1e-20"), "{f:?}: {last}");
@@ -1200,7 +1247,7 @@ mod tests {
                 "FM-E001",
                 "invalid input at `/growth/constant/growth`: converted with `annual_simple` to \
                  -1.2 per period",
-                "give a higher rate, or `annual_compound`",
+                "give a higher growth, or `annual_compound`",
             ),
             (
                 json!({"base_value": "1", "base_period": "period_0",
@@ -1246,7 +1293,7 @@ mod tests {
                 "FM-E009",
                 "invalid date at `/timeline/schedule/number_of_periods`: period 1 would end on \
                  2200-06-30",
-                "give a shorter period length",
+                "give a period length of at most 6 months",
             ),
         ];
         for (json, code, start, fix) in cases {
