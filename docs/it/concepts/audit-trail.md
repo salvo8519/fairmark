@@ -1,6 +1,6 @@
 ---
 source: concepts/audit-trail.md
-source_hash: 4810e3640d10
+source_hash: ed6ebfddf37f
 ---
 # La tracciabilità del calcolo (audit trail)
 
@@ -117,9 +117,14 @@ dell'envelope 2):
   (la data del flusso meno recente); la crescita e il valore residuo di `tv.limited_horizon` (0), anche
   in `tv.compare`; il balloon (`balloon_amount`) di `loans.instalment` e
   `loans.amortisation_schedule` e i periodi di preammortamento di quest'ultimo (0, non con
-  `bullet`, che non li prevede). Un campo il cui valore predefinito è "nessuno" non assegna nulla
-  e non è elencato: la sua assenza significa che non è usato (un limite alla crescita, un
-  arrotondamento, un elenco vuoto di rettifiche).
+  `bullet`, che non li prevede). Una sola regola vale per ogni metodo: un valore predefinito è
+  elencato quando lo schema lo indica come valore, con la parola chiave `default` o come
+  "Default: <valore>" nella descrizione del campo, compreso un elenco vuoto quando la
+  descrizione indica `[]` come valore (gli elenchi dei metodi DCF); un valore predefinito indicato
+  come "nessuno" non assegna nulla e non è elencato, perché la sua assenza significa che il campo
+  non è usato (un limite alla crescita, un arrotondamento, le rettifiche di
+  `statements.reorganise`). Le convenzioni proprie del metodo non ripetono un valore
+  predefinito: un valore non fornito è riportato una sola volta, dalla sua riga "default:".
 
 Le etichette dei passaggi sono in inglese, perché fanno parte dell'output del motore. In
 Python, `result.steps`, `result.conventions`, `result.diagnostics` e `result.meta` contengono la

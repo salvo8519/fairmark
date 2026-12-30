@@ -310,23 +310,15 @@ pub fn goal_seek(input: &GoalSeekInput) -> Result<(GoalSeekOutput, Explain)> {
         "with several solutions in the bracket, one is returned, determined by the iteration \
         path; narrow the bracket to select another",
     );
+    // Whether each came from its default is reported once, by the shared "default:"
+    // convention (issue #604).
     ex.convention(format!(
-        "stop when |output − target| ≤ {} (absolute, in output units){}",
-        text(input.tolerance()),
-        if input.tolerance() == default_tolerance() {
-            ", the default"
-        } else {
-            ""
-        }
+        "stop when |output − target| ≤ {} (absolute, in output units)",
+        text(input.tolerance())
     ));
     ex.convention(format!(
-        "at most {} iterations after the two bracket ends{}",
-        input.max_iterations(),
-        if input.max_iterations() == DEFAULT_MAX_ITERATIONS {
-            ", the default"
-        } else {
-            ""
-        }
+        "at most {} iterations after the two bracket ends",
+        input.max_iterations()
     ));
     ex.convention("minimum step on the variable 10^-24 × max(1, |x|) at the current point x");
     ex.convention("the variable is written into the inner input as a decimal string");

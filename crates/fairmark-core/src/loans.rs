@@ -603,13 +603,13 @@ fn balloon(principal: Decimal, balloon: Option<Decimal>, ex: &mut Explain) -> Re
         .at("/balloon_amount", Reason::Range)
         .between(["/balloon_amount", "/principal"]));
     }
-    ex.convention(match balloon {
-        Some(v) => format!(
+    // Not given: reported once, by the shared "default:" convention (issue #604).
+    if let Some(v) = balloon {
+        ex.convention(format!(
             "balloon amount: {v} (given), paid with the last instalment",
             v = text(v)
-        ),
-        None => "balloon amount: 0 (default)".to_owned(),
-    });
+        ));
+    }
     Ok(b)
 }
 
@@ -2108,10 +2108,12 @@ fn schedule(
         balloon(p, input.balloon_amount, &mut ex)?
     };
     if kind != AmortisationType::Bullet {
-        ex.convention(match input.principal_grace_periods {
-            Some(v) => format!("principal grace periods: {v} (given), interest only"),
-            None => "principal grace periods: 0 (default)".to_owned(),
-        });
+        // Not given: reported once, by the shared "default:" convention (issue #604).
+        if let Some(v) = input.principal_grace_periods {
+            ex.convention(format!(
+                "principal grace periods: {v} (given), interest only"
+            ));
+        }
     }
     let interest = match every {
         Some(r) => {
@@ -3458,10 +3460,12 @@ mod tests {
             "periodic rate: 0.005",
             "rounding: none (default); the instalment is computed with 28 to 29 significant \
              digits, not rounded",
-            "balloon amount: 0 (default)",
         ] {
             assert!(all.contains(text), "missing '{text}' in {all}");
         }
+        // A balloon amount not given is reported by the shared "default:" convention, which
+        // `Method::run_typed` adds (issue #604), not by the calculation.
+        assert!(!all.contains("balloon amount: 0"), "{all}");
         assert!(ex.steps.iter().any(|s| s.label == "Periodic rate"));
     }
 

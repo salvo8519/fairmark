@@ -22,7 +22,7 @@ conventions:
   expect:
   - payments at the end of each period
   - same sign accumulate
-  - 'present value: 0 (default)'
+  - 'default: `/present_value` not given'
 - input:
     present_value: '1000'
     rate: '0.05'
@@ -30,4 +30,4 @@ conventions:
     timing: due
   expect:
   - payments at the beginning of each period
-  - 'payment: 0 (default)'
+  - 'default: `/payment` not given'

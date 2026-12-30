@@ -18,5 +18,5 @@ conventions:
     periods: 10
   expect:
   - end of periods N + 1 to N + 10
-  - 'residual value at N + 10: 0 (default)'
-  - grows by 0 per period (default
+  - 'default: `/residual_value` not given'
+  - 'default: `/growth` not given'

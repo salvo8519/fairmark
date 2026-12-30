@@ -1,6 +1,6 @@
 ---
 source: methods/statements-reorganise.md
-source_hash: 8f774bd157fd
+source_hash: 3ff3cced304c
 ---
 # Bilancio riclassificato (`statements.reorganise`)
 
@@ -901,7 +901,8 @@ relazione non è verificata, ma una somma già superiore è rifiutata (`FM-E026`
 
 ## Rettifiche
 
-Ogni rettifica è una voce per ciascun esercizio a cui si applica, con `kind`, `date` (la data di
+Ogni rettifica è una voce per ciascun esercizio a cui si applica, con `kind` (che seleziona la
+rettifica e i campi che richiede; lo schema di input descrive ogni valore), `date` (la data di
 quell'esercizio), `label` e `reason` (non vuota, ripetuta nella voce di ogni esercizio), i campi
 del suo tipo e `amount`. Un esercizio senza voce non ha quella rettifica. `kind`, `label` e
 `date` identificano una voce: due voci con gli stessi tre sono `FM-E001` `duplicate`, e una

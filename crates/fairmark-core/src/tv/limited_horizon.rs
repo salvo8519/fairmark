@@ -199,15 +199,18 @@ pub fn limited_horizon(input: &LimitedHorizonInput) -> Result<(LimitedHorizonOut
         "flows at the end of periods N + 1 to N + {n} ({n} periods, explicit), then the \
         residual value"
     ));
-    ex.convention(match input.growth {
-        Some(g) => format!("flow grows by {g} per period (given)", g = text(g)),
-        None => "flow grows by 0 per period (default: constant flow)".to_owned(),
-    });
+    // A growth or a residual value not given is reported once, by the shared "default:"
+    // convention (issue #604).
+    if let Some(g) = input.growth {
+        ex.convention(format!("flow grows by {g} per period (given)", g = text(g)));
+    }
     let rv = input.residual_value.unwrap_or(DEFAULT_RESIDUAL_VALUE);
-    ex.convention(match input.residual_value {
-        Some(rv) => format!("residual value at N + {n}: {rv} (given)", rv = text(rv)),
-        None => format!("residual value at N + {n}: 0 (default)"),
-    });
+    if let Some(rv) = input.residual_value {
+        ex.convention(format!(
+            "residual value at N + {n}: {rv} (given)",
+            rv = text(rv)
+        ));
+    }
     rate_convention(&mut ex, r);
     ex.steps.extend(factor_steps);
     let flows = annuity_present_value(cf, r, g, n, AnnuityTiming::Ordinary)?

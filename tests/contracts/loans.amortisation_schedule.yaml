@@ -40,8 +40,8 @@ conventions:
   - 'rate form (a)'
   - 'periodic rate: 0.08'
   - 'rounding: none (default)'
-  - 'principal grace periods: 0 (default)'
-  - 'balloon amount: 0 (default)'
+  - 'default: `/principal_grace_periods` not given'
+  - 'default: `/balloon_amount` not given'
   - opening balance
   - final adjustment
 - input:

@@ -67,7 +67,7 @@ r = fm.coc.beta_relever(
     **declared,
 )
 assert r.beta == Decimal("1.104")
-assert "debt beta 0 (default: risk-free debt)" in r.conventions
+assert [d["pointer"] for d in r.defaults_applied] == ["/debt_beta"]
 
 # Harris-Pringle with a debt beta of 0.2: 0.8 + (0.8 − 0.2) × 0.5
 hp = fm.coc.beta_relever(

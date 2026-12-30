@@ -106,9 +106,13 @@ Every result is an envelope with five parts, in this order (ADR 0014 G4; envelop
   `tvm.xirr`; the valuation date of `tvm.xnpv` (the earliest flow date); the growth and the
   residual value of `tv.limited_horizon` (0), also in `tv.compare`; the balloon amount of
   `loans.instalment` and `loans.amortisation_schedule` and the principal grace periods of the
-  latter (0, not with `bullet`, which takes neither). A field whose default is "none" fills
-  nothing in and is not listed: its absence means that it is not used (a growth cap, a
-  rounding, an empty list of adjustments).
+  latter (0, not with `bullet`, which takes neither). One rule holds for every method: a
+  default is listed when the schema states it as a value, with the `default` keyword or as
+  "Default: <value>" in the field's description, an empty list included when the description
+  states `[]` as the value (the lists of the DCF methods); a default stated as "none" assigns
+  nothing and is not listed, because its absence means that the field is not used (a growth
+  cap, a rounding, the adjustments of `statements.reorganise`). The method's own conventions
+  do not repeat a default: a value not given is reported once, by its "default:" line.
 
 In Python, `result.steps`, `result.conventions`, `result.diagnostics` and `result.meta` hold the
 same trail as data, with `result.not_computed`, `result.warnings`, `result.checks` and

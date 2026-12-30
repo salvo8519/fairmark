@@ -1827,9 +1827,9 @@ mod tests {
     }
 
     /// The fields left to their default that an error still names, each with the rule that
-    /// asks for it: SPEC-0003 AC13b names the premium, given or not, as the other side of a
-    /// companion field refused with `requires`. Since issue #604 lists these premia in
-    /// `meta.defaults_applied`, the exception is explicit here.
+    /// asks for it. SPEC-0003 AC13b prevails (decision of 2026-12-30, issue #604): an error about
+    /// the relation between two fields names both, even when one is left at its default, so a
+    /// companion field refused with `requires` names its premium, given or not.
     const NAMED_DEFAULTS: &[(&str, &str, &str)] = &[
         (
             "coc.cost_of_equity",

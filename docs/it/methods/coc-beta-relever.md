@@ -1,6 +1,6 @@
 ---
 source: methods/coc-beta-relever.md
-source_hash: 0bf56a37bab7
+source_hash: b39aa2c5caa9
 ---
 # Unlevering e relevering del beta (`coc.beta_relever`)
 
@@ -74,7 +74,7 @@ r = fm.coc.beta_relever(
     **declared,
 )
 assert r.beta == Decimal("1.104")
-assert "debt beta 0 (default: risk-free debt)" in r.conventions
+assert [d["pointer"] for d in r.defaults_applied] == ["/debt_beta"]
 
 # Harris-Pringle con beta del debito 0.2: 0.8 + (0.8 − 0.2) × 0.5
 hp = fm.coc.beta_relever(

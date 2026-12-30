@@ -533,14 +533,11 @@ pub(crate) fn check_guess(guess: Decimal, compounding: Compounding) -> Result<()
     }
 }
 
-/// The starting point of Newton's method, reported with whether it is the default.
+/// The starting point of Newton's method when given; the default is reported once, by the
+/// shared "default:" convention of `/guess` (issue #604).
 pub(crate) fn guess_convention(ex: &mut Explain, guess: Option<Decimal>) {
-    match guess {
-        Some(g) => ex.convention(format!("Newton starting point: {g} (given)", g = text(g))),
-        None => ex.convention(format!(
-            "Newton starting point: {DEFAULT_GUESS} (default)",
-            DEFAULT_GUESS = text(DEFAULT_GUESS)
-        )),
+    if let Some(g) = guess {
+        ex.convention(format!("Newton starting point: {g} (given)", g = text(g)));
     }
 }
 
@@ -1558,13 +1555,11 @@ pub fn xnpv(input: &XnpvInput) -> Result<(XnpvOutput, Explain)> {
     let axis = Some(time_axis(&input.cash_flows, input.valuation_date, dc)?);
     let axis = axis.ok_or(FairmarkError::Internal("time axis not checked"))?;
     let v = axis.valuation_date;
-    ex.convention(match input.valuation_date {
-        Some(_) => format!("valuation date {v} (given)"),
-        None => format!(
-            "valuation date {v}: earliest flow date (default; ECMA-376 uses the first listed \
-             flow and rejects earlier ones, which gives the same value whenever it is valid)"
-        ),
-    });
+    // Not given: the earliest flow date, reported once by the shared "default:" convention
+    // (issue #604).
+    if input.valuation_date.is_some() {
+        ex.convention(format!("valuation date {v} (given)"));
+    }
     let mut flows = Vec::with_capacity(axis.times.len());
     let mut formulas = axis.formulas.iter();
     let mut sum = PresentValueSum::default();
@@ -2122,10 +2117,14 @@ pub(crate) fn sum_label(label: &str, below_precision: bool) -> String {
 /// Largest number of annuity payments accepted; defined once with the shared input checks.
 pub use crate::input_checks::MAX_PERIODS;
 
-fn growth_convention(growth: Option<Decimal>) -> String {
-    match growth {
-        Some(g) => format!("payment grows by {g} per period (given)", g = text(g)),
-        None => "payment grows by 0 per period (default: level payments)".to_owned(),
+/// The growth of the payment when given; the default is reported once, by the shared
+/// "default:" convention of `/growth` (issue #604).
+fn growth_convention(ex: &mut Explain, growth: Option<Decimal>) {
+    if let Some(g) = growth {
+        ex.convention(format!(
+            "payment grows by {g} per period (given)",
+            g = text(g)
+        ));
     }
 }
 
@@ -2366,7 +2365,7 @@ pub fn annuity(input: &AnnuityInput) -> Result<(AnnuityOutput, Explain)> {
         AnnuityTiming::Ordinary => "ordinary annuity: payments at the end of each period",
         AnnuityTiming::Due => "annuity due: payments at the beginning of each period",
     });
-    ex.convention(growth_convention(input.growth));
+    growth_convention(&mut ex, input.growth);
     ex.convention("future value at t = n for both timings");
     ex.steps.extend(steps);
     let annuity = annuity_of(r, g, n, input.timing);
@@ -2483,7 +2482,7 @@ pub fn perpetuity(input: &PerpetuityInput) -> Result<(PerpetuityOutput, Explain)
         AnnuityTiming::Ordinary => "first payment at the end of the first period",
         AnnuityTiming::Due => "first payment immediately (perpetuity due)",
     });
-    ex.convention(growth_convention(input.growth));
+    growth_convention(&mut ex, input.growth);
     // A value beyond the decimal range names the payment, the rate and the growth given
     // (SPEC-0015 decision D27).
     let size: &[&str] = if input.growth.is_some() {
@@ -2684,14 +2683,13 @@ pub fn future_value(input: &FutureValueInput) -> Result<(FutureValueOutput, Expl
          amount is a withdrawal (not the cash-flow sign convention of spreadsheets)",
     );
     ex.convention("rate per period, no annual-rate conversion; value at t = n for both timings");
-    ex.convention(match input.present_value {
-        Some(v) => format!("present value: {v} (given)", v = text(v)),
-        None => "present value: 0 (default)".to_owned(),
-    });
-    ex.convention(match input.payment {
-        Some(v) => format!("payment: {v} (given)", v = text(v)),
-        None => "payment: 0 (default)".to_owned(),
-    });
+    // An amount not given is reported once, by the shared "default:" convention (#604).
+    if let Some(v) = input.present_value {
+        ex.convention(format!("present value: {v} (given)", v = text(v)));
+    }
+    if let Some(v) = input.payment {
+        ex.convention(format!("payment: {v} (given)", v = text(v)));
+    }
     // The whole future value is one rational expression of the inputs, computed exactly and
     // rounded once: no term or power is rounded first, so a value is refused for its own
     // size only (SPEC-0015 R11, R13) and nothing cancels at a negative rate (R12).

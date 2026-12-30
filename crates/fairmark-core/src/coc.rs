@@ -489,16 +489,15 @@ pub struct BetaReleverOutput {
     pub beta: Decimal,
 }
 
+/// The debt beta used: a given one is echoed; one not given is the default, reported once by
+/// the shared "default:" convention (issue #604).
 fn debt_beta_convention(ex: &mut Explain, bd: Option<Decimal>) -> Decimal {
     match bd {
         Some(b) => {
             ex.convention(format!("debt beta {b} (given)", b = text(b)));
             b
         }
-        None => {
-            ex.convention("debt beta 0 (default: risk-free debt)");
-            DEFAULT_DEBT_BETA
-        }
+        None => DEFAULT_DEBT_BETA,
     }
 }
 
@@ -1377,16 +1376,15 @@ pub struct CostOfEquityOutput {
     pub levered_beta: Decimal,
 }
 
+/// The premium used: a given one is echoed; one not given is the default, reported once by the
+/// shared "default:" convention (issue #604).
 fn premium(ex: &mut Explain, value: Option<Decimal>, name: &str) -> Decimal {
     match value {
         Some(v) => {
             ex.convention(format!("{name} {v} (given)", v = text(v)));
             v
         }
-        None => {
-            ex.convention(format!("{name} 0 (default)"));
-            DEFAULT_PREMIUM
-        }
+        None => DEFAULT_PREMIUM,
     }
 }
 
@@ -1552,10 +1550,8 @@ pub fn cost_of_equity(input: &CostOfEquityInput) -> Result<(CostOfEquityOutput, 
             ));
             l
         }
-        None => {
-            ex.convention("country exposure (lambda) 1 (default)");
-            DEFAULT_COUNTRY_EXPOSURE
-        }
+        // Not given: the default, reported once by the shared "default:" convention (#604).
+        None => DEFAULT_COUNTRY_EXPOSURE,
     };
     let size = premium(&mut ex, input.size_premium, "size premium");
     let specific = premium(
