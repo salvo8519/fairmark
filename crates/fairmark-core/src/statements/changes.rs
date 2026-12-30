@@ -11,9 +11,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use super::{
-    AdjustmentKind, BalanceSheet, NotComputedEntry, Permitted, ReorganiseInput, YearOutput,
-};
+use super::{AdjustmentKind, BalanceSheet, NotComputedEntry, ReorganiseInput, YearOutput};
 use crate::dates::Date;
 use crate::diagnostics::{Check, CheckStatus, NotComputed, ReasonCode};
 use crate::error::{FairmarkError, Result};
@@ -270,7 +268,7 @@ pub(crate) fn compute(
             } else {
                 let output = format!("/changes/{p}/{}", row.field);
                 not_computed.push(not_computed_entry(
-                    output,
+                    &output,
                     side(earlier, a.not_computed, row.path)?,
                     side(later, b.not_computed, row.path)?,
                 ));
@@ -286,11 +284,7 @@ pub(crate) fn compute(
         out.push(entry);
     }
     ex.not_computed(beyond_range);
-    ex.not_computed(
-        not_computed
-            .into_iter()
-            .map(NotComputedEntry::into_diagnostic),
-    );
+    ex.not_computed(not_computed);
     Ok((out, checks))
 }
 
@@ -331,55 +325,71 @@ fn side<'a>(
         ))
 }
 
-/// The sets of `missing_any_of` of an entry, in order.
-fn ways(e: &NotComputedEntry) -> Vec<Vec<String>> {
-    if e.missing.is_empty() {
-        return Vec::new();
-    }
-    std::iter::once(e.missing.clone())
-        .chain(e.alternatives.iter().cloned())
-        .collect()
-}
-
 /// R38: the entry of a change at `output` from the entries of its two amounts, at least one of
-/// them given. One side: its code, sets and permitted values. Both sides: `not_applicable` when
-/// either is, otherwise `choice_required` when either is, otherwise `missing_input`; the sets in
-/// the order of the earlier year, then of the later one, each the sorted union of one of each,
-/// a set equal to an earlier one dropped; `permitted` of the earlier year, then those of the
-/// later year whose pointer is not listed. The reason is that of the code (I4).
+/// them given, by the rule of [`combine`].
 fn not_computed_entry(
-    output: String,
+    output: &str,
     earlier: Option<&NotComputedEntry>,
     later: Option<&NotComputedEntry>,
-) -> NotComputedEntry {
-    let empty = |output: String| NotComputedEntry {
-        output,
-        missing: Vec::new(),
-        alternatives: Vec::new(),
-        permitted: Vec::new(),
-        reason: None,
+) -> NotComputed {
+    let side = |e: Option<&NotComputedEntry>| e.map(|e| e.clone().into_diagnostic());
+    let mut entry = match (side(earlier), side(later)) {
+        (Some(a), Some(b)) => combine(&a, &b),
+        (Some(one), None) | (None, Some(one)) => alone(&one),
+        (None, None) => alone(&NotComputed::not_applicable(String::new(), String::new())),
     };
-    let (a, b) = match (earlier, later) {
-        (Some(a), Some(b)) => (a, b),
-        (Some(one), None) | (None, Some(one)) => {
-            return NotComputedEntry {
-                output,
-                missing: one.missing.clone(),
-                alternatives: one.alternatives.clone(),
-                permitted: one.permitted.clone(),
-                reason: None,
-            };
+    entry.pointer = format!("/value{output}");
+    entry
+}
+
+/// One entry, with the reason of its code (I4): an output not computed because one amount it
+/// reads is not computed takes that amount's code, sets and permitted values (R38 item 2).
+pub(crate) fn alone(e: &NotComputed) -> NotComputed {
+    let mut out = e.clone();
+    if out.reason_code != ReasonCode::OutOfRange {
+        out.reason = crate::not_computed::code_reason(out.reason_code).to_owned();
+    }
+    out
+}
+
+/// R38 items 1 and 2 (SPEC-0005; SPEC-0011 R21): the entry of an output that reads two amounts
+/// not computed, the one rule of every method of the financial statements. `not_applicable`
+/// when either is, with no set and no permitted value; then `out_of_range` when either is, with
+/// the inputs to change of both; otherwise `choice_required` when either is, otherwise
+/// `missing_input`; the sets in the order of `a`, then of `b`, each the sorted union of one of
+/// each, a set equal to an earlier one dropped; `permitted` of `a`, then those of `b` whose
+/// pointer is not listed. The reason is that of the code (I4). The pointer is that of `a`.
+pub(crate) fn combine(a: &NotComputed, b: &NotComputed) -> NotComputed {
+    let codes = [a.reason_code, b.reason_code];
+    let applicable = |code: ReasonCode| !matches!(code, ReasonCode::NotApplicable);
+    if !codes.into_iter().all(applicable) {
+        return alone(&NotComputed::not_applicable(
+            a.pointer.clone(),
+            String::new(),
+        ));
+    }
+    if codes.contains(&ReasonCode::OutOfRange) {
+        let mut out = if a.reason_code == ReasonCode::OutOfRange {
+            a.clone()
+        } else {
+            b.clone()
+        };
+        for p in a
+            .inputs_to_change_pointers
+            .iter()
+            .chain(&b.inputs_to_change_pointers)
+        {
+            if !out.inputs_to_change_pointers.contains(p) {
+                out.inputs_to_change_pointers.push(p.clone());
+            }
         }
-        (None, None) => return empty(output),
-    };
-    let codes = [a.reason_code(), b.reason_code()];
-    if codes.contains(&ReasonCode::NotApplicable) {
-        return empty(output);
+        out.pointer.clone_from(&a.pointer);
+        return out;
     }
     let mut sets: Vec<Vec<String>> = Vec::new();
-    for x in ways(a) {
-        for y in ways(b) {
-            let mut union: Vec<String> = x.iter().chain(&y).cloned().collect();
+    for x in &a.missing_any_of {
+        for y in &b.missing_any_of {
+            let mut union: Vec<String> = x.iter().chain(y).cloned().collect();
             union.sort();
             union.dedup();
             if !sets.contains(&union) {
@@ -387,21 +397,28 @@ fn not_computed_entry(
             }
         }
     }
-    let mut permitted: Vec<Permitted> = Vec::new();
+    let mut permitted: Vec<crate::diagnostics::Permitted> = Vec::new();
     if codes.contains(&ReasonCode::ChoiceRequired) {
         for p in a.permitted.iter().chain(&b.permitted) {
-            if !permitted.iter().any(|q| q.treatment == p.treatment) {
+            if !permitted.iter().any(|q| q.pointer == p.pointer) {
                 permitted.push(p.clone());
             }
         }
     }
-    let mut sets = sets.into_iter();
-    NotComputedEntry {
-        output,
-        missing: sets.next().unwrap_or_default(),
-        alternatives: sets.collect(),
+    let code = if !permitted.is_empty() {
+        ReasonCode::ChoiceRequired
+    } else if sets.is_empty() {
+        ReasonCode::NotApplicable
+    } else {
+        ReasonCode::MissingInput
+    };
+    NotComputed {
+        pointer: a.pointer.clone(),
+        reason_code: code,
+        reason: crate::not_computed::code_reason(code).to_owned(),
+        missing_any_of: sets,
         permitted,
-        reason: None,
+        inputs_to_change_pointers: Vec::new(),
     }
 }
 
@@ -565,6 +582,7 @@ fn differences(input: &ReorganiseInput, a: &YearRead<'_>, b: &YearRead<'_>) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::statements::Permitted;
 
     fn change() -> YearChange {
         let d: Date = "2024-12-31".parse().unwrap();
@@ -594,7 +612,7 @@ mod tests {
         a: Option<&NotComputedEntry>,
         b: Option<&NotComputedEntry>,
     ) -> crate::diagnostics::NotComputed {
-        not_computed_entry("/changes/0/change_in_equity".to_owned(), a, b).into_diagnostic()
+        not_computed_entry("/changes/0/change_in_equity", a, b)
     }
 
     /// AC28 item 4, R38 item 2: `not_applicable` takes precedence over the other codes, with no

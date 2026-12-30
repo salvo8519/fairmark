@@ -16,6 +16,7 @@
 //! R41, `changes`), computed from the amounts each year returns.
 
 mod balance_sheet;
+pub mod cash_flows;
 mod changes;
 mod checks;
 mod esma;
@@ -31,6 +32,7 @@ use rust_decimal::Decimal;
 use schemars::JsonSchema;
 use serde::Serialize;
 
+pub use cash_flows::CashFlows;
 pub use changes::YearChange;
 pub use checks::{Check, CheckStatus};
 pub use input::*;

@@ -268,15 +268,30 @@ warning_codes! {
     /// weights and the D/E at market values, so the result rests on the convention that the
     /// justification states
     BookValueCapitalStructure = "FM-W023",
+    /// `classification.interest_and_dividends` is not given: the default `operating` of OIC 10
+    /// (December 2016) decides the totals of operating, investing and financing activities
+    ClassificationDefault = "FM-W024",
+    /// No disposals are given for a pair: the default none leaves any gain or loss on disposals
+    /// in operating activities and the disposals within the net investment of investing
+    /// activities; the change in cash is exact
+    DisposalResultsInOperating = "FM-W025",
+    /// The revaluation reserves (A.III) are given in both years of a pair and rise while no
+    /// revaluation is given: the default none reads the increase as an investment and an
+    /// equity movement
+    RevaluationReserveIncrease = "FM-W026",
+    /// Exchange gains and losses (C17-bis) of the later year of a pair, given or derived, are not
+    /// zero: the effect of exchange rates on cash is not separated and stays within the flows
+    ExchangeEffectNotSeparated = "FM-W027",
 }
 
 impl WarningCode {
     /// The root its pointer is written from (catalogue column "Pointer root").
     pub const fn root(self) -> PointerRoot {
         match self {
-            WarningCode::TerminalValueWeightNotMeaningful | WarningCode::NegativeEquityValue => {
-                PointerRoot::Envelope
-            }
+            WarningCode::TerminalValueWeightNotMeaningful
+            | WarningCode::NegativeEquityValue
+            | WarningCode::DisposalResultsInOperating
+            | WarningCode::ExchangeEffectNotSeparated => PointerRoot::Envelope,
             _ => PointerRoot::Input,
         }
     }

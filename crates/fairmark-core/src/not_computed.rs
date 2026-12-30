@@ -37,6 +37,16 @@ const CHOICE_REQUIRED: &str =
 /// The reason of an output the form given cannot supply.
 const NOT_APPLICABLE: &str = "no input supplies it in the form the year is given in";
 
+/// The reason of an entry of `code` that states no reason of its own: the reason of the code
+/// (SPEC-0005 R38 item 3, I4), for an entry combined from others.
+pub(crate) fn code_reason(code: ReasonCode) -> &'static str {
+    match code {
+        ReasonCode::ChoiceRequired => CHOICE_REQUIRED,
+        ReasonCode::NotApplicable => NOT_APPLICABLE,
+        _ => diagnostics::MISSING_INPUT_REASON,
+    }
+}
+
 impl NotComputedEntry {
     /// Why the output is not computed: `choice_required` when a treatment must be given,
     /// `not_applicable` when no input could supply it in the form given (no missing input),
@@ -55,14 +65,9 @@ impl NotComputedEntry {
     /// otherwise; the pointer from the envelope root.
     pub(crate) fn into_diagnostic(self) -> NotComputed {
         let reason_code = self.reason_code();
-        let reason = self.reason.unwrap_or_else(|| {
-            match reason_code {
-                ReasonCode::ChoiceRequired => CHOICE_REQUIRED,
-                ReasonCode::NotApplicable => NOT_APPLICABLE,
-                _ => diagnostics::MISSING_INPUT_REASON,
-            }
-            .to_owned()
-        });
+        let reason = self
+            .reason
+            .unwrap_or_else(|| code_reason(reason_code).to_owned());
         NotComputed {
             pointer: format!("/value{}", self.output),
             reason_code,
