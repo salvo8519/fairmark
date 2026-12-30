@@ -7,7 +7,7 @@ source: >
   0.50; its 28-digit decimal, 0.5050000000000000000000000000, would round to 0.51. Confirmed by
   scripts/reference_loans.py (instalment, 50 digits). Total paid 2 x 0.50 = 1.00; total
   interest 1.00 - 1.0099999999999999999999999999.
-input: { principal: "1.0099999999999999999999999999", periodic_rate: "0", number_of_instalments: 2, timing: "ordinary", rounding: { decimal_places: 2, mode: "half_up" } }
+input: { principal: "1.0099999999999999999999999999", periodic_rate: "0", number_of_instalments: 2, timing: "ordinary", rounding: { decimal_places: 2, mode: "half_up" }, regime: "contractual" }
 expect:
   instalment: "0.5"
   total_paid: "1"

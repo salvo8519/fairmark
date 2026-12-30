@@ -118,3 +118,127 @@ Test first: T24 to T26 were written before the engine change and failed on it.
   `rates.convert` 3 → 4; tests failing on ade1d08 in
   `crates/fairmark-core/tests/rate_conversion_exact.rs`; SPEC-0015 decision D34, the pages, the
   migration guide and the release notes [R37, AC32]
+
+## Amendment B: contractual and analytical regimes, schedules in advance (issue #580)
+
+Status: active (Amendment B approved on 2026-12-29, with the decisions after the coherence
+review of the same day). Test first across tasks: T39 to T41 fail by design until T44 to T46;
+they are ticked when their own done condition holds and `just lint` and `just check-generated`
+pass, and the full `just check` is the condition of T50 (maintainer decision of 2026-12-16).
+One task per commit, scope `loans`.
+
+### Before any test
+- [x] T38 Golden change lists, no file edited (`test-engineer`, reported to the orchestrator;
+  decision B1). Two exact lists over every file of `tests/golden/loans.instalment/`,
+  `loans.amortisation_schedule/` and `loans.number_of_instalments/`: (1) the files whose inputs
+  change (the required `regime` and its value; under `contractual` in the schedule,
+  `rounding.applies_to` written explicitly, `constant_amount` where version 5 applied its
+  default), and (2) separately, the files whose expected values change, with the old and the new
+  value of every changed expectation, computed by the exact reference of T39 (cases without
+  `rounding`, which become `analytical`; cases of the number of instalments whose version 4
+  result carried a final adjustment, now N0 = n + 1 with `FM-W025` (decision D1: at least
+  `recompute-ecma-376.yaml` and `small-negative-rate-minus-1e-9-1200-due.yaml`, and the two
+  files the spec leaves to the reference, Migration impact), or whose `FM-W022` moves with the
+  e_A of R45; `error-timing-due.yaml`, whose input becomes valid). The files of AC39 and AC49
+  are named one by one as unchanged in value. List (1) needs no code; list (2) is completed
+  once T39 has its reference. Done when the orchestrator has asked the maintainer and recorded
+  the yes or no for each named file in the pull request; no golden file of the three methods is
+  touched before [R38, R39, R45, R52, R54]
+
+### Tests (write first, they must fail)
+- [x] T39 Exact-rational reference in `scripts/reference_loans.py`, written from R39 to R53
+  without reading the Rust code: the scale of R40; the schedule in both regimes, both modes of
+  the contractual schedule and both timings, with grace periods, balloon amounts, interest in
+  advance (w = i / (1 + i)) and the maturity row (B v and i × B v with a balloon amount, R6);
+  the present value of R48 (exact plan and plan returned); the analytical instalment; the number
+  of instalments of version 5: N0, its exact final instalment, the interval with e_A from the
+  declaration and the conditions of `FM-W025` (with X) and `FM-W022` (R45), the final instalment
+  below the precision of a decimal (R54); the condition of `FM-W024`. Done when it reproduces
+  the eight hand derivations of Amendment B exactly, present values included, and the values of
+  AC56 (a test in `python/tests/test_reference_loans.py` asserts them) [R40 to R50, R54]
+- [x] T40 [P] New golden cases from the reference, tolerance 0, each source naming the
+  requirement and the hand derivation (and, for the cases in advance with interest in advance,
+  "a Fairmark convention, derived from the financial equivalence of R48; readings in Palestini,
+  sections 4.3 and 4.5.1, and Pratelli, lecture 12"):
+  `analytical-french-3-periods`, `contractual-french-3-periods`,
+  `contractual-french-due-3-periods`, `contractual-french-due-negative-rate`,
+  `contractual-french-due-grace`, `analytical-french-due-grace`, `contractual-bullet-due`,
+  `analytical-bullet-due`, `contractual-french-due-balloon` (schedule); `analytical-arrears`,
+  `analytical-advance`, `contractual-advance-balloon` (instalment); `contractual-round-trip`
+  (number of instalments: N0 = 4, final 0.01749, `FM-W025`) and `analytical-round-trip` (AC43:
+  N0 = 4, final 1.98 × 10^−25, `FM-W025`); the `FM-E001` cases of AC40 in each method, the
+  missing `applies_to` under `contractual` included; the final instalment below the precision
+  of AC54. Done when every file fails on the current code for the expected reason [AC33 to
+  AC36, AC40, AC43 to AC47, AC54]
+- [x] T41 [P] `crates/fairmark-core/tests/loans_regimes.rs` (AC37 scale cases, AC38 properties
+  with rates down to −90% in advance, AC48 financial equivalence, AC50 zero principal portions,
+  AC52 explain size, the measured final adjustment of the analytical regime against
+  u × Σ (1 + i)^m, AC9 restated), AC42 in `tests/exact_values.rs`, AC53 (e_A from the
+  declaration, `FM-W022` text and fix), AC56 (AC31 restated for version 5) and AC57 (the count
+  always N0, `FM-W025` and `FM-W022` exclusive and exact in their conditions) in
+  `tests/mutants_loans.rs`, contract cases of AC41 and the text check of AC36 in
+  `tests/contracts/loans.*.yaml`, the seeded checks of AC34, AC43, AC48 and AC54 in
+  `python/tests/test_reference_loans.py`, and AC55: the shares of `FM-W025` and `FM-W022` and
+  the distribution of N0 − n on the 520 seeded loans, per regime, measured and asserted against
+  the figures the page will publish (T49). Done when they compile and fail only on the missing
+  behaviour [AC34, AC36 to AC38, AC41 to AC43, AC48, AC50, AC52 to AC57]
+
+### Approved golden changes
+- [x] T42 The changes of T38 that the maintainer approved, made by the orchestrator with git
+  (never by a subagent), the authorisation (files and date) in the commit message, label
+  `numerical-change`. Done when the diff of `tests/golden/` contains exactly the approved files
+  [R52]
+
+### Implementation
+- [x] T43 `FM-W024` in `diagnostics.rs`, declared for the three loan methods, and `FM-W025`,
+  declared for `loans.number_of_instalments`, with their catalogue entries and tests in
+  `codes.rs`, the rewritten meaning of `FM-W022`, `docs/en/reference/errors.md` and the Italian
+  edition. Done when the code tests pass and `just check-generated` is clean [R45, R51]
+- [x] T44 `Regime`, `Grid`, `analytical_scale` (with |w|), the discount rate w and the checks of
+  R38 in `loans.rs`; the output fields `regime` and `scale`; `loans.instalment` version 6 (R44,
+  R6 unchanged) with its conventions, scale step and `FM-W024` (R43, R50). Done when the
+  instalment golden cases of T40 and T42, AC37 and the instalment part of AC36 pass [R38, R40,
+  R41, R43, R44, R50]
+- [x] T45 `loans.amortisation_schedule` version 6: `every_amount` and the analytical regime on
+  the one code path (R41), `constant_amount` unchanged and `applies_to` required under
+  `contractual` (R39), rows in advance (R46), interest in advance and the maturity row (R47), R21
+  and R32 under `analytical` (R41), a last instalment of 0 refused (R54), `FM-W024` (R50), the
+  conventions and steps of R43 and R53. Done when the schedule golden cases, AC38, AC39, AC45 to
+  AC50 and AC52 pass [R39, R41, R42, R46 to R50, R53, R54]
+- [x] T46 `loans.number_of_instalments` version 5: the regimes, `rounding` under `contractual`,
+  the scale with n = 10000, the count always N0 with its exact final instalment rounded once to
+  a decimal (R45, decision D1), the interval with e_A from the declaration deciding only
+  `FM-W025` (with X) and `FM-W022` (its fix the declaration), the final instalment below the
+  precision of a decimal (R54), `FM-W024` (R50); the branch of the final adjustment removed
+  from the current version. Done when AC42, AC43, AC44, AC53, AC54, AC56 and AC57 pass and the
+  seeded sample of AC3 matches the exact reference of T39 [R45, R50, R54]
+- [x] T47 `uv run just generate`: snapshots v6, v6, v5 and `history.json`; tool examples. Done
+  when AC51 holds and CI's immutability check of earlier snapshots passes [R52, AC51]
+
+### Adapters and docs
+- [x] T48 [P] Python helpers: required `regime` in the three helpers, `rounding_applies_to`
+  kept, `decimal_places` and `rounding_mode` in the number of instalments helper,
+  `timing="due"` with every type in the schedule helper; nothing removed. Done when the helper
+  tests and the docs snippets pass [R38, R39, R46]
+- [x] T49 [P] Methodology pages: regimes and the two contractual modes (`constant_amount` does
+  not close at exactly zero, `every_amount` does), the scale and its limits, schedules in
+  advance with interest in advance as a Fairmark convention and the two textbook readings, the
+  maturity row (B v and i × B v), the financial equivalence, the question the number of
+  instalments answers (N0, and the contractual reading of `FM-W025`), the round trip with its
+  conditions and the shares of `FM-W025` and `FM-W022` measured by AC55, the guarantees at a
+  negative rate, the bound of SPEC-0015 D34 as restated (also on `rates-convert.md`), one-line
+  verified sources naming the document, only those of the Sources table of Amendment B (no
+  "practice"; the Cassazione only through the commentary read, named); the migration guide
+  with the three consequences of decision D1 listed in its "Migration impact", the behaviour of
+  the number of
+  instalments 4 → 5, the error reference (`FM-W022`, `FM-W024`, `FM-W025`), release notes
+  `changes/580.*.md`,
+  the Italian edition and glossary through `translator`. Done when `docs_sync.py coverage` and
+  `impact`, `i18n.py check`, AC41's text check and AC55 pass [R39, R40, R43, R45, R47, R48, R50,
+  R52]
+
+### Verification
+- [ ] T50 `uv run just check` green; `code-reviewer` and `numerical-auditor` (independent
+  recomputation of the golden cases of T40 and T42 and a seeded sample in both regimes), every
+  finding fixed in the pull request; every AC of Amendment B ticked. Done when the pull request
+  records the reviews and the approved golden files [all of Amendment B]

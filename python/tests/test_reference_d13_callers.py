@@ -203,6 +203,7 @@ def test_loans_number_of_instalments_n_star_is_within_one_unit() -> None:
             "periodic_rate": str(rate),
             "instalment": str(instalment),
             "timing": rng.choice(["ordinary", "due"]),
+            "regime": "analytical",
         }
         result = run("loans.number_of_instalments", payload)
         steps = {s["label"]: s for s in result["explain"]["steps"]}

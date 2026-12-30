@@ -1,0 +1,41 @@
+method: loans.amortisation_schedule
+description: "Contractual French schedule in advance with a balloon amount of 100 paid at t = 2 (AC47)"
+source: >
+  Exact-rational reference of SPEC-0009 Amendment B, scripts/reference_loans.py (Python
+  fractions, task T39, written from R38 to R54 without reading the Rust code); R44, R46 and R47
+  item 3 (R6 kept: the balloon amount at t = n, the maturity row with principal B v and interest
+  i B v); hand derivation 'french in advance with a balloon amount, 2 periods' of Amendment B,
+  present value 1000 in the exact plan; the balloon period of leasing in Pratelli, lecture 12; a
+  Fairmark convention, derived from the financial equivalence of R48; readings in Palestini,
+  sections 4.3 and 4.5.1, and Pratelli, lecture 12. Tolerance 0: every amount is a whole
+  multiple of 10^-2.
+input: { principal: "1000", periodic_rate: "0.1", number_of_instalments: 2, timing: "due", amortisation_type: "french", balloon_amount: "100", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" }, regime: "contractual" }
+expect:
+  regime: "contractual"
+  scale: "2"
+  /rows/0/period: "1"
+  /rows/0/time: "0"
+  /rows/0/instalment: "480.52"
+  /rows/0/interest_portion: "0"
+  /rows/0/principal_portion: "480.52"
+  /rows/0/outstanding_balance: "519.48"
+  /rows/1/period: "2"
+  /rows/1/time: "1"
+  /rows/1/instalment: "480.52"
+  /rows/1/interest_portion: "51.95"
+  /rows/1/principal_portion: "428.57"
+  /rows/1/outstanding_balance: "90.91"
+  /rows/2/period: "3"
+  /rows/2/time: "2"
+  /rows/2/instalment: "100"
+  /rows/2/interest_portion: "9.09"
+  /rows/2/principal_portion: "90.91"
+  /rows/2/outstanding_balance: "0"
+  /rows/2/balloon_amount: "100"
+  /totals/instalments: "1061.04"
+  /totals/interest: "61.04"
+  /totals/principal: "1000"
+  final_adjustment: "0"
+tolerance: "0"
+expect_counts:
+  /rows: "3"

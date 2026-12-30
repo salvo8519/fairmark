@@ -436,7 +436,8 @@ fn loans_validation_reports_every_error() {
         "timing": "ordinary",
         "rounding": {"decimal_places": 9, "mode": "half_up"},
         "periodic_rate": "0.01",
-        "rate": "0.12"
+        "rate": "0.12",
+        "regime": "contractual"
     });
     let r = report("loans.instalment", &input);
     let pointers: Vec<&str> = r["errors"]

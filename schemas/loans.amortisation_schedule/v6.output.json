@@ -1,0 +1,150 @@
+{
+  "$defs": {
+    "Regime": {
+      "description": "How the amounts of a loan result are computed (SPEC-0009 Amendment B R38): required, with\nno default.",
+      "oneOf": [
+        {
+          "const": "contractual",
+          "description": "The amounts the borrower pays: every amount in the currency unit the analyst gives in\n`rounding` (its decimal places and mode); a schedule closes at exactly zero through the\nfinal adjustment.",
+          "type": "string"
+        },
+        {
+          "const": "analytical",
+          "description": "The amounts of a model: no currency unit, but one common number of decimal places for\nthe whole result, derived from the principal (`scale`), `half_even`, so that every row\nidentity and the sum of the principal portions hold exactly.",
+          "type": "string"
+        }
+      ]
+    },
+    "ScheduleRow": {
+      "description": "One period of the schedule.",
+      "properties": {
+        "balloon_amount": {
+          "description": "Balloon amount repaid with the instalment, in currency units; present in the last row\nonly (the maturity row in advance, 0 for `bullet`).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "instalment": {
+          "description": "Amount paid, interest plus principal portion (balloon amount included in the last row),\nin currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "interest_portion": {
+          "description": "The interest the payment carries, in currency units: the periodic rate × the balance\noutstanding since the payment before it; in advance, the interest of a grace or\n`bullet` period is paid at its start, w × balance with w = i / (1 + i), and the first\namortising payment carries none. Rounded to the grid of the regime, except under\n`constant_amount`.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "outstanding_balance": {
+          "description": "Outstanding balance after the instalment, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "period": {
+          "description": "The number of the payment, from 1 to n, or n + 1 for the maturity row of a schedule in\nadvance with a balloon amount or of type `bullet`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "principal_portion": {
+          "description": "Principal repaid in the period (balloon amount included in the last row), in currency\nunits.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "time": {
+          "description": "Payment time, in periods from the start: k in arrears, k − 1 in advance, n for the\nmaturity row.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "period",
+        "time",
+        "instalment",
+        "interest_portion",
+        "principal_portion",
+        "outstanding_balance"
+      ],
+      "type": "object"
+    },
+    "ScheduleTotals": {
+      "description": "Sums over all the rows.",
+      "properties": {
+        "instalments": {
+          "description": "Sum of the instalments, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "interest": {
+          "description": "Sum of the interest portions, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "principal": {
+          "description": "Sum of the principal portions (equal to the principal), in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "instalments",
+        "interest",
+        "principal"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:fairmark:schema:loans.amortisation_schedule:v6:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `loans.amortisation_schedule`.",
+  "properties": {
+    "final_adjustment": {
+      "description": "Last instalment less the balloon amount less the regular instalment of the last period\n(the maturity row: its instalment less the balloon amount, or less the principal for\n`bullet`): the correction that brings the outstanding balance exactly to zero, in\ncurrency units.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "periodic_rate": {
+      "description": "Rate per payment period used, decimal fraction.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "regime": {
+      "$ref": "#/$defs/Regime",
+      "description": "The regime used, as given."
+    },
+    "rows": {
+      "description": "One row per period, amounts in currency units.",
+      "items": {
+        "$ref": "#/$defs/ScheduleRow"
+      },
+      "type": "array"
+    },
+    "scale": {
+      "description": "The number of decimal places of every amount of the result: the places of `rounding`\n(`contractual` with `every_amount`) or the scale derived from the principal\n(`analytical`); null under `constant_amount`, where the interest portions are not\nrounded and no common scale exists.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "totals": {
+      "$ref": "#/$defs/ScheduleTotals",
+      "description": "Totals of instalments, interest and principal, in currency units."
+    }
+  },
+  "required": [
+    "periodic_rate",
+    "rows",
+    "totals",
+    "final_adjustment",
+    "regime",
+    "scale"
+  ],
+  "title": "AmortisationScheduleOutput",
+  "type": "object",
+  "x-fairmark-method": "loans.amortisation_schedule",
+  "x-fairmark-method-version": "6"
+}

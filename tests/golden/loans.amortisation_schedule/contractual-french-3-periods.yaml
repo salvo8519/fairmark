@@ -1,0 +1,36 @@
+method: loans.amortisation_schedule
+description: "Contractual French schedule, every amount to 2 places half_up, 3 instalments in arrears (AC44)"
+source: >
+  Exact-rational reference of SPEC-0009 Amendment B, scripts/reference_loans.py (Python
+  fractions, task T39, written from R38 to R54 without reading the Rust code); R39 and R42; hand
+  derivation 'Contractual (every_amount), in arrears, 3 periods' of Amendment B. Tolerance 0:
+  every amount is a whole multiple of 10^-2.
+input: { principal: "1000", periodic_rate: "0.1", number_of_instalments: 3, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" }, regime: "contractual" }
+expect:
+  regime: "contractual"
+  scale: "2"
+  /rows/0/period: "1"
+  /rows/0/time: "1"
+  /rows/0/instalment: "402.11"
+  /rows/0/interest_portion: "100"
+  /rows/0/principal_portion: "302.11"
+  /rows/0/outstanding_balance: "697.89"
+  /rows/1/period: "2"
+  /rows/1/time: "2"
+  /rows/1/instalment: "402.11"
+  /rows/1/interest_portion: "69.79"
+  /rows/1/principal_portion: "332.32"
+  /rows/1/outstanding_balance: "365.57"
+  /rows/2/period: "3"
+  /rows/2/time: "3"
+  /rows/2/instalment: "402.13"
+  /rows/2/interest_portion: "36.56"
+  /rows/2/principal_portion: "365.57"
+  /rows/2/outstanding_balance: "0"
+  /totals/instalments: "1206.35"
+  /totals/interest: "206.35"
+  /totals/principal: "1000"
+  final_adjustment: "0.02"
+tolerance: "0"
+expect_counts:
+  /rows: "3"

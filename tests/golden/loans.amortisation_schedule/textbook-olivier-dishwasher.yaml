@@ -9,7 +9,7 @@ source: >
   payment 151.92, total interest 15.48. The book moves a cent between the rounded interest of
   some middle rows so that its rounded rows add up; those rows are not compared. Compared
   within half a cent: the regular payment, the first row, the last row and the totals.
-input: { principal: "895.94", rate: "0.059", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 6, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up" } }
+input: { principal: "895.94", rate: "0.059", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 6, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "constant_amount" }, regime: "contractual" }
 expect:
   /rows/0/instalment: "151.90"
   /rows/0/interest_portion: "4.41"

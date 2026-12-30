@@ -170,9 +170,14 @@ pair of compoundings
 | Pair | Computed as | Guarantee |
 | --- | --- | --- |
 | Source frequency a whole multiple of the target, annual target included | $m' ((1 + r/m)^{k} - 1)$, exactly, from the given rate | The correctly rounded value: at most half a unit of its last digit |
-| Any other pair of periodic compoundings | $m' ((1 + r/m)^{m/m'} - 1)$, the power of the exact base at 256 bits | Within one unit of its last digit |
-| From continuous compounding | $m' (e^{r/m'} - 1)$, the exponential of the exact quotient at 256 bits | Within one unit of its last digit |
-| To continuous compounding | $m \ln(1 + r/m)$, the logarithm of the exact base at 256 bits | Within one unit of its last digit |
+| Any other pair of periodic compoundings | $m' ((1 + r/m)^{m/m'} - 1)$, the power of the exact base at 256 bits | One of the two decimals next to the exact rate: within one unit of its last digit below a magnitude of 7, at most ten units above |
+| From continuous compounding | $m' (e^{r/m'} - 1)$, the exponential of the exact quotient at 256 bits | One of the two decimals next to the exact rate: within one unit of its last digit below a magnitude of 7, at most ten units above |
+| To continuous compounding | $m \ln(1 + r/m)$, the logarithm of the exact base at 256 bits | One of the two decimals next to the exact rate: within one unit of its last digit below a magnitude of 7, at most ten units above |
+
+Below a magnitude of 7 every decimal holds 28 places, so the two neighbours of the exact rate are
+one unit of the last place apart; above it two neighbouring decimals can have places that differ
+by one, so the gap is at most ten units of the last place of the rate returned (SPEC-0015 D34,
+restated on 2026-12-29).
 
 The same rule gives the rate per payment period of the rate form (a) of the `loans.*` methods:
 $(1 + r/m)^{k} - 1$ rounded once for a whole ratio, the rate given divided by the payments a year

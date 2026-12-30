@@ -23,7 +23,7 @@ use std::sync::Mutex;
 
 use fairmark_core::dates::{self, Date, DayCount, ScheduleInput};
 use fairmark_core::frequency::Frequency;
-use fairmark_core::loans::{self, InstalmentInput, NumberOfInstalmentsInput};
+use fairmark_core::loans::{self, InstalmentInput, NumberOfInstalmentsInput, Regime};
 use fairmark_core::rates::{self, Compounding, ConvertInput, FisherDirection, RealNominalInput};
 use fairmark_core::series;
 use fairmark_core::tvm::{
@@ -958,9 +958,9 @@ fn fisher_round_trip() {
 }
 
 /// loans.instalment then loans.number_of_instalments returns the number of instalments, with a
-/// final instalment equal to the instalment within the engine's balance tolerance (1e-20 ×
-/// principal, documented in the method), at positive, zero, tiny and small negative periodic
-/// rates (SPEC-0009).
+/// final instalment equal to the instalment within 1e-20 × principal, or one more with the tiny
+/// residual of the rounding (SPEC-0009 R45), at positive, zero, tiny and small negative
+/// periodic rates.
 #[test]
 fn instalment_round_trip() {
     let rate = prop_oneof![
@@ -990,6 +990,7 @@ fn instalment_round_trip() {
                 timing,
                 balloon_amount: None,
                 rounding: None,
+                regime: Some(Regime::Analytical),
             })
             .unwrap();
             let (back, _) = loans::number_of_instalments(&NumberOfInstalmentsInput {
@@ -1000,22 +1001,42 @@ fn instalment_round_trip() {
                 periodic_rate: Some(i),
                 instalment: a.instalment,
                 timing,
+                rounding: None,
+                regime: Some(Regime::Analytical),
             })
             .map_err(|e| TestCaseError::fail(format!("number_of_instalments failed: {e}")))?;
-            prop_assert_eq!(
-                back.number_of_instalments,
-                n,
-                "i {} instalment {}",
-                i,
-                a.instalment
-            );
-            let balance_tol = principal * d("1e-20");
-            prop_assert!(
-                (back.final_instalment - a.instalment).abs() <= balance_tol,
-                "final {} vs instalment {}",
-                back.final_instalment,
-                a.instalment
-            );
+            // The round trip of version 5 (SPEC-0009 R45): n, with a final instalment equal to
+            // the instalment, when the analytical instalment was rounded up; n + 1, with a final
+            // instalment that is the tiny residual of the rounding, when it was rounded down.
+            // The final instalment differs from the instalment by (A − A*) × s_n(1 + i) × (1 + i)
+            // at most, A within one unit of its scale of A* (R45): one unit × n × (1 + i)^n.
+            let growth = (0..n).fold(Decimal::ONE, |g, _| {
+                g.checked_mul(Decimal::ONE + i.max(Decimal::ZERO))
+                    .unwrap_or(Decimal::MAX)
+            });
+            let balance_tol =
+                (principal * d("1e-20")).max(Decimal::new(1, a.scale) * Decimal::from(n) * growth);
+            if back.number_of_instalments == n {
+                prop_assert!(
+                    (back.final_instalment - a.instalment).abs() <= balance_tol,
+                    "final {} vs instalment {}",
+                    back.final_instalment,
+                    a.instalment
+                );
+            } else {
+                prop_assert_eq!(
+                    back.number_of_instalments,
+                    n + 1,
+                    "i {} instalment {}",
+                    i,
+                    a.instalment
+                );
+                prop_assert!(
+                    back.final_instalment <= balance_tol,
+                    "final {} of the residual",
+                    back.final_instalment
+                );
+            }
             Ok(())
         },
     );
@@ -1870,12 +1891,14 @@ fn within_ac14(value: i128, principal: i128) -> bool {
 /// portions telescope and only the last one, the last opening balance, carries a rounding.
 /// Version 4 rounded each balance from the one before it, and no row repaid that residual.
 /// Measured on this sample and asserted (code review T19, S4: the figures of
-/// `loans-amortisation-schedule.md`): at most 2.2 × 10^-27 of the principal, in 118 of the 512
-/// loans a difference other than zero (246 in version 4).
+/// `loans-amortisation-schedule.md`): at most 2.2 × 10^-27 of the principal, in 27 of the 512
+/// loans a difference other than zero (version 6: the analytical loans close exactly; 118 in
+/// version 5, 246 in version 4).
 #[test]
 fn schedule_principal_portions_sum_to_the_principal() {
     use fairmark_core::loans::{
-        AmortisationScheduleInput, AmortisationType, RoundingMode, ScheduleRounding,
+        AmortisationScheduleInput, AmortisationType, RoundingAppliesTo, RoundingMode,
+        ScheduleRounding,
     };
     let kind = prop_oneof![
         Just(AmortisationType::French),
@@ -1931,7 +1954,17 @@ fn schedule_principal_portions_sum_to_the_principal() {
                 amortisation_type: kind,
                 principal_grace_periods: grace,
                 balloon_amount: balloon,
-                rounding,
+                // Amendment B: a rounding is the contractual regime with `constant_amount`;
+                // without one, the analytical regime, whose sums are exact.
+                regime: Some(if rounding.is_some() {
+                    Regime::Contractual
+                } else {
+                    Regime::Analytical
+                }),
+                rounding: rounding.map(|r| ScheduleRounding {
+                    applies_to: Some(RoundingAppliesTo::ConstantAmount),
+                    ..r
+                }),
             };
             let output = match loans::amortisation_schedule(&input) {
                 Ok((output, _)) => output,
@@ -1980,8 +2013,10 @@ fn schedule_principal_portions_sum_to_the_principal() {
     );
     let (differing, above_measured) = (differing.into_inner(), above_measured.into_inner());
     assert_eq!(stats.passed, 512, "{stats:?}");
+    // Version 6 (SPEC-0009 Amendment B): the loans without rounding are analytical, whose sums
+    // are exact; the 27 that differ are all under `constant_amount` (version 5: 118).
     assert_eq!(
-        differing, 118,
+        differing, 27,
         "loans whose principal portions do not sum to the principal"
     );
     assert_eq!(

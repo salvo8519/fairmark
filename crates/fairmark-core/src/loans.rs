@@ -124,12 +124,12 @@ impl Rounding {
             found.push(
                 FairmarkError::invalid(
                     "`rounding.mode` is required when `rounding` is given: `half_up` or \
-                     `half_even` (there is no default mode); omit `rounding` for no rounding"
+                     `half_even` (there is no default mode)"
                         .to_owned(),
                 )
                 .at("/rounding/mode", Reason::Missing)
                 .expected(["half_up", "half_even"])
-                .fix("give `mode`, or omit `rounding` for no rounding"),
+                .fix("give `rounding.mode`: `half_up` or `half_even`"),
             );
         }
         if self.decimal_places > MAX_DECIMAL_PLACES {
@@ -148,24 +148,16 @@ impl Rounding {
         found.finish()
     }
 
-    /// The regular amount `x` rounded once from its exact value to the decimal places in the
-    /// mode, with the one tie rule of the mode (`rounding::HalfRule`).
-    fn apply(&self, x: &Quotient) -> Result<Decimal> {
-        x.rounded(self.decimal_places, self.tie())
-    }
-
-    /// The rule of a tie of the mode, for a rounding decided on an exact value.
-    fn tie(&self) -> Tie {
-        // `validate` has checked that the mode is given; `half_even` is never a silent default.
-        self.mode.unwrap_or(RoundingMode::HalfEven).tie()
-    }
-
-    fn describe(&self) -> String {
-        format!(
-            "{} decimal places, {}",
-            self.decimal_places,
-            self.mode.map_or("no mode", RoundingMode::name)
-        )
+    /// The grid of the contractual regime (R39); `validate` has checked that the mode is given,
+    /// so a missing mode here is an internal error, never a silent default.
+    fn grid(&self) -> Result<Grid> {
+        let mode = self.mode.ok_or(FairmarkError::Internal(
+            "loans: the rounding mode was not checked",
+        ))?;
+        Ok(Grid {
+            places: self.decimal_places,
+            mode,
+        })
     }
 }
 
@@ -183,22 +175,9 @@ pub enum RoundingAppliesTo {
     EveryAmount,
 }
 
-impl RoundingAppliesTo {
-    fn name(self) -> &'static str {
-        match self {
-            Self::ConstantAmount => "constant_amount",
-            Self::EveryAmount => "every_amount",
-        }
-    }
-}
-
-/// JSON pointer of `rounding.applies_to`, the one field with a documented default.
+/// JSON pointer of `rounding.applies_to`, required under `regime` `contractual` (Amendment B
+/// R39; the default of R23 is the rule of versions 4 and 5).
 const APPLIES_TO: &str = "/rounding/applies_to";
-
-/// `constant_amount`, the default of `rounding.applies_to` (R23).
-fn default_applies_to() -> Option<RoundingAppliesTo> {
-    Some(RoundingAppliesTo::ConstantAmount)
-}
 
 /// Rounding of an amortisation schedule: the amount the schedule type keeps constant (SPEC-0009
 /// R19) and, with `applies_to` `every_amount`, every amount (Amendment A R23).
@@ -206,7 +185,10 @@ fn default_applies_to() -> Option<RoundingAppliesTo> {
 #[serde(deny_unknown_fields)]
 // The schedule's own rounding keeps the name of the definition of version 3 in its schema; it
 // adds `applies_to`, which `loans.instalment` does not accept (R31).
-#[schemars(rename = "Rounding", extend("required" = ["decimal_places", "mode"]))]
+#[schemars(
+    rename = "Rounding",
+    extend("required" = ["decimal_places", "mode", "applies_to"])
+)]
 pub struct ScheduleRounding {
     /// Number of decimal places, from 0 to 6 (2 rounds to the cent).
     pub decimal_places: u32,
@@ -214,14 +196,14 @@ pub struct ScheduleRounding {
     /// reported as `FM-E001` naming `rounding.mode` and its allowed values.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<RoundingMode>,
-    /// `constant_amount` (the instalment of `french`, the principal portion of
-    /// `fixed_amortisation_schedule`) or `every_amount` (also the interest portion of each
-    /// period, rounded once from its exact value, the last instalment absorbing the residual;
+    /// The mode of the contractual regime, required, no default: `constant_amount` (only the
+    /// instalment of `french` or the principal portion of `fixed_amortisation_schedule`; the
+    /// interest portions are not rounded and the identities hold within 10^-26 of the
+    /// principal) or `every_amount` (also the interest portion of each period, rounded once from
+    /// its exact value, the last instalment absorbing the residual, every identity exact;
     /// `principal` and `balloon_amount` must then have at most `decimal_places` places).
-    /// Default: `constant_amount` (the behaviour of version 3), reported in
-    /// `meta.defaults_applied`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "RoundingAppliesTo", default = "default_applies_to")]
+    #[schemars(with = "RoundingAppliesTo")]
     pub applies_to: Option<RoundingAppliesTo>,
 }
 
@@ -234,10 +216,391 @@ impl ScheduleRounding {
         }
     }
 
-    /// True when every amount is rounded (R24); a missing `applies_to` is `constant_amount`.
+    /// True when every amount is rounded (R24).
     fn every_amount(&self) -> bool {
         self.applies_to == Some(RoundingAppliesTo::EveryAmount)
     }
+}
+
+// ---------------------------------------------------------------- regimes (Amendment B)
+
+/// How the amounts of a loan result are computed (SPEC-0009 Amendment B R38): required, with
+/// no default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Regime {
+    /// The amounts the borrower pays: every amount in the currency unit the analyst gives in
+    /// `rounding` (its decimal places and mode); a schedule closes at exactly zero through the
+    /// final adjustment.
+    Contractual,
+    /// The amounts of a model: no currency unit, but one common number of decimal places for
+    /// the whole result, derived from the principal (`scale`), `half_even`, so that every row
+    /// identity and the sum of the principal portions hold exactly.
+    Analytical,
+}
+
+/// JSON pointer of `regime`.
+const REGIME: &str = "/regime";
+
+/// What each regime means, for the messages and fixes of R38.
+const REGIMES: &str = "`contractual` (every amount rounded to the currency unit given in \
+    `rounding`, as the borrower pays it) or `analytical` (every amount at one common scale \
+    derived from the principal, with exact identities, no `rounding`)";
+
+/// R38: the regime is given, `contractual` with `rounding`, `analytical` without; every error
+/// is reported with the other input errors (ADR 0014 G5).
+fn check_regime(regime: Option<Regime>, rounding_given: bool, found: &mut Found) {
+    match (regime, rounding_given) {
+        (None, _) => {
+            found.push(
+                FairmarkError::invalid(format!(
+                    "`regime` is required: {REGIMES}; there is no default"
+                ))
+                .at(REGIME, Reason::Missing)
+                .expected(["contractual", "analytical"])
+                .fix(format!("give `regime`: {REGIMES}")),
+            );
+        }
+        (Some(Regime::Contractual), false) => {
+            found.push(
+                FairmarkError::invalid(
+                    "`regime` `contractual` needs `rounding` with its `decimal_places` and \
+                     `mode`: the currency unit of every amount"
+                        .to_owned(),
+                )
+                .at("/rounding", Reason::Missing)
+                .between(["/rounding", REGIME])
+                .fix(
+                    "give `rounding` with `decimal_places` and `mode`, or use `regime` \
+                      `analytical`",
+                ),
+            );
+        }
+        (Some(Regime::Analytical), true) => {
+            found.push(
+                FairmarkError::invalid(
+                    "`regime` `analytical` has no currency unit, so `rounding` is not accepted: \
+                     its scale is derived from the principal"
+                        .to_owned(),
+                )
+                .at("/rounding", Reason::Conflict)
+                .between(["/rounding", REGIME])
+                .fix("remove `rounding`, or use `regime` `contractual`"),
+            );
+        }
+        _ => {}
+    }
+}
+
+/// The places and the mode every amount is rounded to: the `rounding` of the contractual regime,
+/// or the scale of the analytical regime in `half_even` (R39, R41).
+#[derive(Debug, Clone, Copy)]
+struct Grid {
+    places: u32,
+    mode: RoundingMode,
+}
+
+impl Grid {
+    fn tie(self) -> Tie {
+        self.mode.tie()
+    }
+
+    fn describe(self) -> String {
+        format!("{} decimal places, {}", self.places, self.mode.name())
+    }
+
+    /// The regular amount `x` rounded once from its exact value.
+    fn apply(self, x: &Quotient) -> Result<Decimal> {
+        x.rounded(self.places, self.tie())
+    }
+}
+
+/// The analytical scale of R40, with what derived it.
+#[derive(Debug, Clone)]
+struct Scale {
+    /// X = n × P × max(1 + max(i, 0), |w|), as its step writes it.
+    x_text: String,
+    /// The formula of X with its numbers.
+    x_formula: String,
+    q: u32,
+    s0: u32,
+    s: u32,
+    /// The amounts whose places raised s above s0, with their places.
+    raised_by: Vec<(&'static str, u32)>,
+}
+
+impl Scale {
+    fn grid(&self) -> Grid {
+        Grid {
+            places: self.s,
+            mode: RoundingMode::HalfEven,
+        }
+    }
+
+    /// The derivation, for the convention and the step of R43.
+    fn derivation(&self) -> String {
+        let raised = if self.raised_by.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; raised to {} by the places of {}",
+                self.s,
+                self.raised_by
+                    .iter()
+                    .map(|(name, places)| format!("{name} ({places})"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        };
+        format!(
+            "X = {} ({}), q = {}, s0 = {} (max(0, 28 − q)){raised}",
+            self.x_text, self.x_formula, self.q, self.s0
+        )
+    }
+
+    /// The convention and the step of the scale (R43).
+    fn report(&self, ex: &mut Explain) {
+        ex.convention(format!(
+            "analytical: every amount at one common scale of {} decimal places derived from the \
+             principal, half_even, not a currency unit",
+            self.s
+        ));
+        ex.convention(format!(
+            "scale: {}; X bounds every amount of the result, so that every amount, totals \
+             included, is held exactly at this one scale",
+            self.derivation()
+        ));
+        ex.step(
+            "Scale of the analytical regime, s",
+            self.derivation(),
+            Decimal::from(self.s),
+        );
+    }
+}
+
+/// The decimal places of `x`, trailing zeros removed.
+fn places_of(x: Decimal) -> u32 {
+    x.normalize().scale()
+}
+
+/// R40: the scale of the analytical regime, before any amount is computed. `n` is the number of
+/// instalments of the result (10000 in `loans.number_of_instalments`); `amounts` the principal,
+/// the balloon amount and the instalment given, with their names, whose places can raise it.
+fn analytical_scale(
+    p: Decimal,
+    i: Decimal,
+    n: u32,
+    amounts: &[(&'static str, Decimal)],
+) -> Result<Scale> {
+    let base = Exact::one().add(&Exact::of(i));
+    let w = Exact::of(i).div(&base).ok_or(FairmarkError::Internal(
+        "loans: a base of zero after the check of the rate",
+    ))?;
+    let w_abs = if w.is_negative() { w.neg() } else { w };
+    let grown = if i.is_sign_negative() {
+        Exact::one()
+    } else {
+        base.clone()
+    };
+    let (factor, factor_text) = if w_abs.compare(&grown).is_gt() {
+        (w_abs, format!("|{i} / (1 + {i})|", i = operand(i)))
+    } else if i.is_sign_negative() {
+        (grown, "1".to_owned())
+    } else {
+        (grown, format!("(1 + {})", operand(i)))
+    };
+    let x = Exact::of(Decimal::from(n)).mul(&Exact::of(p)).mul(&factor);
+    // q: the digits of the integer part of X, 0 below 1, counted against the powers of ten.
+    let ten = Exact::of(Decimal::TEN);
+    let mut power = Exact::one();
+    let mut q = 0;
+    while x.compare(&power).is_ge() && q < 64 {
+        q += 1;
+        power = power.mul(&ten);
+    }
+    let s0 = 28u32.saturating_sub(q);
+    let mut s = s0;
+    let mut raised_by = Vec::new();
+    for (name, amount) in amounts {
+        let places = places_of(*amount);
+        if places > s0 {
+            raised_by.push((*name, places));
+        }
+        s = s.max(places);
+    }
+    let x_text = match x.round().value() {
+        Some(v) => text(v).to_string(),
+        None => "beyond the decimal range".to_owned(),
+    };
+    Ok(Scale {
+        x_text,
+        x_formula: format!("{n} × {p} × {factor_text}", p = text(p)),
+        q,
+        s0,
+        s,
+        raised_by,
+    })
+}
+
+/// R40: when the places of an amount given raise the analytical scale above s0, an amount beyond
+/// the decimal range is not covered by the bound of R42 (c); the report names the amounts and
+/// their places. `None` when the scale was not raised.
+fn raised_scale_fix(scale: &Scale) -> Option<String> {
+    if scale.raised_by.is_empty() {
+        return None;
+    }
+    let raised = scale
+        .raised_by
+        .iter()
+        .map(|(name, places)| format!("`{name}` ({places} decimal places)"))
+        .collect::<Vec<_>>()
+        .join(" and ");
+    Some(format!(
+        "the analytical scale is {} decimal places, raised from {} by {raised}: give the amount \
+         with fewer decimal places, or use `regime` `contractual` with a currency unit",
+        scale.s, scale.s0
+    ))
+}
+
+/// What the contractual grid rounds in a result, for its convention and its `scale` (R43).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Applies {
+    /// `loans.instalment`: the instalment.
+    Instalment,
+    /// A schedule under `every_amount`: every amount.
+    EveryAmount,
+    /// A schedule under `constant_amount`: the instalment of `french` or the principal portion
+    /// of `fixed_amortisation_schedule` only; no common scale.
+    ConstantAmount,
+    /// `loans.number_of_instalments`: the declaration of the instalment.
+    Count,
+}
+
+/// What the regime of one result decides, once for the three methods (R38 to R43): the grid of
+/// its rounded amounts, the `scale` of the output and, under `analytical`, the derivation of the
+/// scale that the report of an amount beyond the range reuses (R40).
+struct Decided {
+    regime: Regime,
+    grid: Grid,
+    /// The `scale` of the output: d or s; none under `constant_amount`.
+    scale: Option<u32>,
+    analytical: Option<Scale>,
+}
+
+impl Decided {
+    /// The fix of an amount beyond the range when places of an input raised the analytical
+    /// scale (R40), from the scale already derived.
+    fn raised_fix(&self) -> Option<String> {
+        self.analytical.as_ref().and_then(raised_scale_fix)
+    }
+}
+
+/// The regime of a result (R38 to R43), with its conventions and its scale step: the grid of
+/// `rounding` under `contractual`, the scale of R40 derived from `p`, `i`, `n` and `amounts`
+/// under `analytical`. `check_regime` has paired them, so another pair is an internal error.
+fn decide_regime(
+    regime: Option<Regime>,
+    rounding: Option<&Rounding>,
+    applies: Applies,
+    (p, i, n): (Decimal, Decimal, u32),
+    amounts: &[(&'static str, Decimal)],
+    ex: &mut Explain,
+) -> Result<Decided> {
+    match (regime, rounding) {
+        (Some(Regime::Contractual), Some(r)) => {
+            let grid = r.grid()?;
+            let what = grid.describe();
+            ex.convention(match applies {
+                Applies::Instalment => format!(
+                    "contractual: the instalment rounded to {what}, as chosen by the analyst; \
+                     scale: the decimal places of the instalment; an amount given with more \
+                     decimal places (the balloon amount) and the totals that include it keep \
+                     those places"
+                ),
+                Applies::EveryAmount => {
+                    format!("contractual: every amount rounded to {what}, as chosen by the analyst")
+                }
+                Applies::ConstantAmount => format!(
+                    "contractual (constant_amount): the constant amount rounded to {what}, as \
+                     chosen by the analyst; scale: none, since only the constant amount is at {} \
+                     decimal places and the interest portions are not rounded",
+                    grid.places
+                ),
+                Applies::Count => format!(
+                    "contractual: the instalment declared rounded to {what}, as chosen by the \
+                     analyst; scale: the decimal places of the schedule this count belongs to; \
+                     the final instalment is exact, rounded once to a decimal"
+                ),
+            });
+            if applies == Applies::ConstantAmount {
+                return Ok(Decided {
+                    regime: Regime::Contractual,
+                    grid,
+                    scale: None,
+                    analytical: None,
+                });
+            }
+            ex.step(
+                "Scale of the contractual regime, d",
+                format!("the decimal places of `rounding`: {}", grid.places),
+                Decimal::from(grid.places),
+            );
+            Ok(Decided {
+                regime: Regime::Contractual,
+                grid,
+                scale: Some(grid.places),
+                analytical: None,
+            })
+        }
+        (Some(Regime::Analytical), None) => {
+            let scale = analytical_scale(p, i, n, amounts)?;
+            scale.report(ex);
+            Ok(Decided {
+                regime: Regime::Analytical,
+                grid: scale.grid(),
+                scale: Some(scale.s),
+                analytical: Some(scale),
+            })
+        }
+        _ => Err(FairmarkError::Internal("loans: the regime was not checked")),
+    }
+}
+
+/// The order of computation of a schedule (R43), shared by the three methods.
+const ORDER_OF_COMPUTATION: &str = "order of computation: interest of each period on its \
+    opening balance first, rounded once; principal portion by difference; closing balance by \
+    difference; the last principal portion repays the opening balance";
+
+/// R50: `FM-W024` when the periodic rate as the method uses it is below zero, at the rate field
+/// given; the message states only what changes.
+fn negative_rate_warning(form: &RateForm, i: Decimal, ex: &mut Explain) {
+    if !i.is_sign_negative() || i.is_zero() {
+        return;
+    }
+    let pointer = form.rate_fields().remove(0);
+    let fields = if form.periodic_rate.is_some() {
+        "`periodic_rate`".to_owned()
+    } else {
+        "`rate` with `compounding` and `payment_frequency`".to_owned()
+    };
+    ex.warn(
+        WarningCode::NegativeLoanRate,
+        Some(pointer.to_owned()),
+        format!(
+            "The periodic rate {i} (from {fields}) is below zero: the interest is below zero, \
+             so the total interest is below zero and, in a schedule, a principal portion \
+             exceeds its instalment wherever the interest is below zero; a present value at \
+             that rate has discount factors above 1, so later amounts weigh more than earlier \
+             ones, and the present value of the payments returned differs from the principal \
+             by the discounted net rounding of interest, amplified by those factors; in a \
+             schedule in advance below −50% a period, the interest in advance w × D exceeds the \
+             balance in magnitude. The closing at zero, the row identities and the sum of the \
+             principal portions hold as at a non-negative rate (exactly under `analytical` and \
+             `every_amount`, within 10^-26 of the principal under `constant_amount`). The \
+             result is computed as given.",
+            i = text(i)
+        ),
+    );
 }
 
 /// The rate fields shared by the loan inputs (R1).
@@ -564,6 +927,14 @@ fn timing_convention(timing: AnnuityTiming) -> &'static str {
     }
 }
 
+/// R47 in `loans.instalment` and `loans.number_of_instalments` (review of #603): with payments
+/// in advance, the interest each instalment carries, as in the schedule the result belongs to.
+const ADVANCE_INTEREST: &str = "interest with payments in advance (a Fairmark convention, \
+    derived from the financial equivalence): each instalment carries the interest accrued since \
+    the payment before it, so the first one carries none; in the schedule this result belongs to \
+    (`loans.amortisation_schedule`), only an interest-only period pays its interest in advance, \
+    w × balance with w = i / (1 + i)";
+
 fn check_principal(principal: Decimal) -> Result<()> {
     if principal <= Decimal::ZERO {
         return Err(FairmarkError::invalid(format!(
@@ -576,8 +947,15 @@ fn check_principal(principal: Decimal) -> Result<()> {
     Ok(())
 }
 
-/// The balloon amount with its convention; `FM-E020` outside 0 ≤ B < P (R7, R17).
-fn balloon(principal: Decimal, balloon: Option<Decimal>, ex: &mut Explain) -> Result<Decimal> {
+/// The balloon amount with its convention; `FM-E020` outside 0 ≤ B < P (R7, R17). It is paid at
+/// t = n in both timings: with the last instalment in arrears, one period after it in advance
+/// (R46).
+fn balloon(
+    principal: Decimal,
+    balloon: Option<Decimal>,
+    timing: AnnuityTiming,
+    ex: &mut Explain,
+) -> Result<Decimal> {
     let b = balloon.unwrap_or_default();
     if b < Decimal::ZERO || b >= principal {
         return Err(FairmarkError::BalloonOutOfRange(format!(
@@ -590,8 +968,12 @@ fn balloon(principal: Decimal, balloon: Option<Decimal>, ex: &mut Explain) -> Re
     }
     ex.convention(match balloon {
         Some(v) => format!(
-            "balloon amount: {v} (given), paid with the last instalment",
-            v = text(v)
+            "balloon amount: {v} (given), paid at t = n: {when}",
+            v = text(v),
+            when = match timing {
+                AnnuityTiming::Ordinary => "with the last instalment in arrears",
+                AnnuityTiming::Due => "one period after the last instalment in advance",
+            }
         ),
         None => "balloon amount: 0 (default)".to_owned(),
     });
@@ -624,12 +1006,26 @@ enum Amount {
     },
     /// (P − B) / n: the level instalment at a rate of zero, the principal portion of R14.
     Ratio { p: Decimal, b: Decimal, n: u32 },
+    /// (P − B / (1 + i)) / n: the principal portion of a fixed amortisation schedule in advance
+    /// with a balloon amount paid at t = n (Amendment B R46).
+    RatioAdvance {
+        p: Decimal,
+        b: Decimal,
+        i: Decimal,
+        n: u32,
+    },
 }
 
 impl Expression for Amount {
     fn value<T: Rational>(&self) -> Option<T> {
         match *self {
             Self::Ratio { p, b, n } => T::of(p).sub(&T::of(b)).div(&T::of(Decimal::from(n))),
+            Self::RatioAdvance { p, b, i, n } => {
+                let base = T::of(Decimal::ONE).add(&T::of(i));
+                T::of(p)
+                    .sub(&T::of(b).div(&base)?)
+                    .div(&T::of(Decimal::from(n)))
+            }
             Self::Level { p, b, i, n, due } => {
                 let one = T::of(Decimal::ONE);
                 let base = one.add(&T::of(i));
@@ -756,10 +1152,14 @@ fn level_instalment(
     ex.steps.extend(tvm::level_factor_steps(steps, i, n));
     let a = exact_level_instalment(p, b, i, n, timing)?;
     ex.convention(
-        "level instalment: the exact rational (P (1 + i)^n − B) × i / ((1 + i)^n − 1), divided \
-         by (1 + i) if due, rounded once to a decimal, and once to the decimal places of \
-         `rounding` when given; the annuity factor and the present value of the balloon amount \
-         shown are rounded values that do not enter it",
+        "level instalment: the exact rational (P (1 + i)^m − B) × i / ((1 + i)^m − 1) over the m \
+         amortising periods (n, or n − g after a grace period), divided by (1 + i) when paid in \
+         advance (the balloon amount paid at \
+         t = n in both timings); its step shows it rounded once to a decimal, and the instalment \
+         used is the same exact rational rounded once to the grid of the regime (the decimal \
+         places of `rounding` under `contractual`, the scale s under `analytical`), never the \
+         decimal shown rounded again; the annuity factor and the present value of the balloon \
+         amount shown are rounded values that do not enter it",
     );
     ex.step(
         "Instalment (computed exactly and rounded once)",
@@ -796,14 +1196,8 @@ fn exact_level_instalment(
     Quotient::of(Amount::Level { p, b, i, n, due }, formula)
 }
 
-fn rounding_convention(rounding: Option<&Rounding>, what: &str) -> String {
-    match rounding {
-        Some(r) => format!("rounding: {}, applied to the {what}", r.describe()),
-        None => format!(
-            "rounding: none (default); the {what} is computed with 28 to 29 significant digits, \
-             not rounded"
-        ),
-    }
+fn rounding_convention(grid: Grid, what: &str) -> String {
+    format!("rounding: {}, applied to the {what}", grid.describe())
 }
 
 // ---------------------------------------------------------------- loans.instalment
@@ -811,6 +1205,9 @@ fn rounding_convention(rounding: Option<&Rounding>, what: &str) -> String {
 /// Input of `loans.instalment`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+// `regime` is required: optional only in Rust, so that its absence is reported with the other
+// input errors and a fix that names both regimes (R38).
+#[schemars(extend("required" = ["principal", "number_of_instalments", "timing", "regime"]))]
 pub struct InstalmentInput {
     /// Amount borrowed, in currency units, greater than zero.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -841,15 +1238,22 @@ pub struct InstalmentInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub balloon_amount: Option<Decimal>,
-    /// Rounding of the instalment. Default: none (no rounding).
+    /// The currency unit of the instalment, its decimal places and mode: required under
+    /// `regime` `contractual`, refused under `analytical`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rounding: Option<Rounding>,
+    /// `contractual` (the instalment rounded once to `rounding`) or `analytical` (rounded once,
+    /// `half_even`, to the scale derived from the principal, the rate and the number of
+    /// instalments). Required, no default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Regime")]
+    pub regime: Option<Regime>,
 }
 
 /// Output of `loans.instalment`.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct InstalmentOutput {
-    /// Constant instalment, in currency units (rounded when `rounding` is given).
+    /// Constant instalment, in currency units, rounded once to the grid of the regime.
     pub instalment: Decimal,
     /// Rate per payment period used, decimal fraction.
     pub periodic_rate: Decimal,
@@ -857,6 +1261,13 @@ pub struct InstalmentOutput {
     pub total_paid: Decimal,
     /// Total paid less the principal, in currency units.
     pub total_interest: Decimal,
+    /// The regime used, as given.
+    pub regime: Regime,
+    /// Decimal places: under `contractual` those of the instalment, the places of `rounding`
+    /// (a balloon amount given with more places, and the totals that include it, keep those
+    /// places); under `analytical` the scale derived from the principal, the places of every
+    /// amount of the result.
+    pub scale: u32,
 }
 
 /// Every input error of `instalment`, without computing (ADR 0014 G5).
@@ -868,8 +1279,15 @@ fn check_instalment(input: &InstalmentInput) -> Result<()> {
         input.number_of_instalments,
         "/number_of_instalments",
     ));
-    if let Some(r) = &input.rounding {
-        found.check(r.validate());
+    check_regime(input.regime, input.rounding.is_some(), &mut found);
+    // The rounding is checked unless the regime refuses it, so that no error hides another.
+    if let Some(r) = input
+        .rounding
+        .as_ref()
+        .filter(|_| input.regime != Some(Regime::Analytical))
+    {
+        // Checked unless the regime refuses the rounding.
+        found.check(r.validate().map_err(|e| e.reads([REGIME])));
     }
     found.check(check_rate_form(&RateForm {
         rate: input.rate,
@@ -880,7 +1298,15 @@ fn check_instalment(input: &InstalmentInput) -> Result<()> {
     // The balloon is compared with the principal: skipped when the principal is refused.
     if principal_valid {
         let mut scratch = Explain::new("");
-        found.check(balloon(input.principal, input.balloon_amount, &mut scratch).map(|_| ()));
+        found.check(
+            balloon(
+                input.principal,
+                input.balloon_amount,
+                input.timing,
+                &mut scratch,
+            )
+            .map(|_| ()),
+        );
     }
     found.finish()
 }
@@ -892,6 +1318,9 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
          (P − B) / n when i = 0",
     );
     ex.convention(timing_convention(input.timing));
+    if input.timing == AnnuityTiming::Due {
+        ex.convention(ADVANCE_INTEREST);
+    }
     let form = RateForm {
         rate: input.rate,
         compounding: input.compounding,
@@ -899,25 +1328,51 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
         periodic_rate: input.periodic_rate,
     };
     let (i, conversion) = periodic_rate(&form, &mut ex)?;
+    negative_rate_warning(&form, i, &mut ex);
     // The arithmetic of `wide.rs` this result used (constitution II): the conversion of the
     // rate and, at a rate other than zero, the level annuity factor and the present value of
     // the balloon, each exact and rounded once.
     conversion.and(level_blocks(i)).report(&mut ex);
-    let b = balloon(input.principal, input.balloon_amount, &mut ex)?;
-    ex.convention(rounding_convention(input.rounding.as_ref(), "instalment"));
+    let b = balloon(input.principal, input.balloon_amount, input.timing, &mut ex)?;
+    let n = input.number_of_instalments;
+    let decided = decide_regime(
+        input.regime,
+        input.rounding.as_ref(),
+        Applies::Instalment,
+        (input.principal, i, n),
+        &[("principal", input.principal), ("balloon_amount", b)],
+        &mut ex,
+    )?;
+    let (regime, grid) = (decided.regime, decided.grid);
+    ex.convention(ORDER_OF_COMPUTATION);
+    ex.convention(match regime {
+        Regime::Contractual => rounding_convention(grid, "instalment"),
+        Regime::Analytical => format!(
+            "rounding: the instalment rounded once to the scale, {}",
+            grid.describe()
+        ),
+    });
     ex.convention(
         "totals: number of instalments × instalment (as returned) + balloon amount; with \
          rounding, the final adjustment is computed by loans.amortisation_schedule",
     );
     ex.convention(num::formulas_convention("the total paid"));
-    let n = input.number_of_instalments;
     // An instalment or a total beyond the decimal range names the principal first (SPEC-0015
     // decision D27); the reports of R19 and of the balloon are kept.
     let fields = amount_fields(&form, PRINCIPAL, input.balloon_amount.is_some());
-    let beyond = error::locate_overflow(fields[0], &fields[1..]);
-    let level = level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex)
-        .map_err(&beyond)?;
-    let a = round_regular(&level, input.rounding.as_ref(), "instalment", &mut ex)?;
+    let located = error::locate_overflow(fields[0], &fields[1..]);
+    let raised = decided.raised_fix();
+    let beyond = |e: FairmarkError| {
+        let overflow = matches!(e, FairmarkError::Overflow(_));
+        let e = located(e);
+        match (&raised, overflow) {
+            (Some(fix), true) => e.fix(fix.clone()),
+            _ => e,
+        }
+    };
+    let level =
+        level_instalment(input.principal, b, i, n, input.timing, &form, &mut ex).map_err(beyond)?;
+    let a = round_regular(&level, grid, "instalment", &mut ex).map_err(beyond)?;
     // n × A + B, computed exactly and rounded once (ADR 0019 decision 8).
     let total_paid = num::once(
         &Exact::of(Decimal::from(n))
@@ -925,13 +1380,13 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
             .add(&Exact::of(b)),
         "the total paid",
     )
-    .map_err(&beyond)?;
+    .map_err(beyond)?;
     ex.step(
         "Total paid",
         format!("{n} × {a} + {b}", a = operand(a), b = operand(b)),
         total_paid,
     );
-    let total_interest = num::sub(total_paid, input.principal).map_err(&beyond)?;
+    let total_interest = num::sub(total_paid, input.principal).map_err(beyond)?;
     ex.step(
         "Total interest",
         format!(
@@ -947,6 +1402,8 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
             periodic_rate: i,
             total_paid,
             total_interest,
+            regime,
+            scale: grid.places,
         },
         ex,
     ))
@@ -957,6 +1414,9 @@ pub fn instalment(input: &InstalmentInput) -> Result<(InstalmentOutput, Explain)
 /// Input of `loans.number_of_instalments`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+// `regime` is required: optional only in Rust, so that its absence is reported with the other
+// input errors and a fix that names both regimes (R38).
+#[schemars(extend("required" = ["principal", "instalment", "timing", "regime"]))]
 pub struct NumberOfInstalmentsInput {
     /// Amount borrowed, in currency units, greater than zero.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -978,11 +1438,24 @@ pub struct NumberOfInstalmentsInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub periodic_rate: Option<Decimal>,
     /// Constant instalment, in currency units; it must exceed the interest of the first period.
+    /// Under `contractual` it has at most `rounding.decimal_places` decimal places.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub instalment: Decimal,
     /// `ordinary` (in arrears: instalment k at the end of period k) or `due` (in advance: at the
     /// beginning of period k).
     pub timing: AnnuityTiming,
+    /// How the instalment was rounded, its decimal places and mode: required under `regime`
+    /// `contractual`, refused under `analytical`. It sets the uncertainty e_A of the
+    /// instalment, half a unit of its decimal places, which decides only the notice FM-W025 and
+    /// the warning FM-W022, never the count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rounding: Option<Rounding>,
+    /// `contractual` (the instalment is an amount rounded to `rounding`) or `analytical` (an
+    /// amount of the analytical regime, at its scale, rounded `half_even`). Required, no
+    /// default; the count and the final instalment are the same in both regimes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Regime")]
+    pub regime: Option<Regime>,
 }
 
 /// Output of `loans.number_of_instalments`.
@@ -992,23 +1465,85 @@ pub struct NumberOfInstalmentsOutput {
     pub periodic_rate: Decimal,
     /// Exact number of periods n* that repays the loan with the given instalment, in periods.
     pub exact_number_of_periods: Decimal,
-    /// Number of instalments (a count of payment periods), from 1 to 10000: the one whole
-    /// number in the interval of the number of instalments of every instalment within one unit
-    /// of its last nonzero decimal place (the units for a whole number) and every rate the rate
-    /// given allows; otherwise the
-    /// first instalment whose amount owed does not exceed the instalment (SPEC-0009 R36).
+    /// Number of instalments (a count of payment periods), from 1 to 10000: N0, the first
+    /// instalment whose exact amount owed does not exceed the instalment, the mathematical
+    /// count; the contractual reading, when the last instalment is only the residual of the
+    /// declared rounding, is the notice FM-W025 (SPEC-0009 R45).
     pub number_of_instalments: u32,
-    /// Amount of the last instalment, in currency units: the amount owed on its payment date,
-    /// so that the outstanding balance is exactly zero. With the final adjustment (one whole
-    /// number in the interval) it can be above or below the instalment; otherwise it is at most
-    /// the instalment.
+    /// Amount of the last instalment, in currency units: the exact amount owed on its payment
+    /// date, at most the instalment and above zero, rounded once to a decimal, so that the
+    /// outstanding balance is exactly zero.
     pub final_instalment: Decimal,
+    /// The regime used, as given.
+    pub regime: Regime,
+    /// The decimal places of the schedule this count belongs to: `rounding.decimal_places`
+    /// (`contractual`) or the analytical scale derived with 10000 instalments (`analytical`);
+    /// the final instalment is exact, rounded once to a decimal.
+    pub scale: u32,
+}
+
+/// The guidance of `FM-W022`, which depends on the regime (decision 1 of 2026-12-30 on R45):
+/// under `contractual` the declaration is the narrowest there is; under `analytical` an
+/// instalment of at most 6 decimal places, the most `rounding` declares, may be an amount the
+/// contract rounds.
+fn undetermined_count_guidance(regime: Regime, places: u32) -> String {
+    match regime {
+        Regime::Contractual => "The count stands for the instalment as declared; no other \
+            declaration narrows the interval."
+            .to_owned(),
+        Regime::Analytical if places <= MAX_DECIMAL_PLACES => format!(
+            "If the instalment is an amount the contract rounds, declare it: `regime` \
+             `contractual` with `rounding.decimal_places` {places} and its `rounding.mode`; \
+             otherwise the count stands for the instalment as given."
+        ),
+        Regime::Analytical => "The count stands for the instalment as given.".to_owned(),
+    }
 }
 
 /// Every input error of `number_of_instalments`, without computing (ADR 0014 G5).
 fn check_number_of_instalments(input: &NumberOfInstalmentsInput) -> Result<()> {
     let mut found = Found::new();
     found.check(check_principal(input.principal));
+    check_regime(input.regime, input.rounding.is_some(), &mut found);
+    if let Some(r) = input
+        .rounding
+        .as_ref()
+        .filter(|_| input.regime != Some(Regime::Analytical))
+    {
+        let valid = found.check(r.validate().map_err(|e| e.reads([REGIME])));
+        // R45 item 1: the instalment is an amount at the declared decimal places.
+        let given = places_of(input.instalment);
+        if valid && given > r.decimal_places {
+            found.push(
+                FairmarkError::invalid(format!(
+                    "`instalment` ({a}) has {given} decimal places, more than \
+                     `rounding.decimal_places` ({d}): under `regime` `contractual` the \
+                     instalment is an amount rounded to the declared places",
+                    a = text(input.instalment),
+                    d = r.decimal_places
+                ))
+                .at("/instalment", Reason::Range)
+                .between(["/instalment", "/rounding/decimal_places"])
+                // Checked when the regime takes the rounding and the rounding is valid.
+                .reads([REGIME, "/rounding/mode"])
+                .fix(if given > MAX_DECIMAL_PLACES {
+                    // No `rounding` can declare more than 6 places (review of #603, S7).
+                    format!(
+                        "give `instalment` to {} decimal places, or use `regime` `analytical`: \
+                         its {given} decimal places are more than `rounding` can declare (at \
+                         most {MAX_DECIMAL_PLACES})",
+                        r.decimal_places
+                    )
+                } else {
+                    format!(
+                        "give `instalment` to {} decimal places, or declare the places it has in \
+                         `rounding.decimal_places`",
+                        r.decimal_places
+                    )
+                }),
+            );
+        }
+    }
     found.check(check_rate_form(&RateForm {
         rate: input.rate,
         compounding: input.compounding,
@@ -1025,11 +1560,15 @@ pub fn number_of_instalments(
     let (p, a) = (input.principal, input.instalment);
     let mut ex = Explain::new(
         "n* = −ln((A (1 + i) − i b_1) / (A (1 + i))) / ln(1 + i), b_1 = P (1 + i) (ordinary) or \
-         P (due); n* = P / A when i = 0; N from the balance recurrence b_k = (b_(k−1) − A) \
-         (1 + i) and the interval [n_lo, n_hi] of the instalments within e_A and the rates the \
-         rate given allows",
+         P (due); n* = P / A when i = 0; N0 = the first k whose exact amount owed b_k, from the \
+         balance recurrence b_k = (b_(k−1) − A) (1 + i), does not exceed A; the interval \
+         [n_lo, n_hi] of the instalments within e_A and the rates the rate given allows decides \
+         only the notice FM-W025 and the warning FM-W022",
     );
     ex.convention(timing_convention(input.timing));
+    if input.timing == AnnuityTiming::Due {
+        ex.convention(ADVANCE_INTEREST);
+    }
     let form = RateForm {
         rate: input.rate,
         compounding: input.compounding,
@@ -1037,25 +1576,48 @@ pub fn number_of_instalments(
         periodic_rate: input.periodic_rate,
     };
     let (i, conversion, interval) = periodic_rate_bounded(&form, &mut ex)?;
-    ex.convention("rounding: none (the instalment is used as given)");
+    negative_rate_warning(&form, i, &mut ex);
+    // R40, R45: the declaration of the instalment, its places; the analytical scale uses
+    // 10000 instalments, the most allowed, so that e_A is known before the count.
+    let decided = decide_regime(
+        input.regime,
+        input.rounding.as_ref(),
+        Applies::Count,
+        (p, i, MAX_PERIODS),
+        &[("principal", p), ("instalment", a)],
+        &mut ex,
+    )?;
+    let (regime, grid) = (decided.regime, decided.grid);
+    ex.convention(format!(
+        "{ORDER_OF_COMPUTATION}, in the schedule this count belongs to \
+         (`loans.amortisation_schedule`)"
+    ));
+    ex.convention(format!(
+        "e_A = 10^-{places} / 2 = {e_a}, from the declared rounding: half a unit of the {places} \
+         decimal places of {source}, never from the digits of the instalment",
+        e_a = declared_uncertainty(grid.places)
+            .exact_text(INTERVAL_PLACES)
+            .ok_or(FairmarkError::Internal("loans: e_A as text"))?,
+        places = grid.places,
+        source = match regime {
+            Regime::Contractual => "`rounding`, rounded to nearest by its mode",
+            Regime::Analytical => "the analytical scale, rounded half_even",
+        }
+    ));
     ex.convention(
-        "number of instalments (maintainer decisions of 2026-12-28 and 2026-12-29): the \
-         instalment is the amount it states; every instalment within e_A of it, e_A one unit \
-         of its last nonzero decimal place (the units for a whole number: 20900 has e_A = 1), \
-         plus half a unit when its digits fill a decimal, since the reading may then have \
-         rounded it, and every rate the rate given allows, from u_lo to u_hi, repays the loan \
-         in a fractional number of \
-         instalments that lies between its values at the fast corner (A + e_A, u_lo) and the \
-         slow corner (A − e_A, u_hi); n_lo is the first k whose balance at the fast corner is \
-         at most zero and n_hi the last k whose balance at the slow corner is at least zero, \
-         each found on exact values with no tolerance; when n_lo = n_hi that number is the \
-         number of instalments and the final instalment carries the final adjustment, above or \
-         below the instalment; when n_hi < n_lo, and with warning FM-W022 when n_hi > n_lo or \
-         the slow corner does not repay the loan within the instalments allowed, the number of \
-         instalments is the first k whose amount owed does not exceed the instalment; the \
-         interval decides first, and more than 10000 instalments is FM-E001 only when it does \
-         not decide; e_A, u_lo and u_hi are written exactly in the formulas of their steps, and \
-         their values are rounded once",
+        "number of instalments (SPEC-0009 R45, decision D1): N0, the first k whose exact \
+         amount owed does not exceed the instalment, the smallest whole number not below the \
+         exact number of periods n*, whatever the interval; every instalment within e_A of the \
+         one given and every rate the rate given allows, from u_lo to u_hi, repays the loan in \
+         a fractional number of instalments between its values at the fast corner (A + e_A, \
+         u_lo) and the slow corner (A − e_A, u_hi); n_lo is the first k whose balance at the \
+         fast corner is at most zero and n_hi the last k whose balance at the slow corner is at \
+         least zero, each found on exact values with no tolerance; when n_lo = n_hi = N0 − 1 \
+         the notice FM-W025 gives the contractual reading, N0 − 1 instalments with the final \
+         adjustment; when the interval holds more than one whole number or its slow corner \
+         does not repay the loan within the instalments allowed, the warning FM-W022; e_A, u_lo \
+         and u_hi are written exactly in the formulas of their steps, and their values are \
+         rounded once",
     );
     ex.convention(num::formulas_convention(
         "the first amount owed b_1, held exactly in the recurrence, the balances at the corners \
@@ -1069,9 +1631,9 @@ pub fn number_of_instalments(
          above it repays the loan",
     );
     ex.convention(
-        "final instalment: the amount owed on its payment date, so that the outstanding balance \
-         is exactly zero; with the final adjustment it can be above the instalment, otherwise \
-         it is never above it",
+        "final instalment: the exact amount owed on its payment date, at most the instalment \
+         and above zero, rounded once to a decimal (not to the grid of the regime), so that the \
+         outstanding balance is exactly zero",
     );
     // A periodic rate whose base 1 + i exceeds the decimal range, at the rate field given
     // (SPEC-0015 decision D27); form (a) is refused by the conversion first (decision D19).
@@ -1243,7 +1805,7 @@ pub fn number_of_instalments(
     // (A + e_A, u_lo) and the slow corner (A − e_A, u_hi). n_lo, the first k whose balance at
     // the fast corner is at most zero, and n_hi, the last k whose balance at the slow corner
     // is at least zero, are the whole numbers at its ends.
-    let e_a = instalment_uncertainty(a);
+    let e_a = declared_uncertainty(grid.places);
     let at_text = |value: &Exact| {
         value
             .exact_text(INTERVAL_PLACES)
@@ -1258,18 +1820,16 @@ pub fn number_of_instalments(
     };
     let fast_a = at_places(Exact::of(a).add(&e_a), true)?;
     let slow_a = at_places(Exact::of(a).sub(&e_a), false)?;
-    let significant = a.normalize().scale();
     ex.step(
         "Uncertainty of the instalment, e_A",
         format!(
-            "one unit of the last nonzero decimal place of the instalment, the units for a whole \
-             number ({significant} decimal places, trailing zeros ignored){}: {}",
-            if fills_a_decimal(a) {
-                ", plus half a unit, since its digits fill a decimal and the reading may have \
-                 rounded it"
-            } else {
-                ""
+            "half a unit of the {} declared decimal places ({}): 10^-{} / 2 = {}",
+            grid.places,
+            match regime {
+                Regime::Contractual => "`rounding.decimal_places`",
+                Regime::Analytical => "the analytical scale",
             },
+            grid.places,
             at_text(&e_a)?
         ),
         shown_exact(&e_a)?,
@@ -1356,44 +1916,73 @@ pub fn number_of_instalments(
         (Some(lo), Some(hi)) if hi < lo => Decision::None,
         _ => Decision::Several,
     };
-    let count = match decision {
-        Decision::One(n) => n,
-        Decision::None | Decision::Several => plain,
+    // R45: the count is always N0; the interval decides only the notice and the warning.
+    let count = plain;
+    let contract = match decision {
+        Decision::One(n) if n + 1 == count => Some(n),
+        _ => None,
+    };
+    // The contractual reading, the exact amount owed at N0 − 1 rounded once (R45 item 1).
+    let contract_last = match contract {
+        Some(n) => Some(shown(&main.owed(p, n, false)).map_err(&beyond)?),
+        None => None,
     };
     if count > MAX_PERIODS {
-        return Err(too_many());
+        let reading = match (contract, contract_last) {
+            (Some(n), Some(last)) => format!(
+                "; with the final adjustment the contract has {n} instalments, the last of {}: \
+                 see loans.amortisation_schedule",
+                text(last)
+            ),
+            _ => String::new(),
+        };
+        return Err(FairmarkError::invalid(format!(
+            "with this `instalment` the loan needs more than the {MAX_PERIODS} instalments \
+             allowed (n* = {exact_text}){reading}: raise `instalment`"
+        ))
+        .at("/instalment", Reason::Range)
+        .fix("raise `instalment`"));
     }
-    let owed = shown(&main.owed(p, count, false)).map_err(&beyond)?;
+    let owed_exact = main.owed(p, count, false);
+    let owed = shown(&owed_exact).map_err(&beyond)?;
     let lo_text = n_lo.map_or("none".to_owned(), |n| n.to_string());
     let hi_text = n_hi.map_or("none".to_owned(), |n| n.to_string());
+    if let (Some(n), Some(last)) = (contract, contract_last) {
+        ex.warn(
+            WarningCode::LastInstalmentIsRoundingResidual,
+            Some("/instalment".to_owned()),
+            format!(
+                "Instalment {count}, the last, is only the residual of the declared rounding of \
+                 `instalment`: n_lo = n_hi = {n}; with the final adjustment the contract has {n} \
+                 instalments, the last of {last}; the number of instalments returned is the \
+                 mathematical one, {count}. See loans.amortisation_schedule for the plan of the \
+                 contract.",
+                last = text(last)
+            ),
+        );
+    }
     if matches!(decision, Decision::Several) {
         let condition = match &slow_reason {
             Some(reason) => format!("{reason}."),
             None => format!(
-                "The instalments within e_A of it, one unit of its last nonzero decimal place{} \
+                "The instalments within e_A of it, half a unit of its declared decimal places \
                  ({}), and the rates the rate given allows repay the loan in a fractional number \
                  of instalments whose interval holds more than one whole number: n_lo = \
                  {lo_text} and n_hi = {hi_text}.",
-                if fills_a_decimal(a) {
-                    " plus half a unit, since its digits fill a decimal"
-                } else {
-                    ""
-                },
                 at_text(&e_a)?
             ),
         };
         let reason = match &slow_reason {
-            Some(_) => "it cannot be decided by the interval of the inputs",
-            None => "the interval of the inputs holds more than one whole number",
+            Some(_) => "it cannot be decided by the interval of the declaration",
+            None => "the interval of the declaration holds more than one whole number",
         };
+        let guidance = undetermined_count_guidance(regime, places_of(a));
         ex.warn(
-            WarningCode::NumberOfInstalmentsDependsOnLastDigit,
+            WarningCode::CountNotDeterminedByDeclaration,
             Some("/instalment".to_owned()),
             format!(
-                "The number of instalments depends on the last digit of `instalment`: \
-                 {reason}. {condition} The result is the number of instalments of the \
-                 instalment as given, {plain}, with no final adjustment, and it stands for \
-                 that instalment only."
+                "The number of instalments, {count}, is the mathematical one, but the \
+                 declaration does not determine it: {reason}. {condition} {guidance}"
             ),
         );
     }
@@ -1417,36 +2006,25 @@ pub fn number_of_instalments(
                 )
             },
             decided = match decision {
-                Decision::One(n) => format!(
-                    "n_lo = n_hi = {n}: the interval holds one whole number, the number of \
-                     instalments, with the final adjustment"
-                ),
+                Decision::One(n) if contract.is_some() =>
+                    format!("n_lo = n_hi = {n} = N0 − 1: notice FM-W025, the contractual reading"),
+                Decision::One(n) => format!("n_lo = n_hi = {n} = N0: no diagnostic"),
                 Decision::None => format!(
-                    "n_hi = {hi_text} < n_lo = {lo_text}: the interval holds no whole number, \
-                     so the first k whose amount owed does not exceed the instalment"
+                    "n_hi = {hi_text} < n_lo = {lo_text}: the interval holds no whole number, no \
+                     diagnostic"
                 ),
                 Decision::Several => match &slow_reason {
-                    Some(reason) => format!(
-                        "n_lo = {lo_text}, n_hi = {hi_text}. {reason}: warning FM-W022, so the \
-                         first k whose amount owed does not exceed the instalment"
-                    ),
+                    Some(reason) =>
+                        format!("n_lo = {lo_text}, n_hi = {hi_text}. {reason}: warning FM-W022"),
                     None => format!(
                         "n_lo = {lo_text} < n_hi = {hi_text}: the interval holds more than one \
-                         whole number, warning FM-W022, so the first k whose amount owed does \
-                         not exceed the instalment"
+                         whole number, warning FM-W022"
                     ),
                 },
             }
         ),
         Decimal::from(count),
     );
-    if matches!(decision, Decision::One(_)) {
-        ex.step(
-            "Final adjustment (final instalment less the instalment)",
-            format!("b_{count} − {}", operand(a)),
-            shown(&main.owed(p, count, true)).map_err(&beyond)?,
-        );
-    }
     ex.step(
         "Final instalment (amount owed on its payment date)",
         format!(
@@ -1457,26 +2035,50 @@ pub fn number_of_instalments(
         ),
         owed,
     );
+    if owed.is_zero() {
+        // R54: the exact final instalment is above zero (r_(N0−1) > 0); shown 0 only below the
+        // precision of a decimal, and the count is not changed.
+        ex.step(
+            "Final instalment below the precision of a decimal",
+            format!(
+                "b_1 = {first_text}, b_k = (b_(k−1) − {a}) × (1 + {i}) for k = 2 to {count}: \
+                 b_{count}, exact, is above zero and below half a unit of the 28th decimal \
+                 place: shown 0",
+                a = operand(a),
+                i = operand(i)
+            ),
+            owed,
+        );
+        ex.convention(format!(
+            "final instalment below the precision of a decimal: the exact amount owed b_{count} \
+             is above zero and below half a unit of the 28th decimal place, so it is shown 0; \
+             the number of instalments, {count}, is not changed"
+        ));
+    }
     Ok((
         NumberOfInstalmentsOutput {
             periodic_rate: i,
             exact_number_of_periods: exact,
             number_of_instalments: count,
             final_instalment: owed,
+            regime,
+            scale: grid.places,
         },
         ex,
     ))
 }
 
-/// What the interval of the fractional number of instalments holds (SPEC-0009 R36 item 6).
+/// What the interval of the fractional number of instalments holds (SPEC-0009 R36 item 6). In
+/// version 5 it decides only the diagnostics; the count is always N0 (R45, decision D1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Decision {
-    /// One whole number, the number of instalments, with the final adjustment.
+    /// One whole number n: N0 is n with no diagnostic, or n + 1 with the notice FM-W025 (the
+    /// contractual reading of n instalments).
     One(u32),
-    /// No whole number: the first k whose amount owed does not exceed the instalment.
+    /// No whole number (n_hi below n_lo): no diagnostic.
     None,
     /// More than one whole number, or a slow corner that does not repay the loan within the
-    /// limit: the same k, with warning FM-W022.
+    /// limit: warning FM-W022 on the same N0.
     Several,
 }
 
@@ -1497,26 +2099,12 @@ fn shown(owed: &Owed) -> Result<Decimal> {
         ))
 }
 
-/// True when the digits of `a` fill a decimal: its last nonzero decimal place is the last one a
-/// decimal holds, so the reading may have rounded the value written (warning FM-W001).
-fn fills_a_decimal(a: Decimal) -> bool {
-    num::unit_in_the_last_place(a) == Decimal::new(1, a.normalize().scale())
-}
-
-/// e_A (maintainer decision of 2026-12-28; SPEC-0009 R36 item 7): one unit of the last
-/// nonzero decimal place of the instalment, the units for a whole number (1010 has e_A = 1,
-/// 131.570 has 0.01, as in practice), so that an instalment rounded in any way to that place
-/// (to nearest, down or up) is within e_A of the exact one; plus half a unit, 5 units of the
-/// next place, when its digits fill a decimal, since the reading may then have rounded the
-/// value written by up to half a unit of that place.
-fn instalment_uncertainty(a: Decimal) -> Exact {
-    let places = a.normalize().scale();
-    let unit = Exact::unit_of_place(places);
-    if fills_a_decimal(a) {
-        unit.add(&Exact::unit_of_place(places + 1).mul(&Exact::of(Decimal::from(5))))
-    } else {
-        unit
-    }
+/// e_A of version 5 (SPEC-0009 R45, decision C2): half a unit of the declared decimal places,
+/// 10^-places / 2, from the declaration of the regime (`rounding.decimal_places` or the
+/// analytical scale), never from the digits of the instalment. Both modes offered round to
+/// nearest, so the exact instalment is within half a unit.
+fn declared_uncertainty(places: u32) -> Exact {
+    Exact::unit_of_place(places + 1).mul(&Exact::of(Decimal::from(5)))
 }
 
 /// The smallest `k` from 1 to `limit` for which `repaid(k)` holds, `None` when there is none.
@@ -1753,7 +2341,8 @@ pub enum AmortisationType {
     French,
     /// Constant principal portion ("ammortamento all'italiana").
     FixedAmortisationSchedule,
-    /// Interest only; the full principal is repaid with the last instalment.
+    /// Interest only; the full principal is repaid at t = n: with the last instalment in arrears,
+    /// in the maturity row in advance.
     Bullet,
 }
 
@@ -1764,7 +2353,9 @@ impl AmortisationType {
             Self::FixedAmortisationSchedule => {
                 "fixed_amortisation_schedule (constant principal portion)"
             }
-            Self::Bullet => "bullet (interest only, principal repaid with the last instalment)",
+            Self::Bullet => {
+                "bullet (interest only, principal repaid at t = n: with the last instalment in arrears, in the maturity row in advance)"
+            }
         }
     }
 }
@@ -1772,6 +2363,11 @@ impl AmortisationType {
 /// Input of `loans.amortisation_schedule`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+// `regime` is required: optional only in Rust, so that its absence is reported with the other
+// input errors and a fix that names both regimes (R38).
+#[schemars(extend(
+    "required" = ["principal", "number_of_instalments", "timing", "amortisation_type", "regime"]
+))]
 pub struct AmortisationScheduleInput {
     /// Amount borrowed, in currency units, greater than zero.
     #[schemars(extend("x-fairmark-unit" = "amount"))]
@@ -1794,46 +2390,62 @@ pub struct AmortisationScheduleInput {
     pub periodic_rate: Option<Decimal>,
     /// Number of instalments over the full term, grace periods included, from 1 to 10000.
     pub number_of_instalments: u32,
-    /// `ordinary` (in arrears: instalment k at the end of period k, time k). Version 1 accepts
-    /// only `ordinary`; `due` is refused with `FM-E001`.
+    /// `ordinary` (in arrears: instalment k at the end of period k, time k) or `due` (in
+    /// advance: instalment k at the beginning of period k, time k − 1; the interest of a grace
+    /// period or of a `bullet` period is paid at its start, and a balloon amount or the
+    /// principal of `bullet` is repaid at time n in a maturity row).
     pub timing: AnnuityTiming,
     /// `french` (constant instalment), `fixed_amortisation_schedule` (constant principal
-    /// portion) or `bullet` (principal repaid with the last instalment).
+    /// portion) or `bullet` (principal repaid at t = n: with the last instalment in arrears, in
+    /// the maturity row in advance).
     pub amortisation_type: AmortisationType,
     /// Number of interest-only periods at the start, lower than `number_of_instalments`.
     /// Default: 0. Not accepted with `bullet`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub principal_grace_periods: Option<u32>,
-    /// Principal repaid with the last instalment on top of the amortised amount, in currency
-    /// units, at least 0 and lower than the principal. Default: 0. Not accepted with `bullet`.
+    /// Principal repaid at the end of the last period (time n) on top of the amortised amount,
+    /// in currency units, at least 0 and lower than the principal: with the last instalment in
+    /// arrears, in a maturity row one period after the last instalment in advance. Default: 0.
+    /// Not accepted with `bullet`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-fairmark-unit" = "amount"))]
     pub balloon_amount: Option<Decimal>,
-    /// Rounding of the amount the schedule type keeps constant: the instalment (`french`) or
-    /// the principal portion (`fixed_amortisation_schedule`); with `applies_to`
-    /// `every_amount`, also the interest portion of each period. Default: none (no rounding).
+    /// The currency unit of the contractual regime: its decimal places, its mode and what it
+    /// applies to (`constant_amount` or `every_amount`), all required under `regime`
+    /// `contractual`; refused under `analytical`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rounding: Option<ScheduleRounding>,
+    /// `contractual` (every amount, or only the constant amount, rounded to `rounding`) or
+    /// `analytical` (every amount rounded once, `half_even`, to one scale derived from the
+    /// principal, the rate and the number of instalments). Required, no default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Regime")]
+    pub regime: Option<Regime>,
 }
 
 /// One period of the schedule.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct ScheduleRow {
-    /// Period number (a count of payment periods), from 1 to n.
+    /// The number of the payment, from 1 to n, or n + 1 for the maturity row of a schedule in
+    /// advance with a balloon amount or of type `bullet`.
     pub period: u32,
-    /// Payment time of the instalment, in periods from the start (time k for period k).
+    /// Payment time, in periods from the start: k in arrears, k − 1 in advance, n for the
+    /// maturity row.
     pub time: u32,
     /// Amount paid, interest plus principal portion (balloon amount included in the last row),
     /// in currency units.
     pub instalment: Decimal,
-    /// Periodic rate × outstanding balance at the start of the period, in currency units;
-    /// rounded only with `rounding.applies_to` `every_amount`.
+    /// The interest the payment carries, in currency units: the periodic rate × the balance
+    /// outstanding since the payment before it; in advance, the interest of a grace or
+    /// `bullet` period is paid at its start, w × balance with w = i / (1 + i), and the first
+    /// amortising payment carries none. Rounded to the grid of the regime, except under
+    /// `constant_amount`.
     pub interest_portion: Decimal,
     /// Principal repaid in the period (balloon amount included in the last row), in currency
     /// units.
     pub principal_portion: Decimal,
     /// Balloon amount repaid with the instalment, in currency units; present in the last row
-    /// only.
+    /// only (the maturity row in advance, 0 for `bullet`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub balloon_amount: Option<Decimal>,
     /// Outstanding balance after the instalment, in currency units.
@@ -1860,9 +2472,18 @@ pub struct AmortisationScheduleOutput {
     pub rows: Vec<ScheduleRow>,
     /// Totals of instalments, interest and principal, in currency units.
     pub totals: ScheduleTotals,
-    /// Last instalment less the balloon amount less the regular instalment of the last period:
-    /// the correction that brings the outstanding balance exactly to zero, in currency units.
+    /// Last instalment less the balloon amount less the regular instalment of the last period
+    /// (the maturity row: its instalment less the balloon amount, or less the principal for
+    /// `bullet`): the correction that brings the outstanding balance exactly to zero, in
+    /// currency units.
     pub final_adjustment: Decimal,
+    /// The regime used, as given.
+    pub regime: Regime,
+    /// The number of decimal places of every amount of the result: the places of `rounding`
+    /// (`contractual` with `every_amount`) or the scale derived from the principal
+    /// (`analytical`); null under `constant_amount`, where the interest portions are not
+    /// rounded and no common scale exists.
+    pub scale: Option<u32>,
 }
 
 /// The amount the schedule keeps constant: the instalment, the principal portion or nothing.
@@ -1877,24 +2498,43 @@ enum Regular {
 fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> {
     // Every input error is reported (ADR 0014 G5), in the order of the checks.
     let mut found = Found::new();
-    if input.timing == AnnuityTiming::Due {
-        found.push(
-            FairmarkError::invalid(
-                "`timing` must be `ordinary`: loans.amortisation_schedule supports payments in \
-                 arrears only (got `due`)"
-                    .to_owned(),
-            )
-            .at("/timing", Reason::Enum)
-            .expected(["ordinary"]),
-        );
-    }
     let principal_valid = found.check(check_principal(input.principal));
     let instalments_valid = found.check(check_periods(
         input.number_of_instalments,
         "/number_of_instalments",
     ));
-    if let Some(r) = &input.rounding {
-        found.check(r.places_and_mode().validate());
+    check_regime(input.regime, input.rounding.is_some(), &mut found);
+    if let Some(r) = input
+        .rounding
+        .as_ref()
+        .filter(|_| input.regime != Some(Regime::Analytical))
+    {
+        // Checked unless the regime refuses the rounding.
+        found.check(
+            r.places_and_mode()
+                .validate()
+                .map_err(|e| e.reads([REGIME])),
+        );
+        if r.applies_to.is_none() {
+            found.push(
+                FairmarkError::invalid(
+                    "`rounding.applies_to` is required under `regime` `contractual`: \
+                     `constant_amount` rounds only the instalment (french) or the principal \
+                     portion (fixed_amortisation_schedule) and leaves the interest portions \
+                     unrounded, so the schedule closes within 10^-26 of the principal; \
+                     `every_amount` also rounds the interest of each period once and closes at \
+                     exactly zero; there is no default"
+                        .to_owned(),
+                )
+                .at(APPLIES_TO, Reason::Missing)
+                .reads([REGIME])
+                .expected(["constant_amount", "every_amount"])
+                .fix(
+                    "give `rounding.applies_to`: `constant_amount` (only the constant amount \
+                     rounded) or `every_amount` (every amount rounded, exact identities)",
+                ),
+            );
+        }
         // R26 reads the number of places, not the mode: a missing mode does not hide it.
         if r.every_amount() && r.decimal_places <= MAX_DECIMAL_PLACES {
             for (pointer, amount) in [
@@ -1963,10 +2603,15 @@ fn check_amortisation_schedule(input: &AmortisationScheduleInput) -> Result<()> 
     if principal_valid && kind != AmortisationType::Bullet {
         let mut scratch = Explain::new("");
         found.check(
-            balloon(input.principal, input.balloon_amount, &mut scratch)
-                .map(|_| ())
-                // Checked when the amortisation type accepts a balloon.
-                .map_err(|e| e.reads(["/amortisation_type"])),
+            balloon(
+                input.principal,
+                input.balloon_amount,
+                input.timing,
+                &mut scratch,
+            )
+            .map(|_| ())
+            // Checked when the amortisation type accepts a balloon.
+            .map_err(|e| e.reads(["/amortisation_type"])),
         );
     }
     found.finish()
@@ -1990,7 +2635,7 @@ fn check_places(pointer: &'static str, amount: Decimal, places: u32) -> Result<(
     ))
     .at(pointer, Reason::Range)
     .between([pointer, "/rounding/decimal_places"])
-    .reads([APPLIES_TO])
+    .reads([APPLIES_TO, REGIME])
     .fix(format!(
         "give `{}` to {places} decimal places, or raise `rounding.decimal_places` (up to \
          {MAX_DECIMAL_PLACES})",
@@ -2001,30 +2646,34 @@ fn check_places(pointer: &'static str, amount: Decimal, places: u32) -> Result<(
 pub fn amortisation_schedule(
     input: &AmortisationScheduleInput,
 ) -> Result<(AmortisationScheduleOutput, Explain)> {
-    let applies_to_default = input.rounding.is_some_and(|r| r.applies_to.is_none());
-    amortisation_schedule_with(input, applies_to_default)
-}
-
-/// [`amortisation_schedule`], told whether `rounding.applies_to` was filled in with its default
-/// (R23, R29: the convention says "default" or "given").
-fn amortisation_schedule_with(
-    input: &AmortisationScheduleInput,
-    applies_to_default: bool,
-) -> Result<(AmortisationScheduleOutput, Explain)> {
-    schedule(input, applies_to_default).map_err(|e| {
+    // The fix of R40 when places of an input raised the analytical scale, from the scale the
+    // schedule derived (never derived again).
+    let mut raised = None;
+    schedule(input, &mut raised).map_err(|e| {
+        // In the analytical regime there is no `rounding` to name: an amount its scale cannot
+        // hold is the report of an amount beyond the decimal range (R40, R42).
+        let analytical = input.regime == Some(Regime::Analytical);
+        let e = match e.kind() {
+            FairmarkError::Overflow(what) if analytical && *what == NOT_HELD => {
+                FairmarkError::Overflow("an amount of the schedule at its analytical scale")
+            }
+            _ => e,
+        };
         if !matches!(e, FairmarkError::Overflow(_)) {
             return e;
         }
         // A value beyond the decimal range (SPEC-0015 decision D27) names the principal
-        // first, or the rounding when the same schedule without rounding fits: a rounded
-        // regular amount moves the balance by its rounding error, compounded every period.
-        let rounding_causes_it = input.rounding.is_some()
+        // first, or the rounding when the same schedule in the analytical regime fits: a
+        // rounded regular amount moves the balance by its rounding error, compounded every
+        // period.
+        let rounding_causes_it = input.regime == Some(Regime::Contractual)
             && schedule(
                 &AmortisationScheduleInput {
                     rounding: None,
+                    regime: Some(Regime::Analytical),
                     ..input.clone()
                 },
-                false,
+                &mut None,
             )
             .is_ok();
         let first = if rounding_causes_it {
@@ -2041,31 +2690,47 @@ fn amortisation_schedule_with(
         let balloon =
             input.balloon_amount.is_some() && input.amortisation_type != AmortisationType::Bullet;
         let fields = amount_fields(&form, first, balloon);
-        error::beyond_range(fields[0], &fields[1..])
+        let report = error::beyond_range(fields[0], &fields[1..]);
+        match raised.take() {
+            Some(fix) => report.fix(fix),
+            None => report,
+        }
     })
 }
 
-/// [`amortisation_schedule`] before an amount beyond the decimal range is located.
+/// [`amortisation_schedule`] before an amount beyond the decimal range is located; `raised`
+/// receives the fix of R40 when places of an input raised the analytical scale.
 fn schedule(
     input: &AmortisationScheduleInput,
-    applies_to_default: bool,
+    raised: &mut Option<String>,
 ) -> Result<(AmortisationScheduleOutput, Explain)> {
     check_amortisation_schedule(input)?;
     let kind = input.amortisation_type;
     let (p, n) = (input.principal, input.number_of_instalments);
     let g = input.principal_grace_periods.unwrap_or_default();
-    let every = input.rounding.filter(ScheduleRounding::every_amount);
-    let mut ex = Explain::new(if every.is_some() {
-        "interest_k = round(i × opening balance_k), rounded once from the exact product; \
-         principal_k = instalment − interest_k (french), (P − B) / (n − g) rounded \
-         (fixed_amortisation_schedule), 0 before the last period (bullet) and in the grace \
-         periods; closing balance_k = P − (principal_1 + … + principal_k), exact and rounded \
-         once; last principal = opening balance (balloon included)"
+    let due = input.timing == AnnuityTiming::Due;
+    let regime = input
+        .regime
+        .ok_or(FairmarkError::Internal("loans: the regime was not checked"))?;
+    // Every amount on one grid (the analytical regime, or `every_amount`), or only the constant
+    // amount rounded (`constant_amount`).
+    let every = match regime {
+        Regime::Analytical => true,
+        Regime::Contractual => input.rounding.is_some_and(|r| r.every_amount()),
+    };
+    let mut ex = Explain::new(if every {
+        "interest_k = round(i × opening balance_k) (in advance, round(w × balance) at the start \
+         of an interest-only period, w = i / (1 + i)), rounded once from the exact product; \
+         principal_k = instalment − interest_k (french), the constant principal portion \
+         (fixed_amortisation_schedule), 0 in the interest-only periods; closing balance_k = \
+         opening balance_k − principal_k, exact; the last principal portion repays the opening \
+         balance"
     } else {
-        "interest_k = i × opening balance_k; principal_k = instalment − interest_k (french), \
-         (P − B) / (n − g) (fixed_amortisation_schedule), 0 before the last period (bullet) \
-         and in the grace periods; closing balance_k = P − (principal_1 + … + principal_k), \
-         exact and rounded once; last principal = opening balance (balloon included)"
+        "interest_k = i × opening balance_k (in advance, w × balance at the start of an \
+         interest-only period, w = i / (1 + i)); principal_k = instalment − interest_k (french), \
+         the constant principal portion (fixed_amortisation_schedule), 0 in the interest-only \
+         periods; closing balance_k = P − (principal_1 + … + principal_k), exact and rounded \
+         once; the last principal portion repays the opening balance"
     });
     ex.convention(timing_convention(input.timing));
     ex.convention(format!("amortisation type: {}", kind.describe()));
@@ -2076,6 +2741,7 @@ fn schedule(
         periodic_rate: input.periodic_rate,
     };
     let (i, conversion) = periodic_rate(&form, &mut ex)?;
+    negative_rate_warning(&form, i, &mut ex);
     // As in `instalment`: a french schedule computes its regular instalment with the level
     // annuity factor of [`level_instalment`].
     if kind == AmortisationType::French {
@@ -2086,7 +2752,7 @@ fn schedule(
     let b = if kind == AmortisationType::Bullet {
         Decimal::ZERO
     } else {
-        balloon(p, input.balloon_amount, &mut ex)?
+        balloon(p, input.balloon_amount, input.timing, &mut ex)?
     };
     if kind != AmortisationType::Bullet {
         ex.convention(match input.principal_grace_periods {
@@ -2094,46 +2760,84 @@ fn schedule(
             None => "principal grace periods: 0 (default)".to_owned(),
         });
     }
-    let interest = match every {
-        Some(r) => {
-            let rounding = r.places_and_mode();
-            let rate = ExactRate::of(&form, i);
-            ex.convention(every_amount_convention(&rounding, kind));
-            // F7: the amounts used, as read (after a rounding on reading, warning FM-W001).
-            ex.convention(format!(
-                "principal used: {p}, as read; with every_amount it has at most {d} decimal \
-                 places",
-                p = text(p),
-                d = r.decimal_places
-            ));
-            ex.convention(format!(
-                "interest of a period = periodic rate × opening balance (compound interest \
-                 regime), rounded once to {} from the exact product of the opening balance and \
-                 {}, with no intermediate rounding",
-                rounding.describe(),
-                rate.evaluation
-            ));
-            InterestRule::EveryAmount { rounding, rate }
-        }
-        None => {
-            ex.convention(constant_amount_convention(
-                input.rounding.as_ref(),
-                kind,
-                applies_to_default,
-            ));
-            ex.convention(
-                "interest of a period = periodic rate × opening balance (compound interest \
-                 regime); interest portions are not rounded",
-            );
-            InterestRule::Unrounded
-        }
+    let rate = ExactRate::of(&form, i);
+    let decided = decide_regime(
+        Some(regime),
+        input.rounding.map(|r| r.places_and_mode()).as_ref(),
+        if every {
+            Applies::EveryAmount
+        } else {
+            Applies::ConstantAmount
+        },
+        (p, i, n),
+        &[("principal", p), ("balloon_amount", b)],
+        &mut ex,
+    )?;
+    let (grid, scale) = (decided.grid, decided.scale);
+    *raised = decided.raised_fix();
+    ex.convention(ORDER_OF_COMPUTATION);
+    let interest = if every {
+        let rule = match regime {
+            Regime::Contractual => every_amount_convention(grid, kind),
+            Regime::Analytical => format!(
+                "rounding: the scale of the analytical regime, {}, applied to every amount: the \
+                 constant amount and the interest portion of each period; the last instalment \
+                 absorbs the residual",
+                grid.describe()
+            ),
+        };
+        ex.convention(rule);
+        // F7: the amounts used, as read (after a rounding on reading, warning FM-W001).
+        ex.convention(format!(
+            "principal used: {p}, as read; it has at most {d} decimal places",
+            p = text(p),
+            d = grid.places
+        ));
+        ex.convention(format!(
+            "interest of a period = periodic rate × opening balance (compound interest regime), \
+             rounded once to {} from the exact product of the opening balance and {}, with no \
+             intermediate rounding",
+            grid.describe(),
+            rate.evaluation
+        ));
+        InterestRule::EveryAmount { grid, rate }
+    } else {
+        ex.convention(constant_amount_convention(grid, kind));
+        ex.convention(
+            "interest of a period = periodic rate × opening balance (compound interest regime); \
+             interest portions are not rounded",
+        );
+        InterestRule::Unrounded
     };
-    ex.convention(
+    // The schedule repays at t = n what is left after the last instalment in advance: a
+    // balloon amount, or the principal of `bullet` (R47 item 3).
+    let maturity = due && (kind == AmortisationType::Bullet || !b.is_zero());
+    if due {
+        ex.convention(
+            "interest in advance (a Fairmark convention, derived from the financial \
+             equivalence: the present value at the contract rate of the payments equals the \
+             principal): in a principal grace period and in every period of bullet the interest \
+             of the period is paid at its start, w × balance with w = i / (1 + i), the discount \
+             rate of the period; an amortising payment carries the interest accrued since the \
+             payment before it, so the first one carries none; what is left after the last \
+             instalment, at time n − 1, is repaid at t = n in a maturity row with the interest \
+             of period n (a balloon amount B: principal B v and interest i × B v in the exact \
+             plan). Other readings: the German amortisation, with interest in advance in every \
+             row (Palestini, sections 4.3 and 4.5.1), and the balloon one period after the last \
+             rent in leasing (Pratelli, lecture 12)",
+        );
+    }
+    ex.convention(if maturity {
+        "final adjustment: the last row is the maturity row at t = n, whose principal portion \
+         equals the balance after the last instalment, so that the final outstanding balance is \
+         exactly zero; final_adjustment = its instalment − the balloon amount (bullet: − the \
+         principal)"
+    } else {
         "final adjustment: the last principal portion equals the opening balance of the \
          last period (balloon amount included), so that the final outstanding balance is \
          exactly zero; final_adjustment = last instalment − balloon amount − regular instalment \
-         of the last period",
-    );
+         of the last period"
+    });
     ex.convention(num::totals_convention(
         "the final adjustment, the total instalments, the total interest and the total \
          principal",
@@ -2141,30 +2845,49 @@ fn schedule(
     ex.convention(num::formulas_convention(
         "each closing balance, the principal less the principal portions so far",
     ));
-    let rounding = input.rounding.map(|r| r.places_and_mode());
     let amortising = n - g;
     let regular = match kind {
         AmortisationType::French => {
-            let a = level_instalment(p, b, i, amortising, AnnuityTiming::Ordinary, &form, &mut ex)?;
+            let a = level_instalment(p, b, i, amortising, input.timing, &form, &mut ex)?;
             Regular::Instalment(
-                round_regular(&a, rounding.as_ref(), "instalment", &mut ex)
-                    .map_err(|e| held_exactly(e, every.is_some()))?,
+                round_regular(&a, grid, "instalment", &mut ex)
+                    .map_err(|e| held_exactly(e, every))?,
             )
         }
         AmortisationType::FixedAmortisationSchedule => {
-            let formula = format!("({p} − {b}) / ({n} − {g})", p = text(p), b = operand(b));
-            let c = Quotient::of(
-                Amount::Ratio {
-                    p,
-                    b,
-                    n: amortising,
-                },
-                formula,
-            )?;
+            let c = if due && !b.is_zero() {
+                // (P − B v) / (n − g): the balance after the last instalment, at time n − 1, is
+                // B v, the value one period earlier of the balloon amount paid at t = n (R46).
+                let formula = format!(
+                    "({p} − {b} / (1 + {i})) / ({n} − {g})",
+                    p = text(p),
+                    b = operand(b),
+                    i = operand(i)
+                );
+                Quotient::of(
+                    Amount::RatioAdvance {
+                        p,
+                        b,
+                        i,
+                        n: amortising,
+                    },
+                    formula,
+                )?
+            } else {
+                let formula = format!("({p} − {b}) / ({n} − {g})", p = text(p), b = operand(b));
+                Quotient::of(
+                    Amount::Ratio {
+                        p,
+                        b,
+                        n: amortising,
+                    },
+                    formula,
+                )?
+            };
             ex.step("Principal portion", c.formula.clone(), c.value);
             Regular::PrincipalPortion(
-                round_regular(&c, rounding.as_ref(), "principal portion", &mut ex)
-                    .map_err(|e| held_exactly(e, every.is_some()))?,
+                round_regular(&c, grid, "principal portion", &mut ex)
+                    .map_err(|e| held_exactly(e, every))?,
             )
         }
         AmortisationType::Bullet => Regular::InterestOnly,
@@ -2175,13 +2898,13 @@ fn schedule(
         match regular {
             Regular::Instalment(a) => format!(
                 "{interest_k}; principal_k = {a} − interest_k (0 in the grace periods); closing \
-                 balance_k = P − (principal_1 + … + principal_k), exact and rounded once",
+                 balance_k = P − (principal_1 + … + principal_k)",
                 a = text(a)
             ),
             Regular::PrincipalPortion(c) => format!(
                 "{interest_k}; principal_k = {c} (0 in the grace periods); instalment_k = \
                  principal_k + interest_k; closing balance_k = P − (principal_1 + … + \
-                 principal_k), exact and rounded once",
+                 principal_k)",
                 c = text(c)
             ),
             Regular::InterestOnly => format!(
@@ -2191,16 +2914,20 @@ fn schedule(
         i,
     );
 
-    let rounded = rounding.is_some();
-    // Under `every_amount` every amount is a whole multiple of 10^-d (R26): added and subtracted
-    // in integer units, and refused when a decimal cannot hold it exactly.
-    let amounts = match every {
-        Some(r) => Amounts::Exact {
-            places: r.decimal_places,
-        },
-        None => Amounts::Decimal,
+    // Every amount on the grid is a whole multiple of 10^-places (R26, R42): added and
+    // subtracted in integer units, and refused when a decimal cannot hold it exactly.
+    let amounts = if every {
+        Amounts::Exact {
+            places: grid.places,
+        }
+    } else {
+        Amounts::Decimal
     };
-    let mut rows = Vec::with_capacity(n as usize);
+    let refusal = Refusal {
+        regime,
+        grid_places: grid.places,
+    };
+    let mut rows = Vec::with_capacity(n as usize + 1);
     let mut balance = p;
     // What is still owed after each period, P − Σ principal portions so far, held exactly
     // (SPEC-0009 R35): each closing balance is rounded once from it, never from the balance
@@ -2208,126 +2935,97 @@ fn schedule(
     let mut owed = wide::RunningSum::new();
     owed.add(p);
     let mut final_adjustment = Decimal::ZERO;
-    // Σ of the opening balances, for the net rounding of interest (R29).
+    // Σ of the opening balances of the rows charged at i, and of those charged at w in
+    // advance, for the net rounding of interest (R29).
     let mut openings = interest.openings();
+    let mut advance_openings = interest.openings();
+    let mut zero_principal: Vec<u32> = Vec::new();
+    let mut zero_payments: Vec<u32> = Vec::new();
     for k in 1..=n {
         let opening = balance;
-        openings.add(opening)?;
-        let interest_amount = interest.of(i, opening)?;
-        let in_grace = k <= g;
-        let row = if k == n {
-            let principal = opening;
-            let instalment = amounts.add(interest_amount, principal)?;
-            let (adjustment, formula) = match regular {
-                Regular::Instalment(a) => (
-                    amounts.total([instalment, -b, -a])?,
-                    format!(
-                        "{instalment} − {b} − {a}",
-                        instalment = text(instalment),
-                        b = operand(b),
-                        a = operand(a)
-                    ),
-                ),
-                // The definition of `final_adjustment`: the last instalment less the balloon
-                // amount less the regular instalment of the period, its interest plus the
-                // constant principal portion; one exact sum rounded once (auditor D3 of the
-                // review of c7a10ca: it was computed from the principal portion, which differs
-                // when the last instalment is rounded).
-                Regular::PrincipalPortion(c) => (
-                    amounts.total([instalment, -b, -interest_amount, -c])?,
-                    format!(
-                        "{instalment} − {b} − ({interest} + {c}), the last instalment less the \
-                         balloon amount less the regular instalment of the period",
-                        instalment = text(instalment),
-                        b = operand(b),
-                        interest = text(interest_amount),
-                        c = operand(c)
-                    ),
-                ),
-                Regular::InterestOnly => (
-                    amounts.sub(principal, p)?,
-                    format!(
-                        "{principal} − {p}, the principal repaid as scheduled",
-                        principal = text(principal),
-                        p = operand(p)
-                    ),
-                ),
-            };
-            if rounded && (principal < Decimal::ZERO || instalment < Decimal::ZERO) {
-                return Err(FairmarkError::RoundingTooCoarse(format!(
-                    "with `rounding` the last principal portion ({principal}) or instalment \
-                     ({instalment}) would be negative: raise `rounding.decimal_places` (up to \
-                     {MAX_DECIMAL_PLACES}) or omit `rounding`",
-                    principal = text(principal),
-                    instalment = text(instalment)
-                )));
+        let interest_only = k <= g || kind == AmortisationType::Bullet;
+        // The interest a row carries: in arrears i × opening; in advance, w × opening at the
+        // start of an interest-only period, none on the first amortising row, i × opening on
+        // the others (R46, R47).
+        let accrual = if !due {
+            Accrual::Arrears
+        } else if interest_only {
+            Accrual::Advance
+        } else if k == g + 1 {
+            Accrual::None(if g > 0 {
+                "interest of the previous period paid in advance"
+            } else {
+                "no interest before the first instalment"
+            })
+        } else {
+            Accrual::Arrears
+        };
+        let interest_amount = match accrual {
+            Accrual::Arrears => {
+                openings.add(opening)?;
+                interest.of(i, opening)?
             }
-            ex.step(
-                format!("Period {k}: opening balance (balloon amount included)"),
-                if k == 1 {
-                    "the principal".to_owned()
-                } else {
-                    format!("closing balance of period {}", k - 1)
+            Accrual::Advance => {
+                advance_openings.add(opening)?;
+                interest.in_advance(i, opening)?
+            }
+            Accrual::None(_) => Decimal::ZERO,
+        };
+        let closes = k == n && !maturity;
+        let row = if closes {
+            let row = closing_row(
+                ClosingInput {
+                    k,
+                    time: if due { k - 1 } else { k },
+                    opening,
+                    interest: interest_amount,
+                    regular,
+                    b,
+                    p,
+                    first_shown: k == 1 || k == g + 1,
+                    accrual,
+                    refusal,
                 },
-                opening,
-            );
-            // The last period is also the first one shown (one period, or one period after the
-            // grace period): its interest before rounding is shown, as in R29.
-            let first_shown = k == 1 || k == g + 1;
-            interest.steps(&mut ex, k, i, opening, interest_amount, first_shown)?;
-            ex.step(
-                format!("Period {k}: principal portion (the opening balance)"),
-                format!("{opening}", opening = text(opening)),
-                principal,
-            );
-            ex.step(
-                format!("Period {k}: last instalment"),
-                format!(
-                    "{interest} + {principal}",
-                    interest = text(interest_amount),
-                    principal = operand(principal)
-                ),
-                instalment,
-            );
-            ex.step("Final adjustment", formula, adjustment);
-            final_adjustment = adjustment;
-            ScheduleRow {
-                period: k,
-                time: k,
-                instalment,
-                interest_portion: interest_amount,
-                principal_portion: principal,
-                balloon_amount: Some(b),
-                outstanding_balance: amounts.sub(opening, principal)?,
-            }
+                amounts,
+                &interest,
+                i,
+                &mut ex,
+            )?;
+            final_adjustment = row.1;
+            row.0
         } else {
             let (principal, instalment) = match regular {
-                _ if in_grace => (Decimal::ZERO, interest_amount),
+                _ if interest_only => (Decimal::ZERO, interest_amount),
                 Regular::InterestOnly => (Decimal::ZERO, interest_amount),
                 Regular::Instalment(a) => (amounts.sub(a, interest_amount)?, a),
                 Regular::PrincipalPortion(c) => (c, amounts.add(c, interest_amount)?),
             };
-            // R32: after the grace period and before the last period, a rounded regular amount
-            // repays principal in every period; bullet repays none before the last by design.
-            if rounded && !in_grace && principal <= Decimal::ZERO {
-                if let Some(e) = no_principal_repaid(regular, (k, n), interest_amount, principal) {
+            // R32 (contractual: zero or below refused) and R41 (analytical: below zero
+            // refused, zero returned and named): every amortising row that does not close.
+            if !interest_only && principal <= Decimal::ZERO {
+                if principal.is_zero() && regime == Regime::Analytical {
+                    zero_principal.push(k);
+                } else if let Some(e) =
+                    no_principal_repaid(regular, (k, n), interest_amount, principal, refusal)
+                {
                     return Err(e);
                 }
             }
             let (closing, below_zero) = amounts.closing(&mut owed, opening, principal)?;
-            if rounded && below_zero {
+            if below_zero {
                 // The amounts have at most 28 decimal places, so a balance below zero never
                 // rounds to 0: the amount shown is negative.
-                return Err(FairmarkError::RoundingTooCoarse(format!(
-                    "with `rounding` the outstanding balance would become negative ({closing}) in \
-                     period {k} of {n}: raise `rounding.decimal_places` (up to \
-                     {MAX_DECIMAL_PLACES}) or omit `rounding`",
+                return Err(refusal.too_coarse(format!(
+                    "the outstanding balance would become negative ({closing}) in period {k} of \
+                     {n}",
                     closing = text(closing)
                 )));
             }
+            if instalment.is_zero() {
+                zero_payments.push(k);
+            }
             // The first period, and the first amortising period after a grace period, with the
-            // numbers substituted (R22); the rows carry every other period.
-            // A bullet schedule has no grace period (g = 0), so k = g + 1 is then period 1.
+            // numbers substituted (R22, R53); the rows carry every other period.
             if k == 1 || k == g + 1 {
                 let period = Period {
                     k,
@@ -2337,11 +3035,19 @@ fn schedule(
                     instalment,
                     closing,
                 };
-                first_period_steps(&mut ex, &interest, i, &period, regular, in_grace)?;
+                first_period_steps(
+                    &mut ex,
+                    &interest,
+                    i,
+                    &period,
+                    regular,
+                    interest_only,
+                    accrual,
+                )?;
             }
             ScheduleRow {
                 period: k,
-                time: k,
+                time: if due { k - 1 } else { k },
                 instalment,
                 interest_portion: interest_amount,
                 principal_portion: principal,
@@ -2351,6 +3057,75 @@ fn schedule(
         };
         balance = row.outstanding_balance;
         rows.push(row);
+    }
+    if maturity {
+        // R47 item 3: the maturity row at t = n repays what is left after the last instalment,
+        // with the interest of period n in arrears (none for bullet, paid in advance).
+        let opening = balance;
+        let interest_amount = if kind == AmortisationType::Bullet {
+            Decimal::ZERO
+        } else {
+            openings.add(opening)?;
+            interest.of(i, opening)?
+        };
+        let instalment = amounts.add(interest_amount, opening)?;
+        let owed_back = if kind == AmortisationType::Bullet {
+            p
+        } else {
+            b
+        };
+        if opening < Decimal::ZERO || instalment <= Decimal::ZERO {
+            return Err(refusal.too_coarse(format!(
+                "the maturity row would repay {opening} with a payment of {instalment}",
+                opening = text(opening),
+                instalment = text(instalment)
+            )));
+        }
+        let adjustment = amounts.sub(instalment, owed_back)?;
+        ex.step(
+            format!("Maturity row {}: payment at t = {n}", n + 1),
+            format!(
+                "principal {opening} (the balance after the last instalment) + interest \
+                 {interest} ({what}) = {instalment}; final adjustment {instalment} − {owed}",
+                opening = text(opening),
+                interest = text(interest_amount),
+                what = if kind == AmortisationType::Bullet {
+                    "none: the interest of period n was paid in advance".to_owned()
+                } else {
+                    format!("{} × {}", interest.rate_text(i), text(opening))
+                },
+                instalment = text(instalment),
+                owed = operand(owed_back)
+            ),
+            instalment,
+        );
+        final_adjustment = adjustment;
+        rows.push(ScheduleRow {
+            period: n + 1,
+            time: n,
+            instalment,
+            interest_portion: interest_amount,
+            principal_portion: opening,
+            balloon_amount: Some(b),
+            outstanding_balance: Decimal::ZERO,
+        });
+    }
+    if let (Some(first), true) = (zero_principal.first(), regime == Regime::Analytical) {
+        ex.convention(format!(
+            "principal portions of zero: {count} periods before the last, the first period \
+             {first}, repay no principal, since the exact value of their principal portion is \
+             below one unit of the scale (10^-{s}); the schedule is returned and the last \
+             instalment repays the balance",
+            count = zero_principal.len(),
+            s = grid.places
+        ));
+    }
+    if let Some(first) = zero_payments.first() {
+        ex.convention(format!(
+            "rows with a payment of 0: {count} rows, the first period {first}, kept: the grace \
+             periods at a periodic rate of zero, whose interest is 0",
+            count = zero_payments.len()
+        ));
     }
     let totals = ScheduleTotals {
         instalments: amounts.total(rows.iter().map(|r| r.instalment))?,
@@ -2372,8 +3147,19 @@ fn schedule(
         "Σ principal portions of the rows",
         totals.principal,
     );
+    let residual = amounts.sub(totals.principal, p)?;
+    ex.convention(format!(
+        "the residual of the closing, the sum of the principal portions less the principal, is \
+         {}{}",
+        text(residual),
+        if every {
+            ""
+        } else {
+            " (constant_amount: the identities hold within 10^-26 of the principal)"
+        }
+    ));
     if let InterestRule::EveryAmount { rate, .. } = &interest {
-        let (formula, net) = openings.net_rounding(rate, totals.interest)?;
+        let (formula, net) = openings.net_rounding(&advance_openings, rate, totals.interest)?;
         ex.step("Net rounding of interest", formula, net);
     }
     Ok((
@@ -2382,9 +3168,172 @@ fn schedule(
             rows,
             totals,
             final_adjustment,
+            regime,
+            scale,
         },
         ex,
     ))
+}
+
+/// How the interest of a row accrues (SPEC-0009 R46, R47).
+#[derive(Debug, Clone, Copy)]
+enum Accrual {
+    /// The periodic rate × the opening balance, the interest since the payment before.
+    Arrears,
+    /// In advance, at the start of an interest-only period: w × the balance, w = i / (1 + i).
+    Advance,
+    /// None: the first amortising row in advance, with the reason its step states.
+    None(&'static str),
+}
+
+/// The numbers of the row that closes a schedule.
+struct ClosingInput {
+    k: u32,
+    time: u32,
+    opening: Decimal,
+    interest: Decimal,
+    regular: Regular,
+    b: Decimal,
+    p: Decimal,
+    first_shown: bool,
+    accrual: Accrual,
+    refusal: Refusal,
+}
+
+/// The last row (R20, R25): its principal portion is the opening balance, with its steps; returns
+/// the row and the final adjustment.
+fn closing_row(
+    row: ClosingInput,
+    amounts: Amounts,
+    interest: &InterestRule,
+    i: Decimal,
+    ex: &mut Explain,
+) -> Result<(ScheduleRow, Decimal)> {
+    let ClosingInput {
+        k,
+        time,
+        opening,
+        interest: interest_amount,
+        regular,
+        b,
+        p,
+        first_shown,
+        accrual,
+        refusal,
+    } = row;
+    let principal = opening;
+    let instalment = amounts.add(interest_amount, principal)?;
+    let (adjustment, formula) = match regular {
+        Regular::Instalment(a) => (
+            amounts.total([instalment, -b, -a])?,
+            format!(
+                "{instalment} − {b} − {a}",
+                instalment = text(instalment),
+                b = operand(b),
+                a = operand(a)
+            ),
+        ),
+        // The definition of `final_adjustment`: the last instalment less the balloon amount
+        // less the regular instalment of the period, its interest plus the constant principal
+        // portion; one exact sum rounded once (auditor D3 of the review of c7a10ca: it was
+        // computed from the principal portion, which differs when the last instalment is
+        // rounded).
+        Regular::PrincipalPortion(c) => (
+            amounts.total([instalment, -b, -interest_amount, -c])?,
+            format!(
+                "{instalment} − {b} − ({interest} + {c}), the last instalment less the balloon \
+                 amount less the regular instalment of the period",
+                instalment = text(instalment),
+                b = operand(b),
+                interest = text(interest_amount),
+                c = operand(c)
+            ),
+        ),
+        Regular::InterestOnly => (
+            amounts.sub(principal, p)?,
+            format!(
+                "{principal} − {p}, the principal repaid as scheduled",
+                principal = text(principal),
+                p = operand(p)
+            ),
+        ),
+    };
+    // R21 and R54: a last principal portion or instalment below zero, or a last instalment of
+    // zero, is a rounding too coarse for the loan.
+    if principal < Decimal::ZERO || instalment <= Decimal::ZERO {
+        return Err(refusal.too_coarse(format!(
+            "the last principal portion ({principal}) or instalment ({instalment}) would be \
+             zero or negative",
+            principal = text(principal),
+            instalment = text(instalment)
+        )));
+    }
+    ex.step(
+        format!("Period {k}: opening balance (balloon amount included)"),
+        if k == 1 {
+            "the principal".to_owned()
+        } else {
+            format!("closing balance of period {}", k - 1)
+        },
+        opening,
+    );
+    // The last period is also the first one shown (one period, or one period after the grace
+    // period): its interest before rounding is shown, as in R29.
+    interest.steps(ex, k, i, opening, interest_amount, first_shown, accrual)?;
+    ex.step(
+        format!("Period {k}: principal portion (the opening balance)"),
+        format!("{opening}", opening = text(opening)),
+        principal,
+    );
+    ex.step(
+        format!("Period {k}: last instalment"),
+        format!(
+            "{interest} + {principal}",
+            interest = text(interest_amount),
+            principal = operand(principal)
+        ),
+        instalment,
+    );
+    ex.step("Final adjustment", formula, adjustment);
+    Ok((
+        ScheduleRow {
+            period: k,
+            time,
+            instalment,
+            interest_portion: interest_amount,
+            principal_portion: principal,
+            balloon_amount: Some(b),
+            outstanding_balance: amounts.sub(opening, principal)?,
+        },
+        adjustment,
+    ))
+}
+
+/// The refusals of a schedule whose rounding is too coarse for the loan (R21, R32, R41): at
+/// `/rounding/decimal_places` in the contractual regime, at `/number_of_instalments` with
+/// `/regime` in the analytical regime, whose scale is derived.
+#[derive(Debug, Clone, Copy)]
+struct Refusal {
+    regime: Regime,
+    grid_places: u32,
+}
+
+impl Refusal {
+    fn too_coarse(self, what: String) -> FairmarkError {
+        match self.regime {
+            Regime::Contractual => FairmarkError::RoundingTooCoarse(format!(
+                "with `rounding` {what}: raise `rounding.decimal_places` (up to \
+                 {MAX_DECIMAL_PLACES}) or use fewer instalments"
+            )),
+            Regime::Analytical => FairmarkError::RoundingTooCoarse(format!(
+                "at the analytical scale of {} decimal places {what}: use fewer instalments",
+                self.grid_places
+            ))
+            .at("/number_of_instalments", Reason::Range)
+            .between(["/number_of_instalments", REGIME])
+            .fix("use fewer instalments: the scale of the analytical regime is derived"),
+        }
+    }
 }
 
 /// R32: the refusal of a rounded regular amount that repays no principal in period `k`, after
@@ -2394,6 +3343,7 @@ fn no_principal_repaid(
     period: (u32, u32),
     interest: Decimal,
     principal: Decimal,
+    refusal: Refusal,
 ) -> Option<FairmarkError> {
     let (k, n) = period;
     let what = match regular {
@@ -2409,6 +3359,11 @@ fn no_principal_repaid(
         }
         Regular::InterestOnly => return None,
     };
+    if refusal.regime == Regime::Analytical {
+        return Some(refusal.too_coarse(format!(
+            "the schedule repays less than nothing in period {k} of {n}: {what}"
+        )));
+    }
     Some(
         FairmarkError::RoundingTooCoarse(format!(
             "with `rounding` the schedule repays no principal in period {k} of {n}: {what}, and \
@@ -2426,7 +3381,7 @@ fn no_principal_repaid(
 /// exact product (`every_amount`, R24, R27).
 enum InterestRule {
     Unrounded,
-    EveryAmount { rounding: Rounding, rate: ExactRate },
+    EveryAmount { grid: Grid, rate: ExactRate },
 }
 
 impl InterestRule {
@@ -2434,10 +3389,33 @@ impl InterestRule {
     fn of(&self, i: Decimal, opening: Decimal) -> Result<Decimal> {
         match self {
             Self::Unrounded => num::mul(i, opening),
-            Self::EveryAmount { rounding, rate } => rate
+            Self::EveryAmount { grid, rate } => rate
                 .times(opening)
-                .round_to(rounding.decimal_places, rounding.tie())
+                .round_to(grid.places, grid.tie())
                 .ok_or_else(not_held),
+        }
+    }
+
+    /// The interest paid in advance on `balance` (R47): w × balance, w = i / (1 + i), exact and
+    /// rounded once, to the grid when every amount is on it.
+    fn in_advance(&self, i: Decimal, balance: Decimal) -> Result<Decimal> {
+        let exact = match self {
+            Self::Unrounded => discount_rate(&Exact::of(i))?.mul(&Exact::of(balance)),
+            Self::EveryAmount { rate, .. } => rate.discount()?.mul(&Exact::of(balance)),
+        };
+        match self {
+            Self::Unrounded => num::once(&exact, "interest in advance"),
+            Self::EveryAmount { grid, .. } => {
+                exact.round_to(grid.places, grid.tie()).ok_or_else(not_held)
+            }
+        }
+    }
+
+    /// The rate the interest is computed with, as its steps write it.
+    fn rate_text(&self, i: Decimal) -> String {
+        match self {
+            Self::Unrounded => text(i).to_string(),
+            Self::EveryAmount { rate, .. } => rate.text.clone(),
         }
     }
 
@@ -2445,10 +3423,10 @@ impl InterestRule {
     fn recurrence(&self, i: Decimal) -> String {
         match self {
             Self::Unrounded => format!("interest_k = {i} × opening balance_k", i = text(i)),
-            Self::EveryAmount { rounding, rate } => format!(
+            Self::EveryAmount { grid, rate } => format!(
                 "interest_k = round({} × opening balance_k, {})",
                 rate.text,
-                rounding.describe()
+                grid.describe()
             ),
         }
     }
@@ -2456,6 +3434,7 @@ impl InterestRule {
     /// The steps of the interest portion of period `k`: the formula with its numbers; under
     /// `every_amount`, with `before_rounding`, the unrounded interest first, then its rounding
     /// (R29: the first period and the first period after the grace period).
+    #[allow(clippy::too_many_arguments)]
     fn steps(
         &self,
         ex: &mut Explain,
@@ -2464,11 +3443,48 @@ impl InterestRule {
         opening: Decimal,
         interest: Decimal,
         before_rounding: bool,
+        accrual: Accrual,
     ) -> Result<()> {
         let label = format!("Period {k}: interest portion");
+        match accrual {
+            Accrual::None(reason) => {
+                ex.step(label, format!("0: {reason}"), interest);
+                return Ok(());
+            }
+            Accrual::Advance => {
+                let rate = self.rate_text(i);
+                let (rounding, w) = match self {
+                    Self::Unrounded => (String::new(), discount_rate(&Exact::of(i))?),
+                    Self::EveryAmount { grid, rate } => (
+                        format!(", rounded to {}", grid.describe()),
+                        rate.discount()?,
+                    ),
+                };
+                // The value of w, rounded once to a decimal for the step (review of #603).
+                let w = w
+                    .round()
+                    .value()
+                    .ok_or(FairmarkError::Overflow("the discount rate of the period"))?;
+                ex.step(
+                    format!("{label}, paid in advance"),
+                    format!(
+                        "w × {opening}, w = i / (1 + i) = {rate} / (1 + {rate}) = {w}, the \
+                         discount rate of the period{rounding}",
+                        opening = operand(opening),
+                        w = text(w)
+                    ),
+                    interest,
+                );
+                return Ok(());
+            }
+            Accrual::Arrears => {}
+        }
         let formula = match self {
             Self::Unrounded => format!("{i} × {opening}", i = text(i), opening = operand(opening)),
-            Self::EveryAmount { rounding, rate } if before_rounding => {
+            Self::EveryAmount {
+                grid: rounding,
+                rate,
+            } if before_rounding => {
                 let unrounded = rate.unrounded(opening)?;
                 ex.step(
                     format!("{label} before rounding"),
@@ -2481,7 +3497,10 @@ impl InterestRule {
                     unrounded = text(unrounded)
                 )
             }
-            Self::EveryAmount { rounding, rate } => format!(
+            Self::EveryAmount {
+                grid: rounding,
+                rate,
+            } => format!(
                 "round({} × {opening}, {})",
                 rate.text,
                 rounding.describe(),
@@ -2495,9 +3514,9 @@ impl InterestRule {
     fn openings(&self) -> Openings {
         match self {
             Self::Unrounded => Openings::NotKept,
-            Self::EveryAmount { rounding, .. } => Openings::Kept {
+            Self::EveryAmount { grid, .. } => Openings::Kept {
                 units: Wide::default(),
-                places: rounding.decimal_places,
+                places: grid.places,
             },
         }
     }
@@ -2552,6 +3571,11 @@ impl ExactRate {
         }
     }
 
+    /// The discount rate of the period, w = r / (1 + r), exact (R47).
+    fn discount(&self) -> Result<Exact> {
+        discount_rate(&self.value)
+    }
+
     /// The exact product of `amount` and the rate.
     fn times(&self, amount: Decimal) -> Exact {
         Exact::of(amount).mul(&self.value)
@@ -2565,6 +3589,13 @@ impl ExactRate {
             .value()
             .ok_or(FairmarkError::Overflow("interest portion"))
     }
+}
+
+/// w = r / (1 + r), the discount rate of a period of rate r, exact (R47).
+fn discount_rate(r: &Exact) -> Result<Exact> {
+    r.div(&Exact::one().add(r)).ok_or(FairmarkError::Internal(
+        "loans: a base of zero after the check of the rate",
+    ))
 }
 
 /// The sum of the opening balances of the rows, in units of 10^-places, exact: under
@@ -2592,35 +3623,55 @@ impl Openings {
         Ok(())
     }
 
-    /// R29: Σ_k (I_k − i × D_{k−1}) = Σ I_k − i × Σ D_{k−1}, exact and rounded once, with its
-    /// formula. The sum of the balances is substituted when a decimal holds it.
-    fn net_rounding(&self, rate: &ExactRate, interest: Decimal) -> Result<(String, Decimal)> {
+    /// The sum of the balances kept, exact, and as its formula shows it.
+    fn sum(&self) -> Result<(Exact, String)> {
         let Self::Kept { units, places } = self else {
             return Err(FairmarkError::Internal("opening balances not kept"));
         };
-        let overflow = || FairmarkError::Overflow("net rounding of interest");
         // The sum as an exact value: its limbs of 64 bits, each a decimal.
         let two_64 = Exact::of(Decimal::from(u64::MAX)).add(&Exact::one());
         let whole = units.limbs().iter().rev().fold(Exact::zero(), |sum, limb| {
             sum.mul(&two_64).add(&Exact::of(Decimal::from(*limb)))
         });
-        let sum = whole
-            .div(&Exact::of(Decimal::from(10u64.pow(*places))))
-            .ok_or_else(overflow)?;
-        let net = Exact::of(interest)
-            .sub(&sum.mul(&rate.value))
-            .round()
-            .value()
-            .ok_or_else(overflow)?;
-        let balances = match units.to_decimal(false, *places) {
+        let sum = whole.mul(&Exact::unit_of_place(*places));
+        let shown = match units.to_decimal(false, *places) {
             Some(shown) => text(shown).to_string(),
             None => "Σ opening balances (beyond the decimal range, held exactly)".to_owned(),
         };
+        Ok((sum, shown))
+    }
+
+    /// R29: Σ_k (I_k − exact interest_k) = Σ I_k − i × Σ D (the rows charged at i) − w × Σ D
+    /// (the rows charged in advance at w = i / (1 + i)), exact and rounded once, with its
+    /// formula. The sums of the balances are substituted when a decimal holds them.
+    fn net_rounding(
+        &self,
+        advance: &Openings,
+        rate: &ExactRate,
+        interest: Decimal,
+    ) -> Result<(String, Decimal)> {
+        let (sum, balances) = self.sum()?;
+        let (advance_sum, advance_balances) = advance.sum()?;
+        let net = Exact::of(interest)
+            .sub(&sum.mul(&rate.value))
+            .sub(&advance_sum.mul(&rate.discount()?))
+            .round()
+            .value()
+            .ok_or(FairmarkError::Overflow("net rounding of interest"))?;
+        let in_advance = if advance_sum.is_zero() {
+            String::new()
+        } else {
+            format!(
+                " − w × {advance_balances}, w = {rate} / (1 + {rate}) on the balances of the \
+                 interest paid in advance",
+                rate = rate.text
+            )
+        };
         Ok((
             format!(
-                "Σ_k (interest_k − {rate} × opening balance_k) = {interest} − {rate} × \
-                 {balances}, the rounded interest less the unrounded interest on the same \
-                 balances",
+                "Σ_k (interest_k − exact interest_k) = {interest} − {rate} × \
+                 {balances}{in_advance}, the rounded interest less the unrounded interest on the \
+                 same balances",
                 rate = rate.text,
                 interest = text(interest),
             ),
@@ -2639,52 +3690,25 @@ struct Period {
     closing: Decimal,
 }
 
-/// The rounding convention of a schedule whose interest is not rounded: none, or the constant
-/// amount (R19), with whether `applies_to` was given or defaulted (R29).
-fn constant_amount_convention(
-    rounding: Option<&ScheduleRounding>,
-    kind: AmortisationType,
-    applies_to_default: bool,
-) -> String {
-    let Some(r) = rounding else {
-        return match kind {
-            AmortisationType::French => rounding_convention(None, "instalment"),
-            AmortisationType::FixedAmortisationSchedule => {
-                rounding_convention(None, "principal portion")
-            }
-            AmortisationType::Bullet => "rounding: none (default)".to_owned(),
-        };
-    };
-    let given = format!(
-        "(applies_to: constant_amount, {})",
-        if applies_to_default {
-            "default"
-        } else {
-            "given"
-        }
-    );
-    let places = r.places_and_mode();
+/// The rounding convention of a schedule under `constant_amount`, whose interest is not
+/// rounded: the constant amount only (R19, R29).
+fn constant_amount_convention(grid: Grid, kind: AmortisationType) -> String {
+    let given = "(applies_to: constant_amount, given)";
     match kind {
-        AmortisationType::French => {
-            format!(
-                "{} {given}",
-                rounding_convention(Some(&places), "instalment")
-            )
+        AmortisationType::French => format!("{} {given}", rounding_convention(grid, "instalment")),
+        AmortisationType::FixedAmortisationSchedule => {
+            format!("{} {given}", rounding_convention(grid, "principal portion"))
         }
-        AmortisationType::FixedAmortisationSchedule => format!(
-            "{} {given}",
-            rounding_convention(Some(&places), "principal portion")
-        ),
         AmortisationType::Bullet => format!(
             "rounding: {} {given}; rounding does not change a bullet schedule (it has no \
              constant amount other than its interest, which is not rounded)",
-            places.describe()
+            grid.describe()
         ),
     }
 }
 
 /// The rounding convention under `every_amount` (R29).
-fn every_amount_convention(rounding: &Rounding, kind: AmortisationType) -> String {
+fn every_amount_convention(grid: Grid, kind: AmortisationType) -> String {
     let constant = match kind {
         AmortisationType::French => "the instalment and ",
         AmortisationType::FixedAmortisationSchedule => "the principal portion and ",
@@ -2693,30 +3717,20 @@ fn every_amount_convention(rounding: &Rounding, kind: AmortisationType) -> Strin
     format!(
         "rounding: {}, applied to every amount: {constant}the interest portion of each period; \
          the last instalment absorbs the residual (applies_to: every_amount, given)",
-        rounding.describe()
+        grid.describe()
     )
 }
 
-/// The regular amount `x`, rounded once from its exact quotient when the input chooses a
-/// rounding (R19), with its step; its decimal value otherwise.
-fn round_regular(
-    x: &Quotient,
-    rounding: Option<&Rounding>,
-    what: &str,
-    ex: &mut Explain,
-) -> Result<Decimal> {
-    match rounding {
-        Some(r) => {
-            let rounded = r.apply(x)?;
-            ex.step(
-                format!("Rounded {what}"),
-                format!("round({}, {})", x.formula, r.describe()),
-                rounded,
-            );
-            Ok(rounded)
-        }
-        None => Ok(x.value),
-    }
+/// The regular amount `x`, rounded once from its exact quotient to the grid of the regime (R19,
+/// R39), with its step.
+fn round_regular(x: &Quotient, grid: Grid, what: &str, ex: &mut Explain) -> Result<Decimal> {
+    let rounded = grid.apply(x)?;
+    ex.step(
+        format!("Rounded {what}"),
+        format!("round({}, {})", x.formula, grid.describe()),
+        rounded,
+    );
+    Ok(rounded)
 }
 
 fn first_period_steps(
@@ -2726,6 +3740,7 @@ fn first_period_steps(
     period: &Period,
     regular: Regular,
     in_grace: bool,
+    accrual: Accrual,
 ) -> Result<()> {
     let Period {
         k,
@@ -2735,7 +3750,7 @@ fn first_period_steps(
         instalment,
         closing,
     } = *period;
-    interest_rule.steps(ex, k, i, opening, interest, true)?;
+    interest_rule.steps(ex, k, i, opening, interest, true, accrual)?;
     let (principal_formula, instalment_formula) = match regular {
         _ if in_grace => (
             "0 (grace period, interest only)".to_owned(),
@@ -2892,24 +3907,27 @@ fn held_exactly(e: FairmarkError, every_amount: bool) -> FairmarkError {
     }
 }
 
+/// What [`not_held`] reports as not computed.
+const NOT_HELD: &str = "an amount of the schedule exactly: with `rounding.applies_to` \
+    `every_amount` every amount is a whole multiple of 10^-decimal_places, and this one needs \
+    more than about 28 significant digits at the chosen decimal places";
+
 /// `FM-E008` (`range`) at `/principal` (numerical audit of #516, F6): under `every_amount` an
 /// amount of the schedule needs more significant digits at `rounding.decimal_places` than a
 /// decimal holds (its value × 10^decimal_places above about 7.9 × 10^28), so it cannot be a
 /// whole multiple of 10^-decimal_places; it is refused, never rounded.
 fn not_held() -> FairmarkError {
-    FairmarkError::Overflow(
-        "an amount of the schedule exactly: with `rounding.applies_to` `every_amount` every \
-         amount is a whole multiple of 10^-decimal_places, and this one needs more than about \
-         28 significant digits at the chosen decimal places",
-    )
-    .at(PRINCIPAL, Reason::Range)
-    .between([
-        PRINCIPAL,
-        "/rounding/decimal_places",
-        "/number_of_instalments",
-    ])
-    .expected(["amounts whose value × 10^decimal_places is at most about 7.9 × 10^28"])
-    .fix("give a smaller principal or fewer `rounding.decimal_places`, or use fewer instalments")
+    FairmarkError::Overflow(NOT_HELD)
+        .at(PRINCIPAL, Reason::Range)
+        .between([
+            PRINCIPAL,
+            "/rounding/decimal_places",
+            "/number_of_instalments",
+        ])
+        .expected(["amounts whose value × 10^decimal_places is at most about 7.9 × 10^28"])
+        .fix(
+            "give a smaller principal or fewer `rounding.decimal_places`, or use fewer instalments",
+        )
 }
 
 // ---------------------------------------------------------------- method registrations
@@ -2923,11 +3941,14 @@ impl Method for Instalment {
     const DESCRIPTION: &'static str =
         "Constant instalment of a loan from its principal, rate, number of instalments and \
         timing, with an optional balloon amount and an explicit rounding.";
-    // Version 4 (SPEC-0009, decision of 2026-12-22): a rounded instalment is rounded once from
-    // the exact quotient, not from its 28-digit decimal.
+    // Version 6 (SPEC-0009 Amendment B, R38 to R44, R50): the required `regime`, the
+    // analytical scale, the output fields `regime` and `scale`, FM-W024 at a negative rate.
+    // Version 5 (issue #561): the exact total paid. Version 4 (SPEC-0009, decision of
+    // 2026-12-22): a rounded instalment is rounded once from the exact quotient, not from its
+    // 28-digit decimal.
     // Version 3 (SPEC-0015 R5, R12, R19): the exact annuity factor, rounded once, and the
     // balloon divided by its compounding factor in the shared function.
-    const VERSION: &'static str = "5";
+    const VERSION: &'static str = "6";
     type Input = InstalmentInput;
     type Output = InstalmentOutput;
 
@@ -2950,11 +3971,15 @@ impl Method for AmortisationSchedule {
         "Period-by-period schedule of a loan with instalment, interest portion, principal \
         portion and outstanding balance; French, fixed amortisation schedule or bullet, with an \
         optional grace period, balloon amount and rounding.";
-    // Version 4 (SPEC-0009 Amendment A, R23 to R32): `rounding.applies_to`, the rounding of
-    // every amount, and the refusal of a rounded schedule that repays no principal before the
-    // last period. Every input of version 3 that R32 does not refuse gives the same value.
-    // Version 3 (SPEC-0015 R5, R12, R19): the level instalment of `loans.instalment` version 3.
-    const VERSION: &'static str = "5";
+    // Version 6 (SPEC-0009 Amendment B, R38 to R54): the required `regime` and
+    // `rounding.applies_to` under `contractual`, the analytical regime on the code path of
+    // `every_amount`, schedules in advance with interest in advance and the maturity row, the
+    // output fields `regime` and `scale`, FM-W024 at a negative rate.
+    // Version 5 (issue #561): exact totals and closing balances. Version 4 (SPEC-0009 Amendment
+    // A, R23 to R32): `rounding.applies_to`, the rounding of every amount, and the refusal of a
+    // rounded schedule that repays no principal before the last period. Version 3 (SPEC-0015
+    // R5, R12, R19): the level instalment of `loans.instalment` version 3.
+    const VERSION: &'static str = "6";
     type Input = AmortisationScheduleInput;
     type Output = AmortisationScheduleOutput;
 
@@ -2966,27 +3991,9 @@ impl Method for AmortisationSchedule {
         amortisation_schedule(input)
     }
 
-    /// `rounding.applies_to` not given with `rounding`: `constant_amount`, the behaviour of
-    /// version 3 (R23). Nothing is filled in without `rounding`.
-    fn apply_defaults(input: &mut Self::Input) -> Vec<DefaultApplied> {
-        match &mut input.rounding {
-            Some(r) if r.applies_to.is_none() => {
-                r.applies_to = default_applies_to();
-                vec![DefaultApplied::new(
-                    APPLIES_TO,
-                    serde_json::json!(RoundingAppliesTo::ConstantAmount.name()),
-                    "the behaviour of loans.amortisation_schedule version 3: only the amount the \
-                     schedule type keeps constant is rounded, interest portions are not \
-                     (SPEC-0009 R19, R23)",
-                )]
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    /// Under `every_amount` the principal and the balloon amount hold at most `decimal_places`
-    /// places (R26): a value rounded as it was read is checked as read, and the warning says
-    /// how to give it (decision of 2026-12-22, numerical audit of #516, F7).
+    /// Every amount on a grid (R26, R40): a value rounded as it was read is checked as read,
+    /// and the warning says how to give it (decision of 2026-12-22, numerical audit of #516,
+    /// F7).
     fn reading_fix(input: &Self::Input, pointer: &str) -> Option<String> {
         let places = input
             .rounding
@@ -3000,14 +4007,6 @@ impl Method for AmortisationSchedule {
             )
         })
     }
-
-    fn compute_with_defaults(
-        input: &Self::Input,
-        defaults: &[DefaultApplied],
-    ) -> Result<(Self::Output, Explain)> {
-        let applies_to_default = defaults.iter().any(|d| d.pointer == APPLIES_TO);
-        amortisation_schedule_with(input, applies_to_default)
-    }
 }
 
 /// `loans.number_of_instalments`: see the methodology page.
@@ -3019,7 +4018,12 @@ impl Method for NumberOfInstalments {
     const DESCRIPTION: &'static str =
         "Number of instalments needed to repay a loan with a given instalment, the exact number \
         of periods and the final instalment.";
-    const VERSION: &'static str = "4";
+    // Version 5 (SPEC-0009 Amendment B, R45, R50, R54): the required `regime` and, under
+    // `contractual`, `rounding`; the count is always the mathematical one, N0, with its exact
+    // final instalment; e_A from the declaration decides only FM-W025 and FM-W022; the output
+    // fields `regime` and `scale`, FM-W024 at a negative rate. Version 4 (issue #561 and the
+    // maintainer decisions of 2026-12-28): the interval of the number of instalments.
+    const VERSION: &'static str = "5";
     type Input = NumberOfInstalmentsInput;
     type Output = NumberOfInstalmentsOutput;
 
@@ -3036,29 +4040,68 @@ impl Method for NumberOfInstalments {
 mod tests {
     use super::*;
 
-    /// `fills_a_decimal` is true when the last nonzero decimal place of a value is the last one
-    /// a decimal holds: 517.04227828037353247786336849 (29 digits) and 10^-28 fill it; 131.57,
-    /// 131.570, 1010 and 1037.032089359152175652094829 (28 digits, one more fits) do not. Its
-    /// e_A follows: 1.5 units of the last place, or one unit.
+    /// Decision 1 of 2026-12-30 on R45: the guidance of `FM-W022` by regime and by the places of
+    /// the instalment.
     #[test]
-    fn fills_a_decimal_and_the_uncertainty_of_the_instalment() {
-        let d = |s: &str| s.parse::<Decimal>().unwrap();
-        for full in [
-            "517.04227828037353247786336849",
-            "0.0000000000000000000000000001",
-        ] {
-            assert!(fills_a_decimal(d(full)), "{full}");
-        }
-        for room in ["131.57", "131.570", "1010", "1037.032089359152175652094829"] {
-            assert!(!fills_a_decimal(d(room)), "{room}");
-        }
-        let text = |s: &str| instalment_uncertainty(d(s)).exact_text(40).unwrap();
-        assert_eq!(text("131.570"), "0.01");
-        assert_eq!(text("1010"), "1");
+    fn the_guidance_of_an_undetermined_count_depends_on_the_regime() {
+        let contractual = undetermined_count_guidance(Regime::Contractual, 2);
+        assert!(contractual.contains("as declared; no other declaration narrows the interval"));
+        assert!(!contractual.contains("`regime`"));
+        let short = undetermined_count_guidance(Regime::Analytical, 6);
+        assert!(short.contains("`regime` `contractual` with `rounding.decimal_places` 6"));
+        let long = undetermined_count_guidance(Regime::Analytical, 7);
+        assert_eq!(long, "The count stands for the instalment as given.");
+    }
+
+    /// AC50 (SPEC-0009 R41): under `analytical` a principal portion below zero is refused with
+    /// `FM-E023` at `/number_of_instalments`, `/regime` in `pointers`, and a fix that asks for
+    /// fewer instalments, since the scale is derived and cannot be raised.
+    #[test]
+    fn an_analytical_refusal_points_at_the_number_of_instalments() {
+        let refusal = Refusal {
+            regime: Regime::Analytical,
+            grid_places: 24,
+        };
+        let e = no_principal_repaid(
+            Regular::Instalment(Decimal::new(5, 1)),
+            (2, 3),
+            Decimal::new(6, 1),
+            Decimal::new(-1, 1),
+            refusal,
+        )
+        .expect("a principal portion below zero is refused");
+        assert_eq!(e.code(), "FM-E023");
+        let report = e.to_report().first;
+        assert_eq!(report.pointer.as_deref(), Some("/number_of_instalments"));
+        assert_eq!(report.pointers, ["/number_of_instalments", REGIME]);
         assert_eq!(
-            text("517.04227828037353247786336849"),
-            "0.000000000000000000000000015"
+            report.fix.as_deref(),
+            Some("use fewer instalments: the scale of the analytical regime is derived")
         );
+        assert!(
+            report
+                .message
+                .contains("analytical scale of 24 decimal places"),
+            "{}",
+            report.message
+        );
+        assert!(
+            report.message.contains("period 2 of 3"),
+            "{}",
+            report.message
+        );
+    }
+
+    /// AC53 (SPEC-0009 R45): e_A is half a unit of the declared decimal places, whatever the
+    /// digits of the instalment: 10^-2 / 2 = 0.005, 10^0 / 2 = 0.5, 10^-28 / 2 = 5 × 10^-29.
+    /// No function of version 5 reads the last nonzero decimal place of the instalment.
+    #[test]
+    fn the_uncertainty_of_the_instalment_comes_from_the_declaration() {
+        let text = |places: u32| declared_uncertainty(places).exact_text(40).unwrap();
+        assert_eq!(text(2), "0.005");
+        assert_eq!(text(0), "0.5");
+        assert_eq!(text(6), "0.0000005");
+        assert_eq!(text(28), "0.00000000000000000000000000005");
     }
 
     /// `first_repaid` is the smallest k that is repaid, from any candidate, and none when no
@@ -3087,8 +4130,6 @@ mod tests {
         let refused = first_repaid(1, limit, |_| Err(FairmarkError::Internal("stop")));
         assert_eq!(refused.unwrap_err().code(), "FM-E012");
     }
-    // Independent checks of exact powers in the tests, not a calculation path.
-    use rust_decimal::MathematicalOps;
 
     /// The balloon is compared with the principal only when the principal is valid and the
     /// type accepts a balloon: a refused principal is the only error, not a second one about the
@@ -3097,7 +4138,8 @@ mod tests {
     fn a_refused_principal_is_not_compared_with_the_balloon() {
         let input = serde_json::json!({"principal": "-100", "balloon_amount": "50",
             "rate": "0.05", "compounding": "annual", "payment_frequency": "annual",
-            "number_of_instalments": 6, "timing": "ordinary", "amortisation_type": "french"});
+            "number_of_instalments": 6, "timing": "ordinary", "amortisation_type": "french",
+            "regime": "analytical"});
         let errors = crate::run("loans.amortisation_schedule", &input.to_string())
             .unwrap_err()
             .into_errors();
@@ -3121,6 +4163,7 @@ mod tests {
             timing,
             balloon_amount: None,
             rounding: None,
+            regime: Some(Regime::Analytical),
         }
     }
 
@@ -3363,7 +4406,9 @@ mod tests {
         let mut input = loan(24, AnnuityTiming::Due);
         input.rate = Some(Decimal::ZERO);
         let (out, ex) = instalment(&input).unwrap();
-        assert_eq!(out.instalment, d("20000") / d("24"));
+        // Analytical: X = 24 × 20000 × 1 = 480000, q = 6, so the scale is 22 places.
+        assert_eq!(out.scale, 22);
+        assert_eq!(out.instalment, (d("20000") / d("24")).round_dp(22));
         assert!(ex.steps.iter().any(|s| s.label.contains("rate zero")));
         let (out, ex) = number_of_instalments(&NumberOfInstalmentsInput {
             principal: d("1000"),
@@ -3373,6 +4418,8 @@ mod tests {
             periodic_rate: Some(Decimal::ZERO),
             instalment: d("300"),
             timing: AnnuityTiming::Due,
+            rounding: None,
+            regime: Some(Regime::Analytical),
         })
         .unwrap();
         assert_eq!(
@@ -3382,14 +4429,50 @@ mod tests {
         assert!(ex.steps.iter().any(|s| s.label.contains("rate zero")));
     }
 
-    /// AC3: the number of instalments recomputes n from the unrounded instalment, both timings,
-    /// and the final instalment equals the instalment.
+    /// The round trip of version 5 (R45): the analytical instalment of n periods gives back n,
+    /// with a final instalment equal to the instalment within `tolerance`, when it was rounded
+    /// up; or n + 1 when it was rounded down, with a final instalment that is the tiny residual
+    /// of the rounding and the notice FM-W025 naming n (or FM-W022 when the interval does not
+    /// decide).
+    fn assert_round_trip(
+        out: &NumberOfInstalmentsOutput,
+        ex: &Explain,
+        n: u32,
+        a: Decimal,
+        tolerance: Decimal,
+        label: &str,
+    ) {
+        let codes: Vec<&str> = ex
+            .diagnostics()
+            .warnings
+            .iter()
+            .map(|w| w.code.code())
+            .collect();
+        if out.number_of_instalments == n {
+            assert!(!codes.contains(&"FM-W025"), "{label}: {codes:?}");
+            assert!((out.final_instalment - a).abs() < tolerance, "{label}");
+        } else {
+            assert_eq!(out.number_of_instalments, n + 1, "{label}");
+            assert!(
+                codes.contains(&"FM-W025") || codes.contains(&"FM-W022"),
+                "{label}: {codes:?}"
+            );
+            assert!(
+                out.final_instalment < tolerance,
+                "{label}: {}",
+                out.final_instalment
+            );
+        }
+    }
+
+    /// AC3 restated for version 5 (R45): the number of instalments of the analytical
+    /// instalment, both timings, is n or n + 1 by the round trip of R45.
     #[test]
     fn number_of_instalments_inverts_the_instalment() {
         for timing in [AnnuityTiming::Ordinary, AnnuityTiming::Due] {
             for n in [1, 7, 60, 360] {
                 let (a, _) = instalment(&loan(n, timing)).unwrap();
-                let (out, _) = number_of_instalments(&NumberOfInstalmentsInput {
+                let (out, ex) = number_of_instalments(&NumberOfInstalmentsInput {
                     principal: d("20000"),
                     rate: Some(d("0.06")),
                     compounding: Some(Compounding::Monthly),
@@ -3397,13 +4480,14 @@ mod tests {
                     periodic_rate: None,
                     instalment: a.instalment,
                     timing,
+                    rounding: None,
+                    regime: Some(Regime::Analytical),
                 })
                 .unwrap();
-                assert_eq!(out.number_of_instalments, n, "{timing:?} {n}");
                 let gap = (out.exact_number_of_periods - Decimal::from(n)).abs();
                 assert!(gap < d("1e-15"), "{timing:?} {n}: {gap}");
-                let diff = (out.final_instalment - a.instalment).abs();
-                assert!(diff < d("1e-15"), "{timing:?} {n}: {diff}");
+                let label = format!("{timing:?} {n}");
+                assert_round_trip(&out, &ex, n, a.instalment, d("1e-15"), &label);
             }
         }
     }
@@ -3420,8 +4504,11 @@ mod tests {
             "source compounding: monthly compounding",
             "payment frequency: monthly",
             "periodic rate: 0.005",
-            "rounding: none (default); the instalment is computed with 28 to 29 significant \
-             digits, not rounded",
+            "analytical: every amount at one common scale of 22 decimal places derived from \
+             the principal, half_even, not a currency unit",
+            "X = 241200 (12 × 20000 × (1 + 0.005)), q = 6, s0 = 22 (max(0, 28 − q))",
+            "rounding: the instalment rounded once to the scale, 22 decimal places, half_even",
+            "order of computation: interest of each period on its opening balance first",
             "balloon amount: 0 (default)",
         ] {
             assert!(all.contains(text), "missing '{text}' in {all}");
@@ -3448,7 +4535,17 @@ mod tests {
             amortisation_type: kind,
             principal_grace_periods: grace,
             balloon_amount,
-            rounding,
+            // Amendment B: a rounding is the contractual regime, with `constant_amount` where
+            // versions 4 and 5 applied it by default; no rounding is the analytical regime.
+            regime: Some(if rounding.is_some() {
+                Regime::Contractual
+            } else {
+                Regime::Analytical
+            }),
+            rounding: rounding.map(|r| ScheduleRounding {
+                applies_to: r.applies_to.or(Some(RoundingAppliesTo::ConstantAmount)),
+                ..r
+            }),
         }
     }
 
@@ -3530,7 +4627,17 @@ mod tests {
                                 for (k, row) in out.rows.iter().enumerate() {
                                     let k = k as u32 + 1;
                                     assert_eq!((row.period, row.time), (k, k), "{label}");
-                                    assert_eq!(row.interest_portion, rate * opening, "{label}");
+                                    // Analytical (no rounding): the interest on the scale,
+                                    // rounded once; constant_amount: not rounded.
+                                    let exact = rate * opening;
+                                    let want = match out.scale {
+                                        Some(s) => exact.round_dp_with_strategy(
+                                            s,
+                                            rust_decimal::RoundingStrategy::MidpointNearestEven,
+                                        ),
+                                        None => exact,
+                                    };
+                                    assert_eq!(row.interest_portion, want, "{label}");
                                     // AC14: row identities to the last of the 28 significant
                                     // digits (a few units of 1e-27 relative to the principal).
                                     let ulp = d("1e-26") * p;
@@ -3581,15 +4688,21 @@ mod tests {
                                 assert!(opening.is_zero(), "{label}: final balance {opening}");
                                 if rounding.is_none() {
                                     assert!((pv - p).abs() < tol, "{label}: pv {pv}");
-                                    // AC9 (precision stated after the audit): the
-                                    // adjustment absorbs the last stored digit of the
-                                    // instalment amplified by (1 + i)^n; it is below 1e-18 of
-                                    // the principal while (1 + i)^n <= 1e10 (about 470
-                                    // periods at 5%, 1200 at 1.9%) and is documented beyond.
-                                    let growth = (Decimal::ONE + rate).powi(n.into());
-                                    if growth <= d("1e10") {
+                                    // AC9 restated for the analytical regime (Amendment B,
+                                    // Migration impact): the adjustment is a multiple of
+                                    // u = 10^-s and at most u × Σ_(m < n − g) (1 + i)^m for
+                                    // i ≥ 0, plus one u for the rounding of the instalment.
+                                    let s = out.scale.expect("the analytical scale");
+                                    let u = Decimal::new(1, s);
+                                    if rate >= Decimal::ZERO {
+                                        let mut bound = u;
+                                        let mut power = Decimal::ONE;
+                                        for _ in 0..(n - g) {
+                                            bound += u * power;
+                                            power *= Decimal::ONE + rate;
+                                        }
                                         assert!(
-                                            out.final_adjustment.abs() < tol,
+                                            out.final_adjustment.abs() <= bound,
                                             "{label}: {}",
                                             out.final_adjustment
                                         );
@@ -3680,17 +4793,22 @@ mod tests {
         }
     }
 
-    /// R2, AC8: payments in advance are refused by version 1.
+    /// R46 (Amendment B; R2 and AC8 restated): payments in advance are accepted, instalment
+    /// k at time k − 1, the first one carrying no interest.
     #[test]
-    fn schedule_refuses_payments_in_advance() {
+    fn schedule_accepts_payments_in_advance() {
         let mut input = schedule_input(AmortisationType::French, "0.01", 12, None, None, None);
         input.timing = AnnuityTiming::Due;
-        assert_eq!(amortisation_schedule(&input).unwrap_err().code(), "FM-E001");
+        let (out, _) = amortisation_schedule(&input).unwrap();
+        assert_eq!(out.rows.len(), 12);
+        assert_eq!((out.rows[0].time, out.rows[11].time), (0, 11));
+        assert!(out.rows[0].interest_portion.is_zero());
+        assert!(out.rows[11].outstanding_balance.is_zero());
     }
 
-    /// B1 (audit 2026-11-08): small rates of either sign give back exactly the number of
-    /// instalments of the instalment computed for it, never n + 1, an internal error or a false
-    /// limit error.
+    /// B1 (audit 2026-11-08), restated for version 5 (R45): small rates of either sign give back
+    /// the number of instalments of the instalment computed for it by the round trip, never an
+    /// internal error or a false limit error.
     #[test]
     fn small_rates_give_back_their_number_of_instalments() {
         for i in [
@@ -3709,7 +4827,7 @@ mod tests {
                     input.payment_frequency = None;
                     input.periodic_rate = Some(d(i));
                     let (a, _) = instalment(&input).unwrap();
-                    let (out, _) = number_of_instalments(&NumberOfInstalmentsInput {
+                    let result = number_of_instalments(&NumberOfInstalmentsInput {
                         principal: input.principal,
                         rate: None,
                         compounding: None,
@@ -3717,15 +4835,29 @@ mod tests {
                         periodic_rate: Some(d(i)),
                         instalment: a.instalment,
                         timing,
-                    })
-                    .unwrap_or_else(|e| panic!("{i} {n} {timing:?}: {e}"));
-                    assert_eq!(out.number_of_instalments, n, "{i} {timing:?}");
+                        rounding: None,
+                        regime: Some(Regime::Analytical),
+                    });
+                    // R45 (Migration impact): an instalment rounded down over 10000 periods
+                    // needs N0 = 10001, beyond the limit: FM-E001, naming the 10000 instalments
+                    // of the contractual reading.
+                    let (out, ex) = match result {
+                        Err(e) if n == MAX_PERIODS && e.code() == "FM-E001" => {
+                            let message = e.to_string();
+                            assert!(
+                                message.contains(
+                                    "with the final adjustment the contract has 10000 instalments"
+                                ),
+                                "{i} {timing:?}: {message}"
+                            );
+                            continue;
+                        }
+                        other => other.unwrap_or_else(|e| panic!("{i} {n} {timing:?}: {e}")),
+                    };
                     assert!((out.exact_number_of_periods - Decimal::from(n)).abs() < d("1e-15"));
-                    let gap = (out.final_instalment - a.instalment).abs();
-                    assert!(
-                        gap < d("1e-18") * input.principal,
-                        "{i} {n} {timing:?}: {gap}"
-                    );
+                    let label = format!("{i} {n} {timing:?}");
+                    let tolerance = d("1e-18") * input.principal;
+                    assert_round_trip(&out, &ex, n, a.instalment, tolerance, &label);
                 }
             }
         }

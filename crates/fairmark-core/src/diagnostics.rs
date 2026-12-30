@@ -256,18 +256,30 @@ warning_codes! {
     /// A `linear_decline` stage has a growth that rises (`to_growth` above `from_growth`): it is
     /// computed as given
     GrowthRisesInLinearDecline = "FM-W021",
-    /// The number of instalments of `loans.number_of_instalments` depends on the last digit of
-    /// the instalment: the instalments within one unit of its last nonzero decimal place and
-    /// the rates the rate given allows repay the loan in a fractional number of instalments
-    /// whose interval holds more than one whole number (n_hi above n_lo). Or the interval cannot
+    /// The number of instalments of `loans.number_of_instalments` is the mathematical one, the
+    /// first whose amount owed does not exceed the instalment, but the declaration does not
+    /// determine it: the instalments within e_A of the one given (half a unit of the places
+    /// declared with `rounding.decimal_places` and `rounding.mode`, or of the analytical scale)
+    /// and the rates the rate given allows repay the loan in a fractional number of instalments
+    /// whose interval holds more than one whole number (n_hi above n_lo), or the interval cannot
     /// decide it: its slow corner does not repay the loan, or needs more than the instalments
-    /// allowed. No final adjustment is made
-    NumberOfInstalmentsDependsOnLastDigit = "FM-W022",
+    /// allowed
+    CountNotDeterminedByDeclaration = "FM-W022",
     /// The capital structure is declared at book values (`weight_basis` or
     /// `debt_to_equity_basis` `book_value`): the sources of the methodology recommend the
     /// weights and the D/E at market values, so the result rests on the convention that the
     /// justification states
     BookValueCapitalStructure = "FM-W023",
+    /// The periodic rate of a loan method is below zero: the interest is negative, so the total
+    /// interest is below zero and a principal portion can exceed its instalment, and a present
+    /// value at that rate weighs later amounts more than earlier ones; the result is computed as
+    /// given
+    NegativeLoanRate = "FM-W024",
+    /// The last instalment of `loans.number_of_instalments` is only the residual of the declared
+    /// rounding of the instalment: with the final adjustment the contract has one instalment
+    /// less, whose last instalment the message gives; the count returned is the mathematical
+    /// one; see `loans.amortisation_schedule` for the plan of the contract
+    LastInstalmentIsRoundingResidual = "FM-W025",
 }
 
 impl WarningCode {

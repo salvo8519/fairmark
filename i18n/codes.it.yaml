@@ -95,7 +95,7 @@ FM-E008:
     oltre l''intervallo di un decimale è localizzato sul tasso comune `/rate` quando la tecnica lo usa
     (`reason` `range`), con in `pointers` i campi che la tecnica indica, sotto `/techniques/k/<id>`, oppure
     la tecnica stessa; un importo di `loans.instalment`, `loans.amortisation_schedule` o `loans.number_of_instalments`
-    è localizzato su `/principal` (su `/rounding` quando lo stesso piano senza arrotondamento rientra
+    è localizzato su `/principal` (su `/rounding` quando lo stesso piano nel regime analitico rientra
     nell''intervallo); un valore di `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.xmirr`,
     `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, `tvm.perpetuity`, `rates.real_nominal`,
     `ratios.capital_structure`, `ratios.liquidity`, `ratios.debt_service` (un margine, una somma, una
@@ -111,7 +111,7 @@ FM-E008:
   fix: 'Verifica unità e ordini di grandezza degli input: i tassi sono frazioni decimali e gli importi
     sono in unità di valuta; un decimale contiene al massimo circa 7,9 × 10^28. Per un errore localizzato
     su un tasso, modifica quel tasso come indicano `expected` e `fix`'
-  source: 1d49ccd8c87c
+  source: c173229ab8c7
 FM-E009:
   meaning: 'Data non valida: malformata, inesistente (`2023-02-29`) o fuori dall''intervallo 1900-01-01
     - 2199-12-31; una data letta dall''input è indicata con il suo JSON Pointer, per esempio `/cash_flows/1/date`;
@@ -414,17 +414,17 @@ FM-W021:
     come fornita
   source: 05cde7d683eb
 FM-W022:
-  meaning: Il numero delle rate di `loans.number_of_instalments` dipende dall'ultima cifra della rata,
-    le rate entro un'unità della sua ultima cifra decimale diversa da zero e i tassi che il tasso fornito
-    ammette rimborsano il finanziamento in un numero frazionario di rate il cui intervallo contiene più
-    di un numero intero (n_hi superiore a n_lo). Oppure l'intervallo non può deciderlo, il suo angolo
-    lento non rimborsa il finanziamento o richiede più delle rate ammesse. Nessun conguaglio finale è
-    applicato
-  fix: Il risultato vale per la rata così come fornita, il suo numero di rate è il primo il cui importo
-    dovuto non supera la rata, senza conguaglio finale. Per decidere il numero di rate del finanziamento
-    inteso, fornisci `instalment` con più decimali significativi, oppure fornisci il numero di rate a
-    `loans.instalment` e usa la rata che restituisce
-  source: bcb970a39655
+  meaning: Il numero delle rate di `loans.number_of_instalments` è quello matematico, il primo il cui
+    importo dovuto non supera la rata, ma la dichiarazione non lo determina, le rate entro e_A da quella
+    fornita (mezza unità dei decimali dichiarati con `rounding.decimal_places` e `rounding.mode`, o della
+    scala analitica) e i tassi che il tasso fornito ammette rimborsano il finanziamento in un numero frazionario
+    di rate il cui intervallo contiene più di un numero intero (n_hi superiore a n_lo), oppure l'intervallo
+    non può deciderlo, il suo angolo lento non rimborsa il finanziamento o richiede più delle rate ammesse
+  fix: Il numero dato è quello matematico. In regime `contractual` vale per la rata così come dichiarata,
+    e nessun'altra dichiarazione restringe l'intervallo. In regime `analytical`, una rata di al massimo
+    6 decimali che il contratto arrotonda si dichiara con `regime` `contractual` e i suoi `rounding.decimal_places`
+    e `rounding.mode`; altrimenti il numero vale per la rata così come fornita
+  source: b3a326222f8c
 FM-W023:
   meaning: La struttura finanziaria è dichiarata a valori contabili (`weight_basis` o `debt_to_equity_basis`
     `book_value`), le fonti della metodologia raccomandano i pesi e il D/E a valori di mercato, quindi
@@ -432,3 +432,22 @@ FM-W023:
   fix: Fornisci i rapporti a valori di mercato e dichiara `market_value`; mantieni `book_value` solo dove
     una convenzione lo prescrive, come indica la giustificazione
   source: d8fccc51bbcb
+FM-W024:
+  meaning: Il tasso periodico di un metodo dei finanziamenti è inferiore a zero, gli interessi sono negativi,
+    quindi il totale degli interessi è inferiore a zero e una quota capitale può superare la sua rata,
+    e un valore attuale a quel tasso pesa gli importi successivi più dei precedenti; il risultato è calcolato
+    come fornito
+  fix: Nulla da correggere quando il tasso deve essere negativo, la chiusura a zero, le identità di riga
+    e la somma delle quote capitale valgono come a un tasso non negativo (esattamente in regime `analytical`
+    e con `every_amount`, entro 10^-26 del capitale con `constant_amount`); leggi gli interessi e il valore
+    attuale con il segno del tasso (pagina metodologica del metodo, garanzie a un tasso negativo)
+  source: 7e2ff9405e11
+FM-W025:
+  meaning: L'ultima rata di `loans.number_of_instalments` è solo il residuo dell'arrotondamento dichiarato
+    della rata, con il conguaglio finale il contratto ha una rata in meno, la cui ultima rata è indicata
+    nel messaggio; il numero restituito è quello matematico; vedi `loans.amortisation_schedule` per il
+    piano del contratto
+  fix: Leggi nel messaggio il numero di rate del contratto, oppure calcola il piano del contratto con
+    `loans.amortisation_schedule`; il numero restituito risponde a quante rate dell'importo fornito rimborsano
+    il finanziamento
+  source: 341c88c2bb72

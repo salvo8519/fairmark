@@ -29,7 +29,7 @@ fn run(method: &str, input: &str) -> serde_json::Value {
 fn run_prints_the_structured_report() {
     let report = run(
         "loans.instalment",
-        r#"{"principal": "0", "number_of_instalments": 0, "timing": "ordinary", "periodic_rate": "0.01"}"#,
+        r#"{"principal": "0", "number_of_instalments": 0, "timing": "ordinary", "periodic_rate": "0.01", "regime": "analytical"}"#,
     );
     let error = &report["error"];
     assert_eq!(error["code"], "FM-E001");

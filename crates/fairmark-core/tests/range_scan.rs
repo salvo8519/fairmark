@@ -543,7 +543,7 @@ fn d27_series_an_effective_annual_growth_beyond_the_range_is_not_computed() {
 fn d27_number_of_instalments_beyond_the_range() {
     for (principal, rate) in [("1000", "0"), ("10000", "-0.0000000000000000000000000001")] {
         let input = json!({"principal": principal, "periodic_rate": rate,
-                           "instalment": "0.0000000000000000000000000001", "timing": "ordinary"});
+                           "instalment": "0.0000000000000000000000000001", "timing": "ordinary", "regime": "analytical"});
         let r = report("loans.number_of_instalments", &input);
         assert_eq!(r["code"], "FM-E001", "{r:#}");
         assert_eq!(r["pointer"], "/instalment", "{r:#}");
@@ -557,7 +557,7 @@ fn d27_number_of_instalments_beyond_the_range() {
         );
     }
     let input = json!({"principal": "1000", "periodic_rate": "-0.9999999999999999999999999999",
-                       "instalment": "1", "timing": "due"});
+                       "instalment": "1", "timing": "due", "regime": "analytical"});
     let r = report("loans.number_of_instalments", &input);
     assert_range_report(
         "loans.number_of_instalments",
@@ -634,7 +634,7 @@ fn d27_a_rate_whose_base_exceeds_the_range_names_the_rate() {
     );
     assert_base_beyond_range(
         "loans.number_of_instalments",
-        &json!({"principal": "1000", "periodic_rate": MAX, "instalment": "1", "timing": "ordinary"}),
+        &json!({"principal": "1000", "periodic_rate": MAX, "instalment": "1", "timing": "ordinary", "regime": "analytical"}),
         "/periodic_rate",
     );
 }

@@ -1,0 +1,21 @@
+method: loans.number_of_instalments
+description: "Analytical: the analytical instalment of 1000 at 10% over 3 periods needs 4 instalments, FM-W025 (AC43)"
+source: >
+  Exact-rational reference of SPEC-0009 Amendment B, scripts/reference_loans.py (Python
+  fractions, task T39, written from R38 to R54 without reading the Rust code); R40 and R45; hand
+  derivation 'Analytical number of instalments, round trip (AC43)' of Amendment B: scale s = 24
+  (X = 11000000, s0 = 20, raised by the 24 places of the instalment), e_A = 5e-25; three
+  instalments leave 1.8e-25 owed, so N0 = 4 and the final instalment 1.98e-25, exact; n_lo =
+  n_hi = 3 = N0 - 1, hence FM-W025 (the contract has 3 instalments, the last of
+  402.11480362537764350453172218). Tolerance 0.
+input: { principal: "1000", periodic_rate: "0.1", instalment: "402.114803625377643504531722", timing: "ordinary", regime: "analytical" }
+expect:
+  number_of_instalments: "4"
+  final_instalment: "0.000000000000000000000000198"
+  regime: "analytical"
+  scale: "24"
+tolerance: "0"
+expect_warnings:
+  FM-W025 /instalment: {}
+expect_counts:
+  warnings: "1"

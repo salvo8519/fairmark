@@ -1,0 +1,15 @@
+method: loans.instalment
+description: "Analytical instalment, 1000 at 10% a period, 3 instalments in advance (AC34)"
+source: >
+  Exact-rational reference of SPEC-0009 Amendment B, scripts/reference_loans.py (Python
+  fractions, task T39, written from R38 to R54 without reading the Rust code); R40, R41 and R44;
+  hand derivation 'Analytical, in advance (AC34)' of Amendment B; totals by R33 on that
+  instalment. Tolerance 0.
+input: { principal: "1000", periodic_rate: "0.1", number_of_instalments: 3, timing: "due", regime: "analytical" }
+expect:
+  instalment: "365.558912386706948640483384"
+  total_paid: "1096.676737160120845921450152"
+  total_interest: "96.676737160120845921450152"
+  regime: "analytical"
+  scale: "24"
+tolerance: "0"

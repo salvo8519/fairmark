@@ -61,7 +61,7 @@ fn assert_range_report(method: &str, r: &Value, fields: &[&str], expected: &str)
 fn loan(rate: Value, balloon: &str) -> Value {
     let mut input = json!({
         "principal": "1000", "number_of_instalments": 14, "timing": "ordinary",
-        "balloon_amount": balloon
+        "balloon_amount": balloon, "regime": "analytical"
     });
     for (key, value) in rate.as_object().unwrap() {
         input[key] = value.clone();
@@ -621,7 +621,7 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     // A = 10^28 × 101 at a periodic rate of 100 over one period.
     let instalment = json!({
         "principal": "10000000000000000000000000000", "periodic_rate": "100",
-        "number_of_instalments": 1, "timing": "ordinary"
+        "number_of_instalments": 1, "timing": "ordinary", "regime": "analytical"
     });
     let fields = ["/principal", "/periodic_rate", "/number_of_instalments"];
     let r = report("loans.instalment", &instalment);
@@ -629,7 +629,7 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     // The instalment fits, the total paid of two instalments does not.
     let total = json!({
         "principal": NEAR_MAX, "periodic_rate": "0.5",
-        "number_of_instalments": 2, "timing": "ordinary"
+        "number_of_instalments": 2, "timing": "ordinary", "regime": "analytical"
     });
     let r = report("loans.instalment", &total);
     assert_range_report("loans.instalment", &r, &fields, RESULT_BEYOND_RANGE);
@@ -637,7 +637,7 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     let form_a = json!({
         "principal": NEAR_MAX, "rate": "0.5", "compounding": "annual",
         "payment_frequency": "annual", "number_of_instalments": 2, "timing": "ordinary",
-        "balloon_amount": "1"
+        "balloon_amount": "1", "regime": "analytical"
     });
     let r = report("loans.instalment", &form_a);
     assert_range_report(
@@ -656,7 +656,7 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
     // The schedule: the interest of the first period, 1.5 × 7 × 10^28.
     let mut schedule = json!({
         "principal": NEAR_MAX, "periodic_rate": "1.5",
-        "number_of_instalments": 2, "timing": "ordinary"
+        "number_of_instalments": 2, "timing": "ordinary", "regime": "analytical"
     });
     for kind in ["french", "fixed_amortisation_schedule", "bullet"] {
         schedule["amortisation_type"] = json!(kind);
@@ -691,14 +691,25 @@ fn d27_loans_an_amount_beyond_the_range_names_the_principal() {
 /// once, which a decimal no longer held for the principal found before
 /// (50080293103587675113970109883, whose rows rounded one addition at a time stayed below the
 /// limit); the bisection repeated with version 5 gives the principal below.
+///
+/// Version 6 (SPEC-0009 Amendment B): the reference is the same schedule in the analytical
+/// regime, whose scale is derived (R40). At 0.01% over 10,000 periods it is no longer a
+/// rounding to the unit that breaks the range: the analytical scale is then 0 too, and the
+/// largest principal it holds, 50080293103587675113970108406, is below the one of
+/// `constant_amount` rounded to the unit, 50080293103587675113970108423 (bisection with the
+/// debug binary, 2026-12-29). The case is a rounding to more places than a decimal holds: a
+/// principal of 27 digits over 3 periods, instalments rounded to 6 places, while its analytical
+/// scale is 1.
 #[test]
 fn d27_loans_a_rounded_schedule_beyond_the_range_names_the_rounding() {
     let mut input = json!({
-        "principal": "50080293103587675113970108475", "periodic_rate": "0.0001",
-        "number_of_instalments": 10000, "timing": "ordinary", "amortisation_type": "french"
-    });
+        "principal": "123456789012345678901234567", "periodic_rate": "0.0001",
+        "number_of_instalments": 3, "timing": "ordinary", "amortisation_type": "french",
+        "regime": "analytical"});
     assert!(run("loans.amortisation_schedule", &input.to_string()).is_ok());
-    input["rounding"] = json!({"decimal_places": 0, "mode": "half_even"});
+    input["regime"] = json!("contractual");
+    input["rounding"] =
+        json!({"decimal_places": 6, "mode": "half_even", "applies_to": "constant_amount"});
     let r = report("loans.amortisation_schedule", &input);
     assert_range_report(
         "loans.amortisation_schedule",

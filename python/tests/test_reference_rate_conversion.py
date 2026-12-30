@@ -119,6 +119,7 @@ def test_d32_the_audit_periodic_rate_is_rounded_once() -> None:
             "payment_frequency": "four_monthly",
             "number_of_instalments": 24,
             "timing": "ordinary",
+            "regime": "analytical",
         },
     )
     assert out["value"]["periodic_rate"] == expected
@@ -155,6 +156,7 @@ def test_d32_whole_ratio_periodic_rates_are_the_exact_rational_rounded_once() ->
                 "payment_frequency": target,
                 "number_of_instalments": 12,
                 "timing": rng.choice(["ordinary", "due"]),
+                "regime": "analytical",
             },
         )
         want = rounded_once(exact_rate(rate, m, m_target, 1))

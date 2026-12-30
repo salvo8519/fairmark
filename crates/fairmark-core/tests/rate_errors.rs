@@ -83,7 +83,8 @@ fn loans_name_the_rate_of_either_form() {
         } else {
             ("number_of_instalments", json!(12))
         };
-        let mut form_b = json!({"principal": "1000", "periodic_rate": "-1", "timing": "ordinary"});
+        let mut form_b = json!({"principal": "1000", "periodic_rate": "-1", "timing": "ordinary",
+                                "regime": "analytical"});
         form_b[size.0] = size.1.clone();
         if method == "loans.amortisation_schedule" {
             form_b["amortisation_type"] = json!("french");
@@ -92,7 +93,7 @@ fn loans_name_the_rate_of_either_form() {
 
         let mut form_a = json!({
             "principal": "1000", "rate": "-30", "compounding": "monthly",
-            "payment_frequency": "monthly", "timing": "ordinary"
+            "payment_frequency": "monthly", "timing": "ordinary", "regime": "analytical"
         });
         form_a[size.0] = size.1;
         if method == "loans.amortisation_schedule" {
@@ -151,7 +152,8 @@ fn report(method: &str, input: &Value) -> Value {
 fn loan_form_a(rate: &str, compounding: &str) -> Value {
     json!({
         "principal": "1000", "rate": rate, "compounding": compounding,
-        "payment_frequency": "annual", "number_of_instalments": 5, "timing": "ordinary"
+        "payment_frequency": "annual", "number_of_instalments": 5, "timing": "ordinary",
+        "regime": "analytical"
     })
 }
 

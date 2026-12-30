@@ -7,7 +7,7 @@ source: >
   10.00, equal to the interest of period 1, 1,000 x 0.01: principal portion 0.
   Confirmed by scripts/reference_loans.py (schedule and schedule_every_amount). Version 3
   returned a schedule for this input.
-input: { principal: "1000", periodic_rate: "0.01", number_of_instalments: 1000, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up" } }
+input: { principal: "1000", periodic_rate: "0.01", number_of_instalments: 1000, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "constant_amount" }, regime: "contractual" }
 expect_error: FM-E023
 expect_error_report:
   /pointer: /rounding/decimal_places

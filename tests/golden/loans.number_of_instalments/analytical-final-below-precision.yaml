@@ -1,0 +1,21 @@
+method: loans.number_of_instalments
+description: "Analytical: 1000 at -5% repaid by 1e-28 needs 1334 instalments, the last below the precision of a decimal (AC54)"
+source: >
+  Exact-rational reference of SPEC-0009 Amendment B, scripts/reference_loans.py (Python
+  fractions, task T39, written from R38 to R54 without reading the Rust code); R45, R50 and R54:
+  N0 = 1334, the exact final instalment, about 1.99e-29, is above zero and below half a unit of
+  the 28th decimal place, so it is returned as 0 and the count is not changed; the rate below
+  zero gives FM-W024; the slow corner of the interval (e_A = 5e-29, scale 28) does not repay the
+  loan within the limit, hence FM-W022. Tolerance 0.
+input: { principal: "1000", periodic_rate: "-0.05", instalment: "0.0000000000000000000000000001", timing: "ordinary", regime: "analytical" }
+expect:
+  number_of_instalments: "1334"
+  final_instalment: "0"
+  regime: "analytical"
+  scale: "28"
+tolerance: "0"
+expect_warnings:
+  FM-W024 /periodic_rate: {}
+  FM-W022 /instalment: {}
+expect_counts:
+  warnings: "2"

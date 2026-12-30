@@ -141,7 +141,7 @@ fn the_periodic_rate_of_a_loan_is_computed_from_the_rate_given() {
     ] {
         let input = json!({"principal": "1000", "instalment": "1000", "timing": "ordinary",
                            "rate": rate, "compounding": "continuous",
-                           "payment_frequency": "monthly"});
+                           "payment_frequency": "monthly", "regime": "analytical"});
         let out = run("loans.number_of_instalments", &input.to_string())
             .unwrap_or_else(|e| panic!("{} {e}", e.code()));
         assert_eq!(out["value"]["periodic_rate"], periodic, "{rate}");
@@ -181,16 +181,18 @@ fn a_gross_rate_of_one_unit_keeps_an_interval_above_zero() {
         for instalment in ["1000", "1000000"] {
             let input = json!({"principal": "1000", "instalment": instalment,
                                "timing": "ordinary", "rate": rate,
-                               "compounding": "continuous", "payment_frequency": frequency});
+                               "compounding": "continuous", "payment_frequency": frequency, "regime": "analytical"});
             let out = run("loans.number_of_instalments", &input.to_string())
                 .unwrap_or_else(|e| panic!("{} {e}", e.code()));
             let case = format!("{rate} {frequency} {instalment}");
             assert_eq!(out["value"]["number_of_instalments"], 1, "{case}");
             assert_eq!(out["value"]["final_instalment"], last, "{case}");
-            let warnings = out["diagnostics"]["warnings"]
+            // The rate below zero raises FM-W024 (SPEC-0009 R50), and nothing else.
+            let codes: Vec<&str> = out["diagnostics"]["warnings"]
                 .as_array()
-                .map_or(0, Vec::len);
-            assert_eq!(warnings, 0, "{case}: {}", out["diagnostics"]);
+                .map(|w| w.iter().map(|w| w["code"].as_str().unwrap()).collect())
+                .unwrap_or_default();
+            assert_eq!(codes, ["FM-W024"], "{case}: {}", out["diagnostics"]);
         }
     }
 }

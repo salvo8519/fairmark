@@ -3,7 +3,7 @@ description: "The textbook business loan (Watts, section 6.1) to full precision 
 source: >
   Independent 50-digit reference, scripts/reference_loans.py; same input as
   textbook-watts-business-loan.yaml. Periodic rate 1.0125^2 - 1 = 0.02515625.
-input: { principal: "50000", rate: "0.05", compounding: "quarterly", payment_frequency: "semi_annual", number_of_instalments: 6, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up" } }
+input: { principal: "50000", rate: "0.05", compounding: "quarterly", payment_frequency: "semi_annual", number_of_instalments: 6, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "constant_amount" }, regime: "contractual" }
 expect:
   /rows/0/instalment: "9082.24"
   /rows/0/interest_portion: "1257.8125"

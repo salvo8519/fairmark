@@ -155,6 +155,14 @@ terms:
   equivalent periodic rate, simple (annual_simple): tasso equivalente (interesse semplice)
   payment in arrears: rata posticipata
   payment in advance: rata anticipata
+  # SPEC-0009 Amendment B (issue #580): the two regimes of the loan methods (`regime`). The
+  # qualifier is always written, so that the term is not read as the capitalisation regime
+  # (regime di capitalizzazione) of the entries above.
+  contractual regime: regime contrattuale
+  analytical regime: regime analitico
+  scale (analytical regime): scala (numero comune di decimali del regime analitico)
+  interest in advance: interessi anticipati
+  discount rate of the period (w = i / (1 + i)): tasso di sconto del periodo
   number of instalments: numero delle rate
   future value: valore futuro (montante)
   financial ratio: indice di bilancio

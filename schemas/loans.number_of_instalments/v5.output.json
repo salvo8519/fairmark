@@ -1,0 +1,67 @@
+{
+  "$defs": {
+    "Regime": {
+      "description": "How the amounts of a loan result are computed (SPEC-0009 Amendment B R38): required, with\nno default.",
+      "oneOf": [
+        {
+          "const": "contractual",
+          "description": "The amounts the borrower pays: every amount in the currency unit the analyst gives in\n`rounding` (its decimal places and mode); a schedule closes at exactly zero through the\nfinal adjustment.",
+          "type": "string"
+        },
+        {
+          "const": "analytical",
+          "description": "The amounts of a model: no currency unit, but one common number of decimal places for\nthe whole result, derived from the principal (`scale`), `half_even`, so that every row\nidentity and the sum of the principal portions hold exactly.",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$id": "urn:fairmark:schema:loans.number_of_instalments:v5:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `loans.number_of_instalments`.",
+  "properties": {
+    "exact_number_of_periods": {
+      "description": "Exact number of periods n* that repays the loan with the given instalment, in periods.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "final_instalment": {
+      "description": "Amount of the last instalment, in currency units: the exact amount owed on its payment\ndate, at most the instalment and above zero, rounded once to a decimal, so that the\noutstanding balance is exactly zero.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "number_of_instalments": {
+      "description": "Number of instalments (a count of payment periods), from 1 to 10000: N0, the first\ninstalment whose exact amount owed does not exceed the instalment, the mathematical\ncount; the contractual reading, when the last instalment is only the residual of the\ndeclared rounding, is the notice FM-W025 (SPEC-0009 R45).",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "periodic_rate": {
+      "description": "Rate per payment period used, decimal fraction.",
+      "pattern": "^-?\\d+(\\.\\d+)?$",
+      "type": "string"
+    },
+    "regime": {
+      "$ref": "#/$defs/Regime",
+      "description": "The regime used, as given."
+    },
+    "scale": {
+      "description": "The decimal places of the schedule this count belongs to: `rounding.decimal_places`\n(`contractual`) or the analytical scale derived with 10000 instalments (`analytical`);\nthe final instalment is exact, rounded once to a decimal.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "periodic_rate",
+    "exact_number_of_periods",
+    "number_of_instalments",
+    "final_instalment",
+    "regime",
+    "scale"
+  ],
+  "title": "NumberOfInstalmentsOutput",
+  "type": "object",
+  "x-fairmark-method": "loans.number_of_instalments",
+  "x-fairmark-method-version": "5"
+}

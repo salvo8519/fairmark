@@ -1097,8 +1097,13 @@ themselves.
   rounded once (`rates::Direct`): $m' ((1 + r/m)^{m/m'} - 1)$ from the exact base for two
   periodic compoundings, $m \ln(1 + r/m)$ to continuous compounding, $m' (e^{r/m'} - 1)$ from
   continuous compounding, and the rate per period without the factor $m'$
-  (`rates::periodic_equivalent_rate`, never the nominal rate divided by $m'$). Each is within
-  one unit of its last place, by the proof of `rates::root_rate`. The growth over one year is
+  (`rates::periodic_equivalent_rate`, never the nominal rate divided by $m'$). Each is one of
+  the two decimals next to the exact rate, by the proof of `rates::root_rate`: within one unit
+  of its last place when its magnitude is below 7, where every decimal of 28 places can hold it,
+  and within at most ten units of its last place otherwise, where the places of two
+  neighbouring decimals differ by at most one (restated on 2026-12-29 by maintainer decision,
+  after the coherence review of that day; SPEC-0009 R36 item 7 states the same bound; the first
+  text claimed one unit in every case). The growth over one year is
   still computed first, reported in `annual_growth_factor` and checked as before (R4, D19);
   nothing is computed from its rounded value. The step "Equivalent rate" writes the exact
   expression, for example `12 × (e^((-64.5) / 12) − 1)` or `ln(1 + 0.12)`, and a negative

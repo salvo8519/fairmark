@@ -4153,11 +4153,11 @@ mod tests {
         // version, and SPEC-0015's version stays in its history.
         let later = [
             // SPEC-0009 Amendment A (issue #498): `rounding.applies_to`; issue #561, the totals
-            // rule, 4 → 5.
-            ("loans.amortisation_schedule", "5"),
+            // rule, 4 → 5; SPEC-0009 Amendment B (issue #580): the regimes, 5 → 6.
+            ("loans.amortisation_schedule", "6"),
             // SPEC-0009, decision of 2026-12-22: the rounded instalment from its exact quotient;
-            // issue #561, the total paid exact, 4 → 5.
-            ("loans.instalment", "5"),
+            // issue #561, the total paid exact, 4 → 5; Amendment B (issue #580), 5 → 6.
+            ("loans.instalment", "6"),
             // SPEC-0008 Amendment A (issue #200): the pointers of an error of the evaluated
             // method at a value the analysis wrote, and the fields of a recorded error.
             ("analysis.goal_seek", "4"),
@@ -4175,7 +4175,8 @@ mod tests {
             // Issue #561, maintainer decisions of 2026-12-25: every closed formula exact and
             // rounded once, every total shown line by line the exact sum rounded once.
             ("tv.compare", "5"),
-            ("loans.number_of_instalments", "4"),
+            // Amendment B of SPEC-0009 (issue #580): the mathematical count N0, 4 → 5.
+            ("loans.number_of_instalments", "5"),
             ("series.project", "4"),
             ("tvm.perpetuity", "3"),
             ("rates.real_nominal", "3"),

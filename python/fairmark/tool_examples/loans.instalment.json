@@ -5,19 +5,23 @@
       "principal": "20000",
       "periodic_rate": "0.005",
       "number_of_instalments": 36,
-      "timing": "ordinary"
+      "timing": "ordinary",
+      "regime": "analytical"
     }
   },
   "maximal": {
-    "source": "tests/golden/loans.instalment/balloon-arrears.yaml",
+    "source": "tests/golden/loans.instalment/contractual-advance-balloon.yaml",
     "input": {
-      "principal": "250000",
-      "rate": "0.054",
-      "compounding": "monthly",
-      "payment_frequency": "monthly",
-      "number_of_instalments": 120,
-      "timing": "ordinary",
-      "balloon_amount": "50000"
+      "principal": "1000",
+      "periodic_rate": "0.1",
+      "number_of_instalments": 2,
+      "timing": "due",
+      "balloon_amount": "100",
+      "rounding": {
+        "decimal_places": 2,
+        "mode": "half_up"
+      },
+      "regime": "contractual"
     }
   }
 }

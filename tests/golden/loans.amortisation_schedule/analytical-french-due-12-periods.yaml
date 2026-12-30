@@ -1,0 +1,47 @@
+method: loans.amortisation_schedule
+description: "Analytical French schedule in advance, 1000 at 1% a period, 12 instalments (R41, R46; AC8 restated)"
+source: >
+  Replaces error-timing-due.yaml (version 5 refused timing due; version 6 accepts it, R46).
+  Exact-rational reference of SPEC-0009 Amendment B (Python fractions, task T39, written from R40,
+  R41 and R46 without reading the Rust code), checked by hand: scale X = 12 x 1000 x 1.01 = 12120,
+  q = 5, s = 23; the level instalment in advance A = 1000 x 0.01 x 1.01^12 / (1.01^12 - 1) / 1.01
+  rounded once to 23 places, half_even, 87.96909770132842310889884; instalment k at time k - 1;
+  row 1 carries no interest; row k >= 2 carries round(0.01 x the balance after the payment before
+  it); the last row repays its opening balance. The present value of the payments at 1% differs
+  from 1000 by about -4.9e-24, the discounted net rounding of interest (R48). Approved golden
+  change of 2026-12-29.
+input: { principal: "1000", periodic_rate: "0.01", number_of_instalments: 12, timing: "due", amortisation_type: "french", regime: "analytical" }
+expect:
+  regime: "analytical"
+  scale: "23"
+  /rows/0/period: "1"
+  /rows/0/time: "0"
+  /rows/0/instalment: "87.96909770132842310889884"
+  /rows/0/interest_portion: "0"
+  /rows/0/principal_portion: "87.96909770132842310889884"
+  /rows/0/outstanding_balance: "912.03090229867157689110116"
+  /rows/1/period: "2"
+  /rows/1/time: "1"
+  /rows/1/instalment: "87.96909770132842310889884"
+  /rows/1/interest_portion: "9.12030902298671576891101"
+  /rows/1/principal_portion: "78.84878867834170733998783"
+  /rows/1/outstanding_balance: "833.18211362032986955111333"
+  /rows/10/period: "11"
+  /rows/10/time: "10"
+  /rows/10/instalment: "87.96909770132842310889884"
+  /rows/10/interest_portion: "1.73333875482472434515133"
+  /rows/10/principal_portion: "86.23575894650369876374751"
+  /rows/10/outstanding_balance: "87.09811653596873575138502"
+  /rows/11/period: "12"
+  /rows/11/time: "11"
+  /rows/11/instalment: "87.96909770132842310889887"
+  /rows/11/interest_portion: "0.87098116535968735751385"
+  /rows/11/principal_portion: "87.09811653596873575138502"
+  /rows/11/outstanding_balance: "0"
+  /totals/instalments: "1055.62917241594107730678611"
+  /totals/interest: "55.62917241594107730678611"
+  /totals/principal: "1000"
+  final_adjustment: "0.00000000000000000000003"
+tolerance: "0"
+expect_counts:
+  /rows: "12"

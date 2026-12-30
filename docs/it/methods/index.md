@@ -1,6 +1,6 @@
 ---
 source: methods/index.md
-source_hash: b00ebc1d3bb3
+source_hash: e197ec3bfd02
 ---
 # Metodi
 
@@ -34,9 +34,9 @@ all'utilizzatore. Vedi le [avvertenze legali](../disclaimer.md).
 | [`tvm.payback`](tvm-payback.md) | Periodo di recupero e periodo di recupero attualizzato, con conteggio lineare o a periodi interi |
 | [`tvm.profitability_index`](tvm-profitability-index.md) | Valore attuale dei flussi futuri sull'investimento iniziale |
 | [`tvm.equivalent_annual_annuity`](tvm-equivalent-annual-annuity.md) | Pagamento costante per periodo il cui valore attuale è il VAN, per confrontare durate diverse |
-| [`loans.instalment`](loans-instalment.md) | Rata costante di un finanziamento, con balloon e arrotondamento facoltativi |
+| [`loans.instalment`](loans-instalment.md) | Rata costante di un finanziamento, con balloon facoltativo, in regime contrattuale o analitico |
 | [`loans.number_of_instalments`](loans-number-of-instalments.md) | Numero delle rate che rimborsa un finanziamento e ultima rata |
-| [`loans.amortisation_schedule`](loans-amortisation-schedule.md) | Piano di ammortamento alla francese, all'italiana o bullet, con preammortamento, balloon e arrotondamento |
+| [`loans.amortisation_schedule`](loans-amortisation-schedule.md) | Piano di ammortamento alla francese, all'italiana o bullet, a rate posticipate o anticipate, con preammortamento e balloon, in regime contrattuale o analitico |
 | [`coc.cost_of_equity`](coc-cost-of-equity.md) | Costo del capitale proprio con il CAPM e premi espliciti per rischio paese, dimensione e rischio specifico |
 | [`coc.beta_relever`](coc-beta-relever.md) | Beta levered da un beta unlevered, o viceversa (Hamada, Harris-Pringle) |
 | [`coc.beta_peers`](coc-beta-peers.md) | Beta unlevered medio e mediano delle società comparabili, con relevering alla struttura finanziaria obiettivo |

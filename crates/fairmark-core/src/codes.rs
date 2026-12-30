@@ -310,7 +310,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
             `/techniques/k/<id>`, or else the technique itself in `pointers`; an amount of \
             `loans.instalment`, \
             `loans.amortisation_schedule` or `loans.number_of_instalments` is located at \
-            `/principal` (at `/rounding` when the same schedule without rounding fits); a value \
+            `/principal` (at `/rounding` when the same schedule in the analytical regime fits); a value \
             of `tvm.npv`, `tvm.xnpv`, `tvm.irr`, `tvm.xirr`, `tvm.mirr`, `tvm.xmirr`, \
             `tvm.payback`, `tvm.profitability_index`, `tvm.equivalent_annual_annuity`, \
             `tvm.perpetuity`, `rates.real_nominal`, `ratios.capital_structure`, \
@@ -828,15 +828,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
         ..warning(WarningCode::GrowthRisesInLinearDecline)
     },
     CodeEntry {
-        fix: "The result stands for the instalment as given: its number of instalments is the \
-            first whose amount owed does not exceed the instalment, with no final adjustment. To \
-            decide the number of instalments of the loan meant, give `instalment` with more \
-            significant decimal places, or give the number of instalments to `loans.instalment` \
-            and use the instalment it returns",
+        fix: "The count given is the mathematical one. Under `contractual` it stands for the \
+            instalment as declared, and no other declaration narrows the interval. Under \
+            `analytical`, an instalment of at most 6 decimal places that the contract rounds is \
+            declared with `regime` `contractual` and its `rounding.decimal_places` and \
+            `rounding.mode`; otherwise the count stands for the instalment as given",
         methods: methods!(analyses, "loans.number_of_instalments"),
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
-        ..warning(WarningCode::NumberOfInstalmentsDependsOnLastDigit)
+        ..warning(WarningCode::CountNotDeterminedByDeclaration)
     },
     CodeEntry {
         fix: "Give the ratios at market values and declare `market_value`; keep `book_value` only \
@@ -851,6 +851,31 @@ pub const CATALOGUE: &[CodeEntry] = &[
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::BookValueCapitalStructure)
+    },
+    CodeEntry {
+        fix: "Nothing to correct when the rate is meant to be negative: the closing at zero, the \
+            row identities and the sum of the principal portions hold as at a non-negative rate \
+            (exactly under `analytical` and `every_amount`, within 10^-26 of the principal under \
+            `constant_amount`); read the interest and the present value with the sign of the \
+            rate (methodology page of the method, guarantees at a negative rate)",
+        methods: methods!(
+            analyses,
+            "loans.amortisation_schedule",
+            "loans.instalment",
+            "loans.number_of_instalments"
+        ),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::NegativeLoanRate)
+    },
+    CodeEntry {
+        fix: "Read the number of instalments of the contract in the message, or compute the plan \
+            of the contract with `loans.amortisation_schedule`; the count returned answers how \
+            many instalments of the amount given repay the loan",
+        methods: methods!(analyses, "loans.number_of_instalments"),
+        unobserved: &[("analysis.*", INHERITED)],
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::LastInstalmentIsRoundingResidual)
     },
 ];
 
@@ -1261,9 +1286,9 @@ mod tests {
             ])
         );
         // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), 50 with FM-W021 (SPEC-0001
-        // Decision 28), 51 with FM-W022 (SPEC-0009 R36 item 8) and 52 with FM-W023 (SPEC-0003
-        // R19), in the same unreleased version.
-        assert_eq!(CATALOGUE.len(), 52);
+        // Decision 28), 51 with FM-W022 (SPEC-0009 R36 item 8), 52 with FM-W023 (SPEC-0003
+        // R19) and 54 with FM-W024 and FM-W025 (SPEC-0009 R51), in the same unreleased version.
+        assert_eq!(CATALOGUE.len(), 54);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]
@@ -1271,6 +1296,57 @@ mod tests {
             .unwrap()
             .iter()
             .any(|c| c == "FM-W020"));
+    }
+
+    /// SPEC-0009 R51 (Amendment B): `FM-W024`, a negative periodic rate, is declared for the
+    /// three loan methods and `FM-W025`, the contractual reading of the number of instalments,
+    /// for `loans.number_of_instalments` only; both ship in 0.1.0 with an input pointer. The
+    /// number 23 is the capital structure warning of issue #577. The meaning and the fix of `FM-W022` name the
+    /// declaration and never ask to change the instalment (R45).
+    #[test]
+    fn the_loan_regime_warnings_are_fm_w024_and_fm_w025() {
+        let negative = entry("FM-W024").unwrap();
+        assert_eq!(negative.added_in, "0.1.0");
+        assert_eq!(negative.pointer_root, Some(PointerRoot::Input));
+        let Methods::Listed(ids) = negative.methods else {
+            panic!("FM-W024 is declared for listed methods");
+        };
+        for id in [
+            "loans.amortisation_schedule",
+            "loans.instalment",
+            "loans.number_of_instalments",
+        ] {
+            assert!(ids.contains(&id), "{id}");
+        }
+        for word in ["fail", "does not close", "not exact"] {
+            assert!(!negative.meaning.contains(word), "{}", negative.meaning);
+        }
+        let notice = entry("FM-W025").unwrap();
+        assert_eq!(notice.added_in, "0.1.0");
+        let Methods::Listed(ids) = notice.methods else {
+            panic!("FM-W025 is declared for listed methods");
+        };
+        assert!(ids.contains(&"loans.number_of_instalments"));
+        assert!(!ids.contains(&"loans.instalment"));
+        assert!(notice.meaning.contains("`loans.amortisation_schedule`"));
+        // FM-W023 belongs to the capital structure of the coc methods (issue #577), not to loans.
+        let Methods::Listed(ids) = entry("FM-W023").unwrap().methods else {
+            panic!("FM-W023 is declared for listed methods");
+        };
+        assert!(ids.iter().all(|id| !id.starts_with("loans.")), "{ids:?}");
+        let interval = entry("FM-W022").unwrap();
+        for text in [interval.meaning, interval.fix] {
+            assert!(
+                text.contains("`rounding.decimal_places` and `rounding.mode`"),
+                "{text}"
+            );
+        }
+        assert!(!interval.fix.contains("more significant decimal places"));
+        // Decision of 2026-12-30 on R45: the guidance depends on the regime.
+        assert!(interval
+            .fix
+            .contains("no other declaration narrows the interval"));
+        assert!(interval.fix.contains("at most 6 decimal places"));
     }
 
     /// ADR 0022 (maintainer decision of 2026-12-23): `FM-E029`, an MCP transport that does not

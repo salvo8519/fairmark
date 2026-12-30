@@ -1,6 +1,6 @@
 ---
 source: reference/migration.md
-source_hash: 2eaeaca133d3
+source_hash: 92cce9e6e32a
 ---
 # Migrazione dalla 0.1.0-alpha.1
 
@@ -42,9 +42,9 @@ release, nello stesso formato (ADR 0020). `schemas/index.json` non è più mante
 | `dcf.fcfe` | 1 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali); 6 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 7 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.fcff` | 3 | 5 (6 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 7 con la [posizione finanziaria netta esatta e la regola dei totali](#la-regola-dei-totali); 8 con [il TIR della regola dei totali](#il-tir-della-regola-dei-totali); 9 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`discount_factor` di un periodo può essere `null`) |
 | `dcf.free_cash_flows` | 2 | 3 (4 dopo la 0.1.0-alpha.2, [sotto](#metodi-dcf-pronti-per-la-promozione); 5 con la [regola dei totali](#la-regola-dei-totali)) | modificato | invariato |
-| `loans.amortisation_schedule` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato (descrizioni corrette) |
-| `loans.instalment` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
-| `loans.number_of_instalments` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
+| `loans.amortisation_schedule` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 6 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | descrizioni corrette; aggiunti nella versione 6: `regime`, `scale`, una riga di scadenza con rate anticipate |
+| `loans.instalment` | 1 | 4 (5 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 6 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | aggiunti nella versione 6: `regime`, `scale` |
+| `loans.number_of_instalments` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta); 5 con [regimi dei finanziamenti](#regimi-dei-finanziamenti-contrattuale-e-analitico)) | modificato | aggiunti nella versione 5: `regime`, `scale` |
 | `rates.convert` | 1 | 3 (4 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | modificato (`annual_growth_factor` può essere `null`) |
 | `rates.real_nominal` | 1 | 2 (3 con [ogni valore esatto](#ogni-valore-mostrato-esatto-e-arrotondato-una-sola-volta)) | modificato | invariato |
 | `ratios.capital_structure`, `ratios.covenants`, `ratios.liquidity`, `ratios.profitability`, `ratios.working_capital` | 3 | 4 (5 dopo la 0.1.0-alpha.2, [sotto](#metodi-degli-indici-pronti-per-la-promozione)) | modificato | invariato |
@@ -704,6 +704,80 @@ un'unità dell'ultima cifra scelta quando il suo valore esatto è vicino a una m
 0,50, dove la versione 3 dava 0,51. `loans.instalment` passa alla versione 4 per questo motivo;
 `loans.amortisation_schedule` versione 4 lo comprende. Che cosa modificare: nulla; i risultati
 salvati con la versione 3 che cambiano non superano `fairmark verify`.
+
+## Regimi dei finanziamenti, contrattuale e analitico
+
+`loans.instalment` versione 6, `loans.amortisation_schedule` versione 6 e
+`loans.number_of_instalments` versione 5 ricevono un campo obbligatorio `regime`, senza valore
+predefinito (SPEC-0009, emendamento B). `contractual` (regime contrattuale) arrotonda ogni
+importo ai `decimal_places` e con il `mode` di `rounding`, come fa il contratto; `analytical`
+(regime analitico) rifiuta `rounding` e arrotonda ogni importo, half even, a un'unica scala di s
+decimali derivata dal finanziamento ([metodologia](../methods/loans-instalment.md#regimi)). Un
+input senza `regime` è rifiutato con `FM-E001` su `/regime`, il cui `fix` indica entrambi i
+valori: nulla cambia in modo silenzioso, ma ogni client, notebook e chiamata di strumento
+aggiunge il campo.
+
+- **Corrispondenza degli input precedenti.** Un input che indicava `rounding` diventa
+  `contractual`, con lo stesso `rounding`; nel piano `rounding.applies_to` è ora obbligatorio,
+  quindi va scritto `constant_amount` dove la versione precedente applicava il valore
+  predefinito. I valori sono identici. Un input senza `rounding` diventa `analytical`, e i suoi
+  valori cambiano: ogni importo è arrotondato a s decimali, con s = max(0, 28 − q) e q il numero
+  di cifre della parte intera di X = n × P × max(1 + max(i, 0), |w|), w = i / (1 + i), innalzato
+  ai decimali del capitale, del balloon e della rata quando ne hanno di più. Un finanziamento
+  lungo ha meno decimali di quelli che la versione precedente dava ai suoi valori più piccoli:
+  150000 allo 0,5% su 360 periodi ha s = 20 e la rata 899,32578772912859188719. Le identità di
+  riga, la somma delle quote capitale e i totali diventano esatti; il conguaglio finale diventa
+  un multiplo di un'unità della scala e può essere maggiore di prima nei finanziamenti lunghi a
+  tassi elevati.
+- **Contrattuale senza `rounding`, analitico con `rounding`.** Entrambi sono rifiutati con
+  `FM-E001`: il primo su `/rounding`, che il regime contrattuale richiede, il secondo su
+  `/rounding`, con `/regime`, perché il regime analitico fissa la propria scala.
+- **Rate anticipate nel piano.** `timing: due`, prima rifiutato con `FM-E001`, è accettato: la
+  rata k cade al tempo k − 1, la prima riga di ammortamento non paga interessi, una riga di soli
+  interessi (preammortamento, bullet) paga w × D in anticipo, e la riga di scadenza di un
+  finanziamento con balloon o bullet è il periodo n + 1 al tempo n
+  ([metodologia](../methods/loans-amortisation-schedule.md#rate-anticipate)).
+- **Tassi negativi.** Un tasso periodico negativo aggiunge l'avvertenza `FM-W024` nei tre
+  metodi, anche sugli input che le versioni precedenti restituivano senza avvertenze.
+- **Risultato.** L'output acquisisce `regime` e `scale`: i decimali di ogni importo, d in regime
+  `contractual` e s in regime `analytical`; nel piano `scale` è `null` con `constant_amount`, le
+  cui quote interessi non sono arrotondate. `meta.method_version`, le convenzioni e
+  `meta.input_hash` cambiano, perché l'input acquisisce `regime`.
+
+### Il numero delle rate di `loans.number_of_instalments` versione 5
+
+La versione 5 riceve `regime` e, in regime `contractual`, il `rounding` della rata
+(`decimal_places` e `mode`); una `instalment` con più decimali di `decimal_places` è rifiutata
+con `FM-E001` su `/instalment`. Restituisce sempre il numero matematico N0, il primo k il cui
+importo dovuto non supera la rata, e l'importo esatto dovuto in quel momento, al massimo pari
+alla rata ([metodologia](../methods/loans-number-of-instalments.md)). Tre conseguenze:
+
+- **Il numero delle rate può crescere di uno, con `FM-W025`.** Quando la versione 4 restituiva n
+  rate e una rata finale b_n superiore alla rata (il conguaglio finale), la versione 5
+  restituisce n + 1, una rata finale di (b_n − A) × (1 + i) (con rate anticipate, b_n − A), e
+  `FM-W025`, che indica che con il conguaglio finale il contratto ha n rate, l'ultima di b_n. È
+  il caso di ogni rata di `loans.instalment` arrotondata per difetto: 1000 al 10% su 3 periodi
+  ha la rata 402,11 arrotondata half up al centesimo, e la versione 5 restituisce 4 rate,
+  l'ultima di 0,01749, con `FM-W025`. Un client che legge `number_of_instalments` come il numero
+  dei pagamenti del contratto legge `FM-W025`, oppure usa `loans.amortisation_schedule`.
+- **`FM-W022` con l'incertezza della dichiarazione.** L'avvertenza conserva la sua condizione,
+  l'intervallo della rata non determina il numero delle rate, con e_A = 10^−d / 2 in regime
+  `contractual` e 10^−s / 2 in regime `analytical`. La versione 4 ricavava e_A dall'ultima cifra
+  scritta (131,50 aveva e_A = 0,1); la versione 5 la ricava dalla dichiarazione (0,005 con 2
+  decimali), quindi alcuni finanziamenti acquisiscono l'avvertenza e altri la perdono.
+- **Il limite di 10000 rate si applica a N0.** Un finanziamento a cui la versione 4 rispondeva
+  con 10000 rate e un conguaglio finale ha N0 = 10001 ed è rifiutato con `FM-E001` su
+  `/instalment`: 150000 allo 0,01% rimborsati con rate di 23,730341, il cui messaggio indica le
+  10000 rate della lettura contrattuale, l'ultima di 23,732051547395352725505443541.
+
+Una rata finale al di sotto della precisione di un decimale è 0, con un passo di explain, come
+nella versione 4 (1000 al −5% rimborsati con rate di 10^−28: 1334 rate in entrambe le versioni);
+la rata finale è arrotondata una sola volta a un decimale, non alla griglia.
+
+Cosa cambiare: aggiungere `regime` a ogni input dei tre metodi (e `applies_to` al `rounding` del
+piano), aggiungere `rounding` agli input contrattuali del numero delle rate e leggere `FM-W024`
+e `FM-W025`. I risultati salvati con le versioni precedenti non superano `fairmark verify` con
+le nuove: vanno verificati con la release che li ha prodotti.
 
 ## `statements.reorganise` versione 3
 

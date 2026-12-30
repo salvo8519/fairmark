@@ -4,7 +4,7 @@ source: >
   Independent 50-digit reference, scripts/reference_loans.py; the same expected value as
   periodic-rate-form.yaml. When the compounding equals the payment frequency the periodic rate
   is exactly rate / 12.
-input: { principal: "20000", rate: "0.06", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 36, timing: "ordinary" }
+input: { principal: "20000", rate: "0.06", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 36, timing: "ordinary", regime: "analytical" }
 expect:
   instalment: "608.438749031102365262410646"
   periodic_rate: "0.005"

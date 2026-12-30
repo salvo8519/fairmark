@@ -14,7 +14,7 @@ source: >
   the Rust code; reference and engine change by the same author, so the independent check of
   these values is the numerical audit of the pull request). Every value is a whole multiple of
   0.01: compared exactly, tolerance 0.
-input: { principal: "137400.00", rate: "0.0389", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 144, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" } }
+input: { principal: "137400.00", rate: "0.0389", compounding: "monthly", payment_frequency: "monthly", number_of_instalments: 144, timing: "ordinary", amortisation_type: "french", rounding: { decimal_places: 2, mode: "half_up", applies_to: "every_amount" }, regime: "contractual" }
 expect:
   /rows/0/instalment: "1195.65"
   /rows/0/interest_portion: "445.41"

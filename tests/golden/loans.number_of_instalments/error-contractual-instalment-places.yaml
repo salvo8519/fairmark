@@ -1,0 +1,11 @@
+method: loans.number_of_instalments
+description: "Contractual with 2 places: the instalment 402.115 has 3, FM-E001 at /instalment (AC44)"
+source: >
+  SPEC-0009 Amendment B R45 item 1 (AC44): under contractual the instalment has at most the
+  declared decimal places, FM-E001 at /instalment with /rounding/decimal_places in pointers. The
+  error code is part of the specification.
+input: { principal: "1000", periodic_rate: "0.1", instalment: "402.115", timing: "ordinary", rounding: { decimal_places: 2, mode: "half_up" }, regime: "contractual" }
+expect_error: FM-E001
+expect_error_report:
+  /pointer: /instalment
+  /pointers/1: /rounding/decimal_places

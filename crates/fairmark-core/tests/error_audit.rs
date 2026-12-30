@@ -594,7 +594,8 @@ fn dcf_reports_every_rate_and_the_terminal_terms() {
 fn loans_check_the_rate_with_the_principal() {
     let input = json!({
         "principal": "0", "number_of_instalments": 12, "timing": "ordinary",
-        "rate": "-13", "compounding": "monthly", "payment_frequency": "monthly"
+        "rate": "-13", "compounding": "monthly", "payment_frequency": "monthly",
+        "regime": "analytical"
     });
     let r = report("loans.instalment", &input);
     assert_eq!(pointers_of(&r), ["/principal", "/rate"], "{r:#}");
