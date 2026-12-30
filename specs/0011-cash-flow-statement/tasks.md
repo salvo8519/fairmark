@@ -33,7 +33,7 @@ rewrites AC5 and R11; T1 to T14 follow it. AC22 is covered in T4.
       reference of T1): `synthetic-ordinary.yaml` (AC1), `synthetic-by-source.yaml` (AC2),
       `totals-only-abridged.yaml` (AC4), `reclassified-totals.yaml` (AC5), `three-years.yaml`
       (AC6), `lease-restatement.yaml` (AC7), `revaluation.yaml` (AC8). New files only.
-- [ ] T3 [P] Golden chain `chain-dcf-free-cash-flows.yaml` (AC11): the free cash flow lines of
+- [x] T3 [P] Golden chain `chain-dcf-free-cash-flows.yaml` (AC11): the free cash flow lines of
       AC1 passed unchanged to `dcf.free_cash_flows`; the case without `free_cash_flow_taxes`.
 - [ ] T4 [P] Rust tests `crates/fairmark-core/tests/cash_flows.rs`: the contract test of AC3;
       the floor and the error cases (AC12, AC13); one case per row of the computability table

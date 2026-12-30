@@ -1,0 +1,274 @@
+method: statements.cash_flows
+description: 'AC11 (R19): the AC1 input without free_cash_flow_taxes: the free cash flow lines are returned
+  and both free cash flows are null, listed with /free_cash_flow_taxes in missing_any_of; no tax rate
+  is assumed. The same lines passed to dcf.free_cash_flows are tests/golden/dcf.free_cash_flows/chain-statements-cash-flows.yaml'
+source: 'scripts/reference_cash_flows.py (Python decimal, 50 digits, local context), written from SPEC-0011
+  R1 to R26 and Amendment A (sections A.3 to A.8) without reading the Rust code; reorganised amounts from
+  scripts/reference_statements.py, the independent reference of SPEC-0005, on the equivalent version 2
+  input. The company is synthetic: it follows the structure of OIC 10 Schema 1 (December 2016) and of
+  IAS 7 Illustrative Example A (operating, investing and financing sections, the indirect method), every
+  number its own and both balance sheets balanced (maintainer decision of 2026-11-08 for #36); no number
+  of the examples of OIC 10 or IAS 7 is copied.'
+input:
+  years:
+  - label: '2023'
+    date: '2023-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '100000'
+        tangible_assets:
+          total: '800000'
+        financial_fixed_assets: '150000'
+        inventories: '300000'
+        receivables:
+          total: '700000'
+          trade: '600000'
+        current_financial_assets: '50000'
+        cash: '120000'
+        prepayments_and_accrued_income:
+          total: '20000'
+        total_assets: '2240000'
+        equity:
+          total: '900000'
+          share_capital: '200000'
+          revaluation_reserves: '0'
+          legal_reserve: '40000'
+          other_reserves: '460000'
+          profit_or_loss_for_the_year: '200000'
+        provisions:
+          total: '60000'
+        employee_severance_indemnity:
+          total: '140000'
+        payables:
+          total: '1100000'
+          financial_debt:
+            total: '600000'
+          shareholder_loans:
+            total: '100000'
+          trade: '350000'
+        accruals_and_deferred_income:
+          total: '40000'
+        total_liabilities_and_equity: '2240000'
+  - label: '2024'
+    date: '2024-12-31'
+    statutory:
+      layout: ordinary
+      balance_sheet:
+        subscribed_capital_unpaid: '0'
+        intangible_assets:
+          total: '120000'
+        tangible_assets:
+          total: '900000'
+        financial_fixed_assets: '170000'
+        inventories: '330000'
+        receivables:
+          total: '760000'
+          trade: '650000'
+        current_financial_assets: '40000'
+        cash: '240000'
+        prepayments_and_accrued_income:
+          total: '25000'
+        total_assets: '2585000'
+        equity:
+          total: '1130000'
+          share_capital: '250000'
+          revaluation_reserves: '0'
+          legal_reserve: '50000'
+          other_reserves: '570000'
+          profit_or_loss_for_the_year: '260000'
+        provisions:
+          total: '70000'
+        employee_severance_indemnity:
+          total: '150000'
+        payables:
+          total: '1190000'
+          financial_debt:
+            total: '650000'
+          shareholder_loans:
+            total: '100000'
+          trade: '380000'
+        accruals_and_deferred_income:
+          total: '45000'
+        total_liabilities_and_equity: '2585000'
+      income_statement:
+        revenue: '3000000'
+        change_in_product_inventories: '0'
+        own_work_capitalised: '0'
+        other_revenue_and_income: '20000'
+        purchases: '1500000'
+        services: '500000'
+        use_of_third_party_assets: '60000'
+        personnel_costs: '420000'
+        depreciation_and_write_downs:
+          total: '164000'
+          depreciation_and_amortisation: '150000'
+          write_downs_of_fixed_assets: '10000'
+          write_downs_of_receivables: '4000'
+        change_in_raw_material_inventories: '0'
+        provisions_for_risks: '0'
+        other_provisions: '0'
+        other_operating_expenses: '14000'
+        income_from_equity_investments: '5000'
+        other_financial_income: '3000'
+        interest_and_other_financial_charges: '40000'
+        exchange_gains_and_losses: '0'
+        revaluations_of_financial_assets: '0'
+        write_downs_of_financial_assets: '2000'
+        profit_before_tax: '328000'
+        income_taxes: '68000'
+        profit_or_loss_for_the_year: '260000'
+  amounts_unit: units
+  treatments:
+    financial_fixed_assets: financial_asset
+    shareholder_loans: financial_debt
+  classification:
+    interest_and_dividends: operating
+  movements:
+  - date: '2024-12-31'
+    interest_paid: '38000'
+    interest_received: '3000'
+    dividends_received: '5000'
+    income_taxes_paid: '60000'
+    use_of_provisions: '23000'
+    disposals:
+      proceeds: '30000'
+      carrying_amount: '20000'
+    revaluations: '0'
+    loans_raised: '200000'
+    loans_repaid: '150000'
+    capital_contributions: '50000'
+    capital_repaid: '0'
+    dividends_paid: '80000'
+    shareholder_loans_converted_to_equity: '0'
+expect:
+  /pairs/0/from_date: '2023-12-31'
+  /pairs/0/to_date: '2024-12-31'
+  /pairs/0/cash_at_start: '120000'
+  /pairs/0/cash_at_end: '240000'
+  /pairs/0/change_in_cash: '120000'
+  /pairs/0/operating_activities/lines/0/id: profit_or_loss
+  /pairs/0/operating_activities/lines/0/value: '260000'
+  /pairs/0/operating_activities/lines/1/id: income_taxes
+  /pairs/0/operating_activities/lines/1/value: '68000'
+  /pairs/0/operating_activities/lines/2/id: net_interest
+  /pairs/0/operating_activities/lines/2/value: '37000'
+  /pairs/0/operating_activities/lines/3/id: dividends_received
+  /pairs/0/operating_activities/lines/3/value: '-5000'
+  /pairs/0/operating_activities/lines/4/id: gains_losses_on_disposals
+  /pairs/0/operating_activities/lines/4/value: '-10000'
+  /pairs/0/operating_activities/lines/5/id: change_in_provisions
+  /pairs/0/operating_activities/lines/5/value: '43000'
+  /pairs/0/operating_activities/lines/6/id: depreciation_and_amortisation
+  /pairs/0/operating_activities/lines/6/value: '160000'
+  /pairs/0/operating_activities/lines/7/id: write_downs_and_revaluations
+  /pairs/0/operating_activities/lines/7/value: '2000'
+  /pairs/0/operating_activities/lines/8/id: change_in_inventories
+  /pairs/0/operating_activities/lines/8/value: '-30000'
+  /pairs/0/operating_activities/lines/9/id: change_in_trade_receivables
+  /pairs/0/operating_activities/lines/9/value: '-50000'
+  /pairs/0/operating_activities/lines/10/id: change_in_trade_payables
+  /pairs/0/operating_activities/lines/10/value: '30000'
+  /pairs/0/operating_activities/lines/11/id: change_in_prepayments_and_accrued_income
+  /pairs/0/operating_activities/lines/11/value: '-5000'
+  /pairs/0/operating_activities/lines/12/id: change_in_accruals_and_deferred_income
+  /pairs/0/operating_activities/lines/12/value: '5000'
+  /pairs/0/operating_activities/lines/13/id: other_changes_in_working_capital
+  /pairs/0/operating_activities/lines/13/value: '-10000'
+  /pairs/0/operating_activities/lines/14/id: interest_paid
+  /pairs/0/operating_activities/lines/14/value: '-38000'
+  /pairs/0/operating_activities/lines/15/id: interest_received
+  /pairs/0/operating_activities/lines/15/value: '3000'
+  /pairs/0/operating_activities/lines/16/id: dividends_received_in_cash
+  /pairs/0/operating_activities/lines/16/value: '5000'
+  /pairs/0/operating_activities/lines/17/id: income_taxes_paid
+  /pairs/0/operating_activities/lines/17/value: '-60000'
+  /pairs/0/operating_activities/lines/18/id: use_of_provisions
+  /pairs/0/operating_activities/lines/18/value: '-23000'
+  /pairs/0/operating_activities/total: '382000'
+  /pairs/0/operating_activities/profit_before_tax: '328000'
+  /pairs/0/operating_activities/line_1: '350000'
+  /pairs/0/operating_activities/line_2: '555000'
+  /pairs/0/operating_activities/line_3: '495000'
+  /pairs/0/operating_activities/working_capital_total: '-60000'
+  /pairs/0/operating_activities/other_adjustments_total: '-113000'
+  /pairs/0/investing_activities/lines/0/id: net_investment_in_fixed_assets
+  /pairs/0/investing_activities/lines/0/value: '-270000'
+  /pairs/0/investing_activities/lines/1/id: change_in_financial_fixed_assets
+  /pairs/0/investing_activities/lines/1/value: '-22000'
+  /pairs/0/investing_activities/lines/2/id: change_in_current_financial_assets
+  /pairs/0/investing_activities/lines/2/value: '10000'
+  /pairs/0/investing_activities/lines/3/id: change_in_financial_receivables
+  /pairs/0/investing_activities/lines/3/value: '0'
+  /pairs/0/investing_activities/lines/4/id: change_in_other_non_operating_assets
+  /pairs/0/investing_activities/lines/4/value: '0'
+  /pairs/0/investing_activities/details/0/id: investments_in_fixed_assets
+  /pairs/0/investing_activities/details/0/value: '-300000'
+  /pairs/0/investing_activities/details/1/id: disinvestments_of_fixed_assets
+  /pairs/0/investing_activities/details/1/value: '30000'
+  /pairs/0/investing_activities/total: '-282000'
+  /pairs/0/financing_activities/lines/0/id: change_in_financial_debt
+  /pairs/0/financing_activities/lines/0/value: '50000'
+  /pairs/0/financing_activities/lines/1/id: lease_principal_repaid
+  /pairs/0/financing_activities/lines/1/value: '0'
+  /pairs/0/financing_activities/lines/2/id: change_in_shareholder_loans
+  /pairs/0/financing_activities/lines/2/value: '0'
+  /pairs/0/financing_activities/lines/3/id: capital_contributions
+  /pairs/0/financing_activities/lines/3/value: '50000'
+  /pairs/0/financing_activities/lines/4/id: capital_repaid
+  /pairs/0/financing_activities/lines/4/value: '0'
+  /pairs/0/financing_activities/lines/5/id: dividends_paid
+  /pairs/0/financing_activities/lines/5/value: '-80000'
+  /pairs/0/financing_activities/lines/6/id: other_equity_movements
+  /pairs/0/financing_activities/lines/6/value: '0'
+  /pairs/0/financing_activities/details/0/id: loans_raised
+  /pairs/0/financing_activities/details/0/value: '200000'
+  /pairs/0/financing_activities/details/1/id: loans_repaid
+  /pairs/0/financing_activities/details/1/value: '-150000'
+  /pairs/0/financing_activities/total: '20000'
+  /pairs/0/non_cash_transactions/lines/0/id: revaluations_of_fixed_assets
+  /pairs/0/non_cash_transactions/lines/0/value: '0'
+  /pairs/0/non_cash_transactions/lines/1/id: write_downs_of_fixed_assets
+  /pairs/0/non_cash_transactions/lines/1/value: '0'
+  /pairs/0/non_cash_transactions/lines/2/id: value_adjustments_of_financial_assets
+  /pairs/0/non_cash_transactions/lines/2/value: '2000'
+  /pairs/0/non_cash_transactions/lines/3/id: shareholder_loans_converted_to_equity
+  /pairs/0/non_cash_transactions/lines/3/value: '0'
+  /pairs/0/non_cash_transactions/total: '2000'
+  /pairs/0/net_financial_position_reconciliation/lines/0/id: operating_activities
+  /pairs/0/net_financial_position_reconciliation/lines/0/value: '382000'
+  /pairs/0/net_financial_position_reconciliation/lines/1/id: investing_activities
+  /pairs/0/net_financial_position_reconciliation/lines/1/value: '-282000'
+  /pairs/0/net_financial_position_reconciliation/lines/2/id: financing_activities
+  /pairs/0/net_financial_position_reconciliation/lines/2/value: '20000'
+  /pairs/0/net_financial_position_reconciliation/lines/3/id: change_in_operating_cash
+  /pairs/0/net_financial_position_reconciliation/lines/3/value: '0'
+  /pairs/0/net_financial_position_reconciliation/lines/4/id: change_in_gross_debt
+  /pairs/0/net_financial_position_reconciliation/lines/4/value: '-50000'
+  /pairs/0/net_financial_position_reconciliation/lines/5/id: change_in_other_items
+  /pairs/0/net_financial_position_reconciliation/lines/5/value: '10000'
+  /pairs/0/net_financial_position_reconciliation/total: '80000'
+  /pairs/0/free_cash_flow_lines/ebit: '362000'
+  /pairs/0/free_cash_flow_lines/depreciation_and_amortisation: '160000'
+  /pairs/0/free_cash_flow_lines/capital_expenditure: '280000'
+  /pairs/0/free_cash_flow_lines/change_in_net_working_capital: '50000'
+  /pairs/0/free_cash_flow_lines/other_adjustments/0/value: '20000'
+  /pairs/0/free_cash_flow_lines/interest_expense: '40000'
+  /pairs/0/free_cash_flow_lines/net_borrowing: '50000'
+  /pairs/0/free_cash_flow_to_firm: 'null'
+  /pairs/0/free_cash_flow_to_equity: 'null'
+tolerance: '0'
+expect_checks:
+  /value/pairs/0 change_in_cash_equals_flows:
+    /status: reconciled
+  /value/pairs/0 net_financial_position_reconciles:
+    /status: reconciled
+expect_not_computed:
+  /value/pairs/0/free_cash_flow_to_firm:
+    /reason_code: missing_input
+    /missing_any_of/0/0: /free_cash_flow_taxes
+  /value/pairs/0/free_cash_flow_to_equity:
+    /reason_code: missing_input
+    /missing_any_of/0/0: /free_cash_flow_taxes

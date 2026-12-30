@@ -1,0 +1,24 @@
+method: dcf.free_cash_flows
+description: 'SPEC-0011 AC11 (R19; ADR 0014 G9): the free_cash_flow_lines of tests/golden/statements.cash_flows/synthetic-ordinary.yaml
+  passed unchanged as the one period, with its tax basis (notional rate 0.24, credit), give the free_cash_flow_to_firm
+  and free_cash_flow_to_equity of that case'
+source: 'scripts/reference_cash_flows.py (chain_goldens; Python decimal, 50 digits): the lines and the
+  free cash flows of the AC1 company, FCFF = 362000 x 0.76 + 160000 - 280000 - 50000 + 20000 = 125120
+  and FCFE = 125120 - 40000 + 0.24 x 40000 + 50000 = 144720, by hand (SPEC-0001 R2 to R4)'
+input:
+  periods:
+  - ebit: '362000'
+    depreciation_and_amortisation: '160000'
+    capital_expenditure: '280000'
+    change_in_net_working_capital: '50000'
+    other_adjustments:
+    - label: change in operating provisions
+      value: '20000'
+    interest_expense: '40000'
+    net_borrowing: '50000'
+  notional_tax_rate: '0.24'
+  negative_ebit: credit
+expect:
+  /free_cash_flows_to_firm/0: '125120'
+  /free_cash_flows_to_equity/0: '144720'
+tolerance: '0'
