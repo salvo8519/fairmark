@@ -990,9 +990,282 @@ def _self_test() -> None:
                 assert sum(totals, ZERO) == pair["change_in_cash"], name
 
 
+# ---------------------------------------------------------------- golden cases (T2, T3)
+SOURCE = (
+    "scripts/reference_cash_flows.py (Python decimal, 50 digits, local context), written from "
+    "SPEC-0011 R1 to R26 and Amendment A (sections A.3 to A.8) without reading the Rust code; "
+    "reorganised amounts from scripts/reference_statements.py, the independent reference of "
+    "SPEC-0005, on the equivalent version 2 input. The company is synthetic: it follows the "
+    "structure of OIC 10 Schema 1 (December 2016) and of IAS 7 Illustrative Example A (operating, "
+    "investing and financing sections, the indirect method), every number its own and both "
+    "balance sheets balanced (maintainer decision of 2026-11-08 for #36); no number of the "
+    "examples of OIC 10 or IAS 7 is copied."
+)
+
+DESCRIPTIONS = {
+    "synthetic-ordinary": (
+        "AC1 (R1, R12 to R17): the synthetic company, ordinary layout, every movement of R9 for "
+        "2024, classification operating; every line of Appendix A and Amendment A.8; A + B + C "
+        "equals the change in C.IV; the reconciliation with the net financial position equals "
+        "minus its change"
+    ),
+    "synthetic-by-source": (
+        "AC2 (R7): the AC1 company under by_source; A, B and C differ from AC1 by interest paid "
+        "(C), interest received and dividends received (B); the change in cash is the same"
+    ),
+    "totals-only-abridged": (
+        "AC4 (R11, R21): the AC1 company in the abridged layout, trade parts not given, no "
+        "movements, no classification and no tax basis: the change in cash and C equal AC1; A and"
+        " B differ from AC1 by the gain on disposals (10000), which the default no disposals "
+        "leaves in A; the defaults of classification, disposals and revaluations are listed with "
+        "their warnings; the cash amounts and the gross lines are not computed"
+    ),
+    "reclassified-totals": (
+        "AC5 as rewritten by Amendment A (A5, A.10): the AC1 company with 2024 in the "
+        "reclassified form with the totals the statutory 2024 returns: the same cash at the start"
+        " and the end, change in cash and profit as AC1; the sections are not computed "
+        "(not_applicable), the free cash flow lines are null"
+    ),
+    "three-years": (
+        "AC6 (R3): the AC1 company with a third year, 2025: two statements; the sum of the "
+        "changes in cash equals the cash of 2025 minus the cash of 2023"
+    ),
+    "lease-restatement": (
+        "AC7 (R8, R15, R18): the AC1 company with a lease restated in both years: right-of-use "
+        "assets acquired (35000) in non_cash_transactions, lease principal repaid in C, the "
+        "additions in capital_expenditure and the change in the lease liability in net_borrowing"
+    ),
+    "revaluation": (
+        "AC8 (R8, R9, R14): the AC1 company with a revaluation of 40000 of B.II credited to A.III"
+        " and given as a movement: excluded from B and from the equity movements, listed in "
+        "non_cash_transactions"
+    ),
+    "revaluation-default": (
+        "AC8 (R11 item 3): the revaluation input without the movement: the default none is "
+        "listed, with the warning revaluation_reserve_increase (A.III given in both years and "
+        "increased); the revaluation is then read as an investment in B and an equity movement in"
+        " C"
+    ),
+}
+
+WARNING_CODES = {
+    "classification_default": "FM-W024",
+    "disposal_results_in_operating": "FM-W025",
+    "revaluation_reserve_increase": "FM-W026",
+    "exchange_effect_not_separated": "FM-W027",
+}
+
+
+def filled_movements(inp: dict[str, Any]) -> list[dict[str, Any]]:
+    """The movements with an entry of only `date` appended for every later date of a pair
+    without one (Amendment A.2)."""
+    out = list(inp.get("movements") or [])
+    order = sorted_years(inp)
+    for j in order[1:]:
+        date = inp["years"][j]["date"]
+        if not any(m["date"] == date for m in out):
+            out.append({"date": date})
+    return out
+
+
+def diagnostics(inp: dict[str, Any]) -> dict[str, Any]:
+    """The defaults of A.2 and R7, and the four warnings, of an input."""
+    defaults: dict[str, str] = {}
+    warnings: list[tuple[str, str]] = []
+    if (inp.get("classification") or {}).get("interest_and_dividends") is None:
+        defaults["/classification/interest_and_dividends"] = "operating"
+        warnings.append(
+            (WARNING_CODES["classification_default"], "/classification/interest_and_dividends")
+        )
+    moves = filled_movements(inp)
+    order = sorted_years(inp)
+    for p, (i, j) in enumerate(itertools.pairwise(order)):
+        date = inp["years"][j]["date"]
+        k = next(n for n, m in enumerate(moves) if m["date"] == date)
+        if "disposals" not in moves[k]:
+            defaults[f"/movements/{k}/disposals"] = "none"
+            warnings.append((WARNING_CODES["disposal_results_in_operating"], f"/value/pairs/{p}"))
+        if "revaluations" not in moves[k]:
+            defaults[f"/movements/{k}/revaluations"] = "none"
+            ra, rb = (
+                ((inp["years"][x].get("statutory") or {}).get("balance_sheet") or {}).get(
+                    "equity", {}
+                )
+                for x in (i, j)
+            )
+            a3 = [
+                dec(e.get("revaluation_reserves")) if isinstance(e, dict) else None
+                for e in (ra, rb)
+            ]
+            if None not in a3 and a3[1] > a3[0]:  # type: ignore[operator]
+                warnings.append(
+                    (
+                        WARNING_CODES["revaluation_reserve_increase"],
+                        f"/years/{j}/statutory/balance_sheet/equity/revaluation_reserves",
+                    )
+                )
+        if "statutory" in inp["years"][j]:
+            c17bis = income_items(inp, j)["C17-bis"]
+            if c17bis is not None and c17bis != 0:
+                warnings.append(
+                    (WARNING_CODES["exchange_effect_not_separated"], f"/value/pairs/{p}")
+                )
+    return {"defaults": defaults, "warnings": warnings}
+
+
+def expectations(value: dict[str, Any]) -> dict[str, str]:
+    """Every line value, total and amount of the value, by pointer below `/value`."""
+    out: dict[str, str] = {}
+
+    def text(v: Any) -> str:
+        return "null" if v is None else plain(v)
+
+    for p, pair in enumerate(value["pairs"]):
+        at = f"/pairs/{p}"
+        for key in ("from_date", "to_date"):
+            out[f"{at}/{key}"] = pair[key]
+        for key in ("cash_at_start", "cash_at_end", "change_in_cash"):
+            out[f"{at}/{key}"] = text(pair[key])
+        for block in (
+            "operating_activities",
+            "investing_activities",
+            "financing_activities",
+            "non_cash_transactions",
+            "net_financial_position_reconciliation",
+        ):
+            node = pair[block]
+            for n, line in enumerate(node["lines"]):
+                out[f"{at}/{block}/lines/{n}/id"] = line["id"]
+                out[f"{at}/{block}/lines/{n}/value"] = text(line["value"])
+            for n, line in enumerate(node.get("details") or []):
+                out[f"{at}/{block}/details/{n}/id"] = line["id"]
+                out[f"{at}/{block}/details/{n}/value"] = text(line["value"])
+            for key in (
+                "total",
+                "profit_before_tax",
+                "line_1",
+                "line_2",
+                "line_3",
+                "working_capital_total",
+                "other_adjustments_total",
+            ):
+                if key in node:
+                    out[f"{at}/{block}/{key}"] = text(node[key])
+        fcl = pair["free_cash_flow_lines"]
+        if fcl is None:
+            out[f"{at}/free_cash_flow_lines"] = "null"
+        else:
+            for key, v in fcl.items():
+                if key == "other_adjustments":
+                    for n, x in enumerate(v):
+                        out[f"{at}/free_cash_flow_lines/other_adjustments/{n}/value"] = text(
+                            x["value"]
+                        )
+                else:
+                    out[f"{at}/free_cash_flow_lines/{key}"] = text(v)
+        for key in ("free_cash_flow_to_firm", "free_cash_flow_to_equity"):
+            out[f"{at}/{key}"] = text(pair[key])
+    return out
+
+
+def golden(name: str, inp: dict[str, Any]) -> dict[str, Any]:
+    result = cash_flows(inp)
+    diag = diagnostics(inp)
+    case: dict[str, Any] = {
+        "method": "statements.cash_flows",
+        "description": DESCRIPTIONS[name],
+        "source": SOURCE,
+        "input": inp,
+        "expect": expectations(result),
+        "tolerance": "0",
+        "expect_checks": {
+            f"{pointer} {check}": {"/status": status} for pointer, check, status in result["checks"]
+        },
+    }
+    if diag["defaults"]:
+        case["expect_defaults"] = {k: {"/value": v} for k, v in diag["defaults"].items()}
+    if diag["warnings"]:
+        case["expect_warnings"] = {f"{c} {p}": {"/code": c} for c, p in diag["warnings"]}
+    return case
+
+
+def write_goldens(folder: Path) -> None:
+    """Writes the golden cases of T2 and T3 (the chain is written by `chain_golden`)."""
+    import yaml  # type: ignore[import-untyped]
+
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, inp in golden_inputs().items():
+        text = yaml.safe_dump(golden(name, inp), sort_keys=False, allow_unicode=True, width=100)
+        (folder / f"{name}.yaml").write_text(text, encoding="utf-8")
+
+
+def chain_goldens(root: Path) -> None:
+    """T3 (AC11; ADR 0014 G9): the free cash flow lines of AC1 passed unchanged to
+    `dcf.free_cash_flows` with the tax basis of AC1 give the free cash flows of AC1; and the AC1
+    input without `free_cash_flow_taxes` gives both free cash flows null."""
+    import yaml  # type: ignore[import-untyped]
+
+    base = company()
+    pair = cash_flows(base)["pairs"][0]
+    lines = json.loads(json.dumps(pair["free_cash_flow_lines"], default=plain))
+    taxes = base["free_cash_flow_taxes"]
+    downstream = {
+        "method": "dcf.free_cash_flows",
+        "description": (
+            "SPEC-0011 AC11 (R19; ADR 0014 G9): the free_cash_flow_lines of "
+            "tests/golden/statements.cash_flows/synthetic-ordinary.yaml passed unchanged as the "
+            "one period, with its tax basis (notional rate 0.24, credit), give the "
+            "free_cash_flow_to_firm and free_cash_flow_to_equity of that case"
+        ),
+        "source": (
+            "scripts/reference_cash_flows.py (chain_goldens; Python decimal, 50 digits): the "
+            "lines and the free cash flows of the AC1 company, FCFF = 362000 x 0.76 + 160000 - "
+            "280000 - 50000 + 20000 = 125120 and FCFE = 125120 - 40000 + 0.24 x 40000 + 50000 = "
+            "144720, by hand (SPEC-0001 R2 to R4)"
+        ),
+        "input": {
+            "periods": [lines],
+            "notional_tax_rate": taxes["notional_tax_rate"],
+            "negative_ebit": taxes["negative_ebit"],
+        },
+        "expect": {
+            "/free_cash_flows_to_firm/0": plain(pair["free_cash_flow_to_firm"]),
+            "/free_cash_flows_to_equity/0": plain(pair["free_cash_flow_to_equity"]),
+        },
+        "tolerance": "0",
+    }
+    without = copy.deepcopy(base)
+    del without["free_cash_flow_taxes"]
+    own = golden("synthetic-ordinary", without)
+    own["description"] = (
+        "AC11 (R19): the AC1 input without free_cash_flow_taxes: the free cash flow lines are "
+        "returned and both free cash flows are null, listed with /free_cash_flow_taxes in "
+        "missing_any_of; no tax rate is assumed. The same lines passed to dcf.free_cash_flows "
+        "are tests/golden/dcf.free_cash_flows/chain-statements-cash-flows.yaml"
+    )
+    own["expect_not_computed"] = {
+        f"/value/pairs/0/{key}": {
+            "/reason_code": "missing_input",
+            "/missing_any_of/0/0": "/free_cash_flow_taxes",
+        }
+        for key in ("free_cash_flow_to_firm", "free_cash_flow_to_equity")
+    }
+    for path, case in (
+        (root / "dcf.free_cash_flows" / "chain-statements-cash-flows.yaml", downstream),
+        (root / "statements.cash_flows" / "chain-dcf-free-cash-flows.yaml", own),
+    ):
+        path.write_text(
+            yaml.safe_dump(case, sort_keys=False, allow_unicode=True, width=100), encoding="utf-8"
+        )
+
+
 if __name__ == "__main__":
     _self_test()
-    if len(sys.argv) > 1:
+    if len(sys.argv) > 2 and sys.argv[1] == "--write-goldens":
+        write_goldens(Path(sys.argv[2]))
+    elif len(sys.argv) > 2 and sys.argv[1] == "--write-chain-goldens":
+        chain_goldens(Path(sys.argv[2]))
+    elif len(sys.argv) > 1:
         with open(sys.argv[1], encoding="utf-8") as f:
             print(json.dumps(cash_flows(json.load(f)), default=plain, indent=2))
     else:

@@ -28,7 +28,7 @@ rewrites AC5 and R11; T1 to T14 follow it. AC22 is covered in T4.
       and its expected values. The labels of Schema 1 are checked against the file of the
       standard ([S1]) before they are written. Done: the script runs and its output is
       recorded in the pull request.
-- [ ] T2 [P] Golden cases in `tests/golden/statements.cash_flows/`, each with its `source:`
+- [x] T2 [P] Golden cases in `tests/golden/statements.cash_flows/`, each with its `source:`
       line (the structure followed, the statement that the numbers are synthetic, the
       reference of T1): `synthetic-ordinary.yaml` (AC1), `synthetic-by-source.yaml` (AC2),
       `totals-only-abridged.yaml` (AC4), `reclassified-totals.yaml` (AC5), `three-years.yaml`
