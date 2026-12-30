@@ -25,6 +25,12 @@ The outputs feed other methods unchanged: ``sources.net_financial_position.posit
 ``net_income`` to ``fm.ratios.profitability``; ``profit_before_financing_and_taxes`` and
 ``interest_and_other_financial_charges`` to ``fm.ratios.debt_service``.
 
+``cash_flows`` takes the same years, treatments and adjustments and returns, for each pair of
+consecutive years, the OIC 10 cash flow statement by the indirect method (SPEC-0011): operating,
+investing and financing activities, the change in cash, the non-cash transactions, the
+reconciliation with the change in the net financial position and the free cash flow lines that
+``fm.dcf.free_cash_flows`` takes.
+
 On request (``net_financial_position_views=["esma"]``), each statutory year also gives
 ``sources.net_financial_position.esma_view``: the ESMA table of net financial indebtedness
 (lines A to M) with its reconciliation with the functional net financial position. It is a
@@ -147,3 +153,78 @@ def reorganise(
     if esma_placements is not None:
         payload["esma_placements"] = dict(esma_placements)
     return run("statements.reorganise", payload, number_format=number_format)
+
+
+def cash_flows(
+    years: Sequence[Mapping[str, Any]],
+    treatments: Mapping[str, Any] | None = None,
+    adjustments: Sequence[Mapping[str, Any]] | None = None,
+    *,
+    classification: Mapping[str, str] | None = None,
+    movements: Sequence[Mapping[str, Any]] | None = None,
+    free_cash_flow_taxes: Mapping[str, Any] | None = None,
+    amounts_unit: str | None = None,
+    net_financial_position_views: Sequence[str] | None = None,
+    esma_placements: Mapping[str, str] | None = None,
+    number_format: str | None = None,
+) -> Result:
+    """The OIC 10 cash flow statement of each pair of consecutive years
+    (``statements.cash_flows``).
+
+    ``years``, ``treatments``, ``adjustments``, ``amounts_unit``,
+    ``net_financial_position_views`` and ``esma_placements``: as in ``reorganise``, the same
+    payload is valid for both methods; two or more years, each with its ``date``.
+    ``classification``: ``{"interest_and_dividends": "operating" | "by_source"}`` (default
+    ``operating``, OIC 10 of December 2016, listed in ``result.defaults_applied`` with warning
+    ``FM-W024``), and ``hedging_derivatives`` (``operating``, ``investing`` or ``financing``),
+    the section of the hedged item, needed only when derivatives are given. ``movements``: one
+    entry per later year of a pair, keyed by its ``date``, with the cash amounts the two
+    balance sheets do not show (``interest_paid``, ``interest_received``,
+    ``dividends_received``, ``income_taxes_paid``, ``use_of_provisions``, ``disposals`` with
+    ``proceeds`` and ``carrying_amount``, ``revaluations``, ``loans_raised``, ``loans_repaid``,
+    ``capital_contributions``, ``capital_repaid``, ``dividends_paid``,
+    ``shareholder_loans_converted_to_equity``), each optional: a movement not given leaves its
+    net line in the statement and its gross line ``None``. ``free_cash_flow_taxes``:
+    ``{"kind": "notional_rate", "notional_tax_rate": ..., "negative_ebit": ...}`` or
+    ``{"kind": "amounts", "operating_taxes": [{"date": ..., "value": ...}],
+    "interest_tax_rate": ...}``; without it the free cash flows are not computed and no tax
+    rate is assumed.
+
+    The result gives ``pairs``, oldest first, each with ``cash_at_start``, ``cash_at_end``,
+    ``change_in_cash``, ``operating_activities``, ``investing_activities`` and
+    ``financing_activities`` (each a list of ``lines`` and a ``total``), the
+    ``non_cash_transactions``, the ``net_financial_position_reconciliation``, the
+    ``free_cash_flow_lines`` and the free cash flows to the firm and to equity. A line whose
+    inputs are missing is ``None`` and listed in ``result.not_computed``.
+
+    Examples:
+        >>> def year(date, cash, net_income=None):
+        ...     y = {"date": date, "reclassified": {"balance_sheet": {
+        ...         "net_financial_position": {"position": {"gross_debt": "500",
+        ...             "cash": cash, "other_items": []}}}}}
+        ...     if net_income is not None:
+        ...         y["reclassified"]["income_statement"] = {"net_income": net_income}
+        ...     return y
+        >>> r = cash_flows([year("2023-12-31", "100"), year("2024-12-31", "150", "80")])
+        >>> pair = r.pairs[0]
+        >>> pair["change_in_cash"], pair["operating_activities"]["total"]
+        (Decimal('50'), None)
+    """
+    payload: dict[str, Any] = {"years": [dict(y) for y in years]}
+    if treatments is not None:
+        payload["treatments"] = dict(treatments)
+    if adjustments is not None:
+        payload["adjustments"] = [dict(a) for a in adjustments]
+    if classification is not None:
+        payload["classification"] = dict(classification)
+    if movements is not None:
+        payload["movements"] = [dict(m) for m in movements]
+    if free_cash_flow_taxes is not None:
+        payload["free_cash_flow_taxes"] = dict(free_cash_flow_taxes)
+    if amounts_unit is not None:
+        payload["amounts_unit"] = amounts_unit
+    if net_financial_position_views is not None:
+        payload["net_financial_position_views"] = list(net_financial_position_views)
+    if esma_placements is not None:
+        payload["esma_placements"] = dict(esma_placements)
+    return run("statements.cash_flows", payload, number_format=number_format)
