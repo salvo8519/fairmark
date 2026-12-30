@@ -101,6 +101,10 @@ specs:
       - series.project
     numerical_audit: T22
     code_review: T23
+  "0011":
+    methods: [statements.cash_flows]
+    numerical_audit: T14
+    code_review: T14
   "0016":
     methods:
       - tvm.payback

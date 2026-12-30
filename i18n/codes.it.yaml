@@ -257,15 +257,17 @@ FM-E026:
   source: 33ed2df22fa4
 FM-E027:
   meaning: 'Input sotto la soglia minima di un metodo (ADR 0014 G10.1; `ratios.*`, SPEC-0007 R12; `dcf.fcff`
-    e `dcf.fcfe` senza un tasso di attualizzazione, SPEC-0001 Decision 30): nessun output ha tutti gli
-    input che gli servono (per `ratios.covenants`, nessun covenant può essere verificato o deciso dalla
-    sua regola), quindi il risultato sarebbe fatto solo di null; il messaggio indica il metodo ed elenca
-    gli insiemi alternativi di input, ciascuno dei quali basta, per esempio ``give at least one of these
-    sets of inputs: [`/closing/cash`] or [`/closing/current_assets`]``; termina con "the inputs given
-    compute no output", oppure con "the method choices alone compute nothing" quando l''input non fornisce
-    altro (SPEC-0007 R21)'
+    e `dcf.fcfe` senza un tasso di attualizzazione, SPEC-0001 Decision 30; `statements.cash_flows` con
+    meno di due esercizi, o senza una coppia che abbia le disponibilità liquide di entrambi gli esercizi
+    e l''utile netto dell''esercizio successivo, SPEC-0011 R4): nessun output ha tutti gli input che gli
+    servono (per `ratios.covenants`, nessun covenant può essere verificato o deciso dalla sua regola),
+    quindi il risultato sarebbe fatto solo di null; il messaggio indica il metodo ed elenca gli insiemi
+    alternativi di input, ciascuno dei quali basta, per esempio ``give at least one of these sets of inputs:
+    [`/closing/cash`] or [`/closing/current_assets`]``; termina con "the inputs given compute no output",
+    oppure con "the method choices alone compute nothing" quando l''input non fornisce altro (SPEC-0007
+    R21)'
   fix: Fornire tutti gli input di uno degli insiemi elencati
-  source: 90507fab5002
+  source: b7f01be874f8
 FM-E028:
   meaning: 'Codice del catalogo sconosciuto: è stato richiesto un singolo codice che il catalogo non contiene;
     i codici che contiene sono elencati in `expected`'
@@ -432,3 +434,32 @@ FM-W023:
   fix: Fornisci i rapporti a valori di mercato e dichiara `market_value`; mantieni `book_value` solo dove
     una convenzione lo prescrive, come indica la giustificazione
   source: d8fccc51bbcb
+FM-W024:
+  meaning: '`classification.interest_and_dividends` non è fornito: il default `operating` dell''OIC 10
+    (dicembre 2016) decide i totali dell''attività operativa, di investimento e di finanziamento'
+  fix: Fornisci `classification.interest_and_dividends`, `operating` (OIC 10, il testo in vigore) o `by_source`
+    (IAS 7 come modificato dall'IFRS 18), per confermare o cambiare dove sono presentati interessi e dividendi
+  source: b526054c91c5
+FM-W025:
+  meaning: Per una coppia di esercizi non sono fornite dismissioni (`disposals`); il default nessuna lascia
+    plusvalenze e minusvalenze da cessione nell'attività operativa e le dismissioni nell'investimento
+    netto dell'attività di investimento; la variazione delle disponibilità liquide è esatta
+  fix: Fornisci `disposals` (prezzo di realizzo e valore contabile) tra i movimenti dell'esercizio per
+    presentare le dismissioni al prezzo di realizzo e togliere la plusvalenza o minusvalenza dall'attività
+    operativa
+  source: 9215f44f3b19
+FM-W026:
+  meaning: Le riserve di rivalutazione (A.III) sono fornite in entrambi gli esercizi di una coppia e aumentano
+    mentre nessuna rivalutazione è fornita; il default nessuna legge l'aumento come un investimento e
+    un movimento del patrimonio netto
+  fix: Fornisci `revaluations` tra i movimenti dell'esercizio, la rivalutazione accreditata al patrimonio
+    netto, per escluderla dall'attività di investimento e dai movimenti del patrimonio netto come operazione
+    non monetaria
+  source: 916a6f177b69
+FM-W027:
+  meaning: Gli utili e le perdite su cambi (C17-bis) dell'esercizio successivo di una coppia, forniti
+    o derivati, non sono zero; l'effetto dei cambi sulle disponibilità liquide non è separato e resta
+    nei flussi
+  fix: 'Nulla da correggere: leggi i flussi come comprensivi dell''effetto dei cambi sulle disponibilità
+    liquide, che due stati patrimoniali non separano'
+  source: c552298a4c08

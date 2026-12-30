@@ -1,0 +1,737 @@
+{
+  "$defs": {
+    "Adjustment": {
+      "additionalProperties": false,
+      "description": "A signed, labelled amount added to the free cash flow of a period.",
+      "properties": {
+        "label": {
+          "description": "What the amount is, for example \"Disposal of a warehouse\". Not empty.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Amount in currency units: positive for an inflow (for example proceeds from a disposal),\nnegative for an outflow.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "AmountsUnit": {
+      "description": "Unit of the amounts of a call (SPEC-0014 R25): stated, echoed, never applied to a number.",
+      "oneOf": [
+        {
+          "const": "units",
+          "description": "Currency units, as in statements in euro units without decimals.",
+          "type": "string"
+        },
+        {
+          "const": "thousands",
+          "description": "Thousands of currency units, as allowed in the notes (art. 2423 c.c., sixth paragraph).",
+          "type": "string"
+        },
+        {
+          "const": "millions",
+          "description": "Millions of currency units.",
+          "type": "string"
+        }
+      ]
+    },
+    "CashFlowPair": {
+      "description": "The statement of one pair of consecutive years.",
+      "properties": {
+        "cash_at_end": {
+          "description": "Cash of the later year, in currency units.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cash_at_start": {
+          "description": "Cash (C.IV in full, or the cash of a reclassified year) of the earlier year, in currency\nunits.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "change_in_cash": {
+          "description": "`cash_at_end` − `cash_at_start`, in currency units, signed (R16).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "financing_activities": {
+          "$ref": "#/$defs/Section",
+          "description": "Financing activities (C)."
+        },
+        "free_cash_flow_lines": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FreeCashFlowLines"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The lines of `dcf.free_cash_flows` for the later year (R18); null when a line it requires\nis not computed or is negative where it must be zero or more."
+        },
+        "free_cash_flow_to_equity": {
+          "description": "Free cash flow to equity of `dcf.free_cash_flows`, in currency units (R19).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "free_cash_flow_to_firm": {
+          "description": "Free cash flow to the firm of `dcf.free_cash_flows`, in currency units (R19).",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from_date": {
+          "$ref": "#/$defs/Date",
+          "description": "Closing date of the earlier year."
+        },
+        "from_label": {
+          "description": "Label of the earlier year as given; null when not given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "investing_activities": {
+          "$ref": "#/$defs/Section",
+          "description": "Investing activities (B)."
+        },
+        "net_financial_position_reconciliation": {
+          "$ref": "#/$defs/Lines",
+          "description": "A + B + C, less the change in operating cash, gross debt and other items: equals minus\nthe change in the net financial position (R17; Amendment A.8), in currency units."
+        },
+        "non_cash_transactions": {
+          "$ref": "#/$defs/Lines",
+          "description": "The non-cash transactions excluded from the three sections (R8), in currency units."
+        },
+        "operating_activities": {
+          "$ref": "#/$defs/OperatingActivities",
+          "description": "Operating activities (A)."
+        },
+        "to_date": {
+          "$ref": "#/$defs/Date",
+          "description": "Closing date of the later year; the flows are those of the year ending on it."
+        },
+        "to_label": {
+          "description": "Label of the later year as given; null when not given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "from_date",
+        "to_date",
+        "from_label",
+        "to_label",
+        "cash_at_start",
+        "cash_at_end",
+        "change_in_cash",
+        "operating_activities",
+        "investing_activities",
+        "financing_activities",
+        "non_cash_transactions",
+        "net_financial_position_reconciliation",
+        "free_cash_flow_lines",
+        "free_cash_flow_to_firm",
+        "free_cash_flow_to_equity"
+      ],
+      "type": "object"
+    },
+    "Date": {
+      "description": "Calendar date, ISO 8601 YYYY-MM-DD, from 1900-01-01 to 2199-12-31.",
+      "format": "date",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+      "type": "string"
+    },
+    "FreeCashFlowLines": {
+      "additionalProperties": false,
+      "description": "The line items of one period, after reclassification (SPEC-0005).",
+      "properties": {
+        "capital_expenditure": {
+          "description": "Capital expenditure of the period, in currency units, zero or more; subtracted.\nDisposals go in `other_adjustments` with a positive sign.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "change_in_net_working_capital": {
+          "description": "Change in net working capital of the period, in currency units: positive for an\nincrease, which absorbs cash and is subtracted; negative for a decrease.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "depreciation_and_amortisation": {
+          "description": "Depreciation and amortisation of the period, in currency units, zero or more; added back.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "ebit": {
+          "description": "EBIT (earnings before interest and taxes) of the period, in currency units; any sign.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": "string"
+        },
+        "interest_expense": {
+          "description": "Interest expense of the period, in currency units, zero or more. Give it with\n`net_borrowing`, for every period or for none, to obtain the FCFE. Optional, no default:\nwithout it no FCFE is computed. `dcf.fcff` refuses it: the enterprise DCF discounts the\nFCFF, before financing, so the financing lines belong to `dcf.fcfe`.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "net_borrowing": {
+          "description": "Net borrowing of the period, in currency units: positive for new borrowing, negative for\nnet repayment. Give it with `interest_expense`. Optional, no default. `dcf.fcff` refuses\nit: the enterprise DCF discounts the FCFF, before financing, so the financing lines\nbelong to `dcf.fcfe`.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operating_taxes": {
+          "description": "Taxes on EBIT of the period, in currency units, positive for a tax paid (amounts form).\nGive it for every period and omit `notional_tax_rate`, or omit it everywhere and give\n`notional_tax_rate`. Optional, no default.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "other_adjustments": {
+          "default": [],
+          "description": "Other labelled adjustments, each positive for an inflow and negative for an outflow;\n`[]` means none. Default: `[]`, no adjustment (the sum of the adjustments is 0), listed\nin `meta.defaults_applied` when the list is not given.",
+          "items": {
+            "$ref": "#/$defs/Adjustment"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ebit",
+        "depreciation_and_amortisation",
+        "capital_expenditure",
+        "change_in_net_working_capital",
+        "other_adjustments"
+      ],
+      "type": "object"
+    },
+    "HedgedSection": {
+      "description": "The section of the hedged item, where the cash flows of hedging derivatives are presented\n(Amendment A4).",
+      "oneOf": [
+        {
+          "const": "operating",
+          "description": "Operating activities (A).",
+          "type": "string"
+        },
+        {
+          "const": "investing",
+          "description": "Investing activities (B).",
+          "type": "string"
+        },
+        {
+          "const": "financing",
+          "description": "Financing activities (C).",
+          "type": "string"
+        }
+      ]
+    },
+    "InterestAndDividends": {
+      "description": "Where interest and dividends are presented (R7).",
+      "oneOf": [
+        {
+          "const": "operating",
+          "description": "Interest paid, interest received and dividends received in operating activities (OIC 10,\nDecember 2016, paragraphs 41 and 42, the text in force; IAS 7, 2023 edition, paragraph\n33).",
+          "type": "string"
+        },
+        {
+          "const": "by_source",
+          "description": "Interest paid in financing activities, interest and dividends received in investing\nactivities (OIC 10 consultation draft of May 2026, not in force; IAS 7 as amended by IFRS\n18, paragraph 34A).",
+          "type": "string"
+        }
+      ]
+    },
+    "LineId": {
+      "description": "The id of a line of the statement (Amendment A.8).",
+      "oneOf": [
+        {
+          "const": "profit_or_loss",
+          "description": "Profit or loss for the year, the net income of the reorganisation.",
+          "type": "string"
+        },
+        {
+          "const": "income_taxes",
+          "description": "Income taxes, added back.",
+          "type": "string"
+        },
+        {
+          "const": "net_interest",
+          "description": "Interest expense less interest income, added back.",
+          "type": "string"
+        },
+        {
+          "const": "dividends_received",
+          "description": "Dividends (C15), taken out.",
+          "type": "string"
+        },
+        {
+          "const": "gains_losses_on_disposals",
+          "description": "Gains or losses on disposals of fixed assets, taken out.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_provisions",
+          "description": "Change in provisions and employee severance indemnity (accruals when the use is given).",
+          "type": "string"
+        },
+        {
+          "const": "depreciation_and_amortisation",
+          "description": "Depreciation and amortisation.",
+          "type": "string"
+        },
+        {
+          "const": "write_downs_and_revaluations",
+          "description": "Write-downs of fixed assets outside depreciation and amortisation, and value adjustments\nof financial assets.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_inventories",
+          "description": "Change in inventories.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_trade_receivables",
+          "description": "Change in trade receivables.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_trade_payables",
+          "description": "Change in trade payables.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_prepayments_and_accrued_income",
+          "description": "Change in prepayments and accrued income.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_accruals_and_deferred_income",
+          "description": "Change in accruals and deferred income.",
+          "type": "string"
+        },
+        {
+          "const": "other_changes_in_working_capital",
+          "description": "Other changes in working capital, the residual line.",
+          "type": "string"
+        },
+        {
+          "const": "interest_paid",
+          "description": "Interest paid.",
+          "type": "string"
+        },
+        {
+          "const": "interest_received",
+          "description": "Interest received.",
+          "type": "string"
+        },
+        {
+          "const": "dividends_received_in_cash",
+          "description": "Dividends received in cash.",
+          "type": "string"
+        },
+        {
+          "const": "income_taxes_paid",
+          "description": "Income taxes paid.",
+          "type": "string"
+        },
+        {
+          "const": "use_of_provisions",
+          "description": "Use of provisions.",
+          "type": "string"
+        },
+        {
+          "const": "hedging_derivatives",
+          "description": "Cash flows of hedging derivatives.",
+          "type": "string"
+        },
+        {
+          "const": "net_investment_in_fixed_assets",
+          "description": "Net investment in tangible and intangible fixed assets.",
+          "type": "string"
+        },
+        {
+          "const": "investments_in_fixed_assets",
+          "description": "Investments in tangible and intangible fixed assets (detail).",
+          "type": "string"
+        },
+        {
+          "const": "disinvestments_of_fixed_assets",
+          "description": "Disinvestments of tangible and intangible fixed assets (detail).",
+          "type": "string"
+        },
+        {
+          "const": "change_in_financial_fixed_assets",
+          "description": "Change in financial fixed assets.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_current_financial_assets",
+          "description": "Change in current financial assets.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_financial_receivables",
+          "description": "Change in financial receivables.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_other_non_operating_assets",
+          "description": "Change in other non-operating assets.",
+          "type": "string"
+        },
+        {
+          "const": "interest_and_dividends_received",
+          "description": "Interest and dividends received (under `by_source`).",
+          "type": "string"
+        },
+        {
+          "const": "change_in_financial_debt",
+          "description": "Change in financial debt.",
+          "type": "string"
+        },
+        {
+          "const": "loans_raised",
+          "description": "Loans raised (detail).",
+          "type": "string"
+        },
+        {
+          "const": "loans_repaid",
+          "description": "Loans repaid (detail).",
+          "type": "string"
+        },
+        {
+          "const": "lease_principal_repaid",
+          "description": "Lease principal repaid.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_shareholder_loans",
+          "description": "Change in shareholder loans.",
+          "type": "string"
+        },
+        {
+          "const": "capital_contributions",
+          "description": "Capital contributions.",
+          "type": "string"
+        },
+        {
+          "const": "capital_repaid",
+          "description": "Capital repaid.",
+          "type": "string"
+        },
+        {
+          "const": "dividends_paid",
+          "description": "Dividends paid.",
+          "type": "string"
+        },
+        {
+          "const": "other_equity_movements",
+          "description": "Other equity movements, the residual line.",
+          "type": "string"
+        },
+        {
+          "const": "right_of_use_assets_acquired",
+          "description": "Right-of-use assets acquired (non-cash).",
+          "type": "string"
+        },
+        {
+          "const": "revaluations_of_fixed_assets",
+          "description": "Revaluations of fixed assets (non-cash).",
+          "type": "string"
+        },
+        {
+          "const": "write_downs_of_fixed_assets",
+          "description": "Write-downs of fixed assets outside depreciation and amortisation (non-cash).",
+          "type": "string"
+        },
+        {
+          "const": "value_adjustments_of_financial_assets",
+          "description": "Value adjustments of financial assets (non-cash).",
+          "type": "string"
+        },
+        {
+          "const": "shareholder_loans_converted_to_equity",
+          "description": "Shareholder loans converted to equity (non-cash).",
+          "type": "string"
+        },
+        {
+          "const": "change_in_cash_flow_hedge_reserve",
+          "description": "Change in the reserve for hedges of expected cash flows (non-cash).",
+          "type": "string"
+        },
+        {
+          "const": "operating_activities",
+          "description": "Operating activities (A), in the reconciliation.",
+          "type": "string"
+        },
+        {
+          "const": "investing_activities",
+          "description": "Investing activities (B), in the reconciliation.",
+          "type": "string"
+        },
+        {
+          "const": "financing_activities",
+          "description": "Financing activities (C), in the reconciliation.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_operating_cash",
+          "description": "Minus the change in operating cash, in the reconciliation.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_gross_debt",
+          "description": "Minus the change in gross debt, in the reconciliation.",
+          "type": "string"
+        },
+        {
+          "const": "change_in_other_items",
+          "description": "Minus the change in the other items of the net financial position, in the\nreconciliation.",
+          "type": "string"
+        }
+      ]
+    },
+    "Lines": {
+      "description": "A list of lines and their total.",
+      "properties": {
+        "lines": {
+          "description": "The lines.",
+          "items": {
+            "$ref": "#/$defs/StatementLine"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "The exact sum of the lines shown, rounded once, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "lines",
+        "total"
+      ],
+      "type": "object"
+    },
+    "OperatingActivities": {
+      "description": "Operating activities (A), by the indirect method (R12, R13; Amendment A.4).",
+      "properties": {
+        "line_1": {
+          "description": "Line 1, profit before income taxes, interest, dividends and gains or losses on disposals,\nin currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line_2": {
+          "description": "Line 2, cash flow before the changes in working capital, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line_3": {
+          "description": "Line 3, cash flow after the changes in working capital, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "lines": {
+          "description": "The lines in the order of OIC 10 Schema 1: line 1, the adjustments of line 2, the\nworking capital lines and the other adjustments.",
+          "items": {
+            "$ref": "#/$defs/StatementLine"
+          },
+          "type": "array"
+        },
+        "other_adjustments_total": {
+          "description": "The sum of the other adjustments computed, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "profit_before_tax": {
+          "description": "Profit before tax as reorganised, shown beside line 1 and not one of its lines (R12), in\ncurrency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "total": {
+          "description": "Operating activities (A), in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "working_capital_total": {
+          "description": "The sum of the working capital lines, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "lines",
+        "profit_before_tax",
+        "line_1",
+        "line_2",
+        "line_3",
+        "working_capital_total",
+        "other_adjustments_total",
+        "total"
+      ],
+      "type": "object"
+    },
+    "Section": {
+      "description": "Investing (B) or financing (C) activities (R14, R15; Amendment A.5, A.6).",
+      "properties": {
+        "details": {
+          "description": "The detail of a net line when its movement is given (investments and disinvestments,\nloans raised and repaid): not in the total.",
+          "items": {
+            "$ref": "#/$defs/StatementLine"
+          },
+          "type": "array"
+        },
+        "lines": {
+          "description": "The lines that enter the total.",
+          "items": {
+            "$ref": "#/$defs/StatementLine"
+          },
+          "type": "array"
+        },
+        "total": {
+          "description": "The section total, in currency units, signed.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "lines",
+        "details",
+        "total"
+      ],
+      "type": "object"
+    },
+    "StatementLine": {
+      "description": "One line of the statement.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/LineId",
+          "description": "The id of the line."
+        },
+        "label": {
+          "description": "What the line is, in words.",
+          "type": "string"
+        },
+        "oic10_line": {
+          "description": "The line of OIC 10 Schema 1 (December 2016) it presents, in English; null for a line of\nthe reconciliation.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "value": {
+          "description": "The amount, in currency units, signed: positive for an inflow; null when not computed,\nlisted in `diagnostics.not_computed`.",
+          "pattern": "^-?\\d+(\\.\\d+)?$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "oic10_line",
+        "value"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:fairmark:schema:statements.cash_flows:v1:output",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Output of `statements.cash_flows` (version 1).",
+  "properties": {
+    "amounts_unit": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AmountsUnit"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The unit of every amount, as given in `amounts_unit`; null when not given."
+    },
+    "hedging_derivatives": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HedgedSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The section of the hedged item used for the cash flows of hedging derivatives; null when\nnot given."
+    },
+    "interest_and_dividends": {
+      "$ref": "#/$defs/InterestAndDividends",
+      "description": "The classification of interest and dividends used."
+    },
+    "pairs": {
+      "description": "One statement per pair of consecutive years, oldest first.",
+      "items": {
+        "$ref": "#/$defs/CashFlowPair"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "pairs",
+    "interest_and_dividends",
+    "hedging_derivatives",
+    "amounts_unit"
+  ],
+  "title": "CashFlowsOutput",
+  "type": "object",
+  "x-fairmark-method": "statements.cash_flows",
+  "x-fairmark-method-version": "1"
+}

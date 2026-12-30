@@ -304,6 +304,7 @@ registry! {
     dcf::Fcfe,
     dcf::FreeCashFlows,
     statements::Reorganise,
+    statements::CashFlows,
     ratios::profitability::Profitability,
     ratios::capital_structure::CapitalStructure,
     ratios::liquidity::Liquidity,
@@ -1384,6 +1385,10 @@ mod tests {
     /// 2199-12-31, and the minimum input of the ratios.
     const FOUND_BY_COMPUTATION: &[(&str, &str)] = &[
         ("statements.reorganise", "FM-E026"),
+        // The totals of the reorganisation, the relations of R10 and the floor of R4, which
+        // reads the net income the reorganisation computes (SPEC-0011).
+        ("statements.cash_flows", "FM-E026"),
+        ("statements.cash_flows", "FM-E027"),
         ("loans.amortisation_schedule", "FM-E023"),
         ("loans.number_of_instalments", "FM-E021"),
         ("loans.number_of_instalments", "FM-E001"),
@@ -3810,7 +3815,19 @@ mod tests {
 
     /// The defaults applied without a `default` keyword, each with its reason. ADR 0014 G3: the
     /// keyword is the real default or is absent.
-    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 6] = [
+    const DEFAULTS_WITHOUT_KEYWORD: [(&str, &str, &str); 8] = [
+        (
+            "statements.cash_flows",
+            "/movements/*/disposals",
+            "the default none is the absence of disposals, not a value of the field (SPEC-0011 \
+             R11): a schema default would state an object of amounts",
+        ),
+        (
+            "statements.cash_flows",
+            "/movements/*/revaluations",
+            "the default none is the absence of revaluations, not a value of the field (SPEC-0011 \
+             R11): a schema default would state an amount",
+        ),
         (
             "dcf.fcfe",
             "/stages/*/projection",
@@ -3867,16 +3884,37 @@ mod tests {
     fn with_parents(value: &Value, pointer: &str) -> Value {
         let mut out = value.clone();
         let tokens: Vec<&str> = pointer.split('/').skip(1).collect();
+        let index = |t: &str| -> Option<usize> {
+            (!t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| t.parse().ok())
+                .flatten()
+        };
         let mut at = String::new();
-        for t in &tokens[..tokens.len().saturating_sub(1)] {
+        let parents = tokens.len().saturating_sub(1);
+        for (n, t) in tokens[..parents].iter().enumerate() {
             let parent = at.clone();
             at = format!("{at}/{t}");
             if out.pointer(&at).is_none() {
-                if let Some(Value::Object(map)) = out.pointer_mut(&parent) {
-                    map.insert(
-                        t.replace("~1", "/").replace("~0", "~"),
-                        Value::Object(serde_json::Map::new()),
-                    );
+                // A parent filled in by a default may be an element of a list (an entry the
+                // method appends, for example `/movements/<k>` of `statements.cash_flows`).
+                let fresh = if tokens.get(n + 1).copied().and_then(index).is_some() {
+                    Value::Array(Vec::new())
+                } else {
+                    Value::Object(serde_json::Map::new())
+                };
+                match out.pointer_mut(&parent) {
+                    Some(Value::Object(map)) => {
+                        map.insert(t.replace("~1", "/").replace("~0", "~"), fresh);
+                    }
+                    Some(Value::Array(items)) => {
+                        if let Some(i) = index(t) {
+                            while items.len() <= i {
+                                items.push(Value::Object(serde_json::Map::new()));
+                            }
+                            items[i] = fresh;
+                        }
+                    }
+                    _ => {}
                 }
             }
         }

@@ -384,7 +384,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
         reasons: &[Reason::Type, Reason::Range],
         fix: "Write dates as ISO 8601 `YYYY-MM-DD` within the supported range; for a schedule, \
             give fewer periods or a shorter period length",
-        methods: methods!(analyses, "dates.schedule", "dates.year_fraction", "ratios.covenants", "series.project", "statements.reorganise", "tvm.xirr", "tvm.xmirr", "tvm.xnpv"),
+        methods: methods!(analyses, "dates.schedule", "dates.year_fraction", "ratios.covenants", "series.project", "statements.cash_flows", "statements.reorganise", "tvm.xirr", "tvm.xmirr", "tvm.xnpv"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E009")
     },
@@ -584,13 +584,15 @@ pub const CATALOGUE: &[CodeEntry] = &[
             zero, or leave out one side of the relation to have it reported as not checked; for \
             statements filed in euro units, give the rounding reserve within other reserves \
             (A.VI) so that the totals reconcile",
-        methods: methods!(analyses, "statements.reorganise"),
+        methods: methods!(analyses, "statements.cash_flows", "statements.reorganise"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E026")
     },
     CodeEntry {
         meaning: "Below the minimum input of a method (ADR 0014 G10.1; `ratios.*`, SPEC-0007 \
-            R12; `dcf.fcff` and `dcf.fcfe` without a discount rate, SPEC-0001 Decision 30): no \
+            R12; `dcf.fcff` and `dcf.fcfe` without a discount rate, SPEC-0001 Decision 30; \
+            `statements.cash_flows` with fewer than two years, or with no pair that has the cash \
+            of both years and the net income of the later year, SPEC-0011 R4): no \
             output has every input it needs (for `ratios.covenants`, no covenant can be tested \
             or decided by its rule), so the result would be made only of nulls; the message \
             names the method and lists the alternative sets of inputs, any one of which is \
@@ -600,7 +602,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
             nothing else (SPEC-0007 R21)",
         reasons: &[Reason::Missing],
         fix: "Give every input of one of the sets listed",
-        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "ratios.capital_structure", "ratios.covenants", "ratios.debt_service", "ratios.liquidity", "ratios.profitability", "ratios.working_capital"),
+        methods: methods!(analyses, "dcf.fcfe", "dcf.fcff", "ratios.capital_structure", "ratios.covenants", "ratios.debt_service", "ratios.liquidity", "ratios.profitability", "ratios.working_capital", "statements.cash_flows"),
         unobserved: &[("analysis.*", INHERITED)],
         ..error("FM-E027")
     },
@@ -772,6 +774,7 @@ pub const CATALOGUE: &[CodeEntry] = &[
             "ratios.liquidity",
             "ratios.profitability",
             "ratios.working_capital",
+            "statements.cash_flows",
             "statements.reorganise",
             "tv.compare",
             "tv.exit_multiple",
@@ -851,6 +854,37 @@ pub const CATALOGUE: &[CodeEntry] = &[
         unobserved: &[("analysis.*", INHERITED)],
         added_in: MILESTONE_ONE,
         ..warning(WarningCode::BookValueCapitalStructure)
+    },
+    CodeEntry {
+        fix: "Give `classification.interest_and_dividends`, `operating` (OIC 10, the text in \
+            force) or `by_source` (IAS 7 as amended by IFRS 18), to confirm or change where \
+            interest and dividends are presented",
+        methods: methods!("statements.cash_flows"),
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::ClassificationDefault)
+    },
+    CodeEntry {
+        fix: "Give `disposals` (proceeds and carrying amount) in the movements of the year to \
+            present the disposals at the price realised and take their gain or loss out of \
+            operating activities",
+        methods: methods!("statements.cash_flows"),
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::DisposalResultsInOperating)
+    },
+    CodeEntry {
+        fix: "Give `revaluations` in the movements of the year, the revaluation credited to \
+            equity, to exclude it from investing activities and the equity movements as a \
+            non-cash transaction",
+        methods: methods!("statements.cash_flows"),
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::RevaluationReserveIncrease)
+    },
+    CodeEntry {
+        fix: "Nothing to correct: read the flows as including the effect of exchange rates on \
+            cash, which two balance sheets do not separate",
+        methods: methods!("statements.cash_flows"),
+        added_in: MILESTONE_ONE,
+        ..warning(WarningCode::ExchangeEffectNotSeparated)
     },
 ];
 
@@ -1262,8 +1296,8 @@ mod tests {
         );
         // 48 codes with FM-W020; 49 with FM-E029 (ADR 0022), 50 with FM-W021 (SPEC-0001
         // Decision 28), 51 with FM-W022 (SPEC-0009 R36 item 8) and 52 with FM-W023 (SPEC-0003
-        // R19), in the same unreleased version.
-        assert_eq!(CATALOGUE.len(), 52);
+        // R19), 56 with FM-W024 to FM-W027 (SPEC-0011), in the same unreleased version.
+        assert_eq!(CATALOGUE.len(), 56);
         assert_eq!(CODES_SCHEMA_VERSION, 2);
         let schema = codes_schema();
         assert!(schema["$defs"]["WarningCode"]["enum"]

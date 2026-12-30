@@ -1,0 +1,5 @@
+# The golden cases of tests/golden/statements.cash_flows/ whose inputs are the tool examples of the method
+# (scripts/tool_examples.py): the abridged statements without movements, and the company with every
+# movement, the classification by_source and the tax basis of the free cash flows (SPEC-0011 G1).
+minimal: totals-only-abridged
+maximal: synthetic-by-source
