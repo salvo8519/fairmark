@@ -52,7 +52,7 @@ jobs:
       # cargo-deny 0.20.2: install-action downloads it with retries and checks its SHA-256.
       # If the download still fails (GitHub outage on release assets), the next step builds the
       # same version from crates.io with its published lockfile (#181).
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+      - uses: taiki-e/install-action@fe39cc19c8f6b1bc171c48a13a5da942d7cdecbd # v2.91.13
         id: deny-install
         continue-on-error: true
         timeout-minutes: 5
