@@ -3,4 +3,4 @@
 # Dependabot updates the digest (.github/dependabot.yml, docs/en/project/dependencies.md).
 # Kept outside .github/: GitHub refuses a Dependabot pull request of the docker ecosystem that
 # changes a file under .github/ (#471).
-FROM quay.io/pypa/manylinux2014_x86_64:latest@sha256:f81113e126974508e12937930bb5a5bcee46584068c63bad39b0c2f55b9ed302
+FROM quay.io/pypa/manylinux2014_x86_64:latest@sha256:ab9c652ac464f106a6cb0bbba8c5047666583ef58c10645a5a43806f8ee46c09
